@@ -17,6 +17,8 @@
     "test:integration": "npx tsx scripts/foundation-tests/integration/index.ts"
   },
   "dependencies": {
+    "@rive-app/react-canvas": "^4.45.0",
+    "msedge-tts": "^2.1.1",
     "next": "14.2.24",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

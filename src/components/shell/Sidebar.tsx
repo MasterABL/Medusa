@@ -204,7 +204,7 @@ export function Sidebar() {
                         {item.badge}
                       </span>
                     )}
-                    {item.badgePill && (
+                    {item.badge && item.badgePill && (
                       <span className="ml-auto font-medium text-[11px] px-2 py-0.5 rounded-full bg-medusa-secondary text-[#1C2420] tabular-nums">
                         {item.badge}
                       </span>

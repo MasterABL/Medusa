@@ -14,6 +14,7 @@ import { getMonthDays, WEEK_DAY_NAMES } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
 import { useShell } from '@/context/ShellContext';
 import { getPastelThemeStyle } from './palette';
+import { NATIONAL_HOLIDAYS_MAP } from '@/fixtures/medusaRealSeed';
 
 interface MonthViewProps {
   currentDate: Date;
@@ -26,7 +27,7 @@ interface MonthViewProps {
 export function MonthView({
   currentDate,
   items,
-  categories,
+  categories: _categories,
   onSelectDate,
   onSelectItem,
 }: MonthViewProps) {
@@ -44,11 +45,12 @@ export function MonthView({
   ];
 
   const todayStr = formatDateISO(new Date());
+  const selectedDateStr = formatDateISO(currentDate);
 
   return (
-    <div className="bg-surface rounded-2xl border border-border/70 p-3 sm:p-6 shadow-calm flex flex-col gap-3">
+    <div className="bg-surface rounded-2xl border border-border/70 p-3 sm:p-5 shadow-calm flex flex-col gap-3">
       {/* Cabeçalho dos Dias da Semana */}
-      <div className="grid grid-cols-7 border-b border-border/70 pb-2.5 text-center">
+      <div className="grid grid-cols-7 border-b border-border/70 pb-2 text-center">
         {daysHeader.map((d) => (
           <div
             key={d.short}
@@ -59,16 +61,22 @@ export function MonthView({
         ))}
       </div>
 
-      {/* Grid de 42 Células do Mês */}
+      {/* Grid de Células do Mês */}
       <div className="grid grid-cols-7 gap-1 sm:gap-2">
         {monthCells.map((cell, idx) => {
           const cellDateStr = formatDateISO(cell.date);
           const isToday = cellDateStr === todayStr;
+          const isSelected = cellDateStr === selectedDateStr;
           const isCurrentMonth = cell.isCurrentMonth;
           const dayItems = items.filter((it) => it.date === cellDateStr);
 
-          // Limitar a exibição inicial em 3 itens para não quebrar a célula
-          const MAX_VISIBLE = 3;
+          // Feriado ou exame oficial do dia
+          const holidayName = NATIONAL_HOLIDAYS_MAP[cellDateStr];
+          const isEnemExamDay = cellDateStr === '2026-11-08' || cellDateStr === '2026-11-15';
+          const hasExam = isEnemExamDay || dayItems.some((it) => it.title.includes('ENEM') || it.title.includes('Prova'));
+
+          // Máximo 2 pílulas por célula para estética minimalista calma
+          const MAX_VISIBLE = 2;
           const visibleItems = dayItems.slice(0, MAX_VISIBLE);
           const overflowCount = Math.max(0, dayItems.length - MAX_VISIBLE);
 
@@ -85,23 +93,42 @@ export function MonthView({
                 }
               }}
               aria-label={`${cell.date.getDate()} de ${cell.date.toLocaleDateString('pt-BR', { month: 'long' })}, ${dayItems.length} itens`}
-              className={`min-h-[85px] sm:min-h-[105px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all duration-160 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                isCurrentMonth
+              className={`min-h-[88px] sm:min-h-[108px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all duration-160 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                isSelected
+                  ? 'ring-2 ring-medusa-primary border-medusa-primary/60 bg-surface-elevated shadow-subtle'
+                  : isCurrentMonth
                   ? 'bg-surface border-border/60 hover:border-border hover:bg-surface-secondary/40 shadow-subtle'
-                  : 'bg-surface-secondary/20 border-border/30 opacity-45 hover:opacity-75'
+                  : 'bg-surface-secondary/20 border-border/30 opacity-40 hover:opacity-70'
               }`}
             >
-              {/* Topo da Célula: Número do Dia */}
+              {/* Topo da Célula: Número do Dia + Indicador Sutil de Feriado/Exame */}
               <div className="flex items-center justify-between">
-                <span
-                  className={`text-[11px] sm:text-[12px] font-mono font-bold w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center tabular-nums ${
-                    isToday
-                      ? 'bg-medusa-primary text-[#1C2420] shadow-sm'
-                      : 'text-text-secondary'
-                  }`}
-                >
-                  {cell.date.getDate()}
-                </span>
+                <div className="flex items-center gap-1">
+                  <span
+                    className={`text-[11px] sm:text-[12px] font-mono font-bold w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center tabular-nums ${
+                      isToday
+                        ? 'bg-medusa-primary text-[#1C2420] shadow-sm'
+                        : isSelected
+                        ? 'bg-[#18534B]/15 text-[#18534B] dark:text-medusa-primary'
+                        : 'text-text-secondary'
+                    }`}
+                  >
+                    {cell.date.getDate()}
+                  </span>
+
+                  {/* Indicador de Feriado ou Exame */}
+                  {hasExam ? (
+                    <span
+                      title={isEnemExamDay ? 'Exame Oficial ENEM 2026' : 'Prova Oficial / Prazo Fatal'}
+                      className="w-1.5 h-1.5 rounded-full bg-[#E11D48] flex-shrink-0 animate-pulse"
+                    />
+                  ) : holidayName ? (
+                    <span
+                      title={`Feriado: ${holidayName}`}
+                      className="w-1.5 h-1.5 rounded-full bg-[#EA580C] flex-shrink-0"
+                    />
+                  ) : null}
+                </div>
 
                 {dayItems.length > 0 && (
                   <span className="text-[10px] font-mono text-text-muted hidden sm:inline tabular-nums">
@@ -110,8 +137,8 @@ export function MonthView({
                 )}
               </div>
 
-              {/* Lista Compacta de Pílulas de Itens */}
-              <div className="flex flex-col gap-1 overflow-hidden my-1 flex-1">
+              {/* Lista Compacta de no máximo 2 Pílulas Pastéis com ponto semântico */}
+              <div className="flex flex-col gap-1 overflow-hidden my-1 flex-1 justify-center">
                 {visibleItems.map((item) => {
                   const colorStyle = getPastelThemeStyle(item.colorId, theme);
 
@@ -128,19 +155,18 @@ export function MonthView({
                         borderColor: colorStyle.border,
                         color: colorStyle.text,
                       }}
-                      className="text-[10px] font-medium px-1.5 py-0.5 rounded border truncate flex items-center gap-1 hover:brightness-95 transition-all shadow-subtle"
+                      className="text-[10px] font-medium px-1.5 py-0.5 rounded border truncate flex items-center gap-1 hover:brightness-95 transition-all shadow-subtle group"
                     >
-                      {item.kind === 'deadline' && (
-                        <span className="material-symbols-outlined text-[10px] flex-shrink-0">
-                          flag
-                        </span>
-                      )}
+                      <span
+                        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: colorStyle.accent }}
+                      />
                       <span className="truncate">{item.title}</span>
                     </div>
                   );
                 })}
 
-                {/* Badge de Overflow (+N) */}
+                {/* Badge de Overflow (+N mais) */}
                 {overflowCount > 0 && (
                   <span className="text-[9px] font-mono font-semibold text-text-muted px-1.5 py-0.2 rounded bg-surface-subtle self-start">
                     +{overflowCount} mais

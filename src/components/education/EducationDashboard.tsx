@@ -6,6 +6,10 @@ import { TRACK_DEFINITIONS } from './educationFixtures';
 import { EnglishHub } from './EnglishHub';
 import { EnemHub } from './EnemHub';
 import { FaculdadeHub } from './FaculdadeHub';
+import { EnemStrategyHub } from './EnemStrategyHub';
+import { FaculdadeBlackboardView } from './FaculdadeBlackboardView';
+import { AacCalculatorView } from './AacCalculatorView';
+import { BolsasEstagiosView } from './BolsasEstagiosView';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { getTrackAccent } from './trackAccent';
 
@@ -40,6 +44,7 @@ export function EducationDashboard({
   interruptedSession,
   onResumeInterruptedSession,
 }: EducationDashboardProps) {
+  const [eduSection, setEduSection] = useState<'trilhas' | 'aac' | 'bolsas'>('trilhas');
   const [qaSimulateFailure, setQaSimulateFailure] = useState(false);
   const [qaPanelOpen, setQaPanelOpen] = useState(false);
 
@@ -53,6 +58,9 @@ export function EducationDashboard({
   const transitionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleTrackClick = (track: StudyTrack) => {
+    if (eduSection !== 'trilhas') {
+      setEduSection('trilhas');
+    }
     if (track === currentTrack) return;
     if (transitionTimeoutRef.current) {
       clearTimeout(transitionTimeoutRef.current);
@@ -148,54 +156,129 @@ export function EducationDashboard({
       id="education-dashboard"
       className="study-stage-enter w-full flex flex-col gap-8 max-w-5xl mx-auto pb-16"
     >
-      {/* ================= 1. CABEÇALHO DA EDUCAÇÃO & SELETOR DE TRILHA ================= */}
+      {/* ================= 1. CABEÇALHO DO LEARNING OS & SUB-NAVEGAÇÃO (4 PILARES) ================= */}
       <section aria-label="Visão Geral de Educação" className="flex flex-col gap-6">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 border-b border-border/70 pb-5">
-          <div className="space-y-1">
-            <span className="text-[10px] font-mono font-medium tracking-widest uppercase text-text-muted">
-              {trackDef.domainLabel}
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-              {trackDef.name}
-            </h1>
-            <p className="text-[13px] text-text-secondary leading-relaxed max-w-2xl">
-              {trackDef.tagline}
-            </p>
+        {/* Sub-navegação do Learning OS (4 Pilares Integrados) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
+          <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle">
+            <button
+              type="button"
+              id="btn-tab-edu-trilhas"
+              onClick={() => setEduSection('trilhas')}
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus:outline-none ${
+                eduSection === 'trilhas'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+              aria-pressed={eduSection === 'trilhas'}
+            >
+              <span className="material-symbols-outlined text-[15px]">school</span>
+              <span>Trilhas Acadêmicas</span>
+            </button>
+            <button
+              type="button"
+              id="btn-tab-edu-aac"
+              onClick={() => setEduSection('aac')}
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus:outline-none ${
+                eduSection === 'aac'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+              aria-pressed={eduSection === 'aac'}
+            >
+              <span className="material-symbols-outlined text-[15px]">workspace_premium</span>
+              <span>Horas AAC (120h)</span>
+            </button>
+            <button
+              type="button"
+              id="btn-tab-edu-bolsas"
+              onClick={() => setEduSection('bolsas')}
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus:outline-none ${
+                eduSection === 'bolsas'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+              aria-pressed={eduSection === 'bolsas'}
+            >
+              <span className="material-symbols-outlined text-[15px]">account_balance</span>
+              <span>Dossiê Bolsas & Estágios</span>
+            </button>
           </div>
 
-          {/* Seletor Discreto e Elegante de Trilhas (Sem transformar em abas da sidebar) */}
-          <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle flex-shrink-0">
-            {tracks.map((t) => {
-              const isSelected = currentTrack === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  id={`track-selector-${t.id}`}
-                  onClick={() => handleTrackClick(t.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
-                    isSelected
-                      ? 'bg-surface text-text-primary font-semibold shadow-subtle border border-border/60'
-                      : 'text-text-muted hover:text-text-primary'
-                  }`}
-                  aria-pressed={isSelected}
-                >
-                  <span className="material-symbols-outlined text-[15px]">
-                    {t.icon}
-                  </span>
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2 text-[11px] font-mono text-text-muted">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#71DBD2] living-pulse" />
+            <span>Learning OS · 4 Pilares Integrados</span>
           </div>
         </div>
+
+        {/* 1A. CABEÇALHO DA TRILHA ATIVA (Apenas quando em Trilhas Acadêmicas) */}
+        {eduSection === 'trilhas' && (
+          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 border-b border-border/70 pb-5">
+            <div className="space-y-1">
+              <span className="text-[10px] font-mono font-medium tracking-widest uppercase text-text-muted">
+                {trackDef.domainLabel}
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+                {trackDef.name}
+              </h1>
+              <p className="text-[13px] text-text-secondary leading-relaxed max-w-2xl">
+                {trackDef.tagline}
+              </p>
+            </div>
+
+            {/* Seletor Discreto e Elegante de Trilhas (Sem transformar em abas da sidebar) */}
+            <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle flex-shrink-0">
+              {tracks.map((t) => {
+                const isSelected = currentTrack === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    id={`track-selector-${t.id}`}
+                    onClick={() => handleTrackClick(t.id)}
+                    className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                      isSelected
+                        ? 'bg-surface text-text-primary font-semibold shadow-subtle border border-border/60'
+                        : 'text-text-muted hover:text-text-primary'
+                    }`}
+                    aria-pressed={isSelected}
+                  >
+                    <span className="material-symbols-outlined text-[15px]">
+                      {t.icon}
+                    </span>
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 1B. SEÇÃO HORAS AAC (120H) */}
+        {eduSection === 'aac' && (
+          <div className="study-stage-enter">
+            <AacCalculatorView />
+          </div>
+        )}
+
+        {/* 1C. SEÇÃO DOSSIÊ BOLSAS & ESTÁGIOS */}
+        {eduSection === 'bolsas' && (
+          <div className="study-stage-enter">
+            <BolsasEstagiosView />
+          </div>
+        )}
 
         {/*
           Conteúdo dependente da trilha usa o carrossel direcional de travessia entre trilhas
           (ver DESIGN.md §5.1) — a troca de `key` só acontece depois da fase de saída
           (`handleTrackClick`), então o remount já nasce na fase "entering".
         */}
-        <div key={currentTrack} className={`${trackContentMotionClass} flex flex-col gap-8`}>
+        <div
+          key={currentTrack}
+          className={`${trackContentMotionClass} flex flex-col gap-8 ${
+            eduSection !== 'trilhas' ? 'hidden' : ''
+          }`}
+        >
         {/* ================= 2. CARTÃO DE PRÓXIMA AÇÃO OPERACIONAL (HERO DA TRILHA) ================= */}
         {/* ================= 2. CARTÃO DE PRÓXIMA AÇÃO OPERACIONAL (HERO DA TRILHA) ================= */}
         <div
@@ -331,16 +414,24 @@ export function EducationDashboard({
         (módulo→aulas), ENEM é planejamento temporal (cronograma) e Faculdade é organização
         acadêmica (disciplinas→conteúdo). Nenhuma trilha reaproveita a IA das outras.
       */}
-      <div key={`${currentTrack}-body`} className={trackContentMotionClass}>
+      <div key={`${currentTrack}-body`} className={`${trackContentMotionClass} ${eduSection !== 'trilhas' ? 'hidden' : ''}`}>
         {currentTrack === 'ingles' && <EnglishHub trackDef={trackDef} trackItems={trackItems} />}
         {currentTrack === 'vestibular' && (
-          <EnemHub
-            trackDef={trackDef}
-            trackItems={trackItems}
-            onStartStudy={() => onStartStudy(qaSimulateFailure)}
-          />
+          <div className="flex flex-col gap-8">
+            <EnemHub
+              trackDef={trackDef}
+              trackItems={trackItems}
+              onStartStudy={() => onStartStudy(qaSimulateFailure)}
+            />
+            <EnemStrategyHub onStartStudy={() => onStartStudy(qaSimulateFailure)} />
+          </div>
         )}
-        {currentTrack === 'faculdade' && <FaculdadeHub trackDef={trackDef} trackItems={trackItems} />}
+        {currentTrack === 'faculdade' && (
+          <div className="flex flex-col gap-8">
+            <FaculdadeHub trackDef={trackDef} trackItems={trackItems} />
+            <FaculdadeBlackboardView onStartStudy={() => onStartStudy(qaSimulateFailure)} />
+          </div>
+        )}
       </div>
 
       {/* ================= 4. CONTROLE DE QA/DESENVOLVEDOR (NUNCA RENDERIZADO SEM ?qa=1) ================= */}

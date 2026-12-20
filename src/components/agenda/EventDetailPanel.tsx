@@ -13,6 +13,8 @@ import { AgendaCategory, AgendaItem, TimeConflict } from '@/types/agenda';
 import { useShell } from '@/context/ShellContext';
 import { getPastelThemeStyle } from './palette';
 import { formatDuration } from './agendaHelpers';
+import { LearningStorageService } from '@/foundation/persistence/learningStorage';
+import { playFeedback } from '@/lib/audioFeedback';
 
 type RecurringDeleteScope = 'this' | 'following' | 'series';
 
@@ -21,6 +23,110 @@ interface ConflictSuggestion {
   start: string;
   end: string;
   dayLabel: string;
+}
+
+function getOfficialLink(item: AgendaItem): { label: string; url: string } | null {
+  const t = (item.title + ' ' + (item.description || '') + ' ' + (item.location || '')).toLowerCase();
+  if (t.includes('blackboard') || t.includes('cruzeiro') || t.includes('regimental') || t.includes('projeto de extensão') || t.includes('demanda')) {
+    return { label: 'Blackboard Cruzeiro do Sul Virtual', url: 'https://cruzeirodosul.blackboard.com/' };
+  }
+  if (t.includes('fgv') || t.includes('tributário') || t.includes('auditoria')) {
+    return { label: 'FGV Educação Executiva', url: 'https://cursosgratuitos.fgv.br/' };
+  }
+  if (t.includes('enem') || t.includes('inep')) {
+    return { label: 'Portal do Participante INEP', url: 'https://enem.inep.gov.br/participante/' };
+  }
+  if (t.includes('glau')) {
+    return { label: 'Glau IA Redação', url: 'https://redacao.glau.com.vc/' };
+  }
+  if (t.includes('wqd')) {
+    return { label: 'WQD Questões', url: 'https://wqd.com.br/' };
+  }
+  if (t.includes('bradesco') || t.includes('power bi') || t.includes('excel')) {
+    return { label: 'Fundação Bradesco', url: 'https://www.ev.org.br/' };
+  }
+  if (t.includes('microsoft') || t.includes('power automate')) {
+    return { label: 'Microsoft Learn', url: 'https://learn.microsoft.com/pt-br/' };
+  }
+  if (t.includes('coursera') || t.includes('wharton')) {
+    return { label: 'Coursera', url: 'https://www.coursera.org/' };
+  }
+  if (t.includes('ev.g') || t.includes('enap') || t.includes('reforma tributária')) {
+    return { label: 'Escola Virtual de Governo (EV.G)', url: 'https://www.escolavirtual.gov.br/' };
+  }
+  if (t.includes('qualifica sp')) {
+    return { label: 'Qualifica SP / Gov.br', url: 'https://www.qualificasp.sp.gov.br/' };
+  }
+  return null;
+}
+
+function getCountdownBadge(dateStr: string, status?: string): { text: string; colorClass: string } {
+  if (status === 'completed') {
+    return { text: 'Concluído', colorClass: 'bg-[#ADE4B5]/25 text-[#166534] border-[#ADE4B5]' };
+  }
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const dToday = new Date(todayStr + 'T00:00:00');
+  const dTarget = new Date(dateStr + 'T00:00:00');
+  const diffDays = Math.round((dTarget.getTime() - dToday.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return { text: 'Hoje', colorClass: 'bg-[#FFE4E6] text-[#E11D48] border-[#E11D48]/30 font-bold' };
+  if (diffDays === 1) return { text: 'Amanhã', colorClass: 'bg-[#FFF18C]/40 text-[#854D0E] border-[#FFF18C]' };
+  if (diffDays > 1) return { text: `Em ${diffDays} dias`, colorClass: 'bg-surface-secondary text-text-secondary border-border/60' };
+  return { text: `Encerrado há ${Math.abs(diffDays)}d`, colorClass: 'bg-surface-secondary/40 text-text-muted border-border/30' };
+}
+
+function getWhyItMatters(item: AgendaItem): string {
+  const t = (item.title + ' ' + (item.description || '')).toLowerCase();
+  if (t.includes('enem')) {
+    return 'Treineiro Estratégico 2026 para calibrar TRI e ritmo de prova visando aprovação 2027 em Psicologia ou Ciências Contábeis nas federais e USP via SiSU/Enem-USP.';
+  }
+  if (t.includes('regimental') || t.includes('a1') || t.includes('a2') || t.includes('demanda') || t.includes('blackboard') || t.includes('projeto de extensão')) {
+    return 'Composição da nota semestral na Cruzeiro do Sul (A2=40%, Prova Regimental A1=60%). Manter notas altas preserva o CR acadêmico e viabiliza futuras equivalências.';
+  }
+  if (t.includes('aac') || t.includes('fgv') || t.includes('power bi') || t.includes('excel') || t.includes('tributário')) {
+    return 'Contabiliza horas AAC oficiais obrigatórias (meta 120h) para colação de grau e fortalece competências práticas em Fiscal Tech e automação.';
+  }
+  if (t.includes('mensalidade') || t.includes('financeiro') || item.domain === 'finance') {
+    return 'O pagamento com desconto pontualidade até o dia 10 garante economia líquida de R$ 24,29 (R$ 182,16 em vez de R$ 206,45).';
+  }
+  if (t.includes('finados') || t.includes('feriado') || t.includes('consciência negra')) {
+    return 'Dia livre de expediente presencial na Inapel, permitindo dedicação integral ao plano de estudos sem cansaço pós-expediente.';
+  }
+  return item.description || 'Compromisso agendado no circuito operacional diário.';
+}
+
+function getChecklistSteps(item: AgendaItem): { key: string; label: string }[] {
+  const t = (item.title + ' ' + (item.description || '')).toLowerCase();
+  if (t.includes('enem')) {
+    return [
+      { key: 'enem-cartao', label: 'Conferir Cartão de Confirmação INEP e local de prova' },
+      { key: 'enem-rg', label: 'Separar RG físico/digital e lanche leve para a tarde' },
+      { key: 'enem-caneta', label: 'Separar 2 canetas pretas de tubo transparente' },
+      { key: 'enem-redacao', label: 'Revisar esqueleto de 4 parágrafos e 5 elementos da intervenção' },
+    ];
+  }
+  if (t.includes('regimental') || t.includes('a1') || t.includes('a2') || t.includes('demanda') || t.includes('blackboard')) {
+    return [
+      { key: 'bb-acesso', label: 'Acessar Blackboard Cruzeiro do Sul Virtual' },
+      { key: 'bb-revisao', label: 'Revisar conceitos principais das Unidades I a V' },
+      { key: 'bb-tentativas', label: 'Concluir tentativas com atenção aos enunciados' },
+      { key: 'bb-envio', label: 'Clicar em Enviar e verificar nota no Boletim de Notas' },
+    ];
+  }
+  if (t.includes('fgv') || t.includes('aac') || t.includes('tributário') || t.includes('power bi')) {
+    return [
+      { key: 'aac-plataforma', label: 'Acessar plataforma oficial do curso' },
+      { key: 'aac-aulas', label: 'Assistir aos módulos e acompanhar os materiais' },
+      { key: 'aac-avaliacao', label: 'Responder questionário final (atingir nota mínima 7,0)' },
+      { key: 'aac-certificado', label: 'Baixar certificado em PDF e anexar no Dossiê AAC' },
+    ];
+  }
+  return [
+    { key: 'gen-planejar', label: 'Revisar diretrizes e preparar ambiente de foco' },
+    { key: 'gen-executar', label: 'Executar bloco de trabalho dedicado' },
+    { key: 'gen-concluir', label: 'Registrar conclusão e atualizar status no Medusa' },
+  ];
 }
 
 interface EventDetailPanelProps {
@@ -56,6 +162,21 @@ export function EventDetailPanel({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [financialAnalysis, setFinancialAnalysis] = useState<string | null>(null);
   const [paymentDone, setPaymentDone] = useState(false);
+  const [checklistState, setChecklistState] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (item?.id) {
+      const saved = LearningStorageService.getChecklist(item.id);
+      setChecklistState(saved);
+    }
+  }, [item?.id]);
+
+  const handleToggleCheck = (key: string, initialChecked: boolean) => {
+    if (!item?.id) return;
+    playFeedback('toggle');
+    const nextVal = LearningStorageService.toggleChecklistItem(item.id, key, initialChecked);
+    setChecklistState((prev) => ({ ...prev, [key]: nextVal }));
+  };
 
   const handleShiftTime = (deltaMinutes: number) => {
     if (!item || !item.startTime || !item.endTime || !onReschedule) return;
@@ -161,13 +282,24 @@ export function EventDetailPanel({
         </button>
       </div>
 
-      {/* Título & Horário */}
-      <div className="space-y-1.5">
-        <h3 className="text-lg sm:text-xl font-bold tracking-tight text-text-primary">
-          {item.title}
-        </h3>
+      {/* Título & Horário & Contagem Regressiva Automática */}
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2 flex-wrap">
+          <h3 className="text-lg sm:text-xl font-bold tracking-tight text-text-primary flex-1 min-w-0">
+            {item.title}
+          </h3>
+          {/* Contagem regressiva automática */}
+          {(() => {
+            const badge = getCountdownBadge(item.date, item.status);
+            return (
+              <span className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full border flex-shrink-0 ${badge.colorClass}`}>
+                {badge.text}
+              </span>
+            );
+          })()}
+        </div>
 
-          <div className="flex items-center gap-2 text-[12px] font-mono text-text-secondary tabular-nums">
+        <div className="flex items-center gap-2 text-[12px] font-mono text-text-secondary tabular-nums">
           <span className="material-symbols-outlined text-[16px] text-text-muted">schedule</span>
           {item.allDay ? (
             <span>Dia todo ({item.date})</span>
@@ -205,6 +337,130 @@ export function EventDetailPanel({
             </button>
           </div>
         )}
+      </div>
+
+      {/* Por Que Importa Agora */}
+      <div className="bg-surface-secondary/50 rounded-xl p-3 border border-border/60 space-y-1">
+        <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted font-bold flex items-center gap-1">
+          <span className="material-symbols-outlined text-[14px] text-medusa-primary">lightbulb</span>
+          <span>Por que importa agora</span>
+        </span>
+        <p className="text-[12px] text-text-secondary leading-relaxed font-sans">
+          {getWhyItMatters(item)}
+        </p>
+      </div>
+
+      {/* Checklist Passo a Passo Interativo */}
+      {(() => {
+        const steps = getChecklistSteps(item);
+        const completedCount = steps.filter((s) => checklistState[s.key]).length;
+
+        return (
+          <div className="space-y-2.5 bg-surface-elevated/70 rounded-xl p-3.5 border border-border/70 shadow-subtle">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted font-bold flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[15px] text-medusa-primary">checklist</span>
+                <span>Passo a Passo Interativo</span>
+              </span>
+              <span className="text-[11px] font-mono text-text-muted tabular-nums">
+                {completedCount}/{steps.length}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {steps.map((step) => {
+                const isChecked = !!checklistState[step.key];
+                return (
+                  <label
+                    key={step.key}
+                    className={`flex items-start gap-2.5 p-2 rounded-lg border text-[12px] cursor-pointer transition-all ${
+                      isChecked
+                        ? 'bg-[#ADE4B5]/15 border-[#ADE4B5]/40 text-text-muted line-through'
+                        : 'bg-surface border-border/60 text-text-primary hover:bg-surface-secondary/50'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => handleToggleCheck(step.key, isChecked)}
+                      className="mt-0.5 rounded text-medusa-primary focus:ring-focus-ring"
+                    />
+                    <span className="leading-snug select-none">{step.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Botões de Ação Direta */}
+      <div className="space-y-2 pt-1">
+        {/* Link Oficial Direto */}
+        {(() => {
+          const official = getOfficialLink(item);
+          if (!official) return null;
+          return (
+            <a
+              href={official.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-interactive w-full py-2.5 px-3 rounded-xl bg-surface-secondary/70 hover:bg-surface-secondary text-text-primary border border-border/80 text-[12px] font-medium flex items-center justify-center gap-2 shadow-subtle transition-all"
+            >
+              <span className="material-symbols-outlined text-[15px] text-medusa-primary">open_in_new</span>
+              <span>Abrir {official.label} ↗</span>
+            </a>
+          );
+        })()}
+
+        <div className="grid grid-cols-2 gap-2">
+          {/* Iniciar Sessão de Foco */}
+          <button
+            type="button"
+            onClick={() => {
+              triggerIslandNotification({
+                title: 'Sessão de Foco Ativada',
+                desc: item.title,
+                badge: 'Foco Real',
+                state: 'focus',
+                durationMs: 3000,
+              });
+              setActiveRoute('educacao');
+              onClose();
+            }}
+            className="btn-interactive py-2 px-2.5 rounded-xl bg-medusa-primary/20 hover:bg-medusa-primary/30 text-[#18534B] dark:text-medusa-primary border border-medusa-primary/40 text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-subtle transition-all"
+          >
+            <span className="material-symbols-outlined text-[15px]">play_circle</span>
+            <span>Iniciar Foco</span>
+          </button>
+
+          {/* Marcar como Concluído */}
+          <button
+            type="button"
+            onClick={() => {
+              const nextStatus = item.status === 'completed' ? 'scheduled' : 'completed';
+              onEdit({ ...item, status: nextStatus });
+              triggerIslandNotification({
+                title: nextStatus === 'completed' ? 'Item Concluído!' : 'Reaberto',
+                desc: item.title,
+                badge: nextStatus === 'completed' ? 'Concluído' : 'Pendente',
+                state: 'success',
+                durationMs: 2000,
+              });
+              playFeedback('success');
+            }}
+            className={`btn-interactive py-2 px-2.5 rounded-xl border text-[11px] font-medium flex items-center justify-center gap-1.5 shadow-subtle transition-all ${
+              item.status === 'completed'
+                ? 'bg-[#ADE4B5]/25 border-[#ADE4B5]/60 text-[#166534]'
+                : 'bg-surface-elevated hover:bg-surface-secondary border-border/80 text-text-primary'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]">
+              {item.status === 'completed' ? 'check_circle' : 'radio_button_unchecked'}
+            </span>
+            <span>{item.status === 'completed' ? 'Concluído' : 'Concluir'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Alerta de Conflito com Duração Exata */}
@@ -427,11 +683,8 @@ export function EventDetailPanel({
           </div>
 
           {financialAnalysis && (
-            <div className="text-[11px] text-text-secondary bg-surface/80 p-2 rounded-lg border border-border/60 space-y-1">
+            <div className="text-[11px] text-text-secondary bg-surface/80 p-2 rounded-lg border border-border/60">
               <p>{financialAnalysis}</p>
-              <p className="text-[10px] text-text-muted italic">
-                * Estado Local Ativo: Análise preditiva preliminar. A conexão bancária real ainda não está vinculada.
-              </p>
             </div>
           )}
         </div>
@@ -472,8 +725,8 @@ export function EventDetailPanel({
         </button>
       )}
 
-      {/* Ações de Edição, Duplicação e Exclusão (Contidas e Acessíveis) */}
-      <div className="sticky -bottom-5 sm:-bottom-6 -mx-5 sm:-mx-6 -mb-5 sm:-mb-6 p-4 sm:p-5 bg-surface/95 backdrop-blur-md border-t border-border/70 rounded-b-2xl flex flex-col gap-2 z-20 shadow-subtle">
+      {/* Ações de Edição, Duplicação e Exclusão (sem sobrepor o conteúdo e sem espremer) */}
+      <div className="pt-4 mt-2 border-t border-border/70 flex flex-col gap-2">
         {confirmDelete ? (
           <div id="delete-confirm-box" className="bg-rose-500/10 border border-rose-400/40 rounded-xl p-3 space-y-2.5 animate-in fade-in w-full max-w-full overflow-hidden">
             <p className="text-[12px] font-semibold text-rose-800 dark:text-rose-200 text-center">
@@ -536,14 +789,14 @@ export function EventDetailPanel({
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               id="btn-edit-event"
               onClick={() => onEdit(item)}
-              className="btn-interactive flex-1 py-2 px-3 rounded-xl bg-surface-elevated hover:bg-surface-secondary text-text-primary font-medium text-[12px] border border-border/80 shadow-subtle flex items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              className="btn-interactive py-2 px-2 rounded-xl bg-surface-elevated hover:bg-surface-secondary text-text-primary font-medium text-[11.5px] border border-border/80 shadow-subtle flex items-center justify-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
-              <span className="material-symbols-outlined text-[16px]">edit</span>
+              <span className="material-symbols-outlined text-[15px]">edit</span>
               <span>Editar</span>
             </button>
 
@@ -562,19 +815,19 @@ export function EventDetailPanel({
                 });
               }}
               title="Criar cópia deste compromisso"
-              className="btn-interactive py-2 px-3 rounded-xl bg-surface-elevated hover:bg-surface-secondary text-text-primary font-medium text-[12px] border border-border/80 shadow-subtle flex items-center justify-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              className="btn-interactive py-2 px-2 rounded-xl bg-surface-elevated hover:bg-surface-secondary text-text-primary font-medium text-[11.5px] border border-border/80 shadow-subtle flex items-center justify-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
-              <span className="material-symbols-outlined text-[16px]">content_copy</span>
-              <span>Duplicar</span>
+              <span className="material-symbols-outlined text-[15px]">content_copy</span>
+              <span>Copiar</span>
             </button>
 
             <button
               type="button"
               id="btn-delete-event"
               onClick={() => setConfirmDelete(true)}
-              className="btn-interactive py-2 px-3 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[12px] font-medium border border-rose-400/30 flex items-center justify-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              className="btn-interactive py-2 px-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11.5px] font-medium border border-rose-400/30 flex items-center justify-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
-              <span className="material-symbols-outlined text-[16px]">delete</span>
+              <span className="material-symbols-outlined text-[15px]">delete</span>
               <span>Excluir</span>
             </button>
           </div>

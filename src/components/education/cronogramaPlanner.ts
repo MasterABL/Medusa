@@ -896,12 +896,18 @@ export function gerarBlocosAgendaSemana(
 
   const blocos: BlocoAgendaCronograma[] = [];
   disciplinasComHoras.forEach((a, i) => {
-    const durationMinutes = Math.min(180, Math.max(30, Math.round(a.horasSemana * 60)));
+    const baseDuration = Math.min(180, Math.max(30, Math.round(a.horasSemana * 60)));
     // tenta o dia "dele" no rodízio e, se não couber, os seguintes
     for (let k = 0; k < datas.length; k += 1) {
       const alvo = datas[(i + k) % datas.length];
       const lista = ocupadosPorData.get(alvo.data) ?? [];
-      const inicio = primeiroEncaixe(lista, Math.max(pico, alvo.minimoMin), durationMinutes, folga);
+      let durationMinutes = baseDuration;
+      let inicio = primeiroEncaixe(lista, Math.max(pico, alvo.minimoMin), durationMinutes, folga);
+      // Se for hoje e estiver tarde, mas ainda sobra tempo viável (>= 30 min) antes de 23:00, ajusta a duração para encaixar
+      if (inicio === undefined && alvo.minimoMin > 0 && FIM_DIA - alvo.minimoMin >= 30) {
+        durationMinutes = Math.min(baseDuration, Math.max(30, FIM_DIA - alvo.minimoMin - folga));
+        inicio = primeiroEncaixe(lista, alvo.minimoMin, durationMinutes, folga);
+      }
       if (inicio === undefined) continue;
       const fim = inicio + durationMinutes;
       lista.push({ s: inicio, e: fim });

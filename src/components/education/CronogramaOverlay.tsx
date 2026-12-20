@@ -101,7 +101,7 @@ export function CronogramaOverlay({ onStartStudy }: CronogramaOverlayProps) {
         aria-label="Cronograma do ENEM"
         aria-hidden={!isCronogramaOverlayOpen}
         className={`fixed inset-y-0 right-0 w-full sm:w-[640px] max-w-full bg-surface border-l border-border/80 shadow-2xl z-50 flex flex-col panel-transition ${
-          isCronogramaOverlayOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
+          isCronogramaOverlayOpen ? 'translate-x-0 visible' : 'translate-x-full pointer-events-none invisible'
         }`}
       >
         <div className="p-4 border-b border-border/70 flex items-center justify-between bg-surface-secondary/40 flex-shrink-0">

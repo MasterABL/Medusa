@@ -9,6 +9,7 @@ import { useEscapeKey } from '@/lib/useEscapeKey';
 import { getTrackAccent } from './trackAccent';
 import { playFeedback } from '@/lib/audioFeedback';
 import { AnimatedIcon } from '@/components/ui/AnimatedIcon';
+import { LearningStorageService } from '@/foundation/persistence/learningStorage';
 
 interface StudyModeViewProps {
   trackDef: TrackDefinition;
@@ -56,6 +57,29 @@ export function StudyModeView({
   const [showInterruptConfirm, setShowInterruptConfirm] = useState(false);
   useEscapeKey(showInterruptConfirm, () => setShowInterruptConfirm(false));
   const duration = lesson.actualDurationSeconds;
+
+  // Supabase/Local Focus Session Tracking
+  const wasPlayingRef = React.useRef(isPlaying);
+
+  React.useEffect(() => {
+    LearningStorageService.startFocusSession({
+      track: trackDef.id,
+      topic: lesson.topic,
+      discipline: lesson.discipline,
+      targetDurationSeconds: lesson.actualDurationSeconds,
+    });
+  }, [trackDef.id, lesson.topic, lesson.discipline, lesson.actualDurationSeconds]);
+
+  React.useEffect(() => {
+    if (wasPlayingRef.current !== isPlaying) {
+      if (!isPlaying) {
+        LearningStorageService.pauseFocusSession();
+      } else {
+        LearningStorageService.resumeFocusSession();
+      }
+      wasPlayingRef.current = isPlaying;
+    }
+  }, [isPlaying]);
   const [playbackSpeed, setPlaybackSpeed] = useState<1 | 1.25 | 1.5>(1);
   const [activeTab, setActiveTab] = useState<'summary' | 'notes' | 'vocabulary'>('summary');
   // As 3 trilhas: controla a COMPOSIÇÃO da tela da aula — quanto espaço o palco ocupa e se a
@@ -237,7 +261,10 @@ export function StudyModeView({
           <button
             type="button"
             id="btn-complete-lesson-trigger"
-            onClick={onCompleteLesson}
+            onClick={() => {
+              LearningStorageService.completeFocusSession();
+              onCompleteLesson();
+            }}
             className="btn-interactive group bg-medusa-primary hover:opacity-95 text-[#1C2420] px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
           >
             <span>Concluir Aula</span>
@@ -871,6 +898,7 @@ export function StudyModeView({
                   type="button"
                   id="btn-interrupt-confirm"
                   onClick={() => {
+                    LearningStorageService.pauseFocusSession();
                     playFeedback('close');
                     onInterruptLesson(currentTime, lessonViewMode);
                   }}

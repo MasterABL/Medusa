@@ -21,6 +21,8 @@ import { WeekView } from './WeekView';
 import { MonthView } from './MonthView';
 import { ListView } from './ListView';
 import { EventDetailPanel } from './EventDetailPanel';
+import { AgendaContextSummary } from './AgendaContextSummary';
+import { DayOverviewView } from '@/components/hoje/DayOverviewView';
 import { EventFormDrawer } from './EventFormDrawer';
 import { CategoryModal } from './CategoryModal';
 import {
@@ -69,6 +71,7 @@ export function AgendaContainer() {
   } = useAgenda();
 
   const { triggerIslandNotification } = useShell();
+  const [daySubMode, setDaySubMode] = React.useState<'visao_do_dia' | 'grade'>('visao_do_dia');
 
   // Auto-dismiss do Toast de Desfazer após 6 segundos
   useEffect(() => {
@@ -295,34 +298,76 @@ export function AgendaContainer() {
         onOpenCategoryModal={() => setCategoryModalOpen(true)}
       />
 
-      {/* 2. Barra de Filtros por Domínio */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <AgendaFilters
-          selectedDomain={selectedDomainFilter}
-          onSelectDomain={setSelectedDomainFilter}
-          countsByDomain={countsByDomain}
-        />
-      </div>
-
-      {/* 3. Área Principal de Visualização + Painel Lateral de Detalhes */}
+      {/* 2. Área Principal de Visualização + Painel Lateral de Detalhes (toolbar única sem linhas vazias) */}
       <div className="flex flex-col lg:flex-row gap-6 items-start w-full">
-        {/* Core View Selecionada — região com chave por viewMode para retrigerar a
-            animação de entrada já existente (.study-stage-enter) a cada troca de modo,
-            em vez de um swap instantâneo sem transição (mesmo padrão do track-switch
-            de Educação, nenhum token/motion novo). */}
-        <div key={viewMode} className="flex-1 w-full min-w-0 study-stage-enter">
+        <div key={viewMode} className="flex-1 w-full min-w-0 study-stage-enter flex flex-col gap-4">
+          {/* Toolbar compacta única: Resumo/Grade + Filtros na MESMA linha (zero espaço morto) */}
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            {viewMode === 'dia' && (
+              <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle shrink-0">
+                <button
+                  type="button"
+                  id="btn-day-submode-overview"
+                  onClick={() => setDaySubMode('visao_do_dia')}
+                  className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 ${
+                    daySubMode === 'visao_do_dia'
+                      ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
+                      : 'text-text-muted hover:text-text-primary'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[15px]">wb_sunny</span>
+                  <span>Resumo</span>
+                </button>
+                <button
+                  type="button"
+                  id="btn-day-submode-grid"
+                  onClick={() => setDaySubMode('grade')}
+                  className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 ${
+                    daySubMode === 'grade'
+                      ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
+                      : 'text-text-muted hover:text-text-primary'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[15px]">view_timeline</span>
+                  <span>Grade</span>
+                </button>
+              </div>
+            )}
+
+            <div className={viewMode === 'dia' ? 'flex-1 min-w-[140px] flex justify-end' : 'w-full'}>
+              <AgendaFilters
+                selectedDomain={selectedDomainFilter}
+                onSelectDomain={setSelectedDomainFilter}
+                countsByDomain={countsByDomain}
+              />
+            </div>
+          </div>
+
           {viewMode === 'dia' && (
-            <DayView
-              currentDate={currentDate}
-              items={filteredItems}
-              categories={categories}
-              selectedItemId={selectedItemId}
-              onSelectItem={(it) => setSelectedItemId(it.id)}
-              onDoubleClickItem={handleOpenEdit}
-              onContextMenu={(it) => setSelectedItemId(it.id)}
-              onRescheduleItem={handleReschedule}
-              onSelectSlot={openAddDrawerWithSlot}
-            />
+            <div className="flex flex-col gap-4">
+              {daySubMode === 'visao_do_dia' ? (
+                <DayOverviewView
+                  initialDateStr={formatDateISO(currentDate)}
+                  onSelectDate={(newDateStr) => {
+                    const [y, m, d] = newDateStr.split('-').map(Number);
+                    setCurrentDate(new Date(y, m - 1, d));
+                  }}
+                  onOpenItemDetail={(item) => setSelectedItemId(item.id)}
+                />
+              ) : (
+                <DayView
+                  currentDate={currentDate}
+                  items={filteredItems}
+                  categories={categories}
+                  selectedItemId={selectedItemId}
+                  onSelectItem={(it) => setSelectedItemId(it.id)}
+                  onDoubleClickItem={handleOpenEdit}
+                  onContextMenu={(it) => setSelectedItemId(it.id)}
+                  onRescheduleItem={handleReschedule}
+                  onSelectSlot={openAddDrawerWithSlot}
+                />
+              )}
+            </div>
           )}
 
           {viewMode === 'semana' && (
@@ -347,7 +392,7 @@ export function AgendaContainer() {
               categories={categories}
               onSelectDate={(date) => {
                 setCurrentDate(date);
-                setViewMode('dia');
+                setSelectedItemId(null);
               }}
               onSelectItem={(it) => setSelectedItemId(it.id)}
             />
@@ -367,8 +412,8 @@ export function AgendaContainer() {
           )}
         </div>
 
-        {/* Painel de Detalhes do Item Selecionado (Desktop Lateral, Mobile abaixo) */}
-        {selectedItem && (
+        {/* Painel de Detalhes do Item Selecionado ou Resumo Lateral da Data no Mês */}
+        {selectedItem ? (
           <div className="w-full lg:w-80 flex-shrink-0">
             <EventDetailPanel
               item={selectedItem}
@@ -384,7 +429,21 @@ export function AgendaContainer() {
               onApplySuggestion={handleApplySuggestion}
             />
           </div>
-        )}
+        ) : viewMode === 'mes' ? (
+          <div className="w-full lg:w-80 flex-shrink-0 animate-in fade-in duration-200">
+            <div className="bg-surface rounded-2xl border border-border/80 p-5 shadow-calm">
+              <AgendaContextSummary
+                currentDate={currentDate}
+                items={expandedItems}
+                onGoToToday={goToToday}
+                onOpenDayView={() => {
+                  setViewMode('dia');
+                  setDaySubMode('visao_do_dia');
+                }}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* 4. Drawer de Criação e Edição */}

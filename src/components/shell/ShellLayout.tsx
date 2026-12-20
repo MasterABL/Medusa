@@ -7,6 +7,7 @@ import { Header } from './Header';
 import { ContextPanel } from './ContextPanel';
 import { CommandModal } from './CommandModal';
 import { MobileIsland } from './MobileIsland';
+import { GuiaMascotCompanion } from '@/components/conselho/GuiaMascotCompanion';
 
 export function ShellLayout({ children }: { children: React.ReactNode }) {
   const { geometry } = useShell();
@@ -31,6 +32,8 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
           <div className="w-full flex md:hidden justify-center pt-2.5 pb-1 px-4 z-20" id="mobile-island-wrapper">
             <MobileIsland />
           </div>
+          {/* Mascote residente da guia ativa (1 por guia, zero overlay flutuante) */}
+          <GuiaMascotCompanion />
           {children}
         </div>
       </div>

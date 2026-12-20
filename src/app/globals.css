@@ -1093,3 +1093,117 @@ html.theme-transitioning *::after {
 .safe-pb {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* Remove barras de rolagem cinzas clássicas em todo o site (mantém rolagem por roda/toque) */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Animações dos Mascotes Pastéis 3D (estilo Duolingo + Rive) e Copo de Água */
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mascotBlink 4.6s ease-in-out infinite;
+  }
+  .mascot-idle-float {
+    animation: mascotIdleFloat 4.8s ease-in-out infinite;
+  }
+  .mascot-body-breathe {
+    animation: mascotBodyBreathe 5.2s ease-in-out infinite;
+    transform-origin: center bottom;
+  }
+  .mascot-speaking {
+    animation: mascotTalk 0.52s ease-in-out infinite;
+  }
+  .mascot-happy {
+    animation: mascotHappyBounce 0.72s cubic-bezier(0.22, 1.35, 0.36, 1) 1;
+  }
+  .mascot-celebrate {
+    animation: mascotCelebrateJump 0.85s cubic-bezier(0.22, 1.4, 0.36, 1) 1;
+  }
+  .mascot-thinking {
+    animation: mascotThinkSway 2.1s ease-in-out infinite;
+  }
+  .mascot-alert {
+    animation: mascotAlertWiggle 0.6s ease-in-out 2;
+  }
+  .mascot-confetti-dot {
+    animation: mascotConfettiPop 0.9s ease-out forwards;
+  }
+  .water-wave-slide {
+    animation: waterWaveSlide 3.6s linear infinite;
+  }
+  .water-bubble-rise {
+    animation: waterBubbleRise 1.4s ease-out forwards;
+  }
+}
+
+@keyframes mascotBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+
+@keyframes mascotIdleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+
+@keyframes mascotBodyBreathe {
+  0%, 100% { transform: scale(1.12, 1.12); }
+  50% { transform: scale(1.145, 1.105); }
+}
+
+@keyframes mascotTalk {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-4px) scale(1.04, 0.97); }
+  75% { transform: translateY(-1px) scale(0.98, 1.03); }
+}
+
+@keyframes mascotHappyBounce {
+  0% { transform: scale(1); }
+  35% { transform: translateY(-7px) scale(1.08, 0.94); }
+  65% { transform: translateY(0) scale(0.96, 1.05); }
+  100% { transform: scale(1); }
+}
+
+@keyframes mascotCelebrateJump {
+  0% { transform: translateY(0) rotate(0deg) scale(1); }
+  25% { transform: translateY(-10px) rotate(-5deg) scale(1.1, 0.92); }
+  55% { transform: translateY(-5px) rotate(5deg) scale(1.04, 1.04); }
+  80% { transform: translateY(1px) rotate(-2deg) scale(0.97, 1.03); }
+  100% { transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+@keyframes mascotThinkSway {
+  0%, 100% { transform: rotate(-2.5deg) translateY(0); }
+  50% { transform: rotate(2.5deg) translateY(-2px); }
+}
+
+@keyframes mascotAlertWiggle {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px) rotate(-3deg); }
+  75% { transform: translateX(3px) rotate(3deg); }
+}
+
+@keyframes mascotConfettiPop {
+  0% { opacity: 0; transform: scale(0.3) translateY(8px); }
+  30% { opacity: 1; transform: scale(1.15) translateY(-8px); }
+  100% { opacity: 0; transform: scale(0.6) translateY(-20px); }
+}
+
+@keyframes waterWaveSlide {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes waterBubbleRise {
+  0% { opacity: 0.9; transform: translateY(0) scale(0.8); }
+  100% { opacity: 0; transform: translateY(-28px) scale(1.25); }
+}

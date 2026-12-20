@@ -86,15 +86,38 @@ interface AgendaContextType {
 
 const AgendaContext = createContext<AgendaContextType | undefined>(undefined);
 
+function normalizeAgendaKey(it: AgendaItem): string {
+  const cleanTitle = (it.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return `${it.date || ''}|${it.startTime || ''}|${cleanTitle}`;
+}
+
+function deduplicateAgendaItems(list: AgendaItem[]): AgendaItem[] {
+  const seenIds = new Set<string>();
+  const seenKeys = new Set<string>();
+  const out: AgendaItem[] = [];
+  for (const it of list) {
+    if (!it || !it.id) continue;
+    const key = normalizeAgendaKey(it);
+    if (seenIds.has(it.id) || seenKeys.has(key)) continue;
+    seenIds.add(it.id);
+    seenKeys.add(key);
+    out.push(it);
+  }
+  return out;
+}
+
 export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<AgendaItem[]>(() => {
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem('medusa-agenda-items');
-        if (saved) return JSON.parse(saved);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return deduplicateAgendaItems(parsed);
+        }
         // Primeiro acesso: Agenda vazia de verdade. Os itens de exemplo só entram no modo
         // demonstração (?demo=1) — antes eles viravam "compromissos" na Hoje e nos lembretes.
-        if (readDemoMode()) return getInitialAgendaItems();
+        if (readDemoMode()) return deduplicateAgendaItems(getInitialAgendaItems());
       } catch {}
     }
     return [];
@@ -584,7 +607,10 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const addExternalItem = useCallback(
     (item: AgendaItem) => {
       setItems((prev) => {
-        if (prev.some((it) => it.id === item.id)) return prev;
+        const key = normalizeAgendaKey(item);
+        if (prev.some((it) => it.id === item.id || normalizeAgendaKey(it) === key)) {
+          return prev;
+        }
         const category = categories.find((c) => c.id === item.categoryId) ?? categories.find((c) => c.domain === item.domain) ?? categories[0];
         return [{ ...item, categoryId: category?.id ?? item.categoryId, colorId: category?.colorId ?? item.colorId }, ...prev];
       });

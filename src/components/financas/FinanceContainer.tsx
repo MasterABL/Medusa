@@ -15,7 +15,7 @@ import {
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { usePersonalOS } from '@/context/PersonalOSContext';
-import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
+import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 
 type FinanceSubView = 'equilibrio' | 'contas-cartoes' | 'transacoes' | 'metas' | 'anomalias';
 
@@ -106,46 +106,35 @@ export function FinanceContainer() {
       className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
       aria-label="Comando Financeiro Pessoal"
     >
-      {/* 1. CABEÇALHO CONTEXTUAL + NAVEGAÇÃO INTERNA DO DOMÍNIO */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border/60 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#71DBD2] animate-pulse" aria-hidden="true" />
-            <span className="text-[11px] font-mono tracking-wider uppercase text-text-muted">
-              Finanças Pessoais · Comando de Caixa
-            </span>
-            <span className="text-text-muted/40">•</span>
-            <ProvenanceBadge kind="fixture" detail="sem banco conectado (Open Finance bloqueado)" />
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-            {subView === 'equilibrio'
-              ? 'Fluxo, Equilíbrio & Decisão'
-              : subView === 'contas-cartoes'
-              ? 'Contas Bancárias & Cartões'
-              : subView === 'transacoes'
-              ? 'Transações & Movimentos'
-              : subView === 'metas'
-              ? 'Metas & Planejamento'
-              : 'Anomalias & Proteção Guardian'}
-          </h1>
-        </div>
+      {/* Cabeçalho limpo + subnav que adapta sem cortar em 720px/390px */}
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-4">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+          {subView === 'equilibrio'
+            ? 'Finanças'
+            : subView === 'contas-cartoes'
+            ? 'Contas e Cartões'
+            : subView === 'transacoes'
+            ? 'Transações'
+            : subView === 'metas'
+            ? 'Metas'
+            : 'Proteção'}
+        </h1>
 
-        {/* Subnav interna de Finanças */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle overflow-x-auto self-start sm:self-auto">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
           <button
             type="button"
             onClick={() => {
               setSubView('equilibrio');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'equilibrio'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">balance</span>
-            <span>Equilíbrio</span>
+            <span className="material-symbols-outlined text-[15px]">balance</span>
+            <span>Visão Geral</span>
           </button>
 
           <button
@@ -154,14 +143,14 @@ export function FinanceContainer() {
               setSubView('contas-cartoes');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'contas-cartoes'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">account_balance</span>
-            <span>Contas &amp; Cartões</span>
+            <span className="material-symbols-outlined text-[15px]">account_balance</span>
+            <span>Contas</span>
           </button>
 
           <button
@@ -170,13 +159,13 @@ export function FinanceContainer() {
               setSubView('transacoes');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'transacoes'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">receipt_long</span>
+            <span className="material-symbols-outlined text-[15px]">receipt_long</span>
             <span>Transações</span>
           </button>
 
@@ -186,13 +175,13 @@ export function FinanceContainer() {
               setSubView('metas');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'metas'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">savings</span>
+            <span className="material-symbols-outlined text-[15px]">savings</span>
             <span>Metas</span>
           </button>
 
@@ -202,14 +191,14 @@ export function FinanceContainer() {
               setSubView('anomalias');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'anomalias'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">shield</span>
-            <span>Anomalias</span>
+            <span className="material-symbols-outlined text-[15px]">shield</span>
+            <span>Alertas</span>
             {!(anomaliaResolvida || !!os.disputeFor('anom-1')) && (
               <span className="w-2 h-2 rounded-full bg-[#C45B5B]" />
             )}
@@ -217,11 +206,10 @@ export function FinanceContainer() {
         </div>
       </header>
 
-      {/* ========================================================= */}
-      {/* SUBVIEW 1: EQUILÍBRIO (HOME OFICIAL DE FINANÇAS)          */}
-      {/* ========================================================= */}
+      {/* Decisões & Metas Reais (Reserva 2027, Smart Fit, TIM -> Claro, CLT fev/2027) */}
       {subView === 'equilibrio' && (
-        <div className="flex flex-col gap-8 animate-in fade-in duration-200">
+        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
+          <FinanceRealDecisionsPanel />
           {/* COMPOSIÇÃO ÚNICA: QUANTO TENHO? -> COMPROMETIDO vs LIVRE -> SIMULADOR */}
           <section
             aria-label="Equilíbrio Financeiro Central"

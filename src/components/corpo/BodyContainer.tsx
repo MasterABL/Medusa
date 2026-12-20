@@ -250,60 +250,35 @@ export function BodyContainer() {
       className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
       aria-label="Corpo · Evolução & Sessão Cinética"
     >
-      {/* 1. CABEÇALHO CONTEXTUAL + NAVEGAÇÃO INTERNA DO DOMÍNIO */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border/60 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#ADE4B5] animate-pulse" aria-hidden="true" />
-            <span className="text-[11px] font-mono tracking-wider uppercase text-text-muted">
-              Corpo &amp; Movimento · Sistema de Saúde
-            </span>
-            <span className="text-text-muted/40">•</span>
-            <span className="text-[11px] font-mono text-text-secondary">
-              Prontidão: {CORPO_DATA.readiness.score}/100
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-            {subView === 'evolucao'
-              ? 'Evolução, Força & Carga'
-              : subView === 'treino'
-              ? 'Bancada Cinética de Treino'
-              : subView === 'prontidao'
-              ? 'Prontidão Fisiológica & Sono'
-              : subView === 'rotinas'
-              ? 'Fichas & Histórico de Sessões'
-              : 'Composição Corporal & Medidas'}
-          </h1>
-          <ProvenanceBadge
-            kind={subView === 'treino' ? (demo ? 'fixture' : 'partial') : subView === 'rotinas' ? 'partial' : 'fixture'}
-            detail={
-              subView === 'treino'
-                ? demo
-                  ? 'treino de exemplo · nada é salvo'
-                  : 'ficha de exemplo · séries registradas são salvas'
-                : subView === 'rotinas'
-                ? 'fichas de exemplo · sessões salvas aparecem no histórico'
-                : 'números de exemplo · sem sensor/integração conectada'
-            }
-          />
-        </div>
+      {/* Cabeçalho limpo + subnav que adapta sem cortar em 720px/390px */}
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-4">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+          {subView === 'evolucao'
+            ? 'Corpo e Ritmo'
+            : subView === 'treino'
+            ? 'Treino'
+            : subView === 'prontidao'
+            ? 'Energia e Sono'
+            : subView === 'rotinas'
+            ? 'Rotinas'
+            : 'Medidas'}
+        </h1>
 
-        {/* Subnav interna de Corpo */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle overflow-x-auto self-start sm:self-auto">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
           <button
             type="button"
             onClick={() => {
               setSubView('evolucao');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'evolucao'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">trending_up</span>
-            <span>Evolução</span>
+            <span className="material-symbols-outlined text-[15px]">trending_up</span>
+            <span>Visão</span>
           </button>
 
           <button
@@ -312,14 +287,14 @@ export function BodyContainer() {
               setSubView('treino');
               playFeedback('press');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-[12px] font-mono font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'treino'
-                ? 'bg-[#ADE4B5] text-[#1C2420] shadow-subtle'
-                : 'bg-surface text-text-primary hover:bg-surface-secondary'
+                ? 'bg-[#ADE4B5] text-[#1C2420] font-semibold shadow-subtle'
+                : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">fitness_center</span>
-            <span>Modo Treino</span>
+            <span className="material-symbols-outlined text-[15px]">fitness_center</span>
+            <span>Treino</span>
           </button>
 
           <button
@@ -328,9 +303,9 @@ export function BodyContainer() {
               setSubView('prontidao');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'prontidao'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >

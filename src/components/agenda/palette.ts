@@ -252,6 +252,60 @@ export const PASTEL_PALETTE: PastelColorDefinition[] = [
       dark: { bg: '#1E1C23', border: '#393644', text: '#E5E3EB', accent: '#88849D', subtle: '#17161B' },
     },
   },
+  {
+    id: 'ciano_tech',
+    name: 'Ciano Suave (AAC / Fiscal Tech)',
+    swatch: '#71DBD2',
+    themes: {
+      light: { bg: '#EBFBF9', border: '#A6ECE6', text: '#155B54', accent: '#71DBD2', subtle: '#F2FCFB' },
+      dark: { bg: '#132826', border: '#1E4B46', text: '#A2EFE8', accent: '#71DBD2', subtle: '#0E1E1C' },
+    },
+  },
+  {
+    id: 'verde_salvia',
+    name: 'Verde Sálvia (ENEM / Progresso)',
+    swatch: '#ADE4B5',
+    themes: {
+      light: { bg: '#F2FAF4', border: '#C5ECD0', text: '#215A2B', accent: '#ADE4B5', subtle: '#F7FCF8' },
+      dark: { bg: '#152B1B', border: '#254E31', text: '#C7F1CE', accent: '#ADE4B5', subtle: '#0F2014' },
+    },
+  },
+  {
+    id: 'ambar_suave',
+    name: 'Âmbar Suave (Atenção / Simulados)',
+    swatch: '#FFF18C',
+    themes: {
+      light: { bg: '#FFFEF0', border: '#FDF3A8', text: '#7A6B0A', accent: '#FFF18C', subtle: '#FFFEEA' },
+      dark: { bg: '#2B270C', border: '#544D17', text: '#FFF4A8', accent: '#FFF18C', subtle: '#211E09' },
+    },
+  },
+  {
+    id: 'rosa_fatal',
+    name: 'Rosa Suave (Provas Oficiais & Prazos Fatais)',
+    swatch: '#FFE4E6',
+    themes: {
+      light: { bg: '#FFF1F2', border: '#FECDD3', text: '#9F1239', accent: '#E11D48', subtle: '#FFF5F6' },
+      dark: { bg: '#331219', border: '#601A29', text: '#FECDD3', accent: '#E11D48', subtle: '#250B12' },
+    },
+  },
+  {
+    id: 'azul_cruzeiro',
+    name: 'Azul Suave (Faculdade Cruzeiro do Sul)',
+    swatch: '#E0F2FE',
+    themes: {
+      light: { bg: '#F0F9FF', border: '#BAE6FD', text: '#0369A1', accent: '#0284C7', subtle: '#F5FBFF' },
+      dark: { bg: '#102230', border: '#1C3E57', text: '#BAE6FD', accent: '#0284C7', subtle: '#0C1924' },
+    },
+  },
+  {
+    id: 'lavanda_bolsas',
+    name: 'Lavanda Suave (Vestibulares & Bolsas CEBAS)',
+    swatch: '#F3E8FF',
+    themes: {
+      light: { bg: '#FAF5FF', border: '#E9D5FF', text: '#7E22CE', accent: '#9333EA', subtle: '#FCF8FF' },
+      dark: { bg: '#251535', border: '#482467', text: '#E9D5FF', accent: '#9333EA', subtle: '#1C1029' },
+    },
+  },
 ];
 
 /**

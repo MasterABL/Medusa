@@ -24,14 +24,16 @@ interface AgendaContextSummaryProps {
   currentDate: Date;
   items: AgendaItem[];
   onGoToToday: () => void;
+  onOpenDayView?: () => void;
 }
 
 export function AgendaContextSummary({
   currentDate,
   items,
   onGoToToday,
+  onOpenDayView,
 }: AgendaContextSummaryProps) {
-  const { setContextOpen } = useShell();
+  const { setContextOpen, setActiveRoute } = useShell();
 
   const todayStr = formatDateISO(new Date());
   const activeDateStr = formatDateISO(currentDate);
@@ -106,6 +108,22 @@ export function AgendaContextSummary({
         <div className="text-xl font-bold tracking-tight text-text-primary capitalize">
           {formatPeriodLabel(currentDate, 'dia')}
         </div>
+
+        <button
+          type="button"
+          id="btn-open-day-overview"
+          onClick={() => {
+            if (onOpenDayView) {
+              onOpenDayView();
+            } else {
+              setActiveRoute('hoje');
+            }
+          }}
+          className="w-full mt-2 py-2 px-3 rounded-xl bg-medusa-primary/10 hover:bg-medusa-primary/20 text-[#18534B] dark:text-medusa-primary border border-medusa-primary/30 text-[12px] font-mono font-semibold flex items-center justify-center gap-1.5 transition-all shadow-subtle"
+        >
+          <span className="material-symbols-outlined text-[15px]">wb_sunny</span>
+          <span>☀️ Abrir na Visão do Dia</span>
+        </button>
 
         {!isToday && (
           <button

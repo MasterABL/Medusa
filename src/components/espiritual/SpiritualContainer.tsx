@@ -230,60 +230,34 @@ export function SpiritualContainer() {
       }`}
       aria-label="Escritura Viva · Vida Espiritual"
     >
-      {/* 1. CABEÇALHO CONTEXTUAL + NAVEGAÇÃO INTERNA DO DOMÍNIO */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border/40 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                subView === 'oracao' ? 'bg-[#ADE4B5] animate-pulse' : 'bg-[#71DBD2]'
-              }`}
-              aria-hidden="true"
-            />
-            <span className="text-[11px] font-mono tracking-wider uppercase opacity-75">
-              Escritura Viva · Prática Espiritual
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-            {subView === 'escritura'
-              ? passage.reference
-              : subView === 'planos'
-              ? 'Planos de Leitura Contínua'
-              : subView === 'memoria'
-              ? 'Memória Bíblica & Retenção'
-              : subView === 'oracao'
-              ? 'Oração Contemplativa & Silêncio'
-              : 'Diário de Gratidão & Paz'}
-          </h1>
-          <ProvenanceBadge
-            kind={subView === 'gratidao' ? (gratitudeEntries.some((e) => !e.isExample) ? 'real' : 'empty') : 'fixture'}
-            detail={
-              subView === 'gratidao'
-                ? 'registros salvos neste aparelho'
-                : subView === 'memoria'
-                ? 'versículos de exemplo · revisões salvas'
-                : subView === 'oracao'
-                ? 'intenções de exemplo · oração registrada é salva'
-                : 'passagens e planos de exemplo'
-            }
-          />
-        </div>
+      {/* Cabeçalho limpo + subnav que adapta sem cortar em 720px/390px */}
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-4">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+          {subView === 'escritura'
+            ? passage.reference
+            : subView === 'planos'
+            ? 'Planos de Leitura'
+            : subView === 'memoria'
+            ? 'Memória Bíblica'
+            : subView === 'oracao'
+            ? 'Oração'
+            : 'Gratidão'}
+        </h1>
 
-        {/* Subnav interna de Espiritual */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle overflow-x-auto text-[#1C2420] self-start sm:self-auto">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
           <button
             type="button"
             onClick={() => {
               setSubView('escritura');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'escritura'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">menu_book</span>
+            <span className="material-symbols-outlined text-[15px]">menu_book</span>
             <span>Escritura</span>
           </button>
 
@@ -293,13 +267,13 @@ export function SpiritualContainer() {
               setSubView('planos');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'planos'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">calendar_month</span>
+            <span className="material-symbols-outlined text-[15px]">calendar_month</span>
             <span>Planos</span>
           </button>
 
@@ -309,13 +283,13 @@ export function SpiritualContainer() {
               setSubView('memoria');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'memoria'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">psychology</span>
+            <span className="material-symbols-outlined text-[15px]">psychology</span>
             <span>Memória</span>
           </button>
 
@@ -326,13 +300,13 @@ export function SpiritualContainer() {
               setIsMeditating(true);
               playFeedback('press');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-[12px] font-mono font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'oracao'
-                ? 'bg-[#1C2420] text-[#ADE4B5] shadow-subtle'
+                ? 'bg-[#1C2420] text-[#ADE4B5] font-semibold shadow-subtle'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">spa</span>
+            <span className="material-symbols-outlined text-[15px]">spa</span>
             <span>Oração</span>
           </button>
 

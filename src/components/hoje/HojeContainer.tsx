@@ -17,8 +17,10 @@ import {
 } from '@/lib/hojeFoundation';
 import { playFeedback } from '@/lib/audioFeedback';
 import type { HojeGuardianNotice } from './hojeTasksFixtures';
+import { DayOverviewView } from './DayOverviewView';
+import { ConselhoHubContainer } from '@/components/conselho/ConselhoHubContainer';
 
-type HojeSubView = 'agora' | 'contexto' | 'historico';
+type HojeSubView = 'fluxo' | 'conselho' | 'ferias' | 'agora' | 'contexto' | 'historico';
 type TemporalWindow = 'agora' | 'proximo' | 'tarde' | 'noite' | 'amanha';
 
 function useNowMinutes(): number {
@@ -61,8 +63,9 @@ export function HojeContainer() {
     projects,
   } = useHojeData(demo);
 
-  // Subnavegação interna do domínio Hoje
-  const [subView, setSubView] = useState<HojeSubView>('agora');
+  // Subnavegação única e limpa de Hoje + botão recolhível de Atalhos na mesma linha
+  const [subView, setSubView] = useState<HojeSubView>('fluxo');
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [temporalWindow, setTemporalWindow] = useState<TemporalWindow>('agora');
 
   // Estados de interação puramente visual (seleção) — o resto vem do Personal OS e é persistido
@@ -330,93 +333,148 @@ export function HojeContainer() {
       className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
       aria-label="Central de Contexto Hoje"
     >
-      {/* 1. CABEÇALHO CONTEXTUAL + NAVEGAÇÃO INTERNA DO DOMÍNIO */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border/60 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#71DBD2] animate-pulse" aria-hidden="true" />
-            <span className="text-[11px] font-mono tracking-wider uppercase text-text-muted">
-              Central Operacional do Dia
-            </span>
-            <span className="text-text-muted/40">•</span>
-            <span className="text-[11px] font-mono text-text-secondary tabular-nums">
-              {ready ? formatMinutes(nowMinutes) : '--:--'}
-            </span>
-            {ready && (
-              <ProvenanceBadge
-                kind={provenance}
-                detail={
-                  provenance === 'empty'
-                    ? 'nada na Agenda hoje'
-                    : provenance === 'fixture'
-                    ? 'modo demonstração'
-                    : provenance === 'partial'
-                    ? `${missingSources.length} fonte(s) não conectada(s)`
-                    : 'Agenda e tarefas reais'
-                }
-              />
-            )}
-          </div>
+      {/* 1. CABEÇALHO LIMPO + SUB-NAVEGAÇÃO ÚNICA */}
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border/60 pb-5">
+        <div className="flex items-baseline gap-3">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary capitalize">
             {dateFormatted}
           </h1>
+          <span className="text-[12px] font-mono text-text-muted tabular-nums">
+            {ready ? formatMinutes(nowMinutes) : '--:--'}
+          </span>
         </div>
 
-        {/* Subnav interna de Hoje: Agora vs Contexto vs Histórico */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('agora');
-              playFeedback('press');
-            }}
-            className={`px-3.5 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 ${
-              subView === 'agora'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">timer</span>
-            <span>Agora</span>
-          </button>
+        {/* Subnav única + botão Atalhos na MESMA linha (zero espaço morto) */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setSubView('fluxo');
+                playFeedback('press');
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                subView === 'fluxo'
+                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">bolt</span>
+              <span>Hoje</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubView('conselho');
+                playFeedback('press');
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                subView === 'conselho'
+                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">psychology</span>
+              <span>Conselho</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubView('ferias');
+                playFeedback('press');
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                subView === 'ferias'
+                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">auto_stories</span>
+              <span>Férias</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubView('contexto');
+                playFeedback('press');
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                subView === 'contexto'
+                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">check_box</span>
+              <span>Tarefas</span>
+              {overdueTasksCount > 0 && (
+                <span className="w-2 h-2 rounded-full bg-[#C45B5B]" title="Tarefas atrasadas" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubView('historico');
+                playFeedback('press');
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                subView === 'historico'
+                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">history</span>
+              <span>Histórico</span>
+              <span className="text-[10px] font-mono text-text-muted">({completedBlocksCount})</span>
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={() => {
-              setSubView('contexto');
+              setShortcutsOpen((v) => !v);
               playFeedback('press');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 ${
-              subView === 'contexto'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
+            aria-expanded={shortcutsOpen}
+            className={`px-3 py-2 rounded-2xl border text-[12px] font-medium flex items-center gap-1.5 shadow-subtle transition-all ${
+              shortcutsOpen
+                ? 'bg-surface-elevated border-medusa-primary/60 text-text-primary'
+                : 'bg-surface border-border/70 text-text-secondary hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">check_box</span>
-            <span>Tarefas &amp; Projetos</span>
-            {overdueTasksCount > 0 && (
-              <span className="w-2 h-2 rounded-full bg-[#C45B5B]" title="Tarefas atrasadas" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('historico');
-              playFeedback('press');
-            }}
-            className={`px-3.5 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 ${
-              subView === 'historico'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">history</span>
-            <span>Histórico</span>
-            <span className="text-[10px] font-mono text-text-muted">({completedBlocksCount})</span>
+            <span className="material-symbols-outlined text-[16px]">apps</span>
+            <span>Atalhos</span>
           </button>
         </div>
       </header>
+
+      {shortcutsOpen && (
+        <div className="summary-item-rise flex items-center gap-2 flex-wrap p-3 rounded-2xl bg-surface/95 border border-border/70 shadow-subtle -mt-4">
+          {[
+            { label: 'Faculdade AVA', icon: 'school', url: 'https://novoportal.cruzeirodosul.edu.br/' },
+            { label: 'NotebookLM', icon: 'auto_stories', url: 'https://notebooklm.google.com/' },
+            { label: 'Gmail IA-Hub', icon: 'mail', url: 'https://mail.google.com/mail/u/0/#label/IA-Hub' },
+            { label: 'Google Drive', icon: 'folder', url: 'https://drive.google.com/' },
+            { label: 'ChatGPT', icon: 'forum', url: 'https://chatgpt.com/' },
+            { label: 'Claude', icon: 'psychology', url: 'https://claude.ai/' },
+            { label: 'Gemini', icon: 'auto_awesome', url: 'https://gemini.google.com/' },
+          ].map((s) => (
+            <a
+              key={s.label}
+              href={s.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-secondary/70 hover:bg-surface-elevated border border-border/60 hover:border-medusa-primary/50 text-[12px] font-medium text-text-primary whitespace-nowrap transition-all"
+            >
+              <span className="material-symbols-outlined text-[15px] text-[#2A7A73] dark:text-medusa-primary">{s.icon}</span>
+              <span>{s.label}</span>
+            </a>
+          ))}
+        </div>
+      )}
 
       {/* 2. AÇÕES DO GUARDIAN EM FOCO (INTEGRAÇÃO REAL CROSS-DOMAIN) */}
       {guardianNotices.filter((n) => n.status === 'active').length > 0 && (
@@ -487,9 +545,12 @@ export function HojeContainer() {
         </section>
       )}
 
-      {/* ========================================================= */}
-      {/* SUBVIEW 1: AGORA (MATRIZ DE ATENÇÃO OPERACIONAL)          */}
-      {/* ========================================================= */}
+      {/* SUBVIEWS UNIFICADAS DO HOJE (Fluxo, Conselho, Férias) */}
+      {(subView === 'fluxo' || subView === 'conselho' || subView === 'ferias') && (
+        <ConselhoHubContainer externalTab={subView} />
+      )}
+
+      {/* Subview legada de Agora preservada apenas se necessária */}
       {subView === 'agora' && (
         <div className="flex flex-col gap-8 animate-in fade-in duration-200">
           {/* A. BLOCO PROTAGONISTA: AGORA */}

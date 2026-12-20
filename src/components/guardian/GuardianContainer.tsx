@@ -23,7 +23,7 @@ import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
 type GuardianSubView = 'cadeia' | 'radar' | 'actions' | 'autonomia' | 'historico';
 
 export function GuardianContainer() {
-  const [subView, setSubView] = useState<GuardianSubView>('cadeia');
+  const [subView, setSubView] = useState<GuardianSubView>('actions');
 
   // Estados da Cadeia de Decisão Causal
   const [selectedCaseId, setSelectedCaseId] = useState<string>('telemedicina-t5');
@@ -247,51 +247,40 @@ export function GuardianContainer() {
       aria-label="Guardian · Autonomia & Proteção Pessoal"
     >
       {/* 1. CABEÇALHO CONTEXTUAL + NAVEGAÇÃO INTERNA DO DOMÍNIO */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-border/60 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#71DBD2] animate-pulse" aria-hidden="true" />
-            <span className="text-[11px] font-mono tracking-wider uppercase text-text-muted">
-              Guardian · Autonomia &amp; Proteção
-            </span>
-            <span className="text-text-muted/40">•</span>
-            <span className="text-[11px] font-mono text-text-secondary">
-              Sistema de Decisões Causal
-            </span>
-            <ProvenanceBadge
-              kind={subView === 'actions' || subView === 'historico' ? (demo ? 'partial' : 'real') : 'fixture'}
-              detail={subView === 'actions' || subView === 'historico' ? (demo ? 'reais + exemplos marcados' : 'Guardian real, salvo neste navegador') : 'casos de demonstração'}
-            />
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-            {subView === 'cadeia'
-              ? currentCase.title
-              : subView === 'radar'
-              ? 'Radar de Riscos & Intervenções'
-              : subView === 'actions'
-              ? 'Centro de Ações & Aprovações'
-              : subView === 'autonomia'
-              ? 'Matriz de Confiança & Autonomia'
-              : 'Trilha de Auditoria & Evidências'}
-          </h1>
-        </div>
+      {/* Cabeçalho limpo + subnav que adapta sem cortar em 720px/390px */}
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-4">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+          {subView === 'actions'
+            ? 'Guardian'
+            : subView === 'cadeia'
+            ? 'Decisões'
+            : subView === 'radar'
+            ? 'Radar'
+            : subView === 'autonomia'
+            ? 'Autonomia'
+            : 'Auditoria'}
+        </h1>
 
-        {/* Subnav interna de Guardian */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle overflow-x-auto self-start md:self-auto">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
           <button
             type="button"
             onClick={() => {
-              setSubView('cadeia');
+              setSubView('actions');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'cadeia'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              subView === 'actions'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">account_tree</span>
-            <span>Cadeia Causal</span>
+            <span className="material-symbols-outlined text-[15px]">bolt</span>
+            <span>Ações</span>
+            {pendingActionsCount > 0 && (
+              <span className="px-1.5 rounded-full bg-[#FFF18C] text-[#1C2420] text-[10px] font-bold">
+                {pendingActionsCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -300,13 +289,13 @@ export function GuardianContainer() {
               setSubView('radar');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'radar'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">radar</span>
+            <span className="material-symbols-outlined text-[15px]">radar</span>
             <span>Radar</span>
             {criticalRadarCount > 0 && (
               <span className="w-2 h-2 rounded-full bg-[#C45B5B]" />
@@ -316,22 +305,17 @@ export function GuardianContainer() {
           <button
             type="button"
             onClick={() => {
-              setSubView('actions');
+              setSubView('cadeia');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'actions'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              subView === 'cadeia'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">bolt</span>
-            <span>Ações</span>
-            {pendingActionsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-[#FFF18C] text-[#1C2420] text-[10px] font-bold">
-                {pendingActionsCount}
-              </span>
-            )}
+            <span className="material-symbols-outlined text-[15px]">account_tree</span>
+            <span>Fluxo</span>
           </button>
 
           <button
@@ -340,9 +324,9 @@ export function GuardianContainer() {
               setSubView('autonomia');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'autonomia'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
