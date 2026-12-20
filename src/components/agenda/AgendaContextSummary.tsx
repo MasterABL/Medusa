@@ -44,10 +44,8 @@ export function AgendaContextSummary({
   const { setActiveRoute } = useShell();
 
   const [tasks, setTasks] = useState<SharedTimelineTask[]>([]);
-  const [aguaMl, setAguaMl] = useState(0);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickTime, setQuickTime] = useState('16:00');
-  const [hydrated, setHydrated] = useState(false);
 
   const todayStr = formatDateISO(new Date());
   const activeDateStr = formatDateISO(currentDate);
@@ -65,12 +63,7 @@ export function AgendaContextSummary({
         } else {
           setTasks(DEFAULT_TODAY_TASKS);
         }
-        const savedDate = localStorage.getItem('medusa_agua_date');
-        if (savedDate === todayStr) {
-          setAguaMl(Number(localStorage.getItem('medusa_agua_ml') || 0));
-        }
       } catch {}
-      setHydrated(true);
     };
 
     loadShared();
@@ -118,17 +111,6 @@ export function AgendaContextSummary({
     setQuickTitle('');
   };
 
-  const addWater = (delta: number) => {
-    playFeedback('action');
-    const nextMl = Math.min(6000, aguaMl + delta);
-    setAguaMl(nextMl);
-    try {
-      localStorage.setItem('medusa_agua_date', todayStr);
-      localStorage.setItem('medusa_agua_ml', String(nextMl));
-      window.dispatchEvent(new Event('medusa:sync-local'));
-    } catch {}
-  };
-
   const dayItems = items
     .filter((it) => it.date === activeDateStr && it.status !== 'cancelled')
     .sort((a, b) => {
@@ -138,7 +120,6 @@ export function AgendaContextSummary({
     });
 
   const doneCount = tasks.filter((t) => t.done).length;
-  const waterPct = Math.min(100, Math.round((aguaMl / 3000) * 100));
 
   return (
     <div className="space-y-5">
@@ -180,37 +161,6 @@ export function AgendaContextSummary({
           >
             Abrir Hoje
           </button>
-        </div>
-      </div>
-
-      {/* Hidratação rápida sincronizada com Hoje */}
-      <div className="p-3 rounded-xl bg-surface-secondary/50 border border-border/60 space-y-2">
-        <div className="flex items-center justify-between text-[11.5px]">
-          <span className="font-medium text-text-primary flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-[15px] text-medusa-primary">water_drop</span>
-            <span>Água hoje</span>
-          </span>
-          <span className="font-mono text-text-secondary tabular-nums">
-            {hydrated ? `${aguaMl} / 3000 ml` : '—'}
-          </span>
-        </div>
-        <div className="w-full h-1.5 rounded-full bg-surface overflow-hidden">
-          <div
-            className="h-full bg-medusa-primary rounded-full transition-all duration-200"
-            style={{ width: `${waterPct}%` }}
-          />
-        </div>
-        <div className="flex items-center gap-1.5 pt-0.5">
-          {[250, 500].map((ml) => (
-            <button
-              key={ml}
-              type="button"
-              onClick={() => addWater(ml)}
-              className="flex-1 py-1 rounded-lg bg-surface hover:bg-surface-elevated border border-border/60 text-[11px] font-medium text-text-primary transition-colors duration-75"
-            >
-              +{ml} ml
-            </button>
-          ))}
         </div>
       </div>
 

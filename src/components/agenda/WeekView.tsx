@@ -40,6 +40,8 @@ interface WeekViewProps {
   onRescheduleItem?: (itemId: string, newDate: string, newStartTime: string, newEndTime: string) => void;
   onSelectSlot?: (startTime: string, endTime: string) => void;
   onSelectDayDate?: (date: Date) => void;
+  onPrevWeek?: () => void;
+  onNextWeek?: () => void;
 }
 
 export function WeekView({
@@ -53,6 +55,8 @@ export function WeekView({
   onRescheduleItem,
   onSelectSlot,
   onSelectDayDate,
+  onPrevWeek,
+  onNextWeek,
 }: WeekViewProps) {
   const { theme, triggerIslandNotification } = useShell();
   const weekDays = getWeekDays(currentDate);
@@ -206,12 +210,86 @@ export function WeekView({
   });
   const hasAnyAllDay = allDayByDay.some((d) => d.items.length > 0);
 
+  // Estado de Arrastar para trocar de semana (mouse ou toque)
+  const [swipeDx, setSwipeDx] = React.useState(0);
+  const swipeRef = React.useRef<{
+    startX: number;
+    startY: number;
+    active: boolean;
+    pointerId: number;
+  } | null>(null);
+  const suppressClickAfterSwipeRef = React.useRef(false);
+
+  const handleWeekSwipeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || dragRef.current) return;
+    swipeRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      pointerId: e.pointerId,
+    };
+  };
+
+  const handleWeekSwipeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!swipeRef.current || dragRef.current) return;
+    const dx = e.clientX - swipeRef.current.startX;
+    const dy = e.clientY - swipeRef.current.startY;
+    if (!swipeRef.current.active) {
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        swipeRef.current.active = true;
+      } else {
+        return;
+      }
+    }
+    const clamped = Math.max(-130, Math.min(130, dx));
+    setSwipeDx(clamped);
+  };
+
+  const finishWeekSwipe = (clientX: number) => {
+    if (!swipeRef.current) return;
+    const dx = clientX - swipeRef.current.startX;
+    const wasActive = swipeRef.current.active;
+    swipeRef.current = null;
+    setSwipeDx(0);
+
+    if (!wasActive) return;
+    suppressClickAfterSwipeRef.current = true;
+    setTimeout(() => {
+      suppressClickAfterSwipeRef.current = false;
+    }, 180);
+
+    if (dx <= -60 && onNextWeek) {
+      playFeedback('navigation');
+      onNextWeek();
+    } else if (dx >= 60 && onPrevWeek) {
+      playFeedback('navigation');
+      onPrevWeek();
+    }
+  };
+
   return (
     <div
       id="week-view-container"
-      className="bg-surface rounded-2xl border border-border/70 shadow-calm p-3 sm:p-5 overflow-x-auto select-none"
+      onPointerDown={handleWeekSwipeDown}
+      onPointerMove={handleWeekSwipeMove}
+      onPointerUp={(e) => finishWeekSwipe(e.clientX)}
+      onPointerCancel={(e) => finishWeekSwipe(e.clientX)}
+      className="relative bg-surface rounded-2xl border border-border/70 shadow-calm p-3 sm:p-5 overflow-x-auto select-none cursor-grab active:cursor-grabbing"
     >
-      <div className="min-w-[760px] flex flex-col">
+      {Math.abs(swipeDx) > 20 && (
+        <div className="pointer-events-none sticky top-2 left-1/2 -translate-x-1/2 z-30 w-fit mx-auto mb-1 px-3 py-1 rounded-full bg-surface-elevated border border-medusa-primary/60 shadow-calm text-[11.5px] font-semibold text-text-primary flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-[15px] text-medusa-primary">
+            {swipeDx < 0 ? 'arrow_forward' : 'arrow_back'}
+          </span>
+          <span>
+            {swipeDx < 0 ? 'Solte para ir à próxima semana' : 'Solte para voltar uma semana'}
+          </span>
+        </div>
+      )}
+      <div
+        className="min-w-[760px] flex flex-col transition-transform duration-100"
+        style={swipeDx !== 0 ? { transform: `translateX(${Math.round(swipeDx * 0.28)}px)` } : undefined}
+      >
         {/* Cabeçalho das 7 Colunas [SEG] [TER] [QUA] [QUI] [SEX] [SÁB] [DOM] */}
         <div role="tablist" aria-label="Dias da semana" className="grid grid-cols-8 gap-1.5 border-b border-border/70 pb-3 mb-2">
           {/* Espaçador da Coluna de Horas */}
@@ -232,7 +310,10 @@ export function WeekView({
                 type="button"
                 role="tab"
                 aria-label={`Ver dia ${dayName}`}
-                onClick={() => onSelectDayDate && onSelectDayDate(day)}
+                onClick={() => {
+                  if (suppressClickAfterSwipeRef.current) return;
+                  if (onSelectDayDate) onSelectDayDate(day);
+                }}
                 className={`btn-interactive flex flex-col items-center justify-center p-1.5 rounded-xl border transition-all ${
                   isToday
                     ? 'bg-surface-elevated border-medusa-primary/50 shadow-subtle ring-1 ring-medusa-primary/40'

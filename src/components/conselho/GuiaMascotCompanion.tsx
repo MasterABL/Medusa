@@ -10,11 +10,16 @@ import {
   COUNCIL_MASCOTS,
   CouncilAgentId,
   MascotAvatar,
+  MascotMood,
   speakAsMascot,
   stopMascotSpeech,
   useMascotStyleMode,
 } from './MascotesIA';
 import { mascotVoiceEngine, useMascotSpeechState } from '@/lib/mascotVoiceEngine';
+import {
+  MascotSummonPayload,
+  subscribeMascotSummon,
+} from '@/lib/mascotCompanionBus';
 
 interface LiveEmailAlert {
   id: string;
@@ -26,10 +31,11 @@ const CORNER_INSTANCE_ID = 'corner-companion';
 
 /**
  * Mascote Residente Útil no Canto Inferior Direito:
- * - Zero pulsing, zero diálogos artificiais sem utilidade
- * - Conectado a dados REAIS do site (e-mails novos do Gmail, próximo compromisso da Agenda,
- *   tarefas/água do Hoje, disciplina ativa de Educação e pendências do Guardian)
- * - Se chegar um e-mail real no Gmail, o Corvo avisa quem mandou e sobre o que é, com botão para abrir!
+ * - Escuta chamadas de qualquer botão "IA analisar" / "Propor ao Guardian" / "Coruja analisar",
+ *   trocando imediatamente para o mascote especialista, EXPANDINDO o painel, exibindo a análise
+ *   completa e falando o veredito com boca articulada (5 visemas reais).
+ * - Sempre respeita o Painel Lateral Direito (nunca fica atrás dele).
+ * - Traz ações rápidas úteis por guia (ex.: +250 ml, Abrir E-mail, Ir para Semana, etc.).
  */
 export function GuiaMascotCompanion() {
   const { activeRoute, setActiveRoute, islandState, geometry, breakpoint } = useShell();
@@ -43,8 +49,20 @@ export function GuiaMascotCompanion() {
   const [dismissedEmailId, setDismissedEmailId] = useState<string | null>(null);
   const [styleMode, setStyleMode] = useMascotStyleMode();
   const [aguaMlToday, setAguaMlToday] = useState<number>(0);
+  const [summoned, setSummoned] = useState<MascotSummonPayload | null>(null);
 
-  // Lê água atual para lembrete útil real se necessário
+  // Escuta invocações diretas ("IA analisar", "Propor ao Guardian", etc.)
+  useEffect(() => {
+    return subscribeMascotSummon((payload) => {
+      setSummoned(payload);
+      setOpen(true);
+      if (payload.autoSpeak && !mascotVoiceEngine.getSnapshot().muted) {
+        speakAsMascot(payload.agentId, payload.summary, undefined, CORNER_INSTANCE_ID);
+      }
+    });
+  }, []);
+
+  // Lê água atual para ações úteis reais
   useEffect(() => {
     const readWater = () => {
       try {
@@ -59,7 +77,7 @@ export function GuiaMascotCompanion() {
     return () => window.removeEventListener('medusa:sync-local', readWater);
   }, []);
 
-  // Checa silenciosamente se há e-mail real não lido via ponte IA-Hub
+  // Checa silenciosamente se há e-mail real via Cloudflare D1
   useEffect(() => {
     let alive = true;
     const checkGmail = async () => {
@@ -89,9 +107,10 @@ export function GuiaMascotCompanion() {
     };
   }, []);
 
-  // Cancela fala ao trocar de guia ou quando Dynamic Island assume prioridade
+  // Cancela fala e limpa invocação temporária ao trocar de guia
   useEffect(() => {
     stopMascotSpeech();
+    setSummoned(null);
   }, [activeRoute]);
 
   useEffect(() => {
@@ -100,28 +119,58 @@ export function GuiaMascotCompanion() {
     }
   }, [islandState]);
 
+  const addQuickWater = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const next = Math.min(8000, aguaMlToday + 250);
+    setAguaMlToday(next);
+    try {
+      localStorage.setItem('medusa_agua_date', today);
+      localStorage.setItem('medusa_agua_ml', String(next));
+      window.dispatchEvent(new Event('medusa:sync-local'));
+    } catch {}
+  };
+
   const hasFreshEmailAlert = Boolean(liveEmail && liveEmail.id !== dismissedEmailId);
 
-  // Mensagem 100% REAL e ÚTIL baseada no estado vivo da guia (ou alerta real de novo e-mail!)
   const contextNote = useMemo<{
     agentId: CouncilAgentId;
+    title?: string;
     text: string;
-    actionLabel?: string;
-    onAction?: () => void;
+    details?: string[];
+    actions?: Array<{ label: string; route?: string; href?: string; onClick?: () => void }>;
     isAlert?: boolean;
+    mood?: MascotMood;
+    loading?: boolean;
   }>(() => {
-    // Se chegou um e-mail real novo e o usuário não está na aba E-mail, o Corvo avisa!
+    if (summoned) {
+      return {
+        agentId: summoned.agentId,
+        title: summoned.title,
+        text: summoned.summary,
+        details: summoned.details,
+        actions: summoned.actions,
+        mood: summoned.mood || 'alegre',
+        loading: summoned.loading,
+      };
+    }
+
     if (hasFreshEmailAlert && liveEmail && activeRoute !== 'email') {
       return {
         agentId: 'qwen',
-        text: `Chegou e-mail de ${liveEmail.from} sobre "${liveEmail.subject}". Quer abrir na guia E-mail?`,
-        actionLabel: 'Abrir E-mail',
-        onAction: () => {
-          setDismissedEmailId(liveEmail.id);
-          setActiveRoute('email');
-          setOpen(false);
-        },
+        title: 'Novo e-mail na caixa',
+        text: `Chegou e-mail de ${liveEmail.from} sobre "${liveEmail.subject}". Quer abrir o dashboard de prioridades?`,
+        actions: [
+          {
+            label: 'Abrir E-mail',
+            onClick: () => {
+              setDismissedEmailId(liveEmail.id);
+              setActiveRoute('email');
+              setOpen(false);
+            },
+          },
+        ],
         isAlert: true,
+        mood: 'alerta',
       };
     }
 
@@ -136,32 +185,28 @@ export function GuiaMascotCompanion() {
         const first = todayEvents[0];
         return {
           agentId: 'zapia',
-          text: `Você tem ${todayEvents.length} compromisso${todayEvents.length > 1 ? 's' : ''} hoje. Próximo: ${first.title}${first.startTime ? ` às ${first.startTime}` : ''}.`,
+          text: `Você tem ${todayEvents.length} compromisso${todayEvents.length > 1 ? 's' : ''} hoje. Próximo: ${first.title}${first.startTime ? ` às ${first.startTime}` : ''}. Dica: arraste a semana para o lado para avançar ou voltar.`,
         };
       }
       return {
         agentId: 'zapia',
-        text: 'Nenhum compromisso restante na sua agenda hoje. Férias de 24/12 a 04/01 já limpas.',
+        text: 'Nenhum compromisso restante hoje. Dica: clique e arraste na grade da semana para ir para a próxima ou voltar.',
       };
     }
 
     if (activeRoute === 'financas') {
       return {
         agentId: 'gpt',
-        text: 'Pendências reais abertas: cancelamento Smart Fit em 21/12, decisão TIM para Claro e configurar sua meta Reserva 2027.',
+        text: 'Pendências reais abertas: cancelar Smart Fit em 21/12, comparar TIM → Claro com a IA e definir sua meta Reserva 2027.',
       };
     }
 
     if (activeRoute === 'email') {
-      if (liveEmail) {
-        return {
-          agentId: 'qwen',
-          text: `Último e-mail na fila: ${liveEmail.from} — "${liveEmail.subject}". Use os filtros para separar o que pede ação.`,
-        };
-      }
       return {
         agentId: 'qwen',
-        text: 'Use a aba Gmail para classificar o que é urgente e arquivar ruído em um clique.',
+        text: liveEmail
+          ? `Mais recente: ${liveEmail.from} — "${liveEmail.subject}". Resolva primeiro os cartões Urgente e Precisa de ação.`
+          : 'Use o Dashboard de Prioridades para focar só no urgente e limpar o resto em lote.',
       };
     }
 
@@ -172,7 +217,8 @@ export function GuiaMascotCompanion() {
         trackDef.lesson.discipline;
       return {
         agentId: 'gemini',
-        text: `Disciplina ativa: ${disc}. Quinze minutos leves no NotebookLM mantêm o ritmo nas férias sem pesar.`,
+        text: `Disciplina ativa: ${disc}. Quinze a vinte minutos leves no NotebookLM mantêm o ritmo nas férias sem pesar.`,
+        actions: [{ label: 'Abrir NotebookLM', href: 'https://notebooklm.google.com/' }],
       };
     }
 
@@ -184,20 +230,7 @@ export function GuiaMascotCompanion() {
           falta > 0
             ? `Você já bebeu ${aguaMlToday} ml hoje. Faltam ${falta} ml para fechar a meta com calma.`
             : 'Meta de água de hoje batida. Excelente ritmo!',
-        actionLabel: falta > 0 ? '+250 ml' : undefined,
-        onAction:
-          falta > 0
-            ? () => {
-                const today = new Date().toISOString().slice(0, 10);
-                const next = Math.min(8000, aguaMlToday + 250);
-                setAguaMlToday(next);
-                try {
-                  localStorage.setItem('medusa_agua_date', today);
-                  localStorage.setItem('medusa_agua_ml', String(next));
-                  window.dispatchEvent(new Event('medusa:sync-local'));
-                } catch {}
-              }
-            : undefined,
+        actions: falta > 0 ? [{ label: '+250 ml', onClick: addQuickWater }] : undefined,
       };
     }
 
@@ -221,7 +254,6 @@ export function GuiaMascotCompanion() {
       };
     }
 
-    // Padrão: Hoje (Coruja com dados reais do dia)
     const osTasks = ready ? os.taskViews() : [];
     const overdue = osTasks.filter((t) => t.overdue).length;
     return {
@@ -229,21 +261,35 @@ export function GuiaMascotCompanion() {
       text:
         overdue > 0
           ? `Você tem ${overdue} tarefa${overdue > 1 ? 's' : ''} atrasada${overdue > 1 ? 's' : ''}. Resolva uma de cada vez sem pressa.`
-          : 'Tudo organizado em Hoje. Acompanhe seu copo de água e as tarefas essenciais no seu ritmo.',
+          : `Tudo organizado em Hoje (${aguaMlToday} ml de água registrados). Clique em "IA analisar" em qualquer módulo para eu chamar o especialista aqui.`,
+      actions: [
+        { label: '+250 ml água', onClick: addQuickWater },
+        { label: 'Ver Agenda', route: 'agenda' },
+      ],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeRoute, agendaItems, ready, version, currentTrack, faculdadeDisciplineCode, liveEmail, hasFreshEmailAlert, aguaMlToday]);
+  }, [
+    summoned,
+    activeRoute,
+    agendaItems,
+    ready,
+    version,
+    currentTrack,
+    faculdadeDisciplineCode,
+    liveEmail,
+    hasFreshEmailAlert,
+    aguaMlToday,
+  ]);
 
   const resident = COUNCIL_MASCOTS[contextNote.agentId];
 
-  // Pré-carrega o áudio da fala real em silêncio (toca instantaneamente ao clicar em Ouvir)
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || contextNote.loading) return;
     mascotVoiceEngine.preload({
       agentId: contextNote.agentId,
       text: contextNote.text,
     });
-  }, [contextNote.agentId, contextNote.text, ready]);
+  }, [contextNote.agentId, contextNote.text, contextNote.loading, ready]);
 
   const isTalkingHere =
     speech.sourceInstanceId === CORNER_INSTANCE_ID && speech.speakingAgentId === contextNote.agentId;
@@ -261,28 +307,30 @@ export function GuiaMascotCompanion() {
       {open && (
         <section
           aria-label={`Assistente ${resident.animal}`}
-          className="pointer-events-auto w-[min(330px,calc(100vw-24px))] rounded-2xl bg-surface/95 backdrop-blur-xl border border-border/80 shadow-island p-4 flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="pointer-events-auto w-[min(360px,calc(100vw-24px))] rounded-2xl bg-surface/95 backdrop-blur-xl border border-medusa-primary/45 shadow-island p-4 flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               <MascotAvatar
                 id={contextNote.agentId}
                 instanceId={CORNER_INSTANCE_ID}
-                size={44}
+                size={46}
                 speaking={isTalkingHere}
-                mood={contextNote.isAlert ? 'alerta' : 'idle'}
+                mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')}
                 enableCursorTrack
                 expandOnSpeak
               />
-              <div>
-                <div className="text-[13px] font-semibold text-text-primary leading-tight">
-                  {resident.animal} ({resident.name})
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-text-primary leading-tight truncate">
+                  {contextNote.title || `${resident.animal} (${resident.name})`}
                 </div>
-                <div className="text-[11px] text-text-muted">{resident.role}</div>
+                <div className="text-[11px] text-text-muted truncate">
+                  {resident.animal} · {resident.role}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setStyleMode(styleMode === 'vivo' ? '3d' : 'vivo')}
@@ -310,6 +358,7 @@ export function GuiaMascotCompanion() {
                 type="button"
                 onClick={() => {
                   stopMascotSpeech();
+                  setSummoned(null);
                   setOpen(false);
                 }}
                 aria-label="Fechar"
@@ -320,45 +369,78 @@ export function GuiaMascotCompanion() {
             </div>
           </div>
 
-          <p aria-live="polite" className="text-[12.5px] text-text-secondary leading-relaxed">
-            {contextNote.text}
-          </p>
+          <div aria-live="polite" className="space-y-2">
+            <p className="text-[12.5px] text-text-primary leading-relaxed flex items-start gap-2">
+              {contextNote.loading && (
+                <span className="mt-1 w-3.5 h-3.5 rounded-full border-2 border-medusa-primary border-t-transparent animate-spin shrink-0" />
+              )}
+              <span>{contextNote.text}</span>
+            </p>
+
+            {contextNote.details && contextNote.details.length > 0 && (
+              <ul className="space-y-1 pl-4 list-disc text-[11.5px] text-text-secondary bg-surface-secondary/45 rounded-xl p-2.5 border border-border/50">
+                {contextNote.details.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {isTalkingHere ? (
-              <button
-                type="button"
-                onClick={() => stopMascotSpeech()}
-                className="btn-interactive min-h-[38px] px-3.5 py-1.5 rounded-xl bg-medusa-alert/15 border border-medusa-alert/40 text-[12px] font-medium text-text-primary flex items-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-[16px]">stop_circle</span>
-                <span>Parar</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={speech.muted}
-                onClick={() =>
-                  speakAsMascot(contextNote.agentId, contextNote.text, undefined, CORNER_INSTANCE_ID)
-                }
-                className="btn-interactive min-h-[38px] px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-45"
-              >
-                <span className="material-symbols-outlined text-[16px]">volume_up</span>
-                <span>Ouvir</span>
-              </button>
+            {!contextNote.loading &&
+              (isTalkingHere ? (
+                <button
+                  type="button"
+                  onClick={() => stopMascotSpeech()}
+                  className="btn-interactive min-h-[34px] px-3 py-1 rounded-xl bg-medusa-alert/15 border border-medusa-alert/40 text-[12px] font-medium text-text-primary flex items-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[15px]">stop_circle</span>
+                  <span>Parar</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={speech.muted}
+                  onClick={() =>
+                    speakAsMascot(contextNote.agentId, contextNote.text, undefined, CORNER_INSTANCE_ID)
+                  }
+                  className="btn-interactive min-h-[34px] px-3 py-1 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-45"
+                >
+                  <span className="material-symbols-outlined text-[15px]">volume_up</span>
+                  <span>Ouvir</span>
+                </button>
+              ))}
+
+            {contextNote.actions?.map((act) =>
+              act.href ? (
+                <a
+                  key={act.label}
+                  href={act.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-interactive min-h-[34px] px-3 py-1 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-medium text-text-primary flex items-center"
+                >
+                  {act.label}
+                </a>
+              ) : (
+                <button
+                  key={act.label}
+                  type="button"
+                  onClick={() => {
+                    if (act.onClick) act.onClick();
+                    if (act.route) {
+                      setActiveRoute(act.route);
+                      setOpen(false);
+                    }
+                  }}
+                  className="btn-interactive min-h-[34px] px-3 py-1 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-medium text-text-primary"
+                >
+                  {act.label}
+                </button>
+              )
             )}
 
-            {contextNote.actionLabel && contextNote.onAction && (
-              <button
-                type="button"
-                onClick={contextNote.onAction}
-                className="btn-interactive min-h-[38px] px-3.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-medium text-text-primary"
-              >
-                {contextNote.actionLabel}
-              </button>
-            )}
-
-            {hasFreshEmailAlert && liveEmail && (
+            {hasFreshEmailAlert && liveEmail && !summoned && (
               <button
                 type="button"
                 onClick={() => setDismissedEmailId(liveEmail.id)}
@@ -371,7 +453,7 @@ export function GuiaMascotCompanion() {
         </section>
       )}
 
-      {/* Botão calmo e discreto no canto inferior direito (sem pulsar) */}
+      {/* Botão calmo no canto inferior direito */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -384,11 +466,11 @@ export function GuiaMascotCompanion() {
           instanceId={open ? 'launcher-idle' : CORNER_INSTANCE_ID}
           size={44}
           speaking={!open && isTalkingHere}
-          mood={contextNote.isAlert ? 'alerta' : 'idle'}
+          mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')}
         />
-        {hasFreshEmailAlert && !open && (
+        {(hasFreshEmailAlert || Boolean(summoned)) && !open && (
           <span
-            aria-label="Novo e-mail"
+            aria-label="Aviso ativo"
             className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-medusa-alert border-2 border-surface"
           />
         )}

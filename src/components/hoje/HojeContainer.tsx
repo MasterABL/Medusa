@@ -333,8 +333,8 @@ export function HojeContainer() {
       className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
       aria-label="Central de Contexto Hoje"
     >
-      {/* 1. CABEÇALHO LIMPO + SUB-NAVEGAÇÃO ÚNICA COMPACTA (TUDO NA MESMA LINHA) */}
-      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-border/60 pb-4">
+      {/* 1. CABEÇALHO LIMPO + SUB-NAVEGAÇÃO ÚNICA COMPACTA (NUNCA SOBREPÕE O PAINEL LATERAL) */}
+      <header className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 border-b border-border/60 pb-4">
         <div className="flex items-baseline gap-2.5 shrink-0">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary capitalize whitespace-nowrap">
             {dateFormatted}
@@ -344,8 +344,8 @@ export function HojeContainer() {
           </span>
         </div>
 
-        {/* Subnav compacta + botão Atalhos na MESMA linha (zero quebra isolada) */}
-        <div className="flex items-center gap-1.5 flex-wrap lg:flex-nowrap">
+        {/* Subnav compacta + botão Atalhos na MESMA linha, sem vazar sob o painel lateral */}
+        <div className="flex items-center gap-1.5 flex-wrap">
           <div className="flex items-center gap-0.5 p-1 rounded-xl bg-surface border border-border/70 shadow-subtle flex-wrap sm:flex-nowrap">
             <button
               type="button"

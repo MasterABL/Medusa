@@ -383,6 +383,8 @@ export function AgendaContainer() {
               onRescheduleItem={handleReschedule}
               onSelectSlot={openAddDrawerWithSlot}
               onSelectDayDate={(date) => setCurrentDate(date)}
+              onPrevWeek={goToPrevDate}
+              onNextWeek={goToNextDate}
             />
           )}
 

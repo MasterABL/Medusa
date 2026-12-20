@@ -30,9 +30,49 @@ interface TimelineTask {
   title: string;
   tag: string;
   done: boolean;
+  autoByTime?: boolean;
+  autoCompleted?: boolean;
+  manualOverride?: boolean;
   updatedAt?: string;
   deviceId?: string;
   deleted?: boolean;
+}
+
+/**
+ * Regra explícita do Abimael:
+ * Só preenche automaticamente por horário blocos de rotina automática (Acordar/Ônibus, Expediente TOPPAN).
+ * NUNCA marca sozinho pendências (Smart Fit), estudos/materiais (NotebookLM) nem hábitos (momento com Deus).
+ */
+function isAutoTimeEligible(task: TimelineTask): boolean {
+  if (task.autoByTime === false) return false;
+  const hay = `${task.tag} ${task.title}`.toLowerCase();
+  if (/(pend[êe]ncia|smart\s?fit|cancelar|h[áa]bito|deus|f[ée]rias|notebooklm|separar|preparar|revisar|estudo|finan)/.test(hay)) {
+    return false;
+  }
+  return task.autoByTime === true || /^(rotina|trabalho)$/i.test(task.tag.trim());
+}
+
+function parseHHMMToMinutes(hhmm: string): number | null {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function applyClockAutoCompletion(list: TimelineTask[]): TimelineTask[] {
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  let changed = false;
+  const next = list.map((t) => {
+    if (t.deleted || t.done || t.manualOverride) return t;
+    if (!isAutoTimeEligible(t)) return t;
+    const startMin = parseHHMMToMinutes(t.time);
+    if (startMin !== null && nowMin >= startMin) {
+      changed = true;
+      return { ...t, done: true, autoCompleted: true };
+    }
+    return t;
+  });
+  return changed ? next : list;
 }
 
 interface ConflitosLimpezaState {
@@ -233,11 +273,11 @@ const QUICK_SHORTCUTS = [
 ];
 
 const DEFAULT_TIMELINE: TimelineTask[] = [
-  { id: 't1', time: '06:20', title: 'Acordar e se arrumar (30–40 min) · saída 07:05', tag: 'Rotina', done: false },
-  { id: 't2', time: '08:00', title: 'Expediente TOPPAN (saída às 14:00)', tag: 'Trabalho', done: false },
-  { id: 't3', time: '14:50', title: 'Chegada do ônibus + cancelar Smart Fit presencialmente (21/12)', tag: 'Pendência', done: false },
-  { id: 't4', time: '16:30', title: 'Separar matérias prioritárias no NotebookLM (férias 24/12–04/01)', tag: 'Férias', done: false },
-  { id: 't5', time: '21:30', title: 'Momento calmo com Deus e fechar o dia', tag: 'Hábito', done: false },
+  { id: 't1', time: '06:20', title: 'Acordar e se arrumar (30–40 min) · saída 07:05', tag: 'Rotina', done: false, autoByTime: true },
+  { id: 't2', time: '08:00', title: 'Expediente TOPPAN (saída às 14:00)', tag: 'Trabalho', done: false, autoByTime: true },
+  { id: 't3', time: '14:50', title: 'Chegada do ônibus + cancelar Smart Fit presencialmente (21/12)', tag: 'Pendência', done: false, autoByTime: false },
+  { id: 't4', time: '16:30', title: 'Separar matérias prioritárias no NotebookLM (férias 24/12–04/01)', tag: 'Férias', done: false, autoByTime: false },
+  { id: 't5', time: '21:30', title: 'Momento calmo com Deus e fechar o dia', tag: 'Hábito', done: false, autoByTime: false },
 ];
 
 async function callIaHub(payload: Record<string, unknown>) {
@@ -354,14 +394,24 @@ export function ConselhoHubContainer({
         const raw = localStorage.getItem('medusa_iahub_timeline_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) setTasks(parsed);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setTasks(applyClockAutoCompletion(parsed));
+          }
+        } else {
+          setTasks((prev) => applyClockAutoCompletion(prev));
         }
       } catch {}
       localHydratedRef.current = true;
     };
     syncLocal();
+    const clockInterval = setInterval(() => {
+      setTasks((prev) => applyClockAutoCompletion(prev));
+    }, 60_000);
     window.addEventListener('medusa:sync-local', syncLocal);
-    return () => window.removeEventListener('medusa:sync-local', syncLocal);
+    return () => {
+      clearInterval(clockInterval);
+      window.removeEventListener('medusa:sync-local', syncLocal);
+    };
   }, []);
 
   useEffect(() => {
@@ -395,7 +445,7 @@ export function ConselhoHubContainer({
               setAguaMl((prev) => Math.max(prev, cs.aguaMl));
             }
             if (Array.isArray(cs.tasks) && cs.tasks.length > 0) {
-              setTasks(cs.tasks);
+              setTasks(applyClockAutoCompletion(cs.tasks));
             }
             if (cs.selectedVacationId) {
               setSelectedVacationId(cs.selectedVacationId);
@@ -561,7 +611,14 @@ export function ConselhoHubContainer({
         const nextDone = !t.done;
         playFeedback(nextDone ? 'checkpoint' : 'toggle');
         if (nextDone) triggerHeroMood('comemorando', 2800);
-        return { ...t, done: nextDone, updatedAt: now, deviceId };
+        return {
+          ...t,
+          done: nextDone,
+          autoCompleted: false,
+          manualOverride: !nextDone && isAutoTimeEligible(t),
+          updatedAt: now,
+          deviceId,
+        };
       })
     );
   };
@@ -1015,11 +1072,21 @@ export function ConselhoHubContainer({
                     </button>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[11px] font-mono text-text-muted tabular-nums">{task.time}</span>
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border/60 text-text-secondary">
                           {task.tag}
                         </span>
+                        {task.done && task.autoCompleted && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-medusa-primary/15 text-[#2A7A73] dark:text-medusa-primary">
+                            Auto · horário
+                          </span>
+                        )}
+                        {!task.done && !isAutoTimeEligible(task) && (
+                          <span className="text-[10px] font-mono text-text-muted">
+                            · exige confirmação
+                          </span>
+                        )}
                       </div>
                       <p className={`text-[13px] mt-1 transition-all ${task.done ? 'line-through text-text-muted' : 'text-text-primary font-medium'}`}>
                         {task.title}

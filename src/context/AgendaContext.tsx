@@ -153,6 +153,39 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  // Garante lembrete real até sábado (26/12/2026) sobre evolução dos mascotes Rive (.riv)
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('medusa_rive_reminder_seeded_v1') === '1') return;
+      const nowIso = new Date().toISOString();
+      const riveReminder: AgendaItem = {
+        id: 'medusa-rive-sabado-2026-12-26',
+        title: 'Decidir mascotes Rive (.riv) nível Duolingo',
+        date: '2026-12-26',
+        startTime: '10:00',
+        endTime: '10:30',
+        durationMinutes: 30,
+        allDay: false,
+        kind: 'event',
+        domain: 'personal',
+        categoryId: 'cat-personal',
+        colorId: 'violet',
+        status: 'scheduled',
+        source: {
+          sourceType: 'task',
+          sourceId: 'medusa-rive-sabado-2026-12-26',
+          sourceLabel: 'Lembrete Medusa',
+        },
+        description:
+          'Avaliar se vale desenhar/exportar os 6 mascotes em Rive (.riv) com State Machine + lip-sync por fonemas (suporte @rive-app/react-canvas já plugado em MascotesIA.tsx).',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      setItems((prev) => deduplicateAgendaItems([...prev, riveReminder]));
+      localStorage.setItem('medusa_rive_reminder_seeded_v1', '1');
+    } catch {}
+  }, []);
+
   // Sincroniza automaticamente eventos reais da Google Agenda salvos no Cloudflare D1
   useEffect(() => {
     let alive = true;

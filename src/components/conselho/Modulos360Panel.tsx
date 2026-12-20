@@ -10,6 +10,7 @@ import { FINANCIAL_ANOMALIES } from '@/components/financas/financeFixtures';
 import { TRACK_DEFINITIONS } from '@/components/education/educationFixtures';
 import { playFeedback } from '@/lib/audioFeedback';
 import { MascotAvatar, CouncilAgentId } from './MascotesIA';
+import { summonMascotCompanion } from '@/lib/mascotCompanionBus';
 
 export interface ModulosSnapshot360 {
   financas: {
@@ -143,10 +144,81 @@ export function Modulos360Panel({
   ) => {
     setBusyModule(modulo);
     playFeedback('navigation');
+
+    const meta = {
+      financas: {
+        title: 'Análise Financeira · Raposa',
+        loadingText: 'Analisando seu caixa, pendências Smart Fit, TIM → Claro e meta 2027...',
+        fallbackSummary:
+          'Priorize cancelar a Smart Fit presencialmente em 21/12 para travar cobrança recorrente e decida a portabilidade TIM para Claro antes de configurar o aporte mensal da Reserva 2027.',
+        details: [
+          `Caixa de referência: ${formatBRL(snapshot.financas.livreTotal)} (${snapshot.financas.livrePercent}% livre).`,
+          'Smart Fit: cancelar presencialmente e guardar protocolo + conferir última fatura.',
+          'TIM → Claro: comparar Claro Controle (~R$ 59,90 com WhatsApp ilimitado) e checar fidelidade no Meu TIM.',
+        ],
+        route: 'financas',
+        routeLabel: 'Abrir Finanças',
+      },
+      educacao: {
+        title: 'Plano de Estudos · Coruja',
+        loadingText: `Montando revisão leve para ${snapshot.educacao.disciplinaAtiva} no NotebookLM...`,
+        fallbackSummary: `Para ${snapshot.educacao.disciplinaAtiva}, faça blocos curtos de 20 a 25 minutos no NotebookLM nos dias úteis das férias (24/12 a 04/01), mantendo 24, 25 e 31 livres para descanso real.`,
+        details: [
+          `Disciplina ativa: ${snapshot.educacao.disciplinaAtiva} (${snapshot.educacao.trilhaAtiva}).`,
+          `Foco atual: ${snapshot.educacao.topicoFoco}.`,
+          'Sugestão: 5 perguntas ativas no NotebookLM ao final de cada bloco.',
+        ],
+        route: 'educacao',
+        routeLabel: 'Abrir Educação',
+      },
+      corpo: {
+        title: 'Ritmo & Hidratação · Beija-flor',
+        loadingText: 'Conferindo sua hidratação de hoje e ritmo da rotina...',
+        fallbackSummary:
+          snapshot.corpo.aguaMl >= snapshot.corpo.metaAgua
+            ? `Você já atingiu ${snapshot.corpo.aguaMl} ml hoje. Excelente consistência — mantenha apenas goles leves até a noite.`
+            : `Você registrou ${snapshot.corpo.aguaMl} ml de ${snapshot.corpo.metaAgua} ml hoje (${snapshot.corpo.pctAgua}%). Um copo de 250 ml agora já te deixa no ritmo ideal sem pesar.`,
+        details: [
+          `Hidratação atual: ${snapshot.corpo.aguaMl} / ${snapshot.corpo.metaAgua} ml.`,
+          'Rotina real: acorda 06:20, ônibus 07:05, saída da TOPPAN às 14:00.',
+          'Sem fichas de academia inventadas — foco em água, sono e energia reais.',
+        ],
+        route: 'corpo',
+        routeLabel: 'Abrir Corpo',
+      },
+    }[modulo];
+
+    // Troca imediatamente para o mascote especialista e EXPANDE o painel no canto!
+    summonMascotCompanion({
+      agentId: agent,
+      title: meta.title,
+      summary: meta.loadingText,
+      loading: true,
+      autoSpeak: false,
+      mood: 'pensativo',
+      actions: [{ label: meta.routeLabel, route: meta.route }],
+    });
+
     try {
-      const text = await onAnalyzeModule(modulo, resumo);
-      setModuleInsight((prev) => ({ ...prev, [modulo]: text }));
+      const text = await Promise.race([
+        onAnalyzeModule(modulo, resumo),
+        new Promise<string>((resolve) => setTimeout(() => resolve(''), 3200)),
+      ]);
+      const finalSummary =
+        text && !/indisponível|fallback|erro/i.test(text) ? text : meta.fallbackSummary;
+      setModuleInsight((prev) => ({ ...prev, [modulo]: finalSummary }));
       onCelebrate(agent, `Análise IA concluída para ${modulo}!`);
+
+      summonMascotCompanion({
+        agentId: agent,
+        title: meta.title,
+        summary: finalSummary,
+        details: meta.details,
+        loading: false,
+        autoSpeak: true,
+        mood: 'alegre',
+        actions: [{ label: meta.routeLabel, route: meta.route }],
+      });
     } finally {
       setBusyModule(null);
     }
@@ -252,7 +324,20 @@ export function Modulos360Panel({
                     amount: a.amount,
                     origin: 'fixture',
                   });
-                  onCelebrate('gpt', 'Contestação enviada ao Guardian para sua aprovação!');
+                  onCelebrate('claude', 'Proposta enviada ao Guardian para sua aprovação!');
+                  summonMascotCompanion({
+                    agentId: 'claude',
+                    title: 'Proposta no Guardian · Polvo',
+                    summary: `Registrei "${a.title}" no Guardian aguardando sua aprovação explícita. Nenhuma cobrança ou contestação externa é disparada sem o seu clique.`,
+                    details: [
+                      `Item: ${a.title} (R$ ${a.amount.toFixed(2).replace('.', ',')}).`,
+                      'Regra aplicada: L2 — aprovação humana obrigatória antes de qualquer ação financeira.',
+                    ],
+                    loading: false,
+                    autoSpeak: true,
+                    mood: 'alerta',
+                    actions: [{ label: 'Abrir Guardian', route: 'guardian' }],
+                  });
                 }}
                 className="btn-interactive px-2.5 py-1.5 rounded-xl bg-medusa-alert/15 border border-medusa-alert/40 text-[11px] font-medium text-text-primary"
               >

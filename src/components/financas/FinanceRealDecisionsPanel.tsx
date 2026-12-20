@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 import { MascotAvatar, speakAsMascot, stopMascotSpeech } from '@/components/conselho/MascotesIA';
 import { useMascotSpeechState } from '@/lib/mascotVoiceEngine';
+import { summonMascotCompanion } from '@/lib/mascotCompanionBus';
 
 type SmartFitStatus = 'pendente_21_12' | 'solicitado' | 'aguardando_confirmacao' | 'concluido';
 type TimStatus = 'em_analise' | 'decisao_aprovada' | 'portabilidade_solicitada' | 'concluida';
@@ -110,6 +111,18 @@ export function FinanceRealDecisionsPanel() {
     setAnalyzingTelecom(true);
     setShowTelecomAnalysis(true);
     playFeedback('action');
+    summonMascotCompanion({
+      agentId: 'gpt',
+      title: 'TIM Controle vs Claro Controle · Raposa',
+      summary: TELECOM_AI_SUMMARY.veredicto,
+      details: [
+        'TIM Controle: R$ 58,99–69,90/mês (fidelidade 12m), 45–55 GB.',
+        'Claro Controle: R$ 59,90–69,90/mês (12m), 40–50 GB + WhatsApp ilimitado.',
+        'Checar multa de fidelidade no Meu TIM antes de portar.',
+      ],
+      autoSpeak: true,
+      mood: 'alegre',
+    });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
     try {
