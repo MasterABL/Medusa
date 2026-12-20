@@ -164,6 +164,21 @@ html.dark {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+  /* Remove setinhas brancas nativas de inputs numéricos em todo o site */
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    color-scheme: dark;
+  }
   .hairline-b {
     border-bottom: 0.5px solid var(--color-border);
   }

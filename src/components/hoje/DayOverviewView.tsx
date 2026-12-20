@@ -697,17 +697,15 @@ export function DayOverviewView({ initialDateStr = '2026-11-01', onOpenItemDetai
       {/* ------------------------------------------------------------------------------
           BLOCO C — FLUXO TEMPORAL DO DIA (MANHÃ • TARDE • NOITE)
          ------------------------------------------------------------------------------ */}
-      <section aria-label="Fluxo Temporal do Dia" className="flex flex-col gap-4">
-        <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
+      <section aria-label="Rotina do dia" className="flex flex-col gap-4">
+        <div className="flex items-center justify-between border-b border-border/60 pb-2">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px] text-text-secondary">view_timeline</span>
-            <h2 className="text-[13px] font-mono uppercase tracking-wider text-text-primary font-bold">
-              Bloco C — Fluxo Temporal do Dia (Manhã • Tarde • Noite)
+            <span className="material-symbols-outlined text-[17px] text-text-secondary">view_timeline</span>
+            <h2 className="text-[13px] font-semibold text-text-primary">
+              Rotina do dia
             </h2>
           </div>
-          <span className="text-[11px] font-mono text-text-muted">
-            Rotina fixa sem poluir o calendário mensal
-          </span>
+          <span className="text-[11px] text-text-muted">Manhã · Tarde · Noite</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

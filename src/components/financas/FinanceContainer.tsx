@@ -241,7 +241,7 @@ export function FinanceContainer() {
                   onClick={() => toggleDrawer('origens')}
                   className={`p-3 rounded-2xl border transition-all text-left flex items-center gap-3 ${
                     activeDrawer === 'origens'
-                      ? 'bg-[#FAFDF5] border-[#71DBD2] ring-1 ring-[#71DBD2]/40'
+                      ? 'bg-surface-elevated border-[#71DBD2] ring-1 ring-[#71DBD2]/40'
                       : 'bg-surface-secondary/40 border-border/60 hover:border-border'
                   }`}
                 >
@@ -411,7 +411,7 @@ export function FinanceContainer() {
                 Proteção Ativa do Guardian
               </span>
 
-              <div className="p-5 rounded-2xl bg-[#FAFDF5] border border-[#C45B5B]/40 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-5 rounded-2xl bg-surface-elevated border border-[#C45B5B]/40 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
                   <div className="w-10 h-10 rounded-xl bg-[#C45B5B]/15 flex items-center justify-center flex-shrink-0 text-[#C45B5B] shadow-subtle">
                     <span className="material-symbols-outlined text-[20px]">shield</span>
@@ -569,7 +569,7 @@ export function FinanceContainer() {
                   }}
                   className={`px-3 py-1.5 rounded-xl text-[11px] font-mono transition-all border ${
                     txFilter === f.id
-                      ? 'bg-[#FAFDF5] border-[#71DBD2] text-text-primary font-bold shadow-subtle'
+                      ? 'bg-surface-elevated border-[#71DBD2] text-text-primary font-bold shadow-subtle'
                       : 'bg-surface border-border/60 text-text-muted hover:text-text-primary'
                   }`}
                 >
@@ -597,7 +597,7 @@ export function FinanceContainer() {
                   key={tx.id}
                   className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     tx.isAnomaly
-                      ? 'bg-[#FAFDF5] border-[#C45B5B]/50 ring-1 ring-[#C45B5B]/20'
+                      ? 'bg-surface-elevated border-[#C45B5B]/50 ring-1 ring-[#C45B5B]/20'
                       : 'bg-surface border-border/70 shadow-calm'
                   }`}
                 >
@@ -679,7 +679,7 @@ export function FinanceContainer() {
                   key={goal.id}
                   className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
                     isCompleted
-                      ? 'bg-[#FAFDF5] border-[#ADE4B5] shadow-calm'
+                      ? 'bg-surface-elevated border-[#ADE4B5]/70 shadow-calm'
                       : 'bg-surface border-border/70 shadow-calm'
                   }`}
                 >
@@ -751,7 +751,7 @@ export function FinanceContainer() {
                   className={`p-5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     isResolved
                       ? 'bg-surface border-border/70 shadow-calm opacity-80'
-                      : 'bg-[#FAFDF5] border-[#C45B5B]/50 ring-1 ring-[#C45B5B]/20 shadow-calm'
+                      : 'bg-surface-elevated border-[#C45B5B]/50 ring-1 ring-[#C45B5B]/20 shadow-calm'
                   }`}
                 >
                   <div className="flex items-start gap-3.5">

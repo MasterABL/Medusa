@@ -333,33 +333,33 @@ export function HojeContainer() {
       className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
       aria-label="Central de Contexto Hoje"
     >
-      {/* 1. CABEÇALHO LIMPO + SUB-NAVEGAÇÃO ÚNICA */}
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border/60 pb-5">
-        <div className="flex items-baseline gap-3">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary capitalize">
+      {/* 1. CABEÇALHO LIMPO + SUB-NAVEGAÇÃO ÚNICA COMPACTA (TUDO NA MESMA LINHA) */}
+      <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-border/60 pb-4">
+        <div className="flex items-baseline gap-2.5 shrink-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary capitalize whitespace-nowrap">
             {dateFormatted}
           </h1>
-          <span className="text-[12px] font-mono text-text-muted tabular-nums">
+          <span className="text-[11.5px] font-mono text-text-muted tabular-nums">
             {ready ? formatMinutes(nowMinutes) : '--:--'}
           </span>
         </div>
 
-        {/* Subnav única + botão Atalhos na MESMA linha (zero espaço morto) */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
+        {/* Subnav compacta + botão Atalhos na MESMA linha (zero quebra isolada) */}
+        <div className="flex items-center gap-1.5 flex-wrap lg:flex-nowrap">
+          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-surface border border-border/70 shadow-subtle flex-wrap sm:flex-nowrap">
             <button
               type="button"
               onClick={() => {
                 setSubView('fluxo');
                 playFeedback('press');
               }}
-              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
                 subView === 'fluxo'
                   ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                   : 'text-text-muted hover:text-text-primary'
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">bolt</span>
+              <span className="material-symbols-outlined text-[14px]">bolt</span>
               <span>Hoje</span>
             </button>
 
@@ -369,13 +369,13 @@ export function HojeContainer() {
                 setSubView('conselho');
                 playFeedback('press');
               }}
-              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
                 subView === 'conselho'
                   ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                   : 'text-text-muted hover:text-text-primary'
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">psychology</span>
+              <span className="material-symbols-outlined text-[14px]">psychology</span>
               <span>Conselho</span>
             </button>
 
@@ -385,13 +385,13 @@ export function HojeContainer() {
                 setSubView('ferias');
                 playFeedback('press');
               }}
-              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
                 subView === 'ferias'
                   ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                   : 'text-text-muted hover:text-text-primary'
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">auto_stories</span>
+              <span className="material-symbols-outlined text-[14px]">auto_stories</span>
               <span>Férias</span>
             </button>
 
@@ -401,16 +401,16 @@ export function HojeContainer() {
                 setSubView('contexto');
                 playFeedback('press');
               }}
-              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
                 subView === 'contexto'
                   ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                   : 'text-text-muted hover:text-text-primary'
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">check_box</span>
+              <span className="material-symbols-outlined text-[14px]">check_box</span>
               <span>Tarefas</span>
               {overdueTasksCount > 0 && (
-                <span className="w-2 h-2 rounded-full bg-[#C45B5B]" title="Tarefas atrasadas" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#C45B5B]" title="Tarefas atrasadas" />
               )}
             </button>
 
@@ -420,13 +420,13 @@ export function HojeContainer() {
                 setSubView('historico');
                 playFeedback('press');
               }}
-              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
                 subView === 'historico'
                   ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                   : 'text-text-muted hover:text-text-primary'
               }`}
             >
-              <span className="material-symbols-outlined text-[15px]">history</span>
+              <span className="material-symbols-outlined text-[14px]">history</span>
               <span>Histórico</span>
               <span className="text-[10px] font-mono text-text-muted">({completedBlocksCount})</span>
             </button>
@@ -439,13 +439,13 @@ export function HojeContainer() {
               playFeedback('press');
             }}
             aria-expanded={shortcutsOpen}
-            className={`px-3 py-2 rounded-2xl border text-[12px] font-medium flex items-center gap-1.5 shadow-subtle transition-all ${
+            className={`px-2.5 py-1.5 rounded-xl border text-[11.5px] font-medium flex items-center gap-1 shadow-subtle transition-colors duration-75 shrink-0 whitespace-nowrap ${
               shortcutsOpen
                 ? 'bg-surface-elevated border-medusa-primary/60 text-text-primary'
                 : 'bg-surface border-border/70 text-text-secondary hover:text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">apps</span>
+            <span className="material-symbols-outlined text-[15px]">apps</span>
             <span>Atalhos</span>
           </button>
         </div>
@@ -570,7 +570,7 @@ export function HojeContainer() {
             {lastCompletedItem && activeItem && (
               <div
                 data-testid="last-completed-summary"
-                className="p-4 rounded-2xl bg-[#FAFDF5] border border-[#D0EAA3] shadow-subtle flex items-center justify-between gap-4 transition-all animate-in fade-in slide-in-from-top-1 duration-300"
+                className="p-4 rounded-2xl bg-surface-elevated border border-[#D0EAA3]/60 shadow-subtle flex items-center justify-between gap-4 transition-all animate-in fade-in slide-in-from-top-1 duration-300"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-[#D0EAA3] text-[#1C2420] flex items-center justify-center flex-shrink-0 shadow-subtle">
@@ -604,7 +604,7 @@ export function HojeContainer() {
 
             {activeItem ? (
               <div
-                className="p-5 sm:p-7 rounded-2xl border transition-all duration-300 bg-[#FAFDF5] border-[#71DBD2]/50 shadow-calm ring-1 ring-[#71DBD2]/20"
+                className="p-5 sm:p-7 rounded-2xl border transition-all duration-300 bg-surface-elevated border-[#71DBD2]/50 shadow-calm ring-1 ring-[#71DBD2]/20"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="flex items-start gap-4">
@@ -699,7 +699,7 @@ export function HojeContainer() {
               <div className="flex flex-col gap-4 animate-in fade-in duration-300">
                 {/* 1. O BLOCO RECÉM-CONCLUÍDO PERMANECE PROMINENTEMENTE REPRESENTADO */}
                 {lastCompletedItem && (
-                  <div className="p-5 sm:p-6 rounded-2xl bg-[#FAFDF5] border border-[#D0EAA3] shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="p-5 sm:p-6 rounded-2xl bg-surface-elevated border border-[#D0EAA3]/60 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-start gap-4">
                       <div className="w-12 h-12 rounded-xl bg-[#D0EAA3] text-[#1C2420] flex items-center justify-center flex-shrink-0 shadow-subtle">
                         <span className="material-symbols-outlined text-[24px]">verified</span>
@@ -737,7 +737,7 @@ export function HojeContainer() {
                 {/* 2. TRANSIÇÃO EXPLÍCITA PARA DIA/JANELA CONCLUÍDA OU ESTADO CALMO */}
                 <div
                   data-testid="calm-state-card"
-                  className="p-6 sm:p-8 rounded-2xl bg-gradient-to-br from-[#FAFDF5] via-surface to-[#F0FAF7] border border-[#71DBD2]/40 shadow-calm text-center space-y-4"
+                  className="p-6 sm:p-8 rounded-2xl bg-surface-elevated border border-[#71DBD2]/40 shadow-calm text-center space-y-4"
                 >
                   <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#71DBD2]/30 to-[#ADE4B5]/40 text-[#1C2420] flex items-center justify-center mx-auto shadow-subtle ring-4 ring-[#71DBD2]/10">
                     <span className="material-symbols-outlined text-[28px] text-[#2D6A5D]">spa</span>
@@ -944,7 +944,7 @@ export function HojeContainer() {
                     }}
                     className={`p-3 rounded-xl border text-center transition-all ${
                       isSelected
-                        ? 'bg-[#FAFDF5] border-[#71DBD2] text-text-primary font-bold shadow-subtle ring-1 ring-[#71DBD2]/40'
+                        ? 'bg-surface-elevated border-[#71DBD2] text-text-primary font-bold shadow-subtle ring-1 ring-[#71DBD2]/40'
                         : 'bg-surface border-border/60 text-text-secondary hover:text-text-primary'
                     }`}
                   >
@@ -989,7 +989,7 @@ export function HojeContainer() {
                 Recomendação Medusa · Personal OS
               </span>
 
-              <div className="p-5 rounded-2xl bg-gradient-to-r from-[#ADE4B5]/20 via-[#71DBD2]/15 to-[#FAFDF5] border border-[#71DBD2]/40 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-5 rounded-2xl bg-surface-elevated border border-[#71DBD2]/40 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
                   <div className="w-9 h-9 rounded-xl bg-[#71DBD2] flex items-center justify-center flex-shrink-0 text-[#1C2420] shadow-subtle">
                     <span className="material-symbols-outlined text-[19px]">psychology</span>
@@ -1059,7 +1059,7 @@ export function HojeContainer() {
                   }}
                   className={`px-3 py-1 rounded-xl text-[11px] font-mono transition-all border ${
                     taskFilter === f.id
-                      ? 'bg-[#FAFDF5] border-[#71DBD2] text-text-primary font-bold shadow-subtle'
+                      ? 'bg-surface-elevated border-[#71DBD2] text-text-primary font-bold shadow-subtle'
                       : 'bg-surface border-border/60 text-text-muted hover:text-text-primary'
                   }`}
                 >
@@ -1140,7 +1140,7 @@ export function HojeContainer() {
                       isCompleted
                         ? 'bg-surface/60 border-border/50 opacity-75'
                         : task.isOverdue
-                        ? 'bg-[#FAFDF5] border-[#C45B5B]/50 shadow-calm'
+                        ? 'bg-surface-elevated border-[#C45B5B]/50 shadow-calm'
                         : 'bg-surface border-border/70 shadow-calm hover:border-[#71DBD2]/60'
                     }`}
                   >

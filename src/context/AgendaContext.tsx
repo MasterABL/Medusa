@@ -139,18 +139,84 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const [viewMode, setViewModeState] = useState<AgendaViewMode>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem('medusa-agenda-view-mode') as AgendaViewMode;
+        const saved = localStorage.getItem('medusa-agenda-view-mode-v2') as AgendaViewMode;
         if (saved && ['dia', 'semana', 'mes', 'lista'].includes(saved)) return saved;
       } catch {}
     }
-    return 'dia';
+    return 'semana';
   });
 
   const setViewMode = useCallback((mode: AgendaViewMode) => {
     setViewModeState(mode);
     try {
-      localStorage.setItem('medusa-agenda-view-mode', mode);
+      localStorage.setItem('medusa-agenda-view-mode-v2', mode);
     } catch {}
+  }, []);
+
+  // Sincroniza automaticamente eventos reais da Google Agenda salvos no Cloudflare D1
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/iahub', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'medusa_cloud_load' }),
+        });
+        const data = await res.json();
+        if (!alive || !data?.ok || !Array.isArray(data.googleCalendarEvents)) return;
+        const incoming: AgendaItem[] = data.googleCalendarEvents.map(
+          (ev: {
+            id?: string;
+            title?: string;
+            date?: string;
+            startTime?: string;
+            endTime?: string;
+            allDay?: boolean;
+            location?: string;
+            description?: string;
+            domain?: AgendaDomain;
+          }) => {
+            const domain: AgendaDomain =
+              ev.domain && ['education', 'work', 'finance', 'body', 'personal'].includes(ev.domain)
+                ? ev.domain
+                : 'personal';
+            const colorByDomain: Partial<Record<AgendaDomain, string>> = {
+              work: 'sky',
+              education: 'violet',
+              finance: 'amber',
+              body: 'mint',
+              personal: 'peach',
+              spiritual: 'lavender',
+            };
+            const nowIso = new Date().toISOString();
+            return {
+              id: ev.id || `gcal-${ev.date}-${ev.startTime || 'allday'}`,
+              title: ev.title || 'Compromisso Google Agenda',
+              date: ev.date || formatDateISO(new Date()),
+              startTime: ev.allDay ? undefined : ev.startTime || undefined,
+              endTime: ev.allDay ? undefined : ev.endTime || undefined,
+              allDay: Boolean(ev.allDay),
+              kind: 'event',
+              domain,
+              categoryId: `cat-${domain}`,
+              colorId: colorByDomain[domain] || 'peach',
+              status: 'scheduled',
+              location: ev.location || undefined,
+              description: ev.description || 'Sincronizado da sua Google Agenda',
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            } as AgendaItem;
+          }
+        );
+        if (incoming.length > 0) {
+          setItems((prev) => deduplicateAgendaItems([...prev, ...incoming]));
+        }
+      } catch {}
+    })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {

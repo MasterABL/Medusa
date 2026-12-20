@@ -72,6 +72,7 @@ export function AgendaContainer() {
 
   const { triggerIslandNotification } = useShell();
   const [daySubMode, setDaySubMode] = React.useState<'visao_do_dia' | 'grade'>('visao_do_dia');
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
 
   // Auto-dismiss do Toast de Desfazer após 6 segundos
   useEffect(() => {
@@ -283,7 +284,7 @@ export function AgendaContainer() {
       id="agenda-main"
       className="w-full pb-20 px-3 sm:px-8 max-w-6xl mx-auto flex flex-col gap-6 pt-4 flex-1 animate-in fade-in duration-200"
     >
-      {/* 1. Cabeçalho de Navegação e Modos */}
+      {/* 1. Cabeçalho de Navegação, Modos e botão Filtros integrado (zero linha vazia) */}
       <AgendaHeader
         currentDate={currentDate}
         viewMode={viewMode}
@@ -296,52 +297,52 @@ export function AgendaContainer() {
           setDrawerOpen(true);
         }}
         onOpenCategoryModal={() => setCategoryModalOpen(true)}
+        filtersOpen={filtersOpen}
+        onToggleFilters={() => setFiltersOpen((v) => !v)}
+        selectedDomain={selectedDomainFilter}
       />
 
-      {/* 2. Área Principal de Visualização + Painel Lateral de Detalhes (toolbar única sem linhas vazias) */}
+      {filtersOpen && (
+        <AgendaFilters
+          selectedDomain={selectedDomainFilter}
+          onSelectDomain={setSelectedDomainFilter}
+          countsByDomain={countsByDomain}
+        />
+      )}
+
+      {/* 2. Área Principal de Visualização + Painel Lateral (Ritmo de Hoje na Semana e Mês) */}
       <div className="flex flex-col lg:flex-row gap-6 items-start w-full">
         <div key={viewMode} className="flex-1 w-full min-w-0 study-stage-enter flex flex-col gap-4">
-          {/* Toolbar compacta única: Resumo/Grade + Filtros na MESMA linha (zero espaço morto) */}
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            {viewMode === 'dia' && (
-              <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle shrink-0">
-                <button
-                  type="button"
-                  id="btn-day-submode-overview"
-                  onClick={() => setDaySubMode('visao_do_dia')}
-                  className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 ${
-                    daySubMode === 'visao_do_dia'
-                      ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
-                      : 'text-text-muted hover:text-text-primary'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[15px]">wb_sunny</span>
-                  <span>Resumo</span>
-                </button>
-                <button
-                  type="button"
-                  id="btn-day-submode-grid"
-                  onClick={() => setDaySubMode('grade')}
-                  className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 ${
-                    daySubMode === 'grade'
-                      ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
-                      : 'text-text-muted hover:text-text-primary'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[15px]">view_timeline</span>
-                  <span>Grade</span>
-                </button>
-              </div>
-            )}
-
-            <div className={viewMode === 'dia' ? 'flex-1 min-w-[140px] flex justify-end' : 'w-full'}>
-              <AgendaFilters
-                selectedDomain={selectedDomainFilter}
-                onSelectDomain={setSelectedDomainFilter}
-                countsByDomain={countsByDomain}
-              />
+          {viewMode === 'dia' && (
+            <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle w-fit">
+              <button
+                type="button"
+                id="btn-day-submode-overview"
+                onClick={() => setDaySubMode('visao_do_dia')}
+                className={`px-3 py-1 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 ${
+                  daySubMode === 'visao_do_dia'
+                    ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
+                    : 'text-text-muted hover:text-text-primary'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">wb_sunny</span>
+                <span>Resumo</span>
+              </button>
+              <button
+                type="button"
+                id="btn-day-submode-grid"
+                onClick={() => setDaySubMode('grade')}
+                className={`px-3 py-1 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 ${
+                  daySubMode === 'grade'
+                    ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
+                    : 'text-text-muted hover:text-text-primary'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">view_timeline</span>
+                <span>Grade</span>
+              </button>
             </div>
-          </div>
+          )}
 
           {viewMode === 'dia' && (
             <div className="flex flex-col gap-4">
@@ -429,8 +430,8 @@ export function AgendaContainer() {
               onApplySuggestion={handleApplySuggestion}
             />
           </div>
-        ) : viewMode === 'mes' ? (
-          <div className="w-full lg:w-80 flex-shrink-0 animate-in fade-in duration-200">
+        ) : viewMode === 'semana' || viewMode === 'mes' ? (
+          <div className="w-full lg:w-80 flex-shrink-0 animate-in fade-in duration-150">
             <div className="bg-surface rounded-2xl border border-border/80 p-5 shadow-calm">
               <AgendaContextSummary
                 currentDate={currentDate}

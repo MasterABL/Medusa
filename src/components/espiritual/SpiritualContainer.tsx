@@ -318,7 +318,7 @@ export function SpiritualContainer() {
             }}
             className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'gratidao'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
@@ -384,7 +384,7 @@ export function SpiritualContainer() {
                     }}
                     className={`p-3 rounded-2xl transition-all duration-300 cursor-pointer flex items-baseline gap-3 ${
                       isFocused
-                        ? 'bg-[#FAFDF5] border border-[#71DBD2]/50 shadow-calm ring-1 ring-[#71DBD2]/30 pl-4'
+                        ? 'bg-surface-elevated border border-[#71DBD2]/50 shadow-calm ring-1 ring-[#71DBD2]/30 pl-4'
                         : 'hover:bg-surface-secondary/40'
                     }`}
                   >

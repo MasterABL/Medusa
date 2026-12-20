@@ -12,6 +12,7 @@ import {
   MascotAvatar,
   speakAsMascot,
   stopMascotSpeech,
+  useMascotStyleMode,
 } from './MascotesIA';
 import { mascotVoiceEngine, useMascotSpeechState } from '@/lib/mascotVoiceEngine';
 
@@ -31,7 +32,7 @@ const CORNER_INSTANCE_ID = 'corner-companion';
  * - Se chegar um e-mail real no Gmail, o Corvo avisa quem mandou e sobre o que é, com botão para abrir!
  */
 export function GuiaMascotCompanion() {
-  const { activeRoute, setActiveRoute, islandState } = useShell();
+  const { activeRoute, setActiveRoute, islandState, geometry, breakpoint } = useShell();
   const { items: agendaItems } = useAgenda();
   const { os, version, ready } = usePersonalOS();
   const { currentTrack, faculdadeDisciplineCode } = useEducationPanel();
@@ -40,6 +41,23 @@ export function GuiaMascotCompanion() {
   const [open, setOpen] = useState(false);
   const [liveEmail, setLiveEmail] = useState<LiveEmailAlert | null>(null);
   const [dismissedEmailId, setDismissedEmailId] = useState<string | null>(null);
+  const [styleMode, setStyleMode] = useMascotStyleMode();
+  const [aguaMlToday, setAguaMlToday] = useState<number>(0);
+
+  // Lê água atual para lembrete útil real se necessário
+  useEffect(() => {
+    const readWater = () => {
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        if (localStorage.getItem('medusa_agua_date') === today) {
+          setAguaMlToday(Number(localStorage.getItem('medusa_agua_ml') || 0));
+        }
+      } catch {}
+    };
+    readWater();
+    window.addEventListener('medusa:sync-local', readWater);
+    return () => window.removeEventListener('medusa:sync-local', readWater);
+  }, []);
 
   // Checa silenciosamente se há e-mail real não lido via ponte IA-Hub
   useEffect(() => {
@@ -159,9 +177,27 @@ export function GuiaMascotCompanion() {
     }
 
     if (activeRoute === 'corpo') {
+      const falta = Math.max(0, 3000 - aguaMlToday);
       return {
         agentId: 'zapia',
-        text: 'Foco em hidratação e ritmo leve hoje. Uma pausa curta para beber água ajuda a manter o pique.',
+        text:
+          falta > 0
+            ? `Você já bebeu ${aguaMlToday} ml hoje. Faltam ${falta} ml para fechar a meta com calma.`
+            : 'Meta de água de hoje batida. Excelente ritmo!',
+        actionLabel: falta > 0 ? '+250 ml' : undefined,
+        onAction:
+          falta > 0
+            ? () => {
+                const today = new Date().toISOString().slice(0, 10);
+                const next = Math.min(8000, aguaMlToday + 250);
+                setAguaMlToday(next);
+                try {
+                  localStorage.setItem('medusa_agua_date', today);
+                  localStorage.setItem('medusa_agua_ml', String(next));
+                  window.dispatchEvent(new Event('medusa:sync-local'));
+                } catch {}
+              }
+            : undefined,
       };
     }
 
@@ -196,7 +232,7 @@ export function GuiaMascotCompanion() {
           : 'Tudo organizado em Hoje. Acompanhe seu copo de água e as tarefas essenciais no seu ritmo.',
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeRoute, agendaItems, ready, version, currentTrack, faculdadeDisciplineCode, liveEmail, hasFreshEmailAlert]);
+  }, [activeRoute, agendaItems, ready, version, currentTrack, faculdadeDisciplineCode, liveEmail, hasFreshEmailAlert, aguaMlToday]);
 
   const resident = COUNCIL_MASCOTS[contextNote.agentId];
 
@@ -212,8 +248,16 @@ export function GuiaMascotCompanion() {
   const isTalkingHere =
     speech.sourceInstanceId === CORNER_INSTANCE_ID && speech.speakingAgentId === contextNote.agentId;
 
+  const rightOffsetPx =
+    breakpoint !== 'mobile' && geometry.isContextVisible
+      ? geometry.effectiveContextWidth + 16
+      : 16;
+
   return (
-    <div className="fixed bottom-[72px] right-4 z-30 flex flex-col items-end gap-2.5 pointer-events-none">
+    <div
+      style={{ right: `${rightOffsetPx}px` }}
+      className="fixed bottom-[72px] z-40 flex flex-col items-end gap-2.5 pointer-events-none transition-[right] duration-300"
+    >
       {open && (
         <section
           aria-label={`Assistente ${resident.animal}`}
@@ -227,6 +271,7 @@ export function GuiaMascotCompanion() {
                 size={44}
                 speaking={isTalkingHere}
                 mood={contextNote.isAlert ? 'alerta' : 'idle'}
+                enableCursorTrack
                 expandOnSpeak
               />
               <div>
@@ -238,6 +283,14 @@ export function GuiaMascotCompanion() {
             </div>
 
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setStyleMode(styleMode === 'vivo' ? '3d' : 'vivo')}
+                title={styleMode === 'vivo' ? 'Trocar para retrato 3D' : 'Trocar para mascote Vivo com boca articulada'}
+                className="px-2 py-1 rounded-lg bg-surface-secondary/70 border border-border/60 text-[10.5px] font-medium text-text-secondary hover:text-text-primary transition-colors"
+              >
+                {styleMode === 'vivo' ? 'Vivo' : '3D'}
+              </button>
               <button
                 type="button"
                 onClick={() => mascotVoiceEngine.toggleMuted()}

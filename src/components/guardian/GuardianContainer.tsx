@@ -342,7 +342,7 @@ export function GuardianContainer() {
             }}
             className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'historico'
-                ? 'bg-[#FAFDF5] font-bold text-text-primary shadow-subtle border border-border/60'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
@@ -372,7 +372,7 @@ export function GuardianContainer() {
                   }}
                   className={`px-3 py-1.5 rounded-xl text-[12px] font-mono transition-all flex items-center gap-1.5 whitespace-nowrap border shadow-subtle ${
                     isSelected
-                      ? 'bg-[#FAFDF5] border-[#71DBD2] text-text-primary font-bold ring-1 ring-[#71DBD2]/40'
+                      ? 'bg-surface-elevated border-[#71DBD2] text-text-primary font-bold ring-1 ring-[#71DBD2]/40'
                       : 'bg-surface border-border/70 text-text-muted hover:text-text-primary'
                   }`}
                 >
@@ -668,7 +668,7 @@ export function GuardianContainer() {
                   key={action.id}
                   className={`p-5 rounded-2xl border transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     isPending
-                      ? 'bg-[#FAFDF5] border-[#FFF18C] ring-1 ring-[#FFF18C]/40 shadow-calm'
+                      ? 'bg-surface-elevated border-[#FFF18C]/70 ring-1 ring-[#FFF18C]/30 shadow-calm'
                       : 'bg-surface border-border/70 shadow-calm'
                   }`}
                 >

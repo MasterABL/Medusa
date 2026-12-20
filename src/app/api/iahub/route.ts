@@ -152,19 +152,69 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 1. Sync direto no Cloudflare D1 (~100ms) com merge por registro
+    // 1. Sync direto no Cloudflare D1 (~100ms) com merge por registro + Agenda/Gmail reais
     if (action === 'medusa_cloud_load') {
       try {
         const d1 = await callCloudflareD1(secret, { action: 'list', block: 'medusa_sync' });
         if (d1?.ok && Array.isArray(d1.items)) {
-          const hojeItem = d1.items.find((x: { mem_key?: string }) => x.mem_key === 'medusa_hoje_state');
-          const conflitosItem = d1.items.find((x: { mem_key?: string }) => x.mem_key === 'conflitos_ferias_limpeza');
-          const cloudState = hojeItem?.value ? JSON.parse(hojeItem.value) : null;
-          const conflitosLimpeza = conflitosItem?.value ? JSON.parse(conflitosItem.value) : null;
+          const findVal = (key: string) => {
+            const it = d1.items.find((x: { mem_key?: string }) => x.mem_key === key);
+            if (!it?.value) return null;
+            try {
+              return JSON.parse(it.value);
+            } catch {
+              return null;
+            }
+          };
+          const cloudState = findVal('medusa_hoje_state');
+          const conflitosLimpeza = findVal('conflitos_ferias_limpeza');
+          const gcal1 = findVal('google_calendar_30d');
+          const gcal2 = findVal('google_calendar_30d_p2');
+          const gmailLive = findVal('gmail_inbox_live');
+          const googleCalendarEvents = [
+            ...(Array.isArray(gcal1?.events) ? gcal1.events : []),
+            ...(Array.isArray(gcal2?.events) ? gcal2.events : []),
+          ];
+          const emailsAcionaveis = Array.isArray(gmailLive?.emails) ? gmailLive.emails : [];
           return NextResponse.json(
-            { ok: true, cloudState, conflitosLimpeza, source: 'cloudflare_d1' },
+            {
+              ok: true,
+              cloudState,
+              conflitosLimpeza,
+              googleCalendarEvents,
+              googleCalendarUpdatedAt: gcal1?.updatedAt || null,
+              emailsAcionaveis,
+              emailsUpdatedAt: gmailLive?.updatedAt || null,
+              source: 'cloudflare_d1',
+            },
             { status: 200 }
           );
+        }
+      } catch {
+        // segue para fallback Apps Script
+      }
+    }
+
+    if (action === 'estado' || action === 'atualizar_pulse') {
+      try {
+        const d1 = await callCloudflareD1(secret, { action: 'list', block: 'medusa_sync' });
+        if (d1?.ok && Array.isArray(d1.items)) {
+          const gmailItem = d1.items.find((x: { mem_key?: string }) => x.mem_key === 'gmail_inbox_live');
+          const gcalItem = d1.items.find((x: { mem_key?: string }) => x.mem_key === 'google_calendar_30d');
+          const parsedMail = gmailItem?.value ? JSON.parse(gmailItem.value) : null;
+          const parsedCal = gcalItem?.value ? JSON.parse(gcalItem.value) : null;
+          if (parsedMail && Array.isArray(parsedMail.emails)) {
+            return NextResponse.json(
+              {
+                ok: true,
+                emailsAcionaveis: parsedMail.emails,
+                emailsUpdatedAt: parsedMail.updatedAt || null,
+                googleCalendarEvents: Array.isArray(parsedCal?.events) ? parsedCal.events : [],
+                source: 'cloudflare_d1',
+              },
+              { status: 200 }
+            );
+          }
         }
       } catch {
         // segue para fallback Apps Script

@@ -152,7 +152,7 @@ export function EmailContainer() {
                   playFeedback('toggle');
                   setSubView(tab.id);
                 }}
-                className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 whitespace-nowrap ${
                   subView === tab.id
                     ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
                     : 'text-text-muted hover:text-text-primary'

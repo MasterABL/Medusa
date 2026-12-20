@@ -3,11 +3,41 @@
 import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { mascotVoiceEngine, useMascotSpeechState } from '@/lib/mascotVoiceEngine';
+import { MascotVivoRig } from './MascotVivoRig';
 
 const MascoteRiveCanvas = dynamic(
   () => import('./MascoteRiveCanvas').then((m) => m.MascoteRiveCanvas),
   { ssr: false }
 );
+
+export type MascotStyleMode = 'vivo' | '3d';
+const MASCOT_STYLE_KEY = 'medusa_mascot_style_v1';
+
+export function useMascotStyleMode(): [MascotStyleMode, (next: MascotStyleMode) => void] {
+  const [mode, setModeState] = useState<MascotStyleMode>('vivo');
+
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const saved = localStorage.getItem(MASCOT_STYLE_KEY);
+        if (saved === '3d' || saved === 'vivo') setModeState(saved);
+      } catch {}
+    };
+    sync();
+    window.addEventListener('medusa:mascot-style', sync);
+    return () => window.removeEventListener('medusa:mascot-style', sync);
+  }, []);
+
+  const setMode = (next: MascotStyleMode) => {
+    setModeState(next);
+    try {
+      localStorage.setItem(MASCOT_STYLE_KEY, next);
+      window.dispatchEvent(new Event('medusa:mascot-style'));
+    } catch {}
+  };
+
+  return [mode, setMode];
+}
 
 export type CouncilAgentId = 'gemini' | 'gpt' | 'qwen' | 'claude' | 'antigravity' | 'zapia';
 
@@ -172,12 +202,14 @@ export function MascotAvatar({
 }) {
   const m = COUNCIL_MASCOTS[id];
   const speech = useMascotSpeechState();
+  const [styleMode] = useMascotStyleMode();
 
   const matchesInstance =
     speech.speakingAgentId === id &&
     (!speech.sourceInstanceId || !instanceId || speech.sourceInstanceId === instanceId);
   const isActuallySpeaking = speaking || matchesInstance;
   const voiceEnergy = isActuallySpeaking ? speech.mouthOpenness : 0;
+  const activeViseme = isActuallySpeaking ? speech.viseme : 'rest';
   const effectiveMood: MascotMood = isActuallySpeaking ? 'falando' : mood;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -291,6 +323,15 @@ export function MascotAvatar({
             lookX={look.x}
             lookY={look.y}
             className="w-full h-full"
+          />
+        ) : styleMode === 'vivo' ? (
+          <MascotVivoRig
+            id={id}
+            mood={effectiveMood}
+            viseme={activeViseme}
+            speaking={isActuallySpeaking}
+            lookX={look.x}
+            lookY={look.y}
           />
         ) : (
           <img

@@ -9,7 +9,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { AgendaViewMode } from '@/types/agenda';
+import { AgendaDomain, AgendaViewMode } from '@/types/agenda';
 import { formatPeriodLabel } from './agendaHelpers';
 
 interface AgendaHeaderProps {
@@ -21,6 +21,9 @@ interface AgendaHeaderProps {
   onToday: () => void;
   onOpenAddDrawer: () => void;
   onOpenCategoryModal: () => void;
+  filtersOpen?: boolean;
+  onToggleFilters?: () => void;
+  selectedDomain?: AgendaDomain | 'all';
 }
 
 export function AgendaHeader({
@@ -32,13 +35,15 @@ export function AgendaHeader({
   onToday,
   onOpenAddDrawer,
   onOpenCategoryModal,
+  filtersOpen = false,
+  onToggleFilters,
+  selectedDomain = 'all',
 }: AgendaHeaderProps) {
   const periodLabel = formatPeriodLabel(currentDate, viewMode);
 
   // Suporte a atalhos de teclado (t = hoje, setas = anterior/próximo, 1-4 = modos)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignora se o foco estiver em um input/textarea
       const target = e.target as HTMLElement;
       if (
         target &&
@@ -59,9 +64,9 @@ export function AgendaHeader({
         e.preventDefault();
         onNextDate();
       } else if (e.key === '1') {
-        onChangeViewMode('dia');
-      } else if (e.key === '2') {
         onChangeViewMode('semana');
+      } else if (e.key === '2') {
+        onChangeViewMode('dia');
       } else if (e.key === '3') {
         onChangeViewMode('mes');
       } else if (e.key === '4') {
@@ -74,12 +79,10 @@ export function AgendaHeader({
   }, [onToday, onPrevDate, onNextDate, onChangeViewMode]);
 
   return (
-    <header className="flex flex-col gap-4 pb-4 border-b border-border/60">
-      {/* Linha Superior: Rótulo do Período, Navegação e Ações */}
+    <header className="flex flex-col gap-3 pb-4 border-b border-border/60">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Bloco de Navegação Temporal */}
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-          {/* Controles de Setas e Botão Hoje com Nomes Acessíveis Explícitos */}
           <div className="flex items-center gap-1 bg-surface border border-border/70 rounded-xl p-1 shadow-subtle">
             <button
               type="button"
@@ -112,23 +115,21 @@ export function AgendaHeader({
             </button>
           </div>
 
-          {/* Rótulo do Período Formatado */}
           <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-text-primary select-none capitalize">
             {periodLabel}
           </h1>
         </div>
 
-        {/* Bloco de Ações e Modos de Visualização */}
-        <div className="flex items-center gap-2.5 flex-wrap self-start sm:self-center">
-          {/* Seletor de Modo: Dia / Semana / Mês / Lista */}
+        {/* Bloco de Ações e Modos de Visualização (Semana em primeiro + Filtros integrado no cabeçalho!) */}
+        <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
           <div
             role="tablist"
             aria-label="Modo de visualização da agenda"
             className="flex items-center bg-surface border border-border/70 rounded-xl p-1 shadow-subtle"
           >
             {[
-              { id: 'dia', label: 'Dia' },
               { id: 'semana', label: 'Semana' },
+              { id: 'dia', label: 'Dia' },
               { id: 'mes', label: 'Mês' },
               { id: 'lista', label: 'Lista' },
             ].map((v) => {
@@ -141,7 +142,7 @@ export function AgendaHeader({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onChangeViewMode(v.id as AgendaViewMode)}
-                  className={`btn-interactive px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-[12px] font-medium transition-all focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                  className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
                     isActive
                       ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle ring-1 ring-border/50'
                       : 'text-text-muted hover:text-text-primary hover:bg-surface-secondary/50'
@@ -153,26 +154,44 @@ export function AgendaHeader({
             })}
           </div>
 
-          {/* Botão de Categorias e Cores */}
+          {onToggleFilters && (
+            <button
+              type="button"
+              onClick={onToggleFilters}
+              aria-expanded={filtersOpen}
+              aria-label="Filtrar agenda por domínio"
+              className={`p-2 rounded-xl border text-[12px] font-medium shadow-subtle flex items-center gap-1.5 transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                filtersOpen || selectedDomain !== 'all'
+                  ? 'bg-surface-elevated border-medusa-primary/60 text-text-primary'
+                  : 'bg-surface border-border/70 text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">filter_list</span>
+              <span className="hidden sm:inline">Filtros</span>
+              {selectedDomain !== 'all' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary" />
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenCategoryModal}
             title="Gerenciar categorias e paleta de cores"
             aria-label="Gerenciar categorias e cores"
-            className="btn-interactive p-2 rounded-xl bg-surface border border-border/70 hover:border-border text-text-secondary hover:text-text-primary shadow-subtle flex items-center gap-1.5 text-[12px] font-medium focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+            className="p-2 rounded-xl bg-surface border border-border/70 hover:border-border text-text-secondary hover:text-text-primary shadow-subtle flex items-center gap-1.5 text-[12px] font-medium transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
           >
-            <span className="material-symbols-outlined text-[17px]">palette</span>
+            <span className="material-symbols-outlined text-[16px]">palette</span>
             <span className="hidden sm:inline">Cores</span>
           </button>
 
-          {/* Botão Principal: Novo Compromisso */}
           <button
             type="button"
             onClick={onOpenAddDrawer}
             aria-label="Adicionar compromisso à agenda"
-            className="btn-interactive px-3.5 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] sm:text-[13px] font-semibold hover:brightness-105 shadow-calm flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none transition-all"
+            className="px-3 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold hover:brightness-105 shadow-calm flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none transition-colors duration-75"
           >
-            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span className="material-symbols-outlined text-[17px]">add</span>
             <span>Adicionar</span>
           </button>
         </div>

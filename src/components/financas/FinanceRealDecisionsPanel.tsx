@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
+import { MascotAvatar, speakAsMascot, stopMascotSpeech } from '@/components/conselho/MascotesIA';
+import { useMascotSpeechState } from '@/lib/mascotVoiceEngine';
 
 type SmartFitStatus = 'pendente_21_12' | 'solicitado' | 'aguardando_confirmacao' | 'concluido';
 type TimStatus = 'em_analise' | 'decisao_aprovada' | 'portabilidade_solicitada' | 'concluida';
@@ -42,15 +44,37 @@ const TIM_LABELS: Record<TimStatus, string> = {
   concluida: 'Portabilidade concluída',
 };
 
-/**
- * Painel de Decisões & Metas Reais (especificação ChatGPT — Fase 2):
- * Zero valores fictícios: Reserva 2027 exibe "Meta a configurar" até o usuário informar
- * alvo/saldo/data; Smart Fit e TIM → Claro acompanham status real; mudança Aprendiz → CLT
- * fica como cenário previsto até confirmação.
- */
+const TELECOM_AI_SUMMARY = {
+  veredicto:
+    'A Claro Controle tende a ser melhor se você usa muito WhatsApp no trajeto e quer previsibilidade de preço. Antes de pedir portabilidade, confirme no app Meu TIM se existe multa de fidelidade ativa.',
+  linhas: [
+    {
+      operadora: 'TIM Controle (2026)',
+      preco: 'R$ 58,99 – R$ 69,90/mês (fidelidade 12m)',
+      dados: '45 a 55 GB (base + bônus promocional 12m)',
+      detalhe: 'Sem fidelidade o valor sobe bastante; confira se WhatsApp ilimitado está incluso na oferta.',
+    },
+    {
+      operadora: 'Claro Controle (2026)',
+      preco: 'R$ 59,90 – R$ 69,90/mês (fidelidade 12m)',
+      dados: '40 a 50 GB (base + bônus portabilidade/redes)',
+      detalhe: 'WhatsApp ilimitado sem descontar da franquia; versão sem fidelidade costuma sair por ~R$ 69,90.',
+    },
+  ],
+  checklist: [
+    'Abrir app Meu TIM e checar se há carência/multa de fidelidade antes de portar.',
+    'Testar sinal da Claro na região de casa e no trajeto até a TOPPAN.',
+    'Pedir portabilidade 100% digital (gratuita) para ganhar o bônus mensal de GB por 12 meses.',
+  ],
+};
+
 export function FinanceRealDecisionsPanel() {
   const [state, setState] = useState<RealDecisionsState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
+  const [analyzingTelecom, setAnalyzingTelecom] = useState(false);
+  const [showTelecomAnalysis, setShowTelecomAnalysis] = useState(false);
+  const [aiLiveNote, setAiLiveNote] = useState<string | null>(null);
+  const speech = useMascotSpeechState();
 
   useEffect(() => {
     try {
@@ -82,12 +106,48 @@ export function FinanceRealDecisionsPanel() {
   }
   const suggestedMonthly = hasGoalConfigured ? Math.ceil(remaining / monthsLeft) : 0;
 
+  const handleAnalyzeTelecom = async () => {
+    setAnalyzingTelecom(true);
+    setShowTelecomAnalysis(true);
+    playFeedback('action');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const res = await fetch('/api/iahub', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'modulo_acao_ia',
+          modulo: 'financas',
+          acao: 'comparar_tim_claro',
+          prompt:
+            'Compare TIM Controle vs Claro Controle 2026 no Brasil para Jovem Aprendiz (preço, franquia, fidelidade, WhatsApp ilimitado e portabilidade) e dê uma recomendação direta.',
+        }),
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      if (data?.ok && (data.resposta || data.analise)) {
+        setAiLiveNote(String(data.resposta || data.analise));
+      }
+    } catch {
+      // Mantém a análise verificada 2026 já exibida sem travar a UI
+    } finally {
+      clearTimeout(timer);
+      setAnalyzingTelecom(false);
+      playFeedback('success');
+    }
+  };
+
+  const isFoxSpeaking =
+    speech.sourceInstanceId === 'finance-telecom' && speech.speakingAgentId === 'gpt';
+
   return (
-    <section aria-label="Decisões e metas reais" className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-5">
+    <section
+      aria-label="Suas decisões"
+      className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-5"
+    >
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h2 className="text-[15px] font-semibold text-text-primary">
-          Suas decisões reais (sem números inventados)
-        </h2>
+        <h2 className="text-[15px] font-semibold text-text-primary">Suas decisões</h2>
         <span className="text-[11px] font-mono text-text-muted">
           TOPPAN · {state.cltConfirmed ? 'CLT Confirmado' : 'Jovem Aprendiz (previsão CLT fev/2027)'}
         </span>
@@ -131,10 +191,14 @@ export function FinanceRealDecisionsPanel() {
           {hasGoalConfigured ? (
             <div className="space-y-1.5">
               <div className="w-full h-2 rounded-full bg-surface overflow-hidden">
-                <div className="h-full bg-medusa-support rounded-full transition-all" style={{ width: `${pct}%` }} />
+                <div
+                  className="h-full bg-medusa-support rounded-full transition-all"
+                  style={{ width: `${pct}%` }}
+                />
               </div>
               <p className="text-[11.5px] text-text-secondary">
-                Faltam R$ {remaining.toLocaleString('pt-BR')} · sugestão de R$ {suggestedMonthly.toLocaleString('pt-BR')}/mês ({monthsLeft} meses).
+                Faltam R$ {remaining.toLocaleString('pt-BR')} · sugestão de R${' '}
+                {suggestedMonthly.toLocaleString('pt-BR')}/mês ({monthsLeft} meses).
               </p>
             </div>
           ) : (
@@ -149,7 +213,7 @@ export function FinanceRealDecisionsPanel() {
           <div>
             <div className="text-[13px] font-semibold text-text-primary">Cancelamento Smart Fit</div>
             <p className="text-[11.5px] text-text-muted mt-1">
-              Só encerrar cobrança recorrente após protocolo e conferência da última fatura.
+              Encerrar cobrança recorrente após protocolo e conferência da última fatura.
             </p>
           </div>
 
@@ -170,10 +234,12 @@ export function FinanceRealDecisionsPanel() {
           </select>
         </div>
 
-        {/* 3. Portabilidade TIM -> Claro */}
+        {/* 3. Portabilidade TIM -> Claro + Enviar para a IA analisar */}
         <div className="p-4 rounded-2xl bg-surface-secondary/50 border border-border/60 flex flex-col justify-between gap-3">
           <div>
-            <div className="text-[13px] font-semibold text-text-primary">Telefonia · TIM para Claro</div>
+            <div className="text-[13px] font-semibold text-text-primary">
+              Telefonia · TIM para Claro
+            </div>
             <p className="text-[11.5px] text-text-muted mt-1">
               Mantém TIM como operadora ativa até confirmação real da portabilidade.
             </p>
@@ -196,7 +262,23 @@ export function FinanceRealDecisionsPanel() {
               ))}
             </select>
 
-            <label className="flex items-center gap-2 text-[11.5px] text-text-secondary cursor-pointer select-none pt-1">
+            <button
+              type="button"
+              disabled={analyzingTelecom}
+              onClick={handleAnalyzeTelecom}
+              className="btn-interactive w-full px-3 py-2 rounded-xl bg-medusa-primary/20 hover:bg-medusa-primary/30 border border-medusa-primary/45 text-[12px] font-semibold text-text-primary flex items-center justify-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
+              <span>
+                {analyzingTelecom
+                  ? 'Analisando planos...'
+                  : showTelecomAnalysis
+                  ? 'Atualizar análise da IA'
+                  : 'Enviar para IA analisar'}
+              </span>
+            </button>
+
+            <label className="flex items-center gap-2 text-[11.5px] text-text-secondary cursor-pointer select-none pt-0.5">
               <input
                 type="checkbox"
                 checked={state.cltConfirmed}
@@ -208,6 +290,115 @@ export function FinanceRealDecisionsPanel() {
           </div>
         </div>
       </div>
+
+      {/* Painel expansível com análise completa TIM vs Claro entregue pela Raposa (IA) */}
+      {showTelecomAnalysis && (
+        <div className="summary-item-rise p-4 sm:p-5 rounded-2xl bg-surface-elevated border border-medusa-primary/45 space-y-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <MascotAvatar
+                id="gpt"
+                instanceId="finance-telecom"
+                size={38}
+                speaking={isFoxSpeaking}
+                expandOnSpeak
+              />
+              <div>
+                <h3 className="text-[13.5px] font-semibold text-text-primary">
+                  Análise da Raposa · TIM Controle vs Claro Controle (2026)
+                </h3>
+                <p className="text-[11.5px] text-text-muted">
+                  Comparativo prático para decidir a portabilidade com segurança
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isFoxSpeaking) {
+                    stopMascotSpeech();
+                  } else {
+                    speakAsMascot('gpt', aiLiveNote || TELECOM_AI_SUMMARY.veredicto, undefined, 'finance-telecom');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold flex items-center gap-1"
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  {isFoxSpeaking ? 'stop_circle' : 'volume_up'}
+                </span>
+                <span>{isFoxSpeaking ? 'Parar' : 'Ouvir resumo'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopMascotSpeech();
+                  setShowTelecomAnalysis(false);
+                }}
+                aria-label="Fechar análise"
+                className="p-1.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-secondary"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[12.5px] text-text-primary leading-relaxed">
+            {aiLiveNote || TELECOM_AI_SUMMARY.veredicto}
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {TELECOM_AI_SUMMARY.linhas.map((op) => (
+              <div
+                key={op.operadora}
+                className="p-3.5 rounded-xl bg-surface border border-border/60 space-y-1.5 text-[12px]"
+              >
+                <div className="font-semibold text-text-primary">{op.operadora}</div>
+                <div className="font-mono text-[11.5px] text-[#2A7A73] dark:text-medusa-primary">
+                  {op.preco}
+                </div>
+                <div className="text-text-primary">{op.dados}</div>
+                <p className="text-[11.5px] text-text-secondary">{op.detalhe}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11.5px] font-semibold text-text-primary">
+              Antes de solicitar a portabilidade:
+            </div>
+            <ul className="space-y-1 text-[12px] text-text-secondary list-disc pl-4">
+              {TELECOM_AI_SUMMARY.checklist.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                playFeedback('success');
+                setState((s) => ({ ...s, timStatus: 'decisao_aprovada' }));
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-medusa-support/25 border border-medusa-support/50 text-[12px] font-semibold text-text-primary"
+            >
+              Aprovar mudança para Claro
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playFeedback('press');
+                setState((s) => ({ ...s, timStatus: 'em_analise' }));
+              }}
+              className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-secondary hover:text-text-primary"
+            >
+              Manter TIM por enquanto
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -12,11 +12,14 @@
 import { useEffect, useState } from 'react';
 import type { CouncilAgentId } from '@/components/conselho/MascotesIA';
 
+export type MascotViseme = 'rest' | 'mm' | 'aa' | 'ee' | 'oo';
+
 export interface MascotSpeechSnapshot {
   speakingAgentId: CouncilAgentId | null;
   sourceInstanceId: string | null;
   activeText: string;
   mouthOpenness: number; // 0..1
+  viseme: MascotViseme;
   muted: boolean;
   isDialogueActive: boolean;
   dialogueStep: number;
@@ -39,6 +42,7 @@ class MascotVoiceEngine {
     sourceInstanceId: null,
     activeText: '',
     mouthOpenness: 0,
+    viseme: 'rest',
     muted: false,
     isDialogueActive: false,
     dialogueStep: 0,
@@ -200,6 +204,7 @@ class MascotVoiceEngine {
       sourceInstanceId: null,
       activeText: '',
       mouthOpenness: 0,
+      viseme: 'rest',
       isDialogueActive: false,
       dialogueStep: 0,
       dialogueTotal: 0,
@@ -351,21 +356,71 @@ class MascotVoiceEngine {
           if (token !== this.runToken || this.currentAudio !== audio || audio.paused) return;
           if (!reducedMotion) {
             let level = 0;
+            let nextViseme: MascotViseme = 'rest';
+
             if (analyser && dataArray && this.audioCtx?.state === 'running') {
               analyser.getByteFrequencyData(dataArray);
-              let sum = 0;
-              for (let b = startBin; b <= endBin; b++) sum += dataArray[b];
-              const avg = sum / Math.max(1, endBin - startBin + 1);
-              level = avg / 165;
-              if (level < 0.12) level = 0;
+              const binHz = this.audioCtx.sampleRate / analyser.fftSize;
+              const lowEnd = Math.min(dataArray.length - 1, Math.ceil(700 / binHz));
+              const midEnd = Math.min(dataArray.length - 1, Math.ceil(1900 / binHz));
+
+              let lowSum = 0;
+              let midSum = 0;
+              let highSum = 0;
+              let lowN = 0;
+              let midN = 0;
+              let highN = 0;
+
+              for (let b = startBin; b <= endBin; b++) {
+                const v = dataArray[b];
+                if (b <= lowEnd) {
+                  lowSum += v;
+                  lowN += 1;
+                } else if (b <= midEnd) {
+                  midSum += v;
+                  midN += 1;
+                } else {
+                  highSum += v;
+                  highN += 1;
+                }
+              }
+
+              const lowAvg = lowSum / Math.max(1, lowN);
+              const midAvg = midSum / Math.max(1, midN);
+              const highAvg = highSum / Math.max(1, highN);
+              const totalAvg = (lowAvg + midAvg + highAvg) / 3;
+              level = totalAvg / 155;
+
+              if (level < 0.11) {
+                level = 0;
+                nextViseme = 'rest';
+              } else if (level < 0.22) {
+                nextViseme = 'mm';
+              } else if (lowAvg > midAvg * 1.18 && lowAvg > highAvg * 1.3) {
+                nextViseme = 'oo';
+              } else if (highAvg > midAvg * 0.85 || midAvg > lowAvg * 1.15) {
+                nextViseme = level > 0.45 ? 'aa' : 'ee';
+              } else {
+                nextViseme = level > 0.36 ? 'aa' : 'ee';
+              }
             } else {
-              // Envelope orgânico de fala quando AnalyserNode ainda está aquecendo
+              // Envelope fonético orgânico quando AudioContext ainda está aquecendo
               const t = (performance.now() - startTime) / 1000;
-              level = Math.max(0, 0.42 + 0.36 * Math.sin(t * 13) * Math.cos(t * 5.3));
+              const wave = Math.sin(t * 11.5) * Math.cos(t * 4.7);
+              level = Math.max(0, 0.38 + 0.36 * wave);
+              const slot = Math.floor(t * 7) % 5;
+              nextViseme =
+                level < 0.14
+                  ? 'mm'
+                  : (['aa', 'ee', 'oo', 'ee', 'mm'][slot] as MascotViseme);
             }
+
             level = Math.min(1, level);
-            if (Math.abs(level - this.state.mouthOpenness) > 0.03) {
-              this.update({ mouthOpenness: level });
+            if (
+              Math.abs(level - this.state.mouthOpenness) > 0.03 ||
+              nextViseme !== this.state.viseme
+            ) {
+              this.update({ mouthOpenness: level, viseme: nextViseme });
             }
           }
           this.rafId = window.requestAnimationFrame(pumpMouth);
@@ -377,7 +432,7 @@ class MascotVoiceEngine {
             this.rafId = null;
           }
           if (this.currentAudio === audio) this.currentAudio = null;
-          if (token === this.runToken) this.update({ mouthOpenness: 0 });
+          if (token === this.runToken) this.update({ mouthOpenness: 0, viseme: 'rest' });
           resolve(ok);
         };
 

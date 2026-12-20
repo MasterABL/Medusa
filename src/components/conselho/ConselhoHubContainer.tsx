@@ -341,22 +341,27 @@ export function ConselhoHubContainer({
   const [selectedVacationId, setSelectedVacationId] = useState<'leve' | 'equilibrado' | 'sprint' | null>(null);
   const [applyingCal, setApplyingCal] = useState(false);
 
-  // Hidrata localStorage somente após o mount no cliente (zero hydration mismatch no Next.js)
+  // Hidrata localStorage somente após o mount no cliente e escuta mudanças de outras abas (Agenda/Corpo)
   useEffect(() => {
-    try {
-      const savedDate = localStorage.getItem('medusa_agua_date');
-      const today = new Date().toISOString().slice(0, 10);
-      if (savedDate === today) {
-        const ml = Number(localStorage.getItem('medusa_agua_ml') || 0);
-        if (ml > 0) setAguaMl((prev) => Math.max(prev, ml));
-      }
-      const raw = localStorage.getItem('medusa_iahub_timeline_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) setTasks(parsed);
-      }
-    } catch {}
-    localHydratedRef.current = true;
+    const syncLocal = () => {
+      try {
+        const savedDate = localStorage.getItem('medusa_agua_date');
+        const today = new Date().toISOString().slice(0, 10);
+        if (savedDate === today) {
+          const ml = Number(localStorage.getItem('medusa_agua_ml') || 0);
+          if (!Number.isNaN(ml) && ml >= 0) setAguaMl(ml);
+        }
+        const raw = localStorage.getItem('medusa_iahub_timeline_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) setTasks(parsed);
+        }
+      } catch {}
+      localHydratedRef.current = true;
+    };
+    syncLocal();
+    window.addEventListener('medusa:sync-local', syncLocal);
+    return () => window.removeEventListener('medusa:sync-local', syncLocal);
   }, []);
 
   useEffect(() => {

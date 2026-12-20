@@ -95,6 +95,9 @@ export function CategoryModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="category-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-150"
     >
       <div className="w-full max-w-xl bg-surface rounded-2xl border border-border/80 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
