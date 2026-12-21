@@ -9,6 +9,7 @@ import { useDemoMode } from '@/lib/dataMode';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
 import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
+import { TransitRouteCard } from '@/components/agenda/TransitRouteCard';
 
 /**
  * Painel contextual do Hoje — só o que é verdade:
@@ -44,6 +45,10 @@ export function TodayContextPanel() {
 
   return (
     <>
+      <div className="mb-3">
+        <TransitRouteCard />
+      </div>
+
       {/* Seção 1: Sistema (Guardian + armazenamento + integrações) */}
       <ContextPanelSection
         label="Guardian & Sistema"

@@ -6,6 +6,7 @@ import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { formatPeriodLabel, parseTimeToMinutes } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
+import { TransitRouteCard } from './TransitRouteCard';
 
 interface AgendaContextSummaryProps {
   currentDate: Date;
@@ -235,6 +236,9 @@ export function AgendaContextSummary({
           </button>
         </form>
       </div>
+
+      {/* Trajeto de Ônibus / Carro (Google Maps Routes) */}
+      <TransitRouteCard />
 
       {/* Compromissos do dia selecionado (incluindo Google Agenda sincronizada) */}
       <div className="space-y-2">
