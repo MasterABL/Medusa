@@ -31,9 +31,9 @@ const SERVER_VOICE_PROFILES: Record<MascotId, ServerVoiceProfile> = {
     pitch: '-7Hz',
   },
   claude: {
-    edgeVoice: 'en-US-BrianMultilingualNeural',
-    rate: '-5%',
-    pitch: '-4Hz',
+    edgeVoice: 'pt-BR-AntonioNeural',
+    rate: '-8%',
+    pitch: '-12Hz',
   },
   antigravity: {
     edgeVoice: 'pt-BR-AntonioNeural',
@@ -41,9 +41,9 @@ const SERVER_VOICE_PROFILES: Record<MascotId, ServerVoiceProfile> = {
     pitch: '+4Hz',
   },
   zapia: {
-    edgeVoice: 'en-US-AvaMultilingualNeural',
-    rate: '+4%',
-    pitch: '+2Hz',
+    edgeVoice: 'pt-BR-ThalitaNeural',
+    rate: '+6%',
+    pitch: '+6Hz',
   },
 };
 
@@ -121,23 +121,30 @@ function setCacheEntry(key: string, buf: Buffer) {
 }
 
 async function synthesizeEdgeNeural(text: string, profile: ServerVoiceProfile): Promise<Buffer> {
-  const tts = new MsEdgeTTS();
-  try {
-    await tts.setMetadata(profile.edgeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(text, {
-      rate: profile.rate,
-      pitch: profile.pitch,
-    });
-    const chunks: Buffer[] = [];
-    for await (const chunk of audioStream) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-    return Buffer.concat(chunks);
-  } finally {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tts = new MsEdgeTTS();
     try {
-      tts.close();
-    } catch {}
+      await tts.setMetadata(profile.edgeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(text, {
+        rate: profile.rate,
+        pitch: profile.pitch,
+      });
+      const chunks: Buffer[] = [];
+      for await (const chunk of audioStream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const buf = Buffer.concat(chunks);
+      if (buf.length >= 200) return buf;
+    } catch (err) {
+      lastErr = err;
+    } finally {
+      try {
+        tts.close();
+      } catch {}
+    }
   }
+  throw lastErr instanceof Error ? lastErr : new Error('Falha na síntese neural.');
 }
 
 export async function POST(req: NextRequest) {
@@ -169,7 +176,7 @@ export async function POST(req: NextRequest) {
 
     const cacheKey = crypto
       .createHash('sha256')
-      .update(`v2|${mascotId}|${profile.edgeVoice}|${profile.rate}|${profile.pitch}|${text}`)
+      .update(`v3|${mascotId}|${profile.edgeVoice}|${profile.rate}|${profile.pitch}|${text}`)
       .digest('hex');
 
     const cached = audioCache.get(cacheKey);

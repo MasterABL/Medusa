@@ -1,97 +1,65 @@
 'use client';
 
-import React from 'react';
-import { CORPO_DATA } from './bodyFixtures';
+import React, { useEffect, useState } from 'react';
 
+interface CheckinLog {
+  date: string;
+  sleepHours: string;
+  energy: number | null;
+  note: string;
+}
+
+/**
+ * Painel lateral do Corpo: SOMENTE dados reais registrados pelo usuário.
+ * Sem HRV, prontidão, treino ou sono inventados — ausência vira "Sem dados".
+ */
 export function BodyContextPanel() {
-  const data = CORPO_DATA;
-  const currentEx = data.activeWorkout.exercises[1]; // Barra fixa
+  const [aguaMl, setAguaMl] = useState<number | null>(null);
+  const [last, setLast] = useState<CheckinLog | null>(null);
+
+  useEffect(() => {
+    const read = () => {
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        setAguaMl(localStorage.getItem('medusa_agua_date') === today ? Number(localStorage.getItem('medusa_agua_ml') || 0) : 0);
+        const raw = localStorage.getItem('medusa_body_checkin_v1');
+        const arr = raw ? JSON.parse(raw) : [];
+        setLast(Array.isArray(arr) && arr.length > 0 ? arr[0] : null);
+      } catch {}
+    };
+    read();
+    window.addEventListener('medusa:sync-local', read);
+    window.addEventListener('storage', read);
+    return () => {
+      window.removeEventListener('medusa:sync-local', read);
+      window.removeEventListener('storage', read);
+    };
+  }, []);
 
   return (
-    <div className="space-y-6">
-      {/* 1. Prontidão & Janela de Estímulo */}
-      <div className="space-y-2.5 pb-5 border-b border-border/60">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-            Prontidão Biológica
-          </span>
-          <span className="text-[11px] font-mono text-[#18534B] dark:text-[#ADE4B5] font-semibold tabular-nums">
-            {data.readiness.score}/100 Ótimo
-          </span>
+    <div className="space-y-5">
+      <div className="space-y-2 pb-4 border-b border-border/60">
+        <span className="text-[11px] font-semibold text-text-primary">Água hoje</span>
+        <div className="text-2xl font-bold text-text-primary tabular-nums">
+          {aguaMl === null ? '—' : `${aguaMl} ml`}
         </div>
-        <div className="flex items-baseline justify-between">
-          <span className="text-3xl font-bold tracking-tight text-text-primary tabular-nums">
-            {data.readiness.hrvMs}
-            <span className="text-xs font-normal text-text-muted ml-1">ms HRV</span>
-          </span>
-          <span className="text-[11px] text-text-secondary font-mono">
-            {data.readiness.restingBpm} BPM Repouso
-          </span>
-        </div>
-        <div className="w-full bg-surface-subtle h-1.5 rounded-full overflow-hidden">
-          <div className="bg-[#18534B] dark:bg-[#ADE4B5] h-full w-[89%]" />
-        </div>
-        <div className="text-[10px] text-text-muted font-mono pt-0.5 flex justify-between">
-          <span>{data.readiness.autonomicTone}</span>
-          <span className="font-semibold text-text-secondary">Adaptado</span>
-        </div>
+        <div className="text-[11px] text-text-muted">Meta 3000 ml · registro manual</div>
       </div>
 
-      {/* 2. Treino em Andamento (Acesso Rápido) */}
-      <div className="space-y-2.5 pb-5 border-b border-border/60">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-            Sessão Ativa · 57%
-          </span>
-          <span className="text-[10px] font-mono text-[#18534B] dark:text-[#ADE4B5] font-bold">
-            Série {currentEx.currentSet}/{currentEx.totalSets}
-          </span>
-        </div>
-        <h4 className="text-[13px] font-bold tracking-tight text-text-primary">
-          {currentEx.name}
-        </h4>
-        <div className="bg-surface-secondary border border-border/70 rounded-xl p-2.5 flex items-center justify-between text-[11px] font-mono">
-          <div>
-            <span className="text-text-muted block text-[9px]">Carga Atual</span>
-            <span className="font-bold text-text-primary">{currentEx.weightKg} kg</span>
+      <div className="space-y-2">
+        <span className="text-[11px] font-semibold text-text-primary">Último check-in</span>
+        {last ? (
+          <div className="p-3 rounded-xl bg-surface-secondary/50 border border-border/60 text-[12px] space-y-1">
+            <div className="font-mono text-[10.5px] text-text-muted">{last.date} · informado por você</div>
+            <div className="text-text-primary">
+              {last.sleepHours ? `Sono ${last.sleepHours}h` : 'Sono não informado'}
+              {last.energy ? ` · Energia ${last.energy}/5` : ''}
+            </div>
+            {last.note && <div className="text-text-secondary">{last.note}</div>}
           </div>
-          <div>
-            <span className="text-text-muted block text-[9px]">Repetições</span>
-            <span className="font-bold text-text-primary">{currentEx.reps} reps</span>
-          </div>
-          <div>
-            <span className="text-text-muted block text-[9px]">Descanso</span>
-            <span className="font-bold text-text-primary">{currentEx.restSeconds}s</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Arquitetura do Sono */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-            Recuperação Noturna
-          </span>
-          <span className="text-[10px] font-mono text-[#18534B] dark:text-[#ADE4B5] font-semibold">
-            Dívida Zero
-          </span>
-        </div>
-
-        <div className="bg-surface-secondary border border-border/70 rounded-xl p-3 space-y-2">
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="font-semibold text-text-primary">Duração Total</span>
-            <span className="font-mono font-bold text-text-primary">{data.sleep.duration}</span>
-          </div>
-          <div className="flex justify-between text-[10px] font-mono text-text-muted">
-            <span>Profundo: 1.8h (23%)</span>
-            <span>REM: 1.9h (25%)</span>
-          </div>
-        </div>
-
-        <div className="pt-1 flex items-center justify-between text-[11px] font-mono text-text-muted">
-          <span>Próxima Janela de Sono</span>
-          <span className="tabular-nums">Meta 22:45</span>
-        </div>
+        ) : (
+          <p className="text-[12px] text-text-muted">Sem dados registrados.</p>
+        )}
       </div>
     </div>
   );

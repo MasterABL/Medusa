@@ -65,8 +65,8 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
       >
         <div className="flex flex-col gap-2.5 text-[11px]">
           <p className="text-text-secondary leading-relaxed">
-            O Medusa opera sob privacidade por desenho. Provedores de nuvem estão bloqueados
-            sem credenciais; o motor contextual processa mensagens via Provedor Local.
+            Três origens distintas: Gmail pela ponte (leitura sincronizada no D1, aba Gmail),
+            Gmail por OAuth direto (não configurado) e Provedor Local (somente mensagens que você importa).
           </p>
 
           <div className="flex flex-col gap-1.5 pt-1">
@@ -74,7 +74,7 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
             <div className="flex items-center justify-between p-2 rounded-xl bg-surface-secondary/70 border border-border/60">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#18534B] dark:bg-[#71DBD2]" />
-                <span className="font-semibold text-text-primary text-[12px]">Provedor Local</span>
+                <span className="font-semibold text-text-primary text-[12px]">Provedor Local (importação manual)</span>
               </div>
               <span className="text-[10px] font-mono font-bold text-[#18534B] dark:text-[#71DBD2] px-2 py-0.5 rounded bg-medusa-primary/15 border border-medusa-primary/30">
                 CONECTADO
@@ -85,7 +85,7 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
             <div className="flex items-center justify-between p-2 rounded-xl bg-surface-secondary/40 border border-border/40 opacity-80">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-border" />
-                <span className="text-text-secondary text-[12px]">Google Gmail</span>
+                <span className="text-text-secondary text-[12px]">Gmail (OAuth direto)</span>
               </div>
               <ProvenanceBadge kind="blocked" detail="OAuth ausente" />
             </div>

@@ -122,6 +122,22 @@ class MascotVoiceEngine {
       { passive: true }
     );
 
+    // Clique fora do mascote cancela a fala (controles do próprio mascote são preservados)
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!this.state.speakingAgentId) return;
+        const t = e.target;
+        if (
+          t instanceof Element &&
+          t.closest('[aria-label^="Assistente "], [aria-label^="Abrir "], [aria-label^="Ouvir "]')
+        )
+          return;
+        this.stop();
+      },
+      { passive: true }
+    );
+
     window.addEventListener(
       'focusin',
       (e) => {

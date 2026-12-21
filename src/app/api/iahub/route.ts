@@ -170,10 +170,12 @@ export async function POST(req: NextRequest) {
           const conflitosLimpeza = findVal('conflitos_ferias_limpeza');
           const gcal1 = findVal('google_calendar_30d');
           const gcal2 = findVal('google_calendar_30d_p2');
+          const gcal3 = findVal('google_calendar_30d_p3');
           const gmailLive = findVal('gmail_inbox_live');
           const googleCalendarEvents = [
             ...(Array.isArray(gcal1?.events) ? gcal1.events : []),
             ...(Array.isArray(gcal2?.events) ? gcal2.events : []),
+            ...(Array.isArray(gcal3?.events) ? gcal3.events : []),
           ];
           const emailsAcionaveis = Array.isArray(gmailLive?.emails) ? gmailLive.emails : [];
           return NextResponse.json(
@@ -199,17 +201,27 @@ export async function POST(req: NextRequest) {
       try {
         const d1 = await callCloudflareD1(secret, { action: 'list', block: 'medusa_sync' });
         if (d1?.ok && Array.isArray(d1.items)) {
+          const parse = (it?: { value?: string }) => {
+            if (!it?.value) return null;
+            try {
+              return JSON.parse(it.value);
+            } catch {
+              return null; // JSON truncado: tratado como sem dados, nunca como erro silencioso
+            }
+          };
           const gmailItem = d1.items.find((x: { mem_key?: string }) => x.mem_key === 'gmail_inbox_live');
-          const gcalItem = d1.items.find((x: { mem_key?: string }) => x.mem_key === 'google_calendar_30d');
-          const parsedMail = gmailItem?.value ? JSON.parse(gmailItem.value) : null;
-          const parsedCal = gcalItem?.value ? JSON.parse(gcalItem.value) : null;
+          const gcalItems = ['google_calendar_30d', 'google_calendar_30d_p2', 'google_calendar_30d_p3'].map((k) =>
+            parse(d1.items.find((x: { mem_key?: string }) => x.mem_key === k))
+          );
+          const parsedMail = parse(gmailItem);
+          const calEvents = gcalItems.flatMap((c) => (Array.isArray(c?.events) ? c.events : []));
           if (parsedMail && Array.isArray(parsedMail.emails)) {
             return NextResponse.json(
               {
                 ok: true,
                 emailsAcionaveis: parsedMail.emails,
                 emailsUpdatedAt: parsedMail.updatedAt || null,
-                googleCalendarEvents: Array.isArray(parsedCal?.events) ? parsedCal.events : [],
+                googleCalendarEvents: calEvents,
                 source: 'cloudflare_d1',
               },
               { status: 200 }

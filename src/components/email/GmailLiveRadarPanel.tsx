@@ -46,7 +46,7 @@ const BUCKET_META: Record<
     order: 1,
   },
   arquivar: {
-    label: 'Pode arquivar',
+    label: 'Candidatas a arquivar',
     subtitle: 'Informativos e IA-Hub resolvido',
     icon: 'archive',
     badgeClass: 'bg-medusa-support/18 border-medusa-support/45 text-[#2E6F40] dark:text-medusa-support',
@@ -54,8 +54,8 @@ const BUCKET_META: Record<
     order: 2,
   },
   excluir: {
-    label: 'Pode excluir',
-    subtitle: 'Promoções, spam e descartáveis',
+    label: 'Candidatas a exclusão',
+    subtitle: 'Promoções e descartáveis (você decide)',
     icon: 'delete_sweep',
     badgeClass: 'bg-surface-secondary border-border/70 text-text-muted',
     cardBorder: 'border-border/70 hover:border-border-strong',
@@ -109,6 +109,9 @@ export function GmailLiveRadarPanel() {
   const [expandedBody, setExpandedBody] = useState<Record<string, string>>({});
   const [aiNotes, setAiNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [source, setSource] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Padrão = 'dashboard' (prioridades em destaque, NÃO lista crua de todos os e-mails)
   const [activeView, setActiveView] = useState<'dashboard' | PriorityBucket | 'all'>('dashboard');
@@ -120,6 +123,8 @@ export function GmailLiveRadarPanel() {
       const r = await callIaHub({ action: forcePulse ? 'atualizar_pulse' : 'estado' });
       if (r && r.ok && Array.isArray(r.emailsAcionaveis)) {
         setEmails(r.emailsAcionaveis);
+        setUpdatedAt(typeof r.emailsUpdatedAt === 'string' ? r.emailsUpdatedAt : null);
+        setSource(typeof r.source === 'string' ? r.source : null);
         if (forcePulse) setNotice(`Caixa atualizada (${r.emailsAcionaveis.length} mensagens classificadas).`);
       } else {
         setNotice('Aguardando sincronização com a ponte do Gmail.');
@@ -198,6 +203,13 @@ export function GmailLiveRadarPanel() {
       });
     }
 
+    if (op === 'excluir' && confirmDeleteId !== em.id) {
+      setConfirmDeleteId(em.id);
+      setNotice('Confirme: clique em Excluir novamente para mover esta mensagem para a lixeira do Gmail.');
+      return;
+    }
+    setConfirmDeleteId(null);
+
     setBusyId(em.id);
     setIslandState('processing');
     try {
@@ -211,16 +223,14 @@ export function GmailLiveRadarPanel() {
         } else if (op === 'arquivar' || op === 'excluir') {
           setEmails((prev) => prev.filter((x) => x.id !== em.id));
           playFeedback('success');
-          setNotice(r.mensagem || 'Ação concluída.');
+          setNotice(r.mensagem || 'Ação confirmada pelo Gmail.');
         }
       } else if (op === 'arquivar' || op === 'excluir') {
-        // Limpa da fila visual e avisa com honestidade
-        setEmails((prev) => prev.filter((x) => x.id !== em.id));
+        // Não esconde nem afirma sucesso: a mensagem continua na fila, sinalizada.
         setNotice(
-          op === 'arquivar'
-            ? 'Removido da fila local (sincronização direta de arquivamento no Gmail depende do Web App publicado).'
-            : 'Removido da fila local (exclusão definitiva no Gmail depende do Web App publicado).'
+          `Ação não concluída: o Gmail não confirmou (${op === 'arquivar' ? 'arquivar' : 'excluir'}). Nada foi alterado na caixa. Use Dispensar para tirar só desta tela.`
         );
+        playFeedback('error');
       } else if (op === 'ler') {
         setExpandedBody((prev) => ({
           ...prev,
@@ -236,12 +246,10 @@ export function GmailLiveRadarPanel() {
   const handleBulkClean = (bucket: 'arquivar' | 'excluir') => {
     const ids = new Set(byBucket[bucket].map((x) => x.id));
     if (ids.size === 0) return;
-    playFeedback('success');
+    playFeedback('press');
     setEmails((prev) => prev.filter((x) => !ids.has(x.id)));
     setNotice(
-      bucket === 'arquivar'
-        ? `${ids.size} mensagem(ns) arquivada(s) da fila.`
-        : `${ids.size} mensagem(ns) descartável(is) removida(s) da fila.`
+      `${ids.size} mensagem(ns) dispensada(s) apenas desta tela. Nada foi arquivado ou excluído no Gmail.`
     );
   };
 
@@ -254,7 +262,13 @@ export function GmailLiveRadarPanel() {
             Dashboard de prioridades
           </h2>
           <p className="text-[12px] text-text-muted">
-            Foco automático no que é urgente e no que pede ação — ruído separado para limpar em 1 clique.
+            {updatedAt
+              ? `Origem: Gmail via ponte D1 · atualizado em ${new Date(updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${
+                  Date.now() - Date.parse(updatedAt) > 60 * 60 * 1000 ? ' · DESATUALIZADO (mais de 1h)' : ''
+                }`
+              : source
+              ? `Origem: ${source} · sem horário de sincronização`
+              : 'Sem sincronização confirmada'}
           </p>
         </div>
 
@@ -328,7 +342,7 @@ export function GmailLiveRadarPanel() {
             <div className="p-3.5 rounded-2xl bg-surface border border-border/70 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-semibold text-text-primary">
-                  {byBucket.arquivar.length} pronto(s) para arquivar
+                  {byBucket.arquivar.length} candidata(s) a arquivar
                 </div>
                 <div className="text-[11px] text-text-muted truncate">
                   {byBucket.arquivar[0]?.subject}
@@ -347,7 +361,7 @@ export function GmailLiveRadarPanel() {
                   onClick={() => handleBulkClean('arquivar')}
                   className="px-2.5 py-1 rounded-lg bg-medusa-support/25 border border-medusa-support/50 text-[11px] font-semibold text-text-primary"
                 >
-                  Arquivar lote
+                  Dispensar lote
                 </button>
               </div>
             </div>
@@ -357,7 +371,7 @@ export function GmailLiveRadarPanel() {
             <div className="p-3.5 rounded-2xl bg-surface border border-border/70 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-semibold text-text-primary">
-                  {byBucket.excluir.length} descartável(is) para excluir
+                  {byBucket.excluir.length} candidata(s) à exclusão
                 </div>
                 <div className="text-[11px] text-text-muted truncate">
                   {byBucket.excluir[0]?.subject}
@@ -376,7 +390,7 @@ export function GmailLiveRadarPanel() {
                   onClick={() => handleBulkClean('excluir')}
                   className="px-2.5 py-1 rounded-lg bg-medusa-alert/15 border border-medusa-alert/40 text-[11px] font-semibold text-medusa-alert"
                 >
-                  Excluir lote
+                  Dispensar lote
                 </button>
               </div>
             </div>
@@ -494,7 +508,7 @@ export function GmailLiveRadarPanel() {
                     onClick={() => handleAction(em, 'excluir')}
                     className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-alert/15 border border-medusa-alert/35 text-[11.5px] font-medium text-medusa-alert"
                   >
-                    Excluir
+                    {confirmDeleteId === em.id ? 'Confirmar exclusão' : 'Excluir'}
                   </button>
                 </div>
               </div>

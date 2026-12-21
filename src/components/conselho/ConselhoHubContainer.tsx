@@ -969,12 +969,12 @@ export function ConselhoHubContainer({
                     <div>
                       <div className="text-[13.5px] font-semibold text-text-primary">
                         {conflitosLimpeza?.limpo
-                          ? 'Conflitos de férias limpos na Google Agenda'
+                          ? 'Limpeza de férias registrada — confira na Google Agenda'
                           : 'Conflitos detectados nas férias (24/12 a 04/01)'}
                       </div>
                       <div className="text-[11.5px] text-text-muted">
                         {conflitosLimpeza?.limpo
-                          ? `${conflitosLimpeza.totalRemovidos ?? conflitosLimpeza.removidos?.length ?? 0} eventos conflitantes removidos`
+                          ? `${conflitosLimpeza.totalRemovidos ?? conflitosLimpeza.removidos?.length ?? 0} eventos removidos (recibo do Apps Script; verifique na Google Agenda)`
                           : 'Varredura da Zapia encontrou blocos de Trabalho e CIEE nos dias de recesso'}
                       </div>
                     </div>

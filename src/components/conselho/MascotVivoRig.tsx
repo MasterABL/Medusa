@@ -101,6 +101,7 @@ export function MascotVivoRig({
 
   // Piscar natural com intervalo orgânico
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     let alive = true;
     let timeoutId: ReturnType<typeof setTimeout>;
     const scheduleBlink = () => {

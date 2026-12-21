@@ -167,7 +167,7 @@ export function AgendaContextSummary({
       {/* Checklist interativo do Ritmo de Hoje */}
       <div className="space-y-2.5 pb-4 border-b border-border/60">
         <div className="flex items-center justify-between">
-          <span className="text-[11.5px] font-semibold text-text-primary">Tarefas de hoje</span>
+          <span className="text-[11.5px] font-semibold text-text-primary">Tarefas locais (não são eventos da Agenda)</span>
           <span className="text-[11px] font-mono text-text-muted tabular-nums">
             {doneCount}/{tasks.length}
           </span>
@@ -240,7 +240,7 @@ export function AgendaContextSummary({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[11.5px] font-semibold text-text-primary">
-            {isToday ? 'Compromissos de hoje' : 'Compromissos do dia'}
+            {isToday ? 'Compromissos da Agenda hoje' : 'Compromissos da Agenda no dia'}
           </span>
           <span className="text-[11px] font-mono text-text-muted">{dayItems.length}</span>
         </div>
