@@ -153,36 +153,101 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
-  // Garante lembrete real até sábado (26/12/2026) sobre evolução dos mascotes Rive (.riv)
+  // Garante lembrete real até sábado (26/12/2026) + cronograma semanal do Conselho (21/12 a 27/12/2026)
   useEffect(() => {
     try {
-      if (localStorage.getItem('medusa_rive_reminder_seeded_v1') === '1') return;
       const nowIso = new Date().toISOString();
-      const riveReminder: AgendaItem = {
-        id: 'medusa-rive-sabado-2026-12-26',
-        title: 'Decidir mascotes Rive (.riv) nível Duolingo',
-        date: '2026-12-26',
-        startTime: '10:00',
-        endTime: '10:30',
-        durationMinutes: 30,
-        allDay: false,
-        kind: 'event',
-        domain: 'personal',
-        categoryId: 'cat-personal',
-        colorId: 'violet',
-        status: 'scheduled',
-        source: {
-          sourceType: 'task',
-          sourceId: 'medusa-rive-sabado-2026-12-26',
-          sourceLabel: 'Lembrete Medusa',
-        },
-        description:
-          'Avaliar se vale desenhar/exportar os 6 mascotes em Rive (.riv) com State Machine + lip-sync por fonemas (suporte @rive-app/react-canvas já plugado em MascotesIA.tsx).',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      setItems((prev) => deduplicateAgendaItems([...prev, riveReminder]));
-      localStorage.setItem('medusa_rive_reminder_seeded_v1', '1');
+      const additions: AgendaItem[] = [];
+
+      if (localStorage.getItem('medusa_rive_reminder_seeded_v1') !== '1') {
+        additions.push({
+          id: 'medusa-rive-sabado-2026-12-26',
+          title: 'Decidir mascotes Rive (.riv) nível Duolingo',
+          date: '2026-12-26',
+          startTime: '10:00',
+          endTime: '10:30',
+          durationMinutes: 30,
+          allDay: false,
+          kind: 'event',
+          domain: 'personal',
+          categoryId: 'cat-personal',
+          colorId: 'violet',
+          status: 'scheduled',
+          source: {
+            sourceType: 'task',
+            sourceId: 'medusa-rive-sabado-2026-12-26',
+            sourceLabel: 'Lembrete Medusa',
+          },
+          description:
+            'Avaliar se vale desenhar/exportar os 6 mascotes em Rive (.riv) com State Machine + lip-sync por fonemas (suporte @rive-app/react-canvas já plugado em MascotesIA.tsx).',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+        localStorage.setItem('medusa_rive_reminder_seeded_v1', '1');
+      }
+
+      if (localStorage.getItem('medusa_week_2026_12_21_seeded_v1') !== '1') {
+        const weekPlan: Array<{
+          id: string;
+          date: string;
+          start: string;
+          end: string;
+          dur: number;
+          title: string;
+          domain: AgendaDomain;
+          color: string;
+          desc: string;
+        }> = [
+          // Segunda 21/12
+          { id: 'w52-seg-toppan', date: '2026-12-21', start: '08:00', end: '14:00', dur: 360, title: 'Expediente TOPPAN (saída 14h)', domain: 'work', color: 'sky', desc: 'Acorda 06:20 · ônibus 07:05 · volta ~14:50.' },
+          { id: 'w52-seg-smartfit', date: '2026-12-21', start: '15:00', end: '15:45', dur: 45, title: 'Cancelar Smart Fit presencialmente', domain: 'finance', color: 'amber', desc: 'Levar documento e guardar protocolo de cancelamento.' },
+          { id: 'w52-seg-cide', date: '2026-12-21', start: '16:30', end: '16:50', dur: 20, title: 'Fiscal: CIDE-Digital (Lei 15.588/26)', domain: 'education', color: 'violet', desc: 'Ler arts. 1º–10º: base, alíquota 5% e vigência 01/04/2027.' },
+          { id: 'w52-seg-pq1', date: '2026-12-21', start: '17:00', end: '17:45', dur: 45, title: 'Power Query: importar base fictícia', domain: 'education', color: 'violet', desc: 'Meta Dezembro — etapa 1: carregar notas e conferir tipos.' },
+          // Terça 22/12
+          { id: 'w52-ter-toppan', date: '2026-12-22', start: '08:00', end: '14:00', dur: 360, title: 'Expediente TOPPAN (saída 14h)', domain: 'work', color: 'sky', desc: 'Acorda 06:20 · ônibus 07:05.' },
+          { id: 'w52-ter-puc', date: '2026-12-22', start: '15:30', end: '15:50', dur: 20, title: 'Fiscal: PUC PIS/Cofins na CBS', domain: 'education', color: 'violet', desc: 'Entender saldo credor 31/12/2026 + EFD-Contribuições + PER/DCOMP.' },
+          { id: 'w52-ter-pq2', date: '2026-12-22', start: '16:15', end: '17:00', dur: 45, title: 'Power Query: padronizar CNPJ e CFOP', domain: 'education', color: 'violet', desc: 'Meta Dezembro — etapa 2.' },
+          // Quarta 23/12
+          { id: 'w52-qua-toppan', date: '2026-12-23', start: '08:00', end: '14:00', dur: 360, title: 'Expediente TOPPAN (último dia pré-férias)', domain: 'work', color: 'sky', desc: 'Saída 14:00 · início do recesso em 24/12.' },
+          { id: 'w52-qua-nb', date: '2026-12-23', start: '15:30', end: '16:00', dur: 30, title: 'NotebookLM: Adm. da Produção', domain: 'education', color: 'violet', desc: 'Revisão leve de sistemas produtivos e PCP.' },
+          { id: 'w52-qua-tim', date: '2026-12-23', start: '16:20', end: '16:50', dur: 30, title: 'Decidir portabilidade TIM → Claro', domain: 'finance', color: 'amber', desc: 'Checar fidelidade no Meu TIM antes de portar.' },
+          // Quinta 24/12 & Sexta 25/12 (Natal protegido)
+          { id: 'w52-qui-natal', date: '2026-12-24', start: '09:00', end: '10:00', dur: 60, title: 'Férias · Véspera de Natal (Descanso)', domain: 'personal', color: 'mint', desc: 'Início das férias totais (24/12–04/01). Dia livre sem estudo obrigatório.' },
+          { id: 'w52-sex-natal', date: '2026-12-25', start: '09:00', end: '10:00', dur: 60, title: 'Natal · Descanso total protegido', domain: 'personal', color: 'mint', desc: 'Recesso completo com família — zero blocos pesados.' },
+          // Sábado 26/12
+          { id: 'w52-sab-nb', date: '2026-12-26', start: '11:00', end: '11:30', dur: 30, title: 'NotebookLM: Psicologia do Trabalho', domain: 'education', color: 'violet', desc: 'Revisão leve nas férias (opcional).' },
+          { id: 'w52-sab-eng', date: '2026-12-26', start: '17:00', end: '17:45', dur: 45, title: 'Inglês (Cinema em Inglês · FDS)', domain: 'education', color: 'violet', desc: 'Prática de fim de semana sem pressão.' },
+          // Domingo 27/12
+          { id: 'w52-dom-pq3', date: '2026-12-27', start: '10:30', end: '11:15', dur: 45, title: 'Power Query: duplicidades e resumo', domain: 'education', color: 'violet', desc: 'Avançar etapas 3–5 se houver energia.' },
+          { id: 'w52-dom-eng', date: '2026-12-27', start: '17:00', end: '17:40', dur: 40, title: 'Inglês · revisão leve de fim de semana', domain: 'education', color: 'violet', desc: 'Bloco curto e tranquilo.' },
+        ];
+
+        for (const p of weekPlan) {
+          additions.push({
+            id: p.id,
+            title: p.title,
+            date: p.date,
+            startTime: p.start,
+            endTime: p.end,
+            durationMinutes: p.dur,
+            allDay: false,
+            kind: 'event',
+            domain: p.domain,
+            categoryId: `cat-${p.domain}`,
+            colorId: p.color,
+            status: 'scheduled',
+            source: { sourceType: 'task', sourceId: p.id, sourceLabel: 'Conselho IA-Hub' },
+            description: p.desc,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+        localStorage.setItem('medusa_week_2026_12_21_seeded_v1', '1');
+      }
+
+      if (additions.length > 0) {
+        setItems((prev) => deduplicateAgendaItems([...prev, ...additions]));
+      }
     } catch {}
   }, []);
 

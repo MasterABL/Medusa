@@ -10,6 +10,7 @@ import { EnemStrategyHub } from './EnemStrategyHub';
 import { FaculdadeBlackboardView } from './FaculdadeBlackboardView';
 import { AacCalculatorView } from './AacCalculatorView';
 import { BolsasEstagiosView } from './BolsasEstagiosView';
+import { EducacaoFrentesPanel } from './EducacaoFrentesPanel';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { getTrackAccent } from './trackAccent';
 
@@ -44,7 +45,7 @@ export function EducationDashboard({
   interruptedSession,
   onResumeInterruptedSession,
 }: EducationDashboardProps) {
-  const [eduSection, setEduSection] = useState<'trilhas' | 'aac' | 'bolsas'>('trilhas');
+  const [eduSection, setEduSection] = useState<'trilhas' | 'frentes' | 'aac' | 'bolsas'>('trilhas');
   const [qaSimulateFailure, setQaSimulateFailure] = useState(false);
   const [qaPanelOpen, setQaPanelOpen] = useState(false);
 
@@ -177,6 +178,20 @@ export function EducationDashboard({
             </button>
             <button
               type="button"
+              id="btn-tab-edu-frentes"
+              onClick={() => setEduSection('frentes')}
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 focus:outline-none ${
+                eduSection === 'frentes'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+              aria-pressed={eduSection === 'frentes'}
+            >
+              <span className="material-symbols-outlined text-[15px]">bolt</span>
+              <span>Atualizações &amp; Férias</span>
+            </button>
+            <button
+              type="button"
               id="btn-tab-edu-aac"
               onClick={() => setEduSection('aac')}
               className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus:outline-none ${
@@ -252,6 +267,11 @@ export function EducationDashboard({
               })}
             </div>
           </div>
+        )}
+
+        {/* 1A-2. SEÇÃO ATUALIZAÇÕES FISCAIS, POWER QUERY & FÉRIAS */}
+        {eduSection === 'frentes' && (
+          <EducacaoFrentesPanel />
         )}
 
         {/* 1B. SEÇÃO HORAS AAC (120H) */}
