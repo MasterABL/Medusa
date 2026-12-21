@@ -415,8 +415,8 @@ export function AgendaContainer() {
           )}
         </div>
 
-        {/* Painel de Detalhes do Item Selecionado ou Resumo Lateral da Data no Mês */}
-        {selectedItem ? (
+        {/* Painel de Detalhes do Item Selecionado (o Ritmo de Hoje fica apenas no ContextPanel direito) */}
+        {selectedItem && (
           <div className="w-full lg:w-80 flex-shrink-0">
             <EventDetailPanel
               item={selectedItem}
@@ -432,21 +432,7 @@ export function AgendaContainer() {
               onApplySuggestion={handleApplySuggestion}
             />
           </div>
-        ) : viewMode === 'semana' || viewMode === 'mes' ? (
-          <div className="w-full lg:w-80 flex-shrink-0 animate-in fade-in duration-150">
-            <div className="bg-surface rounded-2xl border border-border/80 p-5 shadow-calm">
-              <AgendaContextSummary
-                currentDate={currentDate}
-                items={expandedItems}
-                onGoToToday={goToToday}
-                onOpenDayView={() => {
-                  setViewMode('dia');
-                  setDaySubMode('visao_do_dia');
-                }}
-              />
-            </div>
-          </div>
-        ) : null}
+        )}
       </div>
 
       {/* 4. Drawer de Criação e Edição */}

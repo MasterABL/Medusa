@@ -4,11 +4,18 @@ export const dynamic = 'force-dynamic';
 
 type ProviderId = 'gemini' | 'openai' | 'groq' | 'openrouter';
 
+interface IaAttachment {
+  name: string;
+  mimeType: string;
+  base64: string;
+}
+
 interface IaRequestBody {
   prompt?: string;
   system?: string;
   provider?: ProviderId | 'auto';
   context?: string;
+  attachments?: IaAttachment[];
 }
 
 function getKeys() {
@@ -20,17 +27,35 @@ function getKeys() {
   };
 }
 
-async function callGemini(apiKey: string, system: string, prompt: string): Promise<string> {
+async function callGemini(
+  apiKey: string,
+  system: string,
+  prompt: string,
+  attachments?: IaAttachment[],
+): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const parts: Array<Record<string, unknown>> = [{ text: prompt }];
+  if (Array.isArray(attachments)) {
+    for (const att of attachments.slice(0, 4)) {
+      if (att?.base64 && att?.mimeType) {
+        parts.push({
+          inline_data: {
+            mime_type: att.mimeType,
+            data: att.base64,
+          },
+        });
+      }
+    }
+  }
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: system ? { parts: [{ text: system }] } : undefined,
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.4, maxOutputTokens: 1200 },
+      contents: [{ role: 'user', parts }],
+      generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
     }),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(25000),
   });
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
   const data = await res.json();
@@ -104,7 +129,7 @@ export async function POST(req: NextRequest) {
     for (const provider of order) {
       try {
         if (provider === 'gemini' && keys.gemini) {
-          const text = await callGemini(keys.gemini, system, fullPrompt);
+          const text = await callGemini(keys.gemini, system, fullPrompt, body.attachments);
           return NextResponse.json({ ok: true, provider: 'gemini', model: 'gemini-2.5-flash', text });
         }
         if (provider === 'groq' && keys.groqOrGrok) {

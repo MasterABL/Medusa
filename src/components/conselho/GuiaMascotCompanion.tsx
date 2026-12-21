@@ -52,6 +52,81 @@ export function GuiaMascotCompanion() {
   const [styleMode, setStyleMode] = useMascotStyleMode();
   const [aguaMlToday, setAguaMlToday] = useState<number>(0);
   const [summoned, setSummoned] = useState<MascotSummonPayload | null>(null);
+  const [chatProvider, setChatProvider] = useState<'auto' | 'gemini' | 'groq' | 'openai' | 'openrouter'>('auto');
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatMessages, setChatMessages] = useState<Array<{ role: 'user' | 'ai'; text: string; meta?: string }>>([]);
+  const [chatAttachment, setChatAttachment] = useState<{ name: string; mimeType: string; base64: string } | null>(null);
+  const [financeUrgentDismissed, setFinanceUrgentDismissed] = useState(false);
+
+  const hasUrgentFinanceAlert = activeRoute === 'financas' && janCardsOpen > 0;
+
+  // Abre automaticamente o Chat do Mascote em Finanças se houver conta urgente/vencendo
+  useEffect(() => {
+    if (hasUrgentFinanceAlert && !financeUrgentDismissed) {
+      setOpen(true);
+    }
+  }, [hasUrgentFinanceAlert, financeUrgentDismissed]);
+
+  const handleAttachFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setChatMessages((prev) => [...prev, { role: 'ai', text: 'Arquivo acima de 4 MB. Envie um PDF/imagem menor.' }]);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      setChatAttachment({
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        base64,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSendChat = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const promptText = chatInput.trim() || (chatAttachment ? `Analise o arquivo anexo (${chatAttachment.name}) e extraia valores, datas e ações para o meu Medusa.` : '');
+    if (!promptText || chatLoading) return;
+
+    const userLabel = chatAttachment ? `${promptText} [Anexo: ${chatAttachment.name}]` : promptText;
+    setChatMessages((prev) => [...prev.slice(-6), { role: 'user', text: userLabel }]);
+    setChatInput('');
+    const currentAtt = chatAttachment;
+    setChatAttachment(null);
+    setChatLoading(true);
+
+    try {
+      const providerToUse = currentAtt ? 'gemini' : chatProvider;
+      const res = await fetch('/api/ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: providerToUse,
+          prompt: promptText,
+          context: `Aba atual: ${activeRoute}. Saldo em conta: R$ ${profile.saldoAtual.toFixed(2)}. Faturas Jan abertas: R$ ${janCardsOpen.toFixed(2)}. Fixos ativos: R$ ${activeFixedTotal.toFixed(2)}. Meta água: ${metaAguaMl} ml.`,
+          ...(currentAtt ? { attachments: [currentAtt] } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setChatMessages((prev) => [...prev.slice(-6), { role: 'ai', text: data?.error || 'Não foi possível responder agora.' }]);
+      } else {
+        setChatMessages((prev) => [
+          ...prev.slice(-6),
+          { role: 'ai', text: String(data.text), meta: `${data.provider} · ${data.model}` },
+        ]);
+      }
+    } catch {
+      setChatMessages((prev) => [...prev.slice(-6), { role: 'ai', text: 'Erro de conexão com /api/ia.' }]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
   // Escuta invocações diretas ("IA analisar", "Propor ao Guardian", etc.)
   useEffect(() => {
@@ -314,7 +389,11 @@ export function GuiaMascotCompanion() {
       {open && (
         <section
           aria-label={`Assistente ${resident.animal}`}
-          className="pointer-events-auto w-[min(360px,calc(100vw-24px))] rounded-2xl bg-surface/95 backdrop-blur-xl border border-medusa-primary/45 shadow-island p-4 flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className={`pointer-events-auto w-[min(380px,calc(100vw-24px))] rounded-2xl bg-surface/95 backdrop-blur-xl shadow-island p-4 flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150 ${
+            hasUrgentFinanceAlert || contextNote.isAlert
+              ? 'border-2 border-rose-500 ring-2 ring-rose-500/35 animate-pulse'
+              : 'border border-medusa-primary/45'
+          }`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -366,6 +445,7 @@ export function GuiaMascotCompanion() {
                 onClick={() => {
                   stopMascotSpeech();
                   setSummoned(null);
+                  if (hasUrgentFinanceAlert) setFinanceUrgentDismissed(true);
                   setOpen(false);
                 }}
                 aria-label="Fechar"
@@ -457,28 +537,123 @@ export function GuiaMascotCompanion() {
               </button>
             )}
           </div>
+
+          {/* Chat Multi-IA com anexo */}
+          <div className="pt-2 border-t border-border/60 space-y-2">
+            <div className="flex items-center gap-1 flex-wrap">
+              {(
+                [
+                  { id: 'auto', label: 'Auto' },
+                  { id: 'gemini', label: 'Gemini' },
+                  { id: 'groq', label: 'Groq' },
+                  { id: 'openai', label: 'OpenAI' },
+                  { id: 'openrouter', label: 'OpenRouter' },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setChatProvider(p.id)}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                    chatProvider === p.id
+                      ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary font-semibold'
+                      : 'bg-surface-secondary/70 border-border/60 text-text-muted hover:text-text-primary'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            {chatMessages.length > 0 && (
+              <div className="max-h-[150px] overflow-y-auto space-y-1.5 pr-1">
+                {chatMessages.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-2 rounded-xl text-[11.5px] leading-snug ${
+                      msg.role === 'user'
+                        ? 'bg-medusa-primary/15 border border-medusa-primary/30 text-text-primary ml-4'
+                        : 'bg-surface-secondary/70 border border-border/60 text-text-primary mr-2'
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap">{msg.text}</p>
+                    {msg.meta && <span className="block text-[9.5px] font-mono text-text-muted mt-1">{msg.meta}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {chatAttachment && (
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-medusa-primary/15 border border-medusa-primary/35 text-[11px]">
+                <span className="truncate text-text-primary">Anexo: {chatAttachment.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setChatAttachment(null)}
+                  className="text-text-muted hover:text-text-primary font-semibold"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleSendChat} className="flex items-center gap-1.5">
+              <label
+                title="Anexar fatura, PDF ou imagem"
+                className="cursor-pointer p-1.5 rounded-xl bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary shrink-0"
+              >
+                <span className="material-symbols-outlined text-[16px]">attach_file</span>
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.csv,.txt"
+                  onChange={handleAttachFile}
+                  className="hidden"
+                />
+              </label>
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Pergunte à IA ou envie fatura..."
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] text-text-primary outline-none focus:border-medusa-primary"
+              />
+              <button
+                type="submit"
+                disabled={chatLoading || (!chatInput.trim() && !chatAttachment)}
+                className="px-2.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold shrink-0 disabled:opacity-50"
+              >
+                {chatLoading ? '...' : 'Enviar'}
+              </button>
+            </form>
+          </div>
         </section>
       )}
 
-      {/* Botão calmo no canto inferior direito */}
+      {/* Botão Chat IA + Mascote no canto inferior direito */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={`Abrir ${resident.animal}`}
-        className="pointer-events-auto relative rounded-full p-1 bg-surface/95 backdrop-blur-md border border-border/80 shadow-island hover:scale-105 active:scale-95 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+        aria-label={`Abrir Chat IA ${resident.animal}`}
+        className={`pointer-events-auto relative rounded-full p-1 pr-3 bg-surface/95 backdrop-blur-md shadow-island hover:scale-105 active:scale-95 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring flex items-center gap-2 ${
+          hasUrgentFinanceAlert
+            ? 'border-2 border-rose-500 ring-2 ring-rose-500/40 animate-pulse'
+            : 'border border-border/80'
+        }`}
       >
         <MascotAvatar
           id={contextNote.agentId}
           instanceId={open ? 'launcher-idle' : CORNER_INSTANCE_ID}
-          size={44}
+          size={40}
           speaking={!open && isTalkingHere}
           mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')}
         />
-        {(hasFreshEmailAlert || Boolean(summoned)) && !open && (
+        <span className="text-[11.5px] font-semibold text-text-primary hidden sm:inline">
+          {hasUrgentFinanceAlert ? 'Conta urgente' : 'Chat IA'}
+        </span>
+        {(hasFreshEmailAlert || Boolean(summoned) || hasUrgentFinanceAlert) && !open && (
           <span
             aria-label="Aviso ativo"
-            className="absolute top-0.5 right-0.5 w-3 h-3 rounded-full bg-medusa-alert border-2 border-surface"
+            className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 border-2 border-surface"
           />
         )}
       </button>

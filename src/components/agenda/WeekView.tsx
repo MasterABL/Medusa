@@ -450,6 +450,7 @@ export function WeekView({
                         style={{
                           top: `${topPercent}%`,
                           height: `${heightPercent}%`,
+                          minHeight: '34px',
                         }}
                         onClick={() => onSelectSlot?.(slot.usableStart || slot.start, slot.usableEnd || slot.end)}
                         className="absolute left-0.5 right-0.5 border border-dashed border-border/20 rounded hover:border-medusa-primary/40 hover:bg-medusa-primary/5 transition-colors cursor-pointer"
@@ -502,7 +503,7 @@ export function WeekView({
                       item.durationMinutes || parseTimeToMinutes(item.endTime!) - startMin;
 
                     const topPercent = ((startMin - START_HOUR * 60) / TOTAL_MINUTES) * 100;
-                    const heightPercent = Math.max(3.8, (duration / TOTAL_MINUTES) * 100);
+                    const heightPercent = Math.max(5.2, (duration / TOTAL_MINUTES) * 100);
 
                     const cat = categories.find((c) => c.id === item.categoryId);
                     const conflict = conflicts.find(
@@ -541,6 +542,7 @@ export function WeekView({
                         style={{
                           top: `${topPercent}%`,
                           height: `${heightPercent}%`,
+                          minHeight: '34px',
                         }}
                         className="absolute left-0.5 right-0.5 transition-all duration-160 pointer-events-none"
                       >

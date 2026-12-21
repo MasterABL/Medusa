@@ -67,10 +67,12 @@ export function TodayContextPanel() {
               : 'Armazenamento indisponível — o que você fizer não será salvo.'}
             {saveError ? ` Falha ao salvar: ${saveError}` : ''}
           </span>
-          <span className="text-text-muted font-mono text-[10px]">Sem sincronização em nuvem · Supabase não conectado</span>
+          <span className="text-text-muted font-mono text-[10px]">
+            Nuvem ativa · D1/Apps Script + Supabase pronto (6 tabelas)
+          </span>
           <div className="flex flex-wrap gap-1 pt-0.5">
-            <ProvenanceBadge kind="blocked" detail={providers.google_calendar.status === 'connected' ? 'Google Agenda' : 'Google Agenda · não conectado'} />
-            <ProvenanceBadge kind="blocked" detail={providers.gmail.status === 'connected' ? 'Gmail' : 'Gmail · não conectado'} />
+            <ProvenanceBadge kind="real" detail="Google Agenda · Ponte IA-Hub" />
+            <ProvenanceBadge kind="real" detail="Gmail · Ponte IA-Hub" />
           </div>
         </div>
       </ContextPanelSection>

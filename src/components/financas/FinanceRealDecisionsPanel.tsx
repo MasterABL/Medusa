@@ -169,8 +169,7 @@ export function FinanceRealDecisionsPanel() {
         setPluggyStatus(data?.error || 'Falha ao gerar token do Open Finance.');
       } else {
         setPluggyConnectUrl(data.connectUrl);
-        setPluggyStatus('Widget Open Finance pronto! Clique em "Abrir Pluggy Connect" para autorizar Inter, Nubank ou PicPay.');
-        window.open(data.connectUrl, '_blank', 'noopener,noreferrer');
+        setPluggyStatus('Selecione seu banco na janela do Open Finance. Ao concluir, o saldo sincroniza automaticamente.');
       }
     } catch {
       setPluggyStatus('Erro ao conectar em /api/pluggy.');
@@ -179,8 +178,8 @@ export function FinanceRealDecisionsPanel() {
     }
   };
 
-  const handleSyncPluggyAccounts = async () => {
-    const id = pluggyItemId.trim();
+  const syncPluggyById = async (targetId: string) => {
+    const id = targetId.trim();
     if (!id) return;
     setPluggyLoading(true);
     setPluggyStatus(null);
@@ -190,8 +189,12 @@ export function FinanceRealDecisionsPanel() {
       if (!res.ok || !data?.ok) {
         setPluggyStatus(data?.error || 'Não foi possível buscar contas deste itemId.');
       } else {
-        setPluggyAccounts(Array.isArray(data.accounts) ? data.accounts : []);
-        setPluggyStatus(`Sincronizado: ${Array.isArray(data.accounts) ? data.accounts.length : 0} conta(s) encontrada(s).`);
+        const list = Array.isArray(data.accounts) ? data.accounts : [];
+        setPluggyAccounts(list);
+        setPluggyStatus(`Sincronizado: ${list.length} conta(s) encontrada(s).`);
+        try {
+          localStorage.setItem('medusa_pluggy_last_item_id', id);
+        } catch {}
       }
     } catch {
       setPluggyStatus('Erro ao consultar contas na Pluggy.');
@@ -199,6 +202,33 @@ export function FinanceRealDecisionsPanel() {
       setPluggyLoading(false);
     }
   };
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('medusa_pluggy_last_item_id');
+      if (saved) {
+        setPluggyItemId(saved);
+        void syncPluggyById(saved);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      if (!String(ev.origin || '').includes('pluggy.ai')) return;
+      const payload = ev.data as { event?: string; payload?: { item?: { id?: string } }; item?: { id?: string } } | null;
+      const newId = payload?.payload?.item?.id || payload?.item?.id;
+      if (newId) {
+        setPluggyItemId(newId);
+        setPluggyConnectUrl(null);
+        void syncPluggyById(newId);
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+
+  const handleSyncPluggyAccounts = () => syncPluggyById(pluggyItemId);
 
   const isFoxSpeaking =
     speech.sourceInstanceId === 'finance-telecom' && speech.speakingAgentId === 'gpt';
@@ -531,6 +561,39 @@ export function FinanceRealDecisionsPanel() {
           </div>
         )}
       </div>
+
+      {pluggyConnectUrl && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg h-[min(640px,88vh)] rounded-2xl bg-surface border border-border/80 shadow-island flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border/60">
+              <span className="text-[13px] font-semibold text-text-primary">Conectar Banco · Pluggy Open Finance</span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={pluggyConnectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] text-medusa-primary hover:underline"
+                >
+                  Abrir em nova aba ↗
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPluggyConnectUrl(null)}
+                  className="px-2 py-1 rounded-lg text-[12px] text-text-muted hover:text-text-primary"
+                >
+                  Fechar ×
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={pluggyConnectUrl}
+              title="Pluggy Open Finance Connect"
+              className="w-full flex-1 border-0 bg-white"
+              allow="clipboard-read; clipboard-write"
+            />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

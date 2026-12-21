@@ -26,8 +26,17 @@ export interface LiveMedicalExam {
   notes: string;
 }
 
+export interface LiveVariableExpense {
+  id: string;
+  title: string;
+  amount: number;
+  date: string;
+}
+
 export interface MedusaLiveProfile {
   saldoAtual: number;
+  salarioMensal?: number;
+  diasPagamento?: string;
   dividaPai: number;
   dividaPaiPaid: boolean;
   oculosMin: number;
@@ -39,12 +48,16 @@ export interface MedusaLiveProfile {
   aacHoras: number;
   faturas: LiveInvoiceCard[];
   fixos: LiveFixedBill[];
+  gastosVariaveis?: LiveVariableExpense[];
+  pluggyItemIds?: string[];
   exames: LiveMedicalExam[];
   updatedAt?: string;
 }
 
 const DEFAULT_PROFILE: MedusaLiveProfile = {
   saldoAtual: 282.76,
+  salarioMensal: 1518,
+  diasPagamento: 'Dias 15 e 30',
   dividaPai: 292,
   dividaPaiPaid: false,
   oculosMin: 600,
@@ -54,6 +67,8 @@ const DEFAULT_PROFILE: MedusaLiveProfile = {
   alturaM: 1.67,
   dormirMeta: '22:30',
   aacHoras: 0,
+  gastosVariaveis: [],
+  pluggyItemIds: [],
   faturas: [
     {
       id: 'picpay',
