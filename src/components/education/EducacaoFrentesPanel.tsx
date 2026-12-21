@@ -138,6 +138,46 @@ export function EducacaoFrentesPanel() {
 
   return (
     <div className="flex flex-col gap-6 study-stage-enter">
+      {/* 0. PERFIL REAL DE ESTUDOS DO ABIMAEL */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
+          <div className="text-[10.5px] font-mono text-text-muted uppercase">Faculdade</div>
+          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5">
+            Administração (ADM)
+          </div>
+          <div className="text-[11.5px] text-text-secondary">
+            3º semestre em janeiro · Cruzeiro do Sul
+          </div>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
+          <div className="text-[10.5px] font-mono text-text-muted uppercase">Horas AAC</div>
+          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5 font-mono tabular-nums">
+            0h / 120h
+          </div>
+          <div className="text-[11.5px] text-text-secondary">
+            Nenhuma atividade validada ainda
+          </div>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
+          <div className="text-[10.5px] font-mono text-text-muted uppercase">Inglês</div>
+          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5">
+            Nível A2 → Meta B2
+          </div>
+          <div className="text-[11.5px] text-text-secondary">
+            Foco prático nos fins de semana
+          </div>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
+          <div className="text-[10.5px] font-mono text-text-muted uppercase">ENEM &amp; Férias</div>
+          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5">
+            Tópicos que mais caem
+          </div>
+          <div className="text-[11.5px] text-text-secondary">
+            Janela 10h–15h · Sex leve · FDS descanso
+          </div>
+        </div>
+      </section>
+
       {/* 1. DA NOTÍCIA À AÇÃO (ATUALIZAÇÕES FISCAIS REAIS) */}
       <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">

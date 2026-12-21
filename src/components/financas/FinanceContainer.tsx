@@ -1,825 +1,260 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
-import { getReconciledFinanceData } from './financeBridge';
-import {
-  FINANCIAL_ACCOUNTS,
-  CREDIT_CARDS,
-  RECENT_TRANSACTIONS,
-  FINANCIAL_GOALS,
-  FINANCIAL_ANOMALIES,
-  TransactionRecord,
-  FinancialGoal,
-  FinancialAnomalyItem,
-} from './financeFixtures';
-import { useShell } from '@/context/ShellContext';
+import React, { useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
-import { usePersonalOS } from '@/context/PersonalOSContext';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 
-type FinanceSubView = 'equilibrio' | 'contas-cartoes' | 'transacoes' | 'metas' | 'anomalias';
+type FinanceSubView = 'resumo' | 'faturas' | 'fixos';
+
+const REAL_INVOICES = [
+  {
+    card: 'PicPay',
+    dueDay: 'Dia 25 (paga dia 30)',
+    months: [
+      { m: 'Jan', v: 309.0 },
+      { m: 'Fev', v: 309.0 },
+      { m: 'Mar', v: 309.0 },
+      { m: 'Abr', v: 309.0 },
+      { m: 'Mai', v: 0 },
+    ],
+  },
+  {
+    card: 'Nubank',
+    dueDay: 'Fatura mensal',
+    months: [
+      { m: 'Jan', v: 547.86 },
+      { m: 'Fev', v: 332.67 },
+      { m: 'Mar', v: 133.65 },
+      { m: 'Abr', v: 36.8 },
+      { m: 'Mai', v: 36.8 },
+    ],
+  },
+  {
+    card: 'Banco Inter',
+    dueDay: 'Fatura mensal',
+    months: [
+      { m: 'Jan', v: 750.8 },
+      { m: 'Fev', v: 401.05 },
+      { m: 'Mar', v: 306.34 },
+      { m: 'Abr', v: 0 },
+      { m: 'Mai', v: 0 },
+    ],
+  },
+];
+
+const REAL_FIXED_BILLS = [
+  { id: 'fix-facul', title: 'Faculdade (ADM)', amount: 270, due: 'Todo dia 10', status: 'essencial' },
+  { id: 'fix-aluguel', title: 'Aluguel', amount: 150, due: 'Final do mês', status: 'essencial' },
+  { id: 'fix-net', title: 'Internet', amount: 70, due: 'Todo dia 15', status: 'essencial' },
+  { id: 'fix-assin', title: 'Assinaturas', amount: 100, due: 'Mensal', status: 'revisar' },
+  { id: 'fix-acad', title: 'Smart Fit (Academia)', amount: 150, due: 'Cancelar amanhã (21/12)', status: 'cortar' },
+  { id: 'fix-cab', title: 'Cabeleireiro', amount: null, due: 'Variável', status: 'variavel' },
+];
+
+function brl(v: number) {
+  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 export function FinanceContainer() {
-  const reconciled = useMemo(() => getReconciledFinanceData(), []);
-  const { triggerIslandNotification, setActiveRoute } = useShell();
-  const { os } = usePersonalOS();
+  const [subView, setSubView] = useState<FinanceSubView>('resumo');
 
-  // Subnavegação interna de Finanças
-  const [subView, setSubView] = useState<FinanceSubView>('equilibrio');
+  const monthlyTotals = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai'].map((label, idx) => ({
+    month: label,
+    total: REAL_INVOICES.reduce((acc, c) => acc + c.months[idx].v, 0),
+  }));
 
-  // Estados Interativos de Simulação e Gavetas da Home
-  const [simulatedExpense, setSimulatedExpense] = useState<number>(0);
-  const [activeDrawer, setActiveDrawer] = useState<'nenhuma' | 'origens' | 'compromissos'>('nenhuma');
-  const [anomaliaResolvida, setAnomaliaResolvida] = useState<boolean>(false);
-
-  // Estados das Transações
-  const [txFilter, setTxFilter] = useState<'all' | 'inflow' | 'outflow'>('all');
-  const [searchTx, setSearchTx] = useState<string>('');
-
-  // Estados das Anomalias
-  const [anomalies, setAnomalies] = useState<FinancialAnomalyItem[]>(FINANCIAL_ANOMALIES);
-
-  // Recálculo dinâmico baseado no simulador de decisão
-  const effectiveComprometido = reconciled.comprometidoTotal + simulatedExpense;
-  const effectiveLivre = Math.max(0, reconciled.tenhoTotal - effectiveComprometido);
-  const effectiveLivrePercent =
-    reconciled.tenhoTotal > 0
-      ? Math.round((effectiveLivre / reconciled.tenhoTotal) * 100)
-      : 0;
-
-  const dailyBurn = effectiveComprometido / 30 || 1;
-  const simulatedRunwayDays = Math.round(reconciled.tenhoTotal / dailyBurn);
-  const marginPerDay = Math.round(effectiveLivre / 30);
-
-  // Contestar: vira PROPOSTA no Guardian (finance/DISPUTE_CHARGE, L2). Não existe executor
-  // conectado a emissor de cartão — por isso a mensagem nunca diz "estorno enviado".
-  // Fluxo: Contestar → Guardian → proposta → aprovação (Action Center) → executor (não conectado).
-  const handleResolveAnomalia = useCallback(
-    (anomalyId?: string) => {
-      const anomaly = anomalies.find((a) => a.id === anomalyId) ?? anomalies[0];
-      if (!anomaly) return;
-      const view = os.disputeFor(anomaly.id) ?? os.disputeCharge({ anomalyId: anomaly.id, description: anomaly.title, amount: anomaly.amount, origin: 'fixture' });
-      setAnomaliaResolvida(true);
-      setAnomalies((prev) => prev.map((a) => (a.id === anomaly.id ? { ...a, status: 'contestado' as const } : a)));
-      playFeedback('action');
-      triggerIslandNotification({
-        title: 'Contestação proposta ao Guardian',
-        tag: 'FINANÇAS · DADOS DE EXEMPLO',
-        description: `${view.stateLabel}. Nenhum emissor foi acionado — não há executor conectado a bancos.`,
-        badge: 'AGUARDANDO APROVAÇÃO',
-        state: 'active',
-        durationMs: 5000,
-        actionLabel: 'Ver no Guardian',
-        onAction: () => setActiveRoute('guardian'),
-      });
-    },
-    [anomalies, os, triggerIslandNotification, setActiveRoute]
-  );
-
-  /** Estado verdadeiro da contestação, lido do Guardian (não do clique). */
-  const disputeLabel = useCallback((anomalyId: string): string | undefined => os.disputeFor(anomalyId)?.stateLabel, [os]);
-
-  const toggleDrawer = useCallback((drawer: 'origens' | 'compromissos') => {
-    setActiveDrawer((prev) => (prev === drawer ? 'nenhuma' : drawer));
-    playFeedback('press');
-  }, []);
-
-  // Filtragem de transações
-  const filteredTransactions = useMemo(() => {
-    return RECENT_TRANSACTIONS.filter((t) => {
-      if (txFilter === 'inflow' && t.type !== 'inflow') return false;
-      if (txFilter === 'outflow' && t.type !== 'outflow') return false;
-      if (searchTx.trim()) {
-        const query = searchTx.toLowerCase();
-        return (
-          t.description.toLowerCase().includes(query) ||
-          t.category.toLowerCase().includes(query) ||
-          t.account.toLowerCase().includes(query)
-        );
-      }
-      return true;
-    });
-  }, [txFilter, searchTx]);
+  const janCardsTotal = monthlyTotals[0].total; // 1.607,66
+  const essentialFixedTotal = 270 + 150 + 70; // 490
+  const allFixedWithoutGym = 270 + 150 + 70 + 100; // 590
 
   return (
     <main
-      className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
-      aria-label="Comando Financeiro Pessoal"
+      id="financas-main"
+      className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-6 pt-6 flex-1"
+      aria-label="Finanças reais"
     >
-      {/* Cabeçalho limpo + subnav que adapta sem cortar em 720px/390px */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-4">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-          {subView === 'equilibrio'
-            ? 'Finanças'
-            : subView === 'contas-cartoes'
-            ? 'Contas e Cartões'
-            : subView === 'transacoes'
-            ? 'Transações'
-            : subView === 'metas'
-            ? 'Metas'
-            : 'Proteção'}
-        </h1>
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+            Finanças
+          </h1>
+          <p className="text-[12px] text-text-muted mt-0.5">
+            Plano 2027: zerar faturas e dívidas, ficando só com o essencial · Renda cai dias 15 e 30
+          </p>
+        </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('equilibrio');
-              playFeedback('press');
-            }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'equilibrio'
-                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[15px]">balance</span>
-            <span>Visão Geral</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('contas-cartoes');
-              playFeedback('press');
-            }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'contas-cartoes'
-                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[15px]">account_balance</span>
-            <span>Contas</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('transacoes');
-              playFeedback('press');
-            }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'transacoes'
-                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[15px]">receipt_long</span>
-            <span>Transações</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('metas');
-              playFeedback('press');
-            }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'metas'
-                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[15px]">savings</span>
-            <span>Metas</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('anomalias');
-              playFeedback('press');
-            }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'anomalias'
-                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[15px]">shield</span>
-            <span>Alertas</span>
-            {!(anomaliaResolvida || !!os.disputeFor('anom-1')) && (
-              <span className="w-2 h-2 rounded-full bg-[#C45B5B]" />
-            )}
-          </button>
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle w-fit">
+          {[
+            { id: 'resumo', label: 'Resumo' },
+            { id: 'faturas', label: 'Faturas (Jan–Mai)' },
+            { id: 'fixos', label: 'Contas Fixas' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                playFeedback('press');
+                setSubView(t.id as FinanceSubView);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 ${
+                subView === t.id
+                  ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
+                  : 'text-text-muted hover:text-text-primary'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </header>
 
-      {/* Decisões & Metas Reais (Reserva 2027, Smart Fit, TIM -> Claro, CLT fev/2027) */}
-      {subView === 'equilibrio' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          <FinanceRealDecisionsPanel />
-          {/* COMPOSIÇÃO ÚNICA: QUANTO TENHO? -> COMPROMETIDO vs LIVRE -> SIMULADOR */}
-          <section
-            aria-label="Equilíbrio Financeiro Central"
-            className="p-6 sm:p-8 rounded-3xl bg-surface border border-border/70 shadow-calm flex flex-col gap-8"
-          >
-            {/* A. QUANTO TENHO? (SALDO TOTAL DISPONÍVEL) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/50 pb-6">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-text-muted font-bold">
-                    1. Quanto tenho disponível?
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => toggleDrawer('origens')}
-                    className="text-[11px] font-mono text-[#71DBD2] hover:underline"
-                  >
-                    {activeDrawer === 'origens' ? 'Ocultar contas' : 'Ver origens'}
-                  </button>
-                </div>
-                <div className="text-3xl sm:text-4xl font-extrabold font-mono text-text-primary tabular-nums">
-                  R$ {reconciled.tenhoTotal.toLocaleString('pt-BR')}
-                </div>
+      {subView === 'resumo' && (
+        <div className="flex flex-col gap-6">
+          {/* 4 Cards Reais */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-1">
+              <span className="text-[11px] font-mono text-text-muted uppercase">Em conta agora</span>
+              <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
+                {brl(282.76)}
               </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => toggleDrawer('origens')}
-                  className={`p-3 rounded-2xl border transition-all text-left flex items-center gap-3 ${
-                    activeDrawer === 'origens'
-                      ? 'bg-surface-elevated border-[#71DBD2] ring-1 ring-[#71DBD2]/40'
-                      : 'bg-surface-secondary/40 border-border/60 hover:border-border'
-                  }`}
-                >
-                  <div className="w-9 h-9 rounded-xl bg-surface flex items-center justify-center text-[#71DBD2] shadow-subtle">
-                    <span className="material-symbols-outlined text-[18px]">account_balance</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-text-muted block">2 Contas Ativas</span>
-                    <span className="text-[12px] font-mono font-bold text-text-primary">
-                      Corrente + Reserva D+0
-                    </span>
-                  </div>
-                </button>
+              <div className="text-[11.5px] text-text-secondary">
+                Salário mínimo (dias 15 e 30)
               </div>
             </div>
 
-            {/* GAVETA DE ORIGENS (QUANDO ABERTA) */}
-            {activeDrawer === 'origens' && (
-              <div className="p-4 rounded-2xl bg-surface-secondary/30 border border-border/60 grid grid-cols-1 sm:grid-cols-2 gap-3 animate-in fade-in duration-200">
-                <div className="p-3.5 rounded-xl bg-surface border border-border/60 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-text-muted">Conta Corrente</span>
-                    <div className="text-[14px] font-bold text-text-primary">Principal (Operações)</div>
-                  </div>
-                  <span className="text-[15px] font-mono font-bold text-text-primary">
-                    R$ 14.200
-                  </span>
-                </div>
-                <div className="p-3.5 rounded-xl bg-surface border border-border/60 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-text-muted">Reserva Imediata</span>
-                    <div className="text-[14px] font-bold text-text-primary">Liquidez D+0</div>
-                  </div>
-                  <span className="text-[15px] font-mono font-bold text-[#71DBD2]">
-                    R$ 20.080
-                  </span>
-                </div>
+            <div className="p-4 rounded-2xl bg-surface border border-medusa-alert/40 shadow-calm space-y-1">
+              <span className="text-[11px] font-mono text-text-muted uppercase">Cartões Janeiro</span>
+              <div className="text-2xl font-bold font-mono text-medusa-alert tabular-nums">
+                {brl(janCardsTotal)}
               </div>
-            )}
-
-            {/* B. A BARRA VIVA DE PROPORÇÃO: COMPROMETIDO vs LIVRE */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs font-mono">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-[#1C2420]" />
-                  <span className="font-semibold text-text-primary">
-                    Comprometido: R$ {effectiveComprometido.toLocaleString('pt-BR')}
-                  </span>
-                  <span className="text-text-muted">
-                    ({100 - effectiveLivrePercent}%)
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-[#71DBD2]" />
-                  <span className="font-semibold text-text-primary">
-                    Livre Real: R$ {effectiveLivre.toLocaleString('pt-BR')}
-                  </span>
-                  <span className="text-[#18534B] dark:text-[#71DBD2] font-bold">
-                    ({effectiveLivrePercent}%)
-                  </span>
-                </div>
-              </div>
-
-              {/* Barra física de equilíbrio com animação explicativa */}
-              <div className="w-full h-7 bg-surface-secondary/80 rounded-2xl p-1 flex items-center gap-1 border border-border/60">
-                <div
-                  className="h-full bg-[#1C2420] rounded-xl transition-all duration-500 ease-out flex items-center justify-center text-[10px] font-mono text-[#FAFDF5] font-semibold px-2 overflow-hidden truncate"
-                  style={{ width: `${Math.max(5, 100 - effectiveLivrePercent)}%` }}
-                >
-                  Comprometido
-                </div>
-                <div
-                  className="h-full bg-[#71DBD2] rounded-xl transition-all duration-500 ease-out flex items-center justify-center text-[10px] font-mono text-[#1C2420] font-bold px-2 overflow-hidden truncate"
-                  style={{ width: `${Math.max(5, effectiveLivrePercent)}%` }}
-                >
-                  Livre {effectiveLivrePercent}%
-                </div>
-              </div>
-
-              {/* Indicadores complementares de Runway e Margem Diária */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div className="p-3.5 rounded-xl bg-surface-secondary/40 border border-border/50 flex items-center justify-between">
-                  <span className="text-[11px] font-mono text-text-secondary">Runway de Segurança</span>
-                  <span className="text-[13px] font-mono font-bold text-text-primary tabular-nums">
-                    {simulatedRunwayDays} dias (~{(simulatedRunwayDays / 30).toFixed(1)} meses)
-                  </span>
-                </div>
-                <div className="p-3.5 rounded-xl bg-surface-secondary/40 border border-border/50 flex items-center justify-between">
-                  <span className="text-[11px] font-mono text-text-secondary">Margem Livre por Dia</span>
-                  <span className="text-[13px] font-mono font-bold text-[#18534B] dark:text-[#71DBD2] tabular-nums">
-                    R$ {marginPerDay} / dia
-                  </span>
-                </div>
+              <div className="text-[11.5px] text-text-secondary">
+                PicPay + Nubank + Inter
               </div>
             </div>
 
-            {/* C. SIMULADOR DE DECISÃO: QUAL O IMPACTO DE UMA COMPRA? */}
-            <div className="p-5 rounded-2xl bg-surface-secondary/30 border border-border/60 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted block">
-                    Simulador de Consequência Imediata
-                  </span>
-                  <h4 className="text-[14px] font-bold text-text-primary">
-                    E se eu gastar agora?
-                  </h4>
-                </div>
-
-                {simulatedExpense > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSimulatedExpense(0)}
-                    className="text-[11px] font-mono text-text-muted hover:text-text-primary"
-                  >
-                    Resetar simulação
-                  </button>
-                )}
+            <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-1">
+              <span className="text-[11px] font-mono text-text-muted uppercase">Fixos essenciais</span>
+              <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
+                {brl(allFixedWithoutGym)}
               </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {[
-                  { label: 'Sem simulação', delta: 0 },
-                  { label: '+ R$ 350', delta: 350 },
-                  { label: '+ R$ 850', delta: 850 },
-                  { label: '+ R$ 1.500', delta: 1500 },
-                  { label: '+ R$ 3.000', delta: 3000 },
-                ].map((btn) => (
-                  <button
-                    key={btn.delta}
-                    type="button"
-                    onClick={() => {
-                      setSimulatedExpense(btn.delta);
-                      playFeedback('press');
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-[11px] font-mono transition-all border ${
-                      simulatedExpense === btn.delta
-                        ? 'bg-[#1C2420] text-[#FAFDF5] font-bold shadow-subtle'
-                        : 'bg-surface border-border/70 text-text-secondary hover:text-text-primary'
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                ))}
+              <div className="text-[11.5px] text-text-secondary">
+                {brl(essentialFixedTotal)} base + {brl(100)} assinaturas (sem Smart Fit)
               </div>
-
-              {simulatedExpense > 0 && (
-                <div className="text-[12px] text-text-secondary bg-surface p-3 rounded-xl border border-border/60 flex items-center justify-between">
-                  <span>
-                    Com +R$ {simulatedExpense.toLocaleString('pt-BR')}, seu livre recua para{' '}
-                    <strong className="text-text-primary">
-                      R$ {effectiveLivre.toLocaleString('pt-BR')} ({effectiveLivrePercent}%)
-                    </strong>.
-                  </span>
-                  <span className="text-[11px] font-mono text-[#C45B5B] font-semibold">
-                    -{(reconciled.runwayDays - simulatedRunwayDays)} dias de runway
-                  </span>
-                </div>
-              )}
             </div>
-          </section>
 
-          {/* D. ANOMALIA EM DESTAQUE (BRIDGE COM O GUARDIAN) */}
-          {!(anomaliaResolvida || !!os.disputeFor('anom-1')) && (
-            <section aria-label="Alerta de Anomalia" className="flex flex-col gap-3">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                Proteção Ativa do Guardian
-              </span>
-
-              <div className="p-5 rounded-2xl bg-surface-elevated border border-[#C45B5B]/40 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#C45B5B]/15 flex items-center justify-center flex-shrink-0 text-[#C45B5B] shadow-subtle">
-                    <span className="material-symbols-outlined text-[20px]">shield</span>
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#C45B5B]/15 text-[#C45B5B] font-bold">
-                        Duplicidade Detectada
-                      </span>
-                      <span className="text-[11px] font-mono text-text-muted">Hoje · 11:42</span>
-                    </div>
-                    <h4 className="text-[14px] font-bold text-text-primary">
-                      Cobrança em dobro de Streaming (R$ 89,90)
-                    </h4>
-                    <p className="text-[12px] text-text-secondary">
-                      Dois lançamentos idênticos registrados na fatura com menos de 4 minutos de intervalo.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 self-end sm:self-auto flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleResolveAnomalia('anom-1')}
-                    className="px-4 py-2 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 text-[#1C2420] text-[12px] font-bold transition-transform active:scale-95 shadow-subtle flex items-center gap-1.5"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">verified</span>
-                    <span>Contestar no Guardian</span>
-                  </button>
-                </div>
+            <div className="p-4 rounded-2xl bg-surface border border-medusa-primary/45 shadow-calm space-y-1">
+              <span className="text-[11px] font-mono text-text-muted uppercase">Dívida Pai + Óculos</span>
+              <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
+                {brl(292)}
               </div>
-            </section>
-          )}
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* SUBVIEW 2: CONTAS & CARTÕES                               */}
-      {/* ========================================================= */}
-      {subView === 'contas-cartoes' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          {/* Contas Bancárias */}
-          <div className="space-y-3">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-              Contas Bancárias &amp; Reservas
-            </span>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {FINANCIAL_ACCOUNTS.map((acc) => (
-                <div
-                  key={acc.id}
-                  className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col justify-between gap-3"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <span className="text-[10px] font-mono uppercase text-text-muted">
-                        {acc.institution}
-                      </span>
-                      <h3 className="text-base font-bold text-text-primary">
-                        {acc.name}
-                      </h3>
-                    </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-secondary text-text-secondary">
-                      {acc.liquidity}
-                    </span>
-                  </div>
-
-                  <div className="pt-2 border-t border-border/40 flex items-baseline justify-between">
-                    <span className="text-[11px] font-mono text-text-muted">Saldo Atual</span>
-                    <span className="text-2xl font-extrabold font-mono text-text-primary tabular-nums">
-                      R$ {acc.balance.toLocaleString('pt-BR')}
-                    </span>
-                  </div>
-                </div>
-              ))}
+              <div className="text-[11.5px] text-text-secondary">
+                + compra prioritária dos óculos
+              </div>
             </div>
           </div>
 
-          {/* Cartões de Crédito */}
-          <div className="space-y-3 pt-4">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-              Cartões de Crédito &amp; Limites
-            </span>
+          {/* Curva de Queda das Faturas até Maio */}
+          <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h2 className="text-[15px] font-semibold text-text-primary">
+                  Desafogo progressivo das faturas (Jan → Mai)
+                </h2>
+                <p className="text-[12px] text-text-muted">
+                  Em maio os cartões caem de {brl(janCardsTotal)} para {brl(36.8)} — foco em não parcelar nada novo.
+                </p>
+              </div>
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {CREDIT_CARDS.map((card) => {
-                const usedPct = Math.round((card.currentInvoice / card.limitTotal) * 100);
-
+            <div className="grid grid-cols-5 gap-2.5">
+              {monthlyTotals.map((m) => {
+                const pct = Math.min(100, Math.round((m.total / janCardsTotal) * 100));
                 return (
                   <div
-                    key={card.id}
-                    className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col justify-between gap-4"
+                    key={m.month}
+                    className="p-3 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col justify-between gap-2"
                   >
-                    <div className="flex items-start justify-between">
-                      <div className="space-y-0.5">
-                        <span className="text-[10px] font-mono uppercase text-text-muted">
-                          {card.brand}
-                        </span>
-                        <h3 className="text-base font-bold text-text-primary">
-                          {card.name}
-                        </h3>
-                      </div>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#ADE4B5]/40 text-[#1C2420] font-bold uppercase">
-                        {card.status}
-                      </span>
+                    <span className="text-[11px] font-mono text-text-muted">{m.month}</span>
+                    <div className="text-[13px] sm:text-[14px] font-bold font-mono text-text-primary tabular-nums">
+                      {brl(m.total)}
                     </div>
-
-                    <div className="space-y-2">
-                      <div className="flex items-baseline justify-between text-xs font-mono">
-                        <span className="text-text-muted">Fatura Atual: R$ {card.currentInvoice.toLocaleString('pt-BR')}</span>
-                        <span className="font-bold text-text-primary">Limite: R$ {card.limitTotal.toLocaleString('pt-BR')}</span>
-                      </div>
-
-                      <div className="w-full bg-surface-secondary h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-[#1C2420] dark:bg-[#71DBD2] h-full rounded-full transition-all"
-                          style={{ width: `${usedPct}%` }}
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between text-[10px] font-mono text-text-muted pt-1">
-                        <span>Fecha dia {card.closingDay} · Vence dia {card.dueDay}</span>
-                        <span className="font-semibold text-text-secondary">
-                          Disponível: R$ {card.availableLimit.toLocaleString('pt-BR')}
-                        </span>
-                      </div>
+                    <div className="w-full h-1.5 rounded-full bg-surface overflow-hidden">
+                      <div
+                        className="h-full bg-medusa-primary rounded-full"
+                        style={{ width: `${Math.max(4, pct)}%` }}
+                      />
                     </div>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </section>
+
+          <FinanceRealDecisionsPanel />
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* SUBVIEW 3: TRANSAÇÕES & MOVIMENTAÇÕES                     */}
-      {/* ========================================================= */}
-      {subView === 'transacoes' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          {/* Barra de Filtro e Busca */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-4">
-            <div className="flex items-center gap-1.5">
-              {[
-                { id: 'all', label: 'Todas' },
-                { id: 'inflow', label: 'Entradas' },
-                { id: 'outflow', label: 'Saídas' },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => {
-                    setTxFilter(f.id as any);
-                    playFeedback('press');
-                  }}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-mono transition-all border ${
-                    txFilter === f.id
-                      ? 'bg-surface-elevated border-[#71DBD2] text-text-primary font-bold shadow-subtle'
-                      : 'bg-surface border-border/60 text-text-muted hover:text-text-primary'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            <input
-              type="text"
-              value={searchTx}
-              onChange={(e) => setSearchTx(e.target.value)}
-              placeholder="Buscar por descrição ou categoria..."
-              className="px-3.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-[#71DBD2]"
-            />
-          </div>
-
-          {/* Lista de Transações */}
+      {subView === 'faturas' && (
+        <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
+          <h2 className="text-[15px] font-semibold text-text-primary">
+            Faturas reais por cartão (PicPay, Nubank e Inter)
+          </h2>
           <div className="space-y-3">
-            {filteredTransactions.map((tx) => {
-              const isInflow = tx.type === 'inflow';
-
-              return (
-                <div
-                  key={tx.id}
-                  className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    tx.isAnomaly
-                      ? 'bg-surface-elevated border-[#C45B5B]/50 ring-1 ring-[#C45B5B]/20'
-                      : 'bg-surface border-border/70 shadow-calm'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 shadow-subtle ${
-                        isInflow
-                          ? 'bg-[#ADE4B5]/40 text-[#1C2420]'
-                          : 'bg-surface-secondary text-text-secondary'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[18px]">
-                        {isInflow ? 'arrow_downward' : 'arrow_upward'}
-                      </span>
-                    </div>
-
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-surface-secondary text-text-secondary">
-                          {tx.category}
-                        </span>
-                        <span className="text-[10px] font-mono text-text-muted">
-                          {tx.date}
-                        </span>
-                        <span className="text-[10px] font-mono text-text-muted">
-                          {tx.account}
-                        </span>
-                      </div>
-                      <h4 className="text-[14px] font-bold text-text-primary">
-                        {tx.description}
-                      </h4>
-                    </div>
-                  </div>
-
-                  <div className="text-right flex items-center sm:flex-col justify-between sm:justify-center">
-                    <span
-                      className={`text-base font-extrabold font-mono tabular-nums ${
-                        isInflow ? 'text-[#18534B] dark:text-[#ADE4B5]' : 'text-text-primary'
-                      }`}
-                    >
-                      {isInflow ? '+' : '-'} R$ {tx.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </span>
-
-                    {tx.isAnomaly && (
-                      <span className="text-[10px] font-mono text-[#C45B5B] font-bold">
-                        Anomalia detectada
-                      </span>
-                    )}
-                  </div>
+            {REAL_INVOICES.map((c) => (
+              <div
+                key={c.card}
+                className="p-4 rounded-2xl bg-surface-secondary/50 border border-border/60 flex flex-col gap-3"
+              >
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-[14px] font-bold text-text-primary">{c.card}</span>
+                  <span className="text-[11.5px] font-mono text-text-muted">{c.dueDay}</span>
                 </div>
-              );
-            })}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {c.months.map((m) => (
+                    <div
+                      key={m.m}
+                      className="p-2.5 rounded-xl bg-surface border border-border/60 text-center"
+                    >
+                      <div className="text-[10.5px] font-mono text-text-muted">{m.m}</div>
+                      <div className="text-[13px] font-bold font-mono text-text-primary tabular-nums mt-0.5">
+                        {m.v > 0 ? brl(m.v) : 'Zerada'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* ========================================================= */}
-      {/* SUBVIEW 4: METAS & PLANEJAMENTO                           */}
-      {/* ========================================================= */}
-      {subView === 'metas' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-border/50 pb-4">
-            <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Metas Financeiras &amp; Acumulação
-              </span>
-              <p className="text-[13px] text-text-secondary">
-                Objetivos de solvência, investimentos e segurança de longo prazo.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {FINANCIAL_GOALS.map((goal) => {
-              const isCompleted = goal.progressPercent >= 100;
-
-              return (
-                <div
-                  key={goal.id}
-                  className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
-                    isCompleted
-                      ? 'bg-surface-elevated border-[#ADE4B5]/70 shadow-calm'
-                      : 'bg-surface border-border/70 shadow-calm'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono uppercase text-text-muted">
-                      {goal.category}
-                    </span>
-                    <h3 className="text-base font-bold text-text-primary">
-                      {goal.title}
-                    </h3>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-baseline justify-between text-xs font-mono">
-                      <span className="text-text-muted">
-                        R$ {goal.currentAmount.toLocaleString('pt-BR')}
-                      </span>
-                      <span className="font-bold text-text-primary">
-                        Meta: R$ {goal.targetAmount.toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-
-                    <div className="w-full bg-surface-secondary h-2.5 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          isCompleted ? 'bg-[#ADE4B5]' : 'bg-[#71DBD2]'
-                        }`}
-                        style={{ width: `${goal.progressPercent}%` }}
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] font-mono pt-1">
-                      <span className="font-bold text-text-primary">
-                        {goal.progressPercent}% atingido
-                      </span>
-                      <span className="text-text-muted">{goal.deadlineLabel}</span>
-                    </div>
-                  </div>
+      {subView === 'fixos' && (
+        <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
+          <h2 className="text-[15px] font-semibold text-text-primary">
+            Contas fixas e prioridades
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {REAL_FIXED_BILLS.map((b) => (
+              <div
+                key={b.id}
+                className="p-4 rounded-xl bg-surface-secondary/50 border border-border/60 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="text-[13.5px] font-semibold text-text-primary">{b.title}</div>
+                  <div className="text-[11.5px] text-text-muted">{b.due}</div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* SUBVIEW 5: ANOMALIAS & PROTEÇÃO GUARDIAN                  */}
-      {/* ========================================================= */}
-      {subView === 'anomalias' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-border/50 pb-4">
-            <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Auditoria de Anomalias &amp; Prevenção de Fraudes
-              </span>
-              <p className="text-[13px] text-text-secondary">
-                O Guardian analisa cada débito comparando periodicidade, contratos e padrões de uso.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3.5">
-            {anomalies.map((anom) => {
-              const isResolved = anom.status === 'contestado' || anom.status === 'resolvido' || !!os.disputeFor(anom.id);
-
-              return (
-                <div
-                  key={anom.id}
-                  className={`p-5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                    isResolved
-                      ? 'bg-surface border-border/70 shadow-calm opacity-80'
-                      : 'bg-surface-elevated border-[#C45B5B]/50 ring-1 ring-[#C45B5B]/20 shadow-calm'
-                  }`}
-                >
-                  <div className="flex items-start gap-3.5">
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 shadow-subtle ${
-                        isResolved
-                          ? 'bg-[#ADE4B5]/40 text-[#1C2420]'
-                          : 'bg-[#C45B5B]/15 text-[#C45B5B]'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[20px]">
-                        {isResolved ? 'check_circle' : 'warning'}
-                      </span>
-                    </div>
-
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono text-text-muted">
-                          {anom.date}
-                        </span>
-                        <span
-                          className={`text-[9px] font-mono uppercase px-1.5 py-0.2 rounded font-bold ${
-                            isResolved
-                              ? 'bg-[#ADE4B5]/40 text-[#1C2420]'
-                              : 'bg-[#C45B5B]/20 text-[#C45B5B]'
-                          }`}
-                        >
-                          {isResolved ? disputeLabel(anom.id) ?? 'Resolvido (exemplo)' : 'Pendente de Ação'}
-                        </span>
-                      </div>
-                      <h4 className="text-[14px] font-bold text-text-primary">
-                        {anom.title}
-                      </h4>
-                      <p className="text-[12px] text-text-secondary">
-                        {anom.description}
-                      </p>
-                    </div>
+                <div className="text-right">
+                  <div className="text-[14px] font-bold font-mono text-text-primary tabular-nums">
+                    {b.amount !== null ? brl(b.amount) : 'Variável'}
                   </div>
-
-                  <div className="flex items-center gap-3 self-end sm:self-auto flex-shrink-0">
-                    <span className="text-base font-mono font-bold text-text-primary">
-                      R$ {anom.amount.toFixed(2)}
-                    </span>
-
-                    {!isResolved ? (
-                      <button
-                        type="button"
-                        onClick={() => handleResolveAnomalia(anom.id)}
-                        className="px-4 py-2 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 text-[#1C2420] text-[12px] font-bold transition-transform active:scale-95 shadow-subtle flex items-center gap-1.5"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">gavel</span>
-                        <span>Contestar Estorno</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setActiveRoute('guardian')}
-                        className="text-[11px] font-mono text-text-secondary hover:text-text-primary font-semibold underline-offset-2 hover:underline"
-                      >
-                        {disputeLabel(anom.id) ?? 'Resolvido (exemplo)'} · ver
-                      </button>
-                    )}
-                  </div>
+                  <span className="text-[10.5px] font-mono text-text-muted uppercase">
+                    {b.status === 'cortar' ? 'Cancelar amanhã' : b.status}
+                  </span>
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
-        </div>
+        </section>
       )}
     </main>
   );

@@ -34,11 +34,78 @@ function parseReference(ref: string): BibleReference {
 }
 const GRADE_LABEL: Record<RecallGrade, string> = { errei: 'Errei', dificil: 'Difícil', bom: 'Bom', facil: 'Fácil' };
 
-type SpiritualSubView = 'escritura' | 'planos' | 'memoria' | 'oracao' | 'gratidao';
+type SpiritualSubView = 'estudo_diario' | 'escritura' | 'planos' | 'memoria' | 'oracao' | 'gratidao';
 type BreathPhase = 'inspira' | 'retém1' | 'expira' | 'retém2';
 
+const APOCALIPSE_DAILY_STUDIES = [
+  {
+    id: 'apoc-1',
+    ref: 'Apocalipse 1:17-18',
+    verse: 'Não temas; eu sou o primeiro e o último, e o que vivo e fui morto, mas eis aqui estou vivo para todo o sempre.',
+    context:
+      'João estava exilado na ilha de Patmos em meio à perseguição do Império Romano. As sete igrejas da Ásia precisavam lembrar quem realmente segura a história quando tudo parece fora de controle.',
+    explanation:
+      'O livro de Apocalipse não foi escrito para gerar medo, mas consolo e firmeza. Quando Jesus se apresenta como "o Primeiro e o Último", Ele garante que o começo e o fim da sua trajetória estão seguros nas mãos dEle — a morte e o caos não têm a última palavra.',
+    application:
+      'Nos próximos 15 minutos, leia Apocalipse 1:9-20 com calma e anote uma preocupação atual que você quer entregar sabendo que Cristo já venceu o desfecho.',
+  },
+  {
+    id: 'apoc-2',
+    ref: 'Apocalipse 3:8',
+    verse: 'Eis que diante de ti pus uma porta aberta, e ninguém a pode fechar; tendo pouca força, guardaste a minha palavra.',
+    context:
+      'Carta à igreja de Filadélfia, uma comunidade pequena e sem grande poder humano, cercada por pressão cultural e econômica.',
+    explanation:
+      'Deus não exige que você tenha força infinita — o texto elogia justamente quem tem "pouca força", mas permanece fiel. Quando Deus abre uma porta (trabalho, estudo, propósito), nenhuma limitação externa consegue fechá-la.',
+    application:
+      'Leia Apocalipse 3:7-13 (15 min) e escreva 1 passo concreto de fidelidade para o dia de hoje mesmo sentindo cansaço.',
+  },
+  {
+    id: 'apoc-3',
+    ref: 'Apocalipse 21:4-5',
+    verse: 'E Deus limpará de seus olhos toda lágrima... Eis que faço novas todas as coisas.',
+    context:
+      'Clímax final da Bíblia: a Nova Jerusalém, onde céu e terra são restaurados e não existe mais dor, luto ou desgaste.',
+    explanation:
+      '"Fazer novas todas as coisas" não significa descartar a criação, mas restaurá-la por completo. Cada esforço honesto, cuidado com o próximo e perseverança nesta vida aponta para essa promessa.',
+    application:
+      'Leia Apocalipse 21:1-7 (15 min) e feche o estudo agradecendo por 2 coisas simples de hoje.',
+  },
+];
+
 export function SpiritualContainer() {
-  const [subView, setSubView] = useState<SpiritualSubView>('escritura');
+  const [subView, setSubView] = useState<SpiritualSubView>('estudo_diario');
+  const [dailyStudyIdx, setDailyStudyIdx] = useState<number>(0);
+  const [studySecondsLeft, setStudySecondsLeft] = useState<number>(15 * 60);
+  const [studyTimerRunning, setStudyTimerRunning] = useState<boolean>(false);
+  const [completedStudies, setCompletedStudies] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+      setDailyStudyIdx(dayOfYear % APOCALIPSE_DAILY_STUDIES.length);
+      const raw = localStorage.getItem('medusa_spiritual_studies_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setCompletedStudies(parsed);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!studyTimerRunning) return;
+    const id = setInterval(() => {
+      setStudySecondsLeft((s) => {
+        if (s <= 1) {
+          setStudyTimerRunning(false);
+          playFeedback('success');
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [studyTimerRunning]);
 
   // Estados da Escritura Viva (Home)
   const [selectedPassageId, setSelectedPassageId] = useState<string>('romanos-8');
@@ -248,6 +315,22 @@ export function SpiritualContainer() {
           <button
             type="button"
             onClick={() => {
+              setSubView('estudo_diario');
+              playFeedback('press');
+            }}
+            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 whitespace-nowrap ${
+              subView === 'estudo_diario'
+                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
+                : 'text-text-muted hover:text-text-primary'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]">auto_stories</span>
+            <span>Apocalipse · 15 min</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setSubView('escritura');
               playFeedback('press');
             }}
@@ -327,6 +410,117 @@ export function SpiritualContainer() {
           </button>
         </div>
       </header>
+
+      {/* ========================================================= */}
+      {/* SUBVIEW 0: ESTUDO DIÁRIO (15 MIN) · APOCALIPSE & VERSÍCULO */}
+      {/* ========================================================= */}
+      {subView === 'estudo_diario' && (
+        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
+          <div className="flex items-center gap-2 flex-wrap">
+            {APOCALIPSE_DAILY_STUDIES.map((st, idx) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  setDailyStudyIdx(idx);
+                  playFeedback('press');
+                }}
+                className={`px-3 py-1.5 rounded-xl text-[12px] font-mono border transition-colors ${
+                  dailyStudyIdx === idx
+                    ? 'bg-surface-elevated border-medusa-primary text-text-primary font-semibold'
+                    : 'bg-surface border-border/70 text-text-muted hover:text-text-primary'
+                }`}
+              >
+                {st.ref}
+              </button>
+            ))}
+          </div>
+
+          {(() => {
+            const cur = APOCALIPSE_DAILY_STUDIES[dailyStudyIdx] || APOCALIPSE_DAILY_STUDIES[0];
+            const isDone = completedStudies.includes(cur.id);
+            const mins = Math.floor(studySecondsLeft / 60);
+            const secs = studySecondsLeft % 60;
+            return (
+              <section className="p-6 sm:p-8 rounded-3xl bg-surface border border-border/70 shadow-calm flex flex-col gap-5">
+                <div className="flex items-center justify-between gap-3 flex-wrap border-b border-border/50 pb-4">
+                  <div>
+                    <span className="text-[11px] font-mono uppercase text-medusa-primary font-semibold">
+                      Estudo Diário · 15 minutos
+                    </span>
+                    <h2 className="text-xl font-bold text-text-primary mt-0.5">{cur.ref}</h2>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="px-3 py-1.5 rounded-xl bg-surface-secondary font-mono text-[13px] font-bold text-text-primary tabular-nums">
+                      {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStudyTimerRunning((r) => !r)}
+                      className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
+                    >
+                      {studyTimerRunning ? 'Pausar' : 'Iniciar 15 min'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudyTimerRunning(false);
+                        setStudySecondsLeft(15 * 60);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-secondary"
+                    >
+                      Resetar
+                    </button>
+                  </div>
+                </div>
+
+                <blockquote className="p-4 rounded-2xl bg-surface-secondary/50 border-l-4 border-medusa-primary text-[16px] sm:text-[17px] leading-relaxed font-serif text-text-primary">
+                  “{cur.verse}”
+                </blockquote>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-2xl bg-surface-secondary/40 border border-border/60 space-y-1.5">
+                    <div className="text-[11.5px] font-semibold text-text-primary">Contexto histórico</div>
+                    <p className="text-[13px] text-text-secondary leading-relaxed">{cur.context}</p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-surface-secondary/40 border border-border/60 space-y-1.5">
+                    <div className="text-[11.5px] font-semibold text-text-primary">Explicação clara</div>
+                    <p className="text-[13px] text-text-secondary leading-relaxed">{cur.explanation}</p>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-[11.5px] font-semibold text-text-primary">Prática de hoje (15 min)</div>
+                    <p className="text-[12.5px] text-text-secondary">{cur.application}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playFeedback('success');
+                      const next = isDone
+                        ? completedStudies.filter((x) => x !== cur.id)
+                        : [...completedStudies, cur.id];
+                      setCompletedStudies(next);
+                      try {
+                        localStorage.setItem('medusa_spiritual_studies_v1', JSON.stringify(next));
+                      } catch {}
+                    }}
+                    className={`shrink-0 px-4 py-2 rounded-xl text-[12px] font-semibold border transition-colors ${
+                      isDone
+                        ? 'bg-medusa-support text-[#1C2420] border-medusa-support'
+                        : 'bg-surface border-border/70 text-text-primary hover:border-medusa-primary'
+                    }`}
+                  >
+                    {isDone ? 'Estudo concluído ✓' : 'Concluir estudo'}
+                  </button>
+                </div>
+              </section>
+            );
+          })()}
+        </div>
+      )}
 
       {/* ========================================================= */}
       {/* SUBVIEW 1: ESCRITURA VIVA (HOME OFICIAL DE ESPIRITUAL)     */}

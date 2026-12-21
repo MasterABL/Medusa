@@ -1,0 +1,57 @@
+import { NextResponse } from 'next/server';
+
+export const dynamic = 'force-dynamic';
+
+const WEATHER_LABELS: Record<number, string> = {
+  0: 'Céu limpo',
+  1: 'Poucas nuvens',
+  2: 'Parcialmente nublado',
+  3: 'Nublado',
+  45: 'Neblina',
+  48: 'Neblina',
+  51: 'Garoa leve',
+  53: 'Garoa',
+  55: 'Garoa forte',
+  61: 'Chuva fraca',
+  63: 'Chuva moderada',
+  65: 'Chuva forte',
+  80: 'Pancadas de chuva',
+  81: 'Pancadas moderadas',
+  82: 'Temporal',
+  95: 'Trovoadas',
+  96: 'Trovoadas com granizo',
+  99: 'Temporal com granizo',
+};
+
+export async function GET() {
+  try {
+    const url =
+      'https://api.open-meteo.com/v1/forecast?latitude=-23.1864&longitude=-46.8842&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=1';
+    const resp = await fetch(url, { next: { revalidate: 1800 } });
+    if (!resp.ok) throw new Error('Clima indisponível');
+    const data = await resp.json();
+
+    const code = Number(data?.current?.weather_code ?? 0);
+    const temp = Math.round(Number(data?.current?.temperature_2m ?? 0));
+    const wind = Math.round(Number(data?.current?.wind_speed_10m ?? 0));
+    const max = Math.round(Number(data?.daily?.temperature_2m_max?.[0] ?? temp));
+    const min = Math.round(Number(data?.daily?.temperature_2m_min?.[0] ?? temp));
+    const rainProb = Number(data?.daily?.precipitation_probability_max?.[0] ?? 0);
+    const isAlert = rainProb >= 70 || wind >= 40 || code >= 80;
+
+    return NextResponse.json({
+      ok: true,
+      city: 'Jundiaí · SP',
+      temp,
+      min,
+      max,
+      rainProb,
+      wind,
+      label: WEATHER_LABELS[code] || 'Tempo variável',
+      isAlert,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 200 });
+  }
+}

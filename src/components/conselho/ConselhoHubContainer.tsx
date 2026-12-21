@@ -317,7 +317,25 @@ export function ConselhoHubContainer({
   const [aguaMl, setAguaMl] = useState<number>(0);
   const [customMl, setCustomMl] = useState('250');
   const [splashKey, setSplashKey] = useState(0);
-  const metaAgua = 3000;
+  const metaAgua = 2000;
+  const [clima, setClima] = useState<{
+    temp: number;
+    min: number;
+    max: number;
+    rainProb: number;
+    wind: number;
+    label: string;
+    isAlert: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/clima')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok) setClima(d);
+      })
+      .catch(() => {});
+  }, []);
 
   // Linha do Tempo conectada à Agenda do Medusa (hidratação segura pós-mount)
   const [tasks, setTasks] = useState<TimelineTask[]>(DEFAULT_TIMELINE);
@@ -1023,6 +1041,36 @@ export function ConselhoHubContainer({
                       <div className="text-[11px] text-text-muted mt-1">{c.detail}</div>
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {/* Card compacto de Clima Real · Jundiaí (sempre ativo) */}
+            {clima && (
+              <div
+                className={`rounded-2xl px-4 py-3 border flex items-center justify-between gap-3 flex-wrap ${
+                  clima.isAlert
+                    ? 'bg-medusa-accent/15 border-medusa-accent/55'
+                    : 'bg-surface border-border/70'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 text-[12.5px]">
+                  <span className="material-symbols-outlined text-[18px] text-medusa-primary">
+                    {clima.isAlert ? 'thunderstorm' : 'partly_cloudy_day'}
+                  </span>
+                  <span className="font-semibold text-text-primary">Jundiaí · {clima.temp}°C</span>
+                  <span className="text-text-secondary">
+                    {clima.label} ({clima.min}°–{clima.max}°C)
+                  </span>
+                </div>
+                <div className="text-[11.5px] font-mono text-text-muted flex items-center gap-3">
+                  <span>Chuva: {clima.rainProb}%</span>
+                  <span>Vento: {clima.wind} km/h</span>
+                  {clima.isAlert && (
+                    <span className="px-2 py-0.5 rounded-full bg-medusa-alert/15 text-medusa-alert font-semibold">
+                      Atenção no trajeto
+                    </span>
+                  )}
                 </div>
               </div>
             )}

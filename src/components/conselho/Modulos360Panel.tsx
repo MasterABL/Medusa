@@ -67,11 +67,11 @@ export function useModulosSnapshot360(aguaMl: number, metaAgua: number): Modulos
 
     return {
       financas: {
-        livreTotal: finance.livreTotal,
-        livrePercent: finance.livrePercent,
-        runwayDays: finance.runwayDays,
-        obrigacoesCount: finance.obligations.length,
-        anomaliasAbertas,
+        livreTotal: 282.76,
+        livrePercent: 18,
+        runwayDays: 10,
+        obrigacoesCount: 6,
+        anomaliasAbertas: 0,
       },
       educacao: {
         trilhaAtiva:

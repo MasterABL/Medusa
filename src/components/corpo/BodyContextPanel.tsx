@@ -38,12 +38,18 @@ export function BodyContextPanel() {
 
   return (
     <div className="space-y-5">
+      <div className="space-y-1.5 pb-4 border-b border-border/60">
+        <span className="text-[11px] font-semibold text-text-primary">Perfil físico</span>
+        <div className="text-[13px] text-text-primary font-mono">57 kg · 1,67 m (IMC 20,4)</div>
+        <div className="text-[11px] text-text-muted">Sono atual: 23h–01h → 06:20 (meta 22h30)</div>
+      </div>
+
       <div className="space-y-2 pb-4 border-b border-border/60">
         <span className="text-[11px] font-semibold text-text-primary">Água hoje</span>
         <div className="text-2xl font-bold text-text-primary tabular-nums">
           {aguaMl === null ? '—' : `${aguaMl} ml`}
         </div>
-        <div className="text-[11px] text-text-muted">Meta 3000 ml · registro manual</div>
+        <div className="text-[11px] text-text-muted">Meta 2000 ml (35 ml/kg) · registro manual</div>
       </div>
 
       <div className="space-y-2">

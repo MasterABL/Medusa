@@ -12,7 +12,7 @@ interface DailyWellbeingLog {
 }
 
 const CHECKIN_STORAGE_KEY = 'medusa_body_checkin_v1';
-const WATER_GOAL_ML = 3000;
+const WATER_GOAL_ML = 2000; // 57 kg × 35 ml/kg = 1.995 ml -> 2.000 ml/dia
 
 export function BodyContainer() {
   const [hydrated, setHydrated] = useState(false);
@@ -104,11 +104,16 @@ export function BodyContainer() {
       aria-label="Corpo e Bem-estar"
     >
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-4">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-          Corpo
-        </h1>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+            Corpo
+          </h1>
+          <p className="text-[12px] text-text-muted mt-0.5">
+            57 kg · 1,67 m · Meta de água calculada: 2.000 ml/dia · Meta de sono: deitar às 22h30
+          </p>
+        </div>
         <span className="text-[12px] text-text-muted">
-          Somente dados reais registrados por você
+          Acorda 06:20 · Lembrete exames amanhã às 16:00
         </span>
       </header>
 

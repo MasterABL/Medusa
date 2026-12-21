@@ -67,7 +67,7 @@ function classifyEmailBucket(em: ActionableEmail): PriorityBucket {
   const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
 
   if (
-    /(laudo|exame|consulta|retorno|pneumo|urol|holerite|efetiva[çc][ãa]o|gest[ãa]o|prova|matr[íi]cula|urgente|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\])/.test(
+    /(toppan|\brh\b|ciee|cruzeiro do sul|m[eé]dico|laudo|exame|consulta|retorno|holerite|efetiva[çc][ãa]o|gest[ãa]o|prova|matr[íi]cula|oportunidade|vaga|processo seletivo|urgente|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\])/.test(
       hay
     )
   ) {
@@ -83,10 +83,9 @@ function classifyEmailBucket(em: ActionableEmail): PriorityBucket {
   }
 
   if (
-    /\[ia-hub\]/.test(hay) ||
-    /(resumo|notifica[çc][ãa]o autom[áa]tica|sem a[çc][ãa]o necess[áa]ria|comprovante|recibo)/.test(hay)
+    /(inter|nubank|picpay|fatura|boleto|vencimento)/.test(hay)
   ) {
-    return 'arquivar';
+    return 'acao';
   }
 
   return 'acao';
