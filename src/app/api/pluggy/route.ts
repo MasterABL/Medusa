@@ -28,32 +28,69 @@ async function getPluggyApiKey(): Promise<string> {
 export async function GET(req: NextRequest) {
   const hasCreds = Boolean(process.env.PLUGGY_CLIENT_ID && process.env.PLUGGY_CLIENT_SECRET);
   if (!hasCreds) {
-    return NextResponse.json({ ok: false, configured: false, accounts: [] });
+    return NextResponse.json({ ok: false, configured: false, accounts: [], transactions: [] });
   }
 
   const itemId = (req.nextUrl.searchParams.get('itemId') || '').trim();
   if (!itemId) {
-    return NextResponse.json({ ok: true, configured: true, accounts: [] });
+    return NextResponse.json({ ok: true, configured: true, accounts: [], transactions: [] });
   }
 
   try {
     const apiKey = await getPluggyApiKey();
-    const accRes = await fetch(`${PLUGGY_BASE}/accounts?itemId=${encodeURIComponent(itemId)}`, {
-      headers: { 'X-API-KEY': apiKey },
-      signal: AbortSignal.timeout(12000),
-    });
+    const [itemRes, accRes] = await Promise.all([
+      fetch(`${PLUGGY_BASE}/items/${encodeURIComponent(itemId)}`, {
+        headers: { 'X-API-KEY': apiKey },
+        signal: AbortSignal.timeout(12000),
+      }),
+      fetch(`${PLUGGY_BASE}/accounts?itemId=${encodeURIComponent(itemId)}`, {
+        headers: { 'X-API-KEY': apiKey },
+        signal: AbortSignal.timeout(12000),
+      }),
+    ]);
+
     if (!accRes.ok) {
-      return NextResponse.json({ ok: false, configured: true, error: `Pluggy accounts HTTP ${accRes.status}`, accounts: [] }, { status: 502 });
+      return NextResponse.json(
+        { ok: false, configured: true, error: `Pluggy accounts HTTP ${accRes.status}`, accounts: [], transactions: [] },
+        { status: 502 },
+      );
     }
+
+    const itemData = itemRes.ok ? await itemRes.json() : null;
     const accData = await accRes.json();
+    const accounts = Array.isArray(accData?.results) ? accData.results : [];
+
+    // Busca até 8 transações recentes da primeira conta para tornar a tela viva imediatamente
+    let transactions: unknown[] = [];
+    if (accounts[0]?.id) {
+      try {
+        const txRes = await fetch(
+          `${PLUGGY_BASE}/transactions?accountId=${encodeURIComponent(accounts[0].id)}&pageSize=8`,
+          {
+            headers: { 'X-API-KEY': apiKey },
+            signal: AbortSignal.timeout(10000),
+          },
+        );
+        if (txRes.ok) {
+          const txData = await txRes.json();
+          transactions = Array.isArray(txData?.results) ? txData.results : [];
+        }
+      } catch {
+        // transações opcionais
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       configured: true,
-      accounts: Array.isArray(accData?.results) ? accData.results : [],
+      connectorName: itemData?.connector?.name || null,
+      itemStatus: itemData?.status || null,
+      accounts,
+      transactions,
     });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, configured: true, error: err instanceof Error ? err.message : 'Erro Pluggy', accounts: [] },
+      { ok: false, configured: true, error: err instanceof Error ? err.message : 'Erro Pluggy', accounts: [], transactions: [] },
       { status: 500 },
     );
   }

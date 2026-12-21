@@ -11,6 +11,8 @@ import { BodyContextPanel } from '@/components/corpo/BodyContextPanel';
 import { GuardianContextPanel } from '@/components/guardian/GuardianContextPanel';
 import { SpiritualContextPanel } from '@/components/espiritual/SpiritualContextPanel';
 import { EmailContextPanel } from '@/components/email/EmailContextPanel';
+import { DockedAIChatPanel } from '@/components/conselho/DockedAIChatPanel';
+import { useDockedAIChatListener } from '@/lib/aiPanelBus';
 
 /**
  * Corpo do painel — compartilhado entre o `<aside>` fixo do desktop e o bottom sheet de
@@ -19,8 +21,31 @@ import { EmailContextPanel } from '@/components/email/EmailContextPanel';
  * no bottom sheet fecha a folha.
  */
 function ContextPanelBody({ onRequestClose, closeIcon }: { onRequestClose: () => void; closeIcon: string }) {
-  const { activeRoute } = useShell();
+  const { activeRoute, setContextOpen } = useShell();
   const agenda = useAgenda();
+  const [chatMode, setChatMode] = useState(false);
+  const [chatInitialPrompt, setChatInitialPrompt] = useState<string | undefined>(undefined);
+
+  useDockedAIChatListener((detail) => {
+    setChatMode(detail.open);
+    if (detail.prompt) setChatInitialPrompt(detail.prompt);
+    if (detail.open) setContextOpen(true);
+  });
+
+  if (chatMode) {
+    return (
+      <div className="px-4 h-full">
+        <DockedAIChatPanel
+          initialPrompt={chatInitialPrompt}
+          onBackToPanel={() => setChatMode(false)}
+          onClosePanel={() => {
+            setChatMode(false);
+            onRequestClose();
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="px-6 flex flex-col space-y-6">
@@ -37,19 +62,28 @@ function ContextPanelBody({ onRequestClose, closeIcon }: { onRequestClose: () =>
             <div className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary living-pulse" />
               <span className="text-[10px] font-mono font-medium uppercase tracking-widest text-text-muted">
-                Painel Regional
+                Painel
               </span>
             </div>
-            <button
-              type="button"
-              id="btn-close-context"
-              onClick={onRequestClose}
-              title="Recolher Context Panel"
-              aria-label="Recolher Painel de Contexto"
-              className="btn-interactive p-1 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
-            >
-              <span className="material-symbols-outlined text-[16px]">{closeIcon}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setChatMode(true)}
+                className="px-2 py-0.5 rounded-lg bg-medusa-primary/15 border border-medusa-primary/40 text-[10.5px] font-semibold text-text-primary hover:bg-medusa-primary/25 transition-colors"
+              >
+                Chat IA
+              </button>
+              <button
+                type="button"
+                id="btn-close-context"
+                onClick={onRequestClose}
+                title="Recolher Painel"
+                aria-label="Recolher Painel"
+                className="btn-interactive p-1 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              >
+                <span className="material-symbols-outlined text-[16px]">{closeIcon}</span>
+              </button>
+            </div>
           </div>
 
           {/* Corpo do painel com extensão contextual dedicada por domínio */}

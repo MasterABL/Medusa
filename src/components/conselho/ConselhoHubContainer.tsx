@@ -14,6 +14,7 @@ import {
   stopMascotSpeech,
 } from './MascotesIA';
 import { CopoAguaAnimado } from './CopoAguaAnimado';
+import { MapaTrajetoHojeCard } from '@/components/hoje/MapaTrajetoHojeCard';
 import { Modulos360Panel, useModulosSnapshot360 } from './Modulos360Panel';
 import { getSmartActionsForNow } from '@/lib/medusaIntelligence';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
@@ -981,46 +982,27 @@ export function ConselhoHubContainer({
               )}
             </div>
 
-            {/* Alerta real de conflitos das férias (varredura Zapia) + status de limpeza */}
-            {!dismissedConflicts && (
-              <div
-                className={`summary-item-rise rounded-2xl p-4 border shadow-subtle flex flex-col gap-3 ${
-                  conflitosLimpeza?.limpo
-                    ? 'bg-medusa-support/12 border-medusa-support/45'
-                    : 'bg-medusa-accent/12 border-medusa-accent/45'
-                }`}
-              >
+            {/* Alerta de conflitos nas férias (oculta automaticamente quando já limpo) */}
+            {!dismissedConflicts && !conflitosLimpeza?.limpo && (
+              <div className="summary-item-rise rounded-2xl p-4 border shadow-subtle flex flex-col gap-3 bg-medusa-accent/12 border-medusa-accent/45">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2.5">
-                    <MascotAvatar
-                      id="zapia"
-                      size={38}
-                      mood={conflitosLimpeza?.limpo ? 'comemorando' : 'alerta'}
-                    />
+                    <MascotAvatar id="zapia" size={38} mood="alerta" />
                     <div>
                       <div className="text-[13.5px] font-semibold text-text-primary">
-                        {conflitosLimpeza?.limpo
-                          ? 'Limpeza de férias registrada — confira na Google Agenda'
-                          : 'Conflitos detectados nas férias (24/12 a 04/01)'}
-                      </div>
-                      <div className="text-[11.5px] text-text-muted">
-                        {conflitosLimpeza?.limpo
-                          ? `${conflitosLimpeza.totalRemovidos ?? conflitosLimpeza.removidos?.length ?? 0} eventos removidos (recibo do Apps Script; verifique na Google Agenda)`
-                          : 'Varredura da Zapia encontrou blocos de Trabalho e CIEE nos dias de recesso'}
+                        Conflitos nas férias (24/12 a 04/01)
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {!conflitosLimpeza?.limpo && (
-                      <button
-                        type="button"
-                        disabled={cleaningConflicts}
-                        onClick={handleCleanVacationConflicts}
-                        className="btn-interactive px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60"
-                      >
-                        {cleaningConflicts ? 'Limpando...' : 'Limpar na Agenda'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={cleaningConflicts}
+                      onClick={handleCleanVacationConflicts}
+                      className="btn-interactive px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60"
+                    >
+                      {cleaningConflicts ? 'Limpando...' : 'Limpar na Agenda'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setDismissedConflicts(true)}
@@ -1088,13 +1070,15 @@ export function ConselhoHubContainer({
               </div>
             )}
 
-            {/* Ações inteligentes geradas em tempo real a partir dos seus dados reais */}
+            {/* Mapa visual e trajeto com GPS na guia Hoje */}
+            <MapaTrajetoHojeCard />
+
+            {/* Prioridades de hoje */}
             <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-semibold text-text-primary">
-                  O que seus dados pedem agora
+                  Prioridades de hoje
                 </h2>
-                <span className="text-[11px] font-mono text-text-muted">Cruzamento automático</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {getSmartActionsForNow({

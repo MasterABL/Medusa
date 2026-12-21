@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
+import { useReactiveHighlight } from '@/lib/aiPanelBus';
 
 type FinanceSubView = 'resumo' | 'faturas' | 'fixos';
 
@@ -31,11 +32,16 @@ export function FinanceContainer() {
   const [diasDraft, setDiasDraft] = useState('');
   const [varTitle, setVarTitle] = useState('');
   const [varAmount, setVarAmount] = useState('');
+  const [varDate, setVarDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [newFixTitle, setNewFixTitle] = useState('');
   const [newFixAmount, setNewFixAmount] = useState('');
-  const [newFixDue, setNewFixDue] = useState('');
+  const [newFixDay, setNewFixDay] = useState('10');
   const [docLoading, setDocLoading] = useState(false);
   const [docSummary, setDocSummary] = useState<string | null>(null);
+
+  const cardsHighlight = useReactiveHighlight('finance-cards');
+  const fixedHighlight = useReactiveHighlight('finance-fixed');
+  const varsHighlight = useReactiveHighlight('finance-variables');
 
   const monthlyTotals = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai'].map((label, idx) => ({
     month: label,
@@ -109,15 +115,7 @@ export function FinanceContainer() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
               Finanças
             </h1>
-            {cloudSynced && (
-              <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-medusa-primary/15 text-[#2A7A73] dark:text-medusa-primary">
-                D1 ao vivo
-              </span>
-            )}
           </div>
-          <p className="text-[12px] text-text-muted mt-0.5">
-            Qualquer alteração aqui recalcula Hoje, Faturas e os Mascotes automaticamente.
-          </p>
         </div>
 
         <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle w-fit">
@@ -251,7 +249,15 @@ export function FinanceContainer() {
               )}
             </div>
 
-            <div className="p-4 rounded-2xl bg-surface border border-medusa-alert/40 shadow-calm space-y-1">
+            <div
+              className={`p-4 rounded-2xl bg-surface border shadow-calm space-y-1 ${
+                cardsHighlight
+                  ? cardsHighlight.tone === 'urgent'
+                    ? 'medusa-breathe-urgent'
+                    : 'medusa-breathe-focus'
+                  : 'border-medusa-alert/40'
+              }`}
+            >
               <span className="text-[11px] font-mono text-text-muted uppercase">Cartões Janeiro</span>
               <div className="text-2xl font-bold font-mono text-medusa-alert tabular-nums">
                 {brl(janCardsOpen)}
@@ -259,7 +265,11 @@ export function FinanceContainer() {
               <div className="text-[11.5px] text-text-secondary">Em aberto · PicPay, Nubank, Inter</div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-1">
+            <div
+              className={`p-4 rounded-2xl bg-surface border shadow-calm space-y-1 ${
+                fixedHighlight ? 'medusa-breathe-focus' : 'border-border/70'
+              }`}
+            >
               <span className="text-[11px] font-mono text-text-muted uppercase">Fixos + Variáveis</span>
               <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
                 {brl(activeFixedTotal + variableTotal)}
@@ -354,7 +364,15 @@ export function FinanceContainer() {
 
           {/* Gastos Variáveis + Upload de Fatura/Boleto para IA */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
+            <section
+              className={`bg-surface rounded-2xl p-5 border shadow-calm space-y-3 ${
+                varsHighlight
+                  ? varsHighlight.tone === 'urgent'
+                    ? 'medusa-breathe-urgent'
+                    : 'medusa-breathe-focus'
+                  : 'border-border/70'
+              }`}
+            >
               <div className="flex items-center justify-between">
                 <h2 className="text-[14.5px] font-semibold text-text-primary">Gastos variáveis do mês</h2>
                 <span className="text-[12px] font-mono font-semibold text-text-primary">{brl(variableTotal)}</span>
@@ -368,7 +386,12 @@ export function FinanceContainer() {
                     ...p,
                     gastosVariaveis: [
                       ...(p.gastosVariaveis || []),
-                      { id: `var-${Date.now()}`, title: varTitle.trim(), amount: val, date: new Date().toISOString().slice(0, 10) },
+                      {
+                        id: `var-${Date.now()}`,
+                        title: varTitle.trim(),
+                        amount: val,
+                        date: varDate || new Date().toISOString().slice(0, 10),
+                      },
                     ],
                   }));
                   setVarTitle('');
@@ -382,14 +405,21 @@ export function FinanceContainer() {
                   value={varTitle}
                   onChange={(e) => setVarTitle(e.target.value)}
                   placeholder="Ex.: Uber, farmácia, lanche"
-                  className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none"
+                  className="flex-1 min-w-[130px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none"
                 />
                 <input
                   type="text"
                   value={varAmount}
                   onChange={(e) => setVarAmount(e.target.value)}
                   placeholder="R$"
-                  className="w-24 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary outline-none"
+                  className="w-20 px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary outline-none"
+                />
+                <input
+                  type="date"
+                  value={varDate}
+                  onChange={(e) => setVarDate(e.target.value)}
+                  aria-label="Dia do gasto variável"
+                  className="px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary outline-none"
                 />
                 <button type="submit" className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold">
                   Adicionar
@@ -401,7 +431,12 @@ export function FinanceContainer() {
                 <div className="space-y-1.5 max-h-44 overflow-y-auto">
                   {gastosVariaveis.map((g) => (
                     <div key={g.id} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-surface-secondary/50 border border-border/50 text-[12px]">
-                      <span className="truncate text-text-primary">{g.title}</span>
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="text-[10.5px] font-mono text-text-muted shrink-0">
+                          {g.date ? `${g.date.slice(8, 10)}/${g.date.slice(5, 7)}` : ''}
+                        </span>
+                        <span className="truncate text-text-primary">{g.title}</span>
+                      </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="font-mono font-semibold text-text-primary">{brl(g.amount)}</span>
                         <button
@@ -512,6 +547,7 @@ export function FinanceContainer() {
               e.preventDefault();
               const val = Number(newFixAmount.replace(',', '.'));
               if (!newFixTitle.trim()) return;
+              const dayNum = Math.min(31, Math.max(1, Number(newFixDay) || 10));
               updateProfile((p) => ({
                 ...p,
                 fixos: [
@@ -520,7 +556,7 @@ export function FinanceContainer() {
                     id: `fix-${Date.now()}`,
                     title: newFixTitle.trim(),
                     amount: Number.isFinite(val) && val > 0 ? val : null,
-                    due: newFixDue.trim() || 'Mensal',
+                    due: `Todo dia ${dayNum}`,
                     active: true,
                     tag: 'essencial',
                   },
@@ -528,7 +564,6 @@ export function FinanceContainer() {
               }));
               setNewFixTitle('');
               setNewFixAmount('');
-              setNewFixDue('');
               playFeedback('success');
             }}
             className="flex items-center gap-2 flex-wrap p-3 rounded-xl bg-surface-secondary/40 border border-border/60"
@@ -547,13 +582,17 @@ export function FinanceContainer() {
               placeholder="Valor R$"
               className="w-24 px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] font-mono text-text-primary outline-none"
             />
-            <input
-              type="text"
-              value={newFixDue}
-              onChange={(e) => setNewFixDue(e.target.value)}
-              placeholder="Vencimento (ex.: Dia 15)"
-              className="w-36 px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary outline-none"
-            />
+            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-secondary">
+              <span>Dia</span>
+              <input
+                type="number"
+                min={1}
+                max={31}
+                value={newFixDay}
+                onChange={(e) => setNewFixDay(e.target.value)}
+                className="w-10 bg-transparent font-mono text-text-primary outline-none text-center"
+              />
+            </label>
             <button type="submit" className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold">
               Adicionar fixa
             </button>

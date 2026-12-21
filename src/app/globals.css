@@ -1222,3 +1222,41 @@ html.theme-transitioning *::after {
   0% { opacity: 0.9; transform: translateY(0) scale(0.8); }
   100% { opacity: 0; transform: translateY(-28px) scale(1.25); }
 }
+
+
+/* Reatividade suave apenas na borda do card (sem piscar ou ficar transparente) */
+@keyframes medusaBorderBreatheUrgent {
+  0%, 100% {
+    border-color: rgba(244, 63, 94, 0.55);
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.25);
+    transform: scale(1);
+  }
+  50% {
+    border-color: rgba(244, 63, 94, 0.95);
+    box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.16), 0 8px 24px -12px rgba(244, 63, 94, 0.35);
+    transform: scale(1.008);
+  }
+}
+
+@keyframes medusaBorderBreatheFocus {
+  0%, 100% {
+    border-color: rgba(113, 219, 210, 0.55);
+    box-shadow: 0 0 0 1px rgba(113, 219, 210, 0.22);
+    transform: scale(1);
+  }
+  50% {
+    border-color: rgba(113, 219, 210, 0.95);
+    box-shadow: 0 0 0 4px rgba(113, 219, 210, 0.16), 0 8px 24px -12px rgba(113, 219, 210, 0.3);
+    transform: scale(1.006);
+  }
+}
+
+.medusa-breathe-urgent {
+  animation: medusaBorderBreatheUrgent 2.8s ease-in-out infinite;
+  transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.medusa-breathe-focus {
+  animation: medusaBorderBreatheFocus 2.8s ease-in-out infinite;
+  transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}

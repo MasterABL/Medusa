@@ -5,6 +5,7 @@ import { useShell } from '@/context/ShellContext';
 import { DynamicIsland } from './DynamicIsland';
 import { SpotifyMusicWidget } from './SpotifyMusicWidget';
 import { AudioSettingsWidget } from './AudioSettingsWidget';
+import { ConnectionsSettingsModal } from './ConnectionsSettingsModal';
 import { Theme, ShellMode } from '@/types/shell';
 import { useClickOutside } from '@/lib/useClickOutside';
 
@@ -24,6 +25,7 @@ export function Header() {
 
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
   const [themeDropdownOpen, setThemeDropdownOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const modeRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<HTMLDivElement>(null);
@@ -274,6 +276,18 @@ export function Header() {
             <AudioSettingsWidget />
           </div>
 
+          {/* Configurações / Conexões */}
+          <button
+            type="button"
+            id="btn-connections-settings"
+            onClick={() => setSettingsOpen(true)}
+            title="Configurações & Conexões"
+            aria-label="Configurações e Conexões"
+            className="btn-interactive w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-surface/80 border border-border/60 text-text-secondary hover:text-text-primary flex items-center justify-center shadow-subtle focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none flex-shrink-0"
+          >
+            <span className="material-symbols-outlined text-[16px]">settings</span>
+          </button>
+
           {/* Toggle Context Panel (Desktop coluna lateral / Mobile bottom-sheet) */}
           <button
             type="button"
@@ -292,6 +306,7 @@ export function Header() {
           </div>
         </div>
       </div>
+      <ConnectionsSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </header>
   );
 }

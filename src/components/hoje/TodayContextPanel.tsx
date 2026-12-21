@@ -9,7 +9,6 @@ import { useDemoMode } from '@/lib/dataMode';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
 import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
-import { TransitRouteCard } from '@/components/agenda/TransitRouteCard';
 
 /**
  * Painel contextual do Hoje — só o que é verdade:
@@ -45,39 +44,7 @@ export function TodayContextPanel() {
 
   return (
     <>
-      <div className="mb-3">
-        <TransitRouteCard />
-      </div>
-
-      {/* Seção 1: Sistema (Guardian + armazenamento + integrações) */}
-      <ContextPanelSection
-        label="Guardian & Sistema"
-        rightSlot={
-          <span className="text-[11px] font-mono text-text-secondary font-semibold tabular-nums">
-            {pending > 0 ? `${pending} aguardando você` : 'Nada pendente'}
-          </span>
-        }
-      >
-        <div className="flex flex-col gap-1.5 text-[11px]">
-          <span className="text-text-secondary">
-            {!ready
-              ? 'Carregando dados salvos…'
-              : storage.status === 'available'
-              ? 'Dados salvos neste navegador (localStorage).'
-              : 'Armazenamento indisponível — o que você fizer não será salvo.'}
-            {saveError ? ` Falha ao salvar: ${saveError}` : ''}
-          </span>
-          <span className="text-text-muted font-mono text-[10px]">
-            Nuvem ativa · D1/Apps Script + Supabase pronto (6 tabelas)
-          </span>
-          <div className="flex flex-wrap gap-1 pt-0.5">
-            <ProvenanceBadge kind="real" detail="Google Agenda · Ponte IA-Hub" />
-            <ProvenanceBadge kind="real" detail="Gmail · Ponte IA-Hub" />
-          </div>
-        </div>
-      </ContextPanelSection>
-
-      {/* Seção 2: Próxima Transição (Agenda real) */}
+      {/* Seção 1: Próxima Transição (Agenda real) */}
       <ContextPanelSection
         label="Próxima Transição"
         rightSlot={<span className="text-[10px] font-mono text-text-muted tabular-nums">{nextItem?.startTime ?? '—'}</span>}

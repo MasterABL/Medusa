@@ -5,6 +5,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { MascotAvatar, speakAsMascot, stopMascotSpeech } from '@/components/conselho/MascotesIA';
 import { useMascotSpeechState } from '@/lib/mascotVoiceEngine';
 import { summonMascotCompanion } from '@/lib/mascotCompanionBus';
+import { triggerReactiveHighlight, useReactiveHighlight } from '@/lib/aiPanelBus';
 
 type SmartFitStatus = 'pendente_21_12' | 'solicitado' | 'aguardando_confirmacao' | 'concluido';
 type TimStatus = 'em_analise' | 'decisao_aprovada' | 'portabilidade_solicitada' | 'concluida';
@@ -79,7 +80,10 @@ export function FinanceRealDecisionsPanel() {
   const [pluggyConnectUrl, setPluggyConnectUrl] = useState<string | null>(null);
   const [pluggyItemId, setPluggyItemId] = useState('');
   const [pluggyAccounts, setPluggyAccounts] = useState<Array<{ id: string; name?: string; type?: string; balance?: number; currencyCode?: string }>>([]);
+  const [pluggyTransactions, setPluggyTransactions] = useState<Array<{ id: string; description?: string; amount?: number; date?: string }>>([]);
+  const [pluggyConnectorName, setPluggyConnectorName] = useState<string | null>(null);
   const [pluggyStatus, setPluggyStatus] = useState<string | null>(null);
+  const pluggyHighlight = useReactiveHighlight('finance-pluggy');
   const speech = useMascotSpeechState();
 
   useEffect(() => {
@@ -190,8 +194,15 @@ export function FinanceRealDecisionsPanel() {
         setPluggyStatus(data?.error || 'Não foi possível buscar contas deste itemId.');
       } else {
         const list = Array.isArray(data.accounts) ? data.accounts : [];
+        const txs = Array.isArray(data.transactions) ? data.transactions : [];
         setPluggyAccounts(list);
-        setPluggyStatus(`Sincronizado: ${list.length} conta(s) encontrada(s).`);
+        setPluggyTransactions(txs);
+        setPluggyConnectorName(data.connectorName || null);
+        setPluggyStatus(
+          `${data.connectorName ? `${data.connectorName}: ` : ''}${list.length} conta(s) e ${txs.length} lançamento(s) sincronizados!`,
+        );
+        triggerReactiveHighlight('finance-pluggy', 'focus', 'Banco sincronizado');
+        playFeedback('success');
         try {
           localStorage.setItem('medusa_pluggy_last_item_id', id);
         } catch {}
@@ -216,12 +227,19 @@ export function FinanceRealDecisionsPanel() {
   useEffect(() => {
     const onMsg = (ev: MessageEvent) => {
       if (!String(ev.origin || '').includes('pluggy.ai')) return;
-      const payload = ev.data as { event?: string; payload?: { item?: { id?: string } }; item?: { id?: string } } | null;
-      const newId = payload?.payload?.item?.id || payload?.item?.id;
-      if (newId) {
-        setPluggyItemId(newId);
-        setPluggyConnectUrl(null);
-        void syncPluggyById(newId);
+      try {
+        const parsed = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        const evType = String(parsed?.type || parsed?.event || '').toUpperCase();
+        const newId = parsed?.payload?.item?.id || parsed?.item?.id || parsed?.data?.item?.id;
+        if (newId && (!evType || evType === 'SUCCESS' || evType === 'ITEM_CREATED')) {
+          setPluggyItemId(String(newId));
+          setPluggyConnectUrl(null);
+          void syncPluggyById(String(newId));
+        } else if (evType === 'CLOSE') {
+          setPluggyConnectUrl(null);
+        }
+      } catch {
+        // ignora mensagens não-JSON
       }
     };
     window.addEventListener('message', onMsg);
@@ -493,15 +511,21 @@ export function FinanceRealDecisionsPanel() {
       )}
 
       {/* Open Finance (Pluggy) */}
-      <div className="p-4 rounded-xl bg-surface-secondary/45 border border-border/70 flex flex-col gap-3">
+      <div
+        className={`p-4 rounded-xl bg-surface-secondary/45 border flex flex-col gap-3 ${
+          pluggyHighlight ? 'medusa-breathe-focus' : 'border-border/70'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div>
+          <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-[13.5px] font-semibold text-text-primary">
-              Open Finance · Inter, Nubank e PicPay (Pluggy)
+              Open Finance · Inter, Nubank e PicPay
             </h3>
-            <p className="text-[11.5px] text-text-secondary">
-              Conecte pelo widget oficial do Banco Central sem compartilhar senha.
-            </p>
+            {pluggyConnectorName && (
+              <span className="px-2 py-0.5 rounded-full bg-medusa-primary/20 text-[#2A7A73] dark:text-medusa-primary text-[10.5px] font-mono font-semibold">
+                {pluggyConnectorName} conectado
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -558,6 +582,24 @@ export function FinanceRealDecisionsPanel() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {pluggyTransactions.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[11.5px] font-semibold text-text-primary">Últimos lançamentos (Open Finance)</div>
+            <div className="space-y-1 max-h-40 overflow-y-auto">
+              {pluggyTransactions.map((tx) => (
+                <div key={tx.id} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-surface border border-border/50 text-[11.5px]">
+                  <span className="truncate text-text-primary">{tx.description || 'Transação'}</span>
+                  <span className="font-mono font-semibold text-text-primary shrink-0">
+                    {typeof tx.amount === 'number'
+                      ? tx.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                      : '—'}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
