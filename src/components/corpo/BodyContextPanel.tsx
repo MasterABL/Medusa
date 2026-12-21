@@ -52,6 +52,15 @@ export function BodyContextPanel() {
         <div className="text-[11px] text-text-muted">Meta 2000 ml (35 ml/kg) · registro manual</div>
       </div>
 
+      <div className="space-y-1.5 pb-4 border-b border-border/60">
+        <span className="text-[11px] font-semibold text-text-primary">Exames em andamento</span>
+        <div className="text-[11.5px] text-text-secondary space-y-1">
+          <div>• Espirometria: a agendar</div>
+          <div>• Raio-X Seios da Face: retirar 23/12</div>
+          <div>• Tórax: 06/01 às 16:00 (chegar 15:50)</div>
+        </div>
+      </div>
+
       <div className="space-y-2">
         <span className="text-[11px] font-semibold text-text-primary">Último check-in</span>
         {last ? (

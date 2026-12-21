@@ -14,8 +14,22 @@ interface DailyWellbeingLog {
 
 const CHECKIN_STORAGE_KEY = 'medusa_body_checkin_v1';
 
+const EXAM_STATUS_LABEL: Record<string, string> = {
+  a_agendar: 'A agendar',
+  agendado: 'Agendado',
+  retirar_resultado: 'Retirar resultado',
+  concluido: 'Concluído',
+};
+
+const NEXT_EXAM_STATUS: Record<string, 'a_agendar' | 'agendado' | 'retirar_resultado' | 'concluido'> = {
+  a_agendar: 'agendado',
+  agendado: 'retirar_resultado',
+  retirar_resultado: 'concluido',
+  concluido: 'a_agendar',
+};
+
 export function BodyContainer() {
-  const { profile, metaAguaMl } = useMedusaLiveProfile();
+  const { profile, metaAguaMl, updateProfile } = useMedusaLiveProfile();
   const WATER_GOAL_ML = metaAguaMl;
   const [hydrated, setHydrated] = useState(false);
   const [aguaMl, setAguaMl] = useState(0);
@@ -115,7 +129,7 @@ export function BodyContainer() {
           </p>
         </div>
         <span className="text-[12px] text-text-muted">
-          Acorda 06:20 · Lembrete exames amanhã às 16:00
+          Acorda 06:20 · 3 exames acompanhados
         </span>
       </header>
 
@@ -255,7 +269,49 @@ export function BodyContainer() {
         </section>
       </div>
 
-      {/* 3. Histórico real registrado (se existir) */}
+      {/* 3. Exames e consultas reais */}
+      <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h2 className="text-[15px] font-semibold text-text-primary">Exames recentes e agendados</h2>
+          <span className="text-[11.5px] text-text-muted">Clique no status para atualizar</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {(profile.exames || []).map((ex) => (
+            <div
+              key={ex.id}
+              className="p-3.5 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col justify-between gap-2.5"
+            >
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-medusa-primary font-semibold">
+                    {ex.dateLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playFeedback('action');
+                      const nextSt = NEXT_EXAM_STATUS[ex.status] || 'agendado';
+                      updateProfile((p) => ({
+                        ...p,
+                        exames: (p.exames || []).map((item) =>
+                          item.id === ex.id ? { ...item, status: nextSt } : item
+                        ),
+                      }));
+                    }}
+                    className="px-2 py-0.5 rounded-full bg-surface border border-border/70 text-[10.5px] font-medium text-text-primary hover:border-medusa-primary"
+                  >
+                    {EXAM_STATUS_LABEL[ex.status] || ex.status}
+                  </button>
+                </div>
+                <div className="text-[13px] font-semibold text-text-primary leading-snug">{ex.name}</div>
+                <p className="text-[11.5px] text-text-secondary">{ex.notes}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4. Histórico real registrado (se existir) */}
       {savedLogs.length > 0 && (
         <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
           <h2 className="text-[14px] font-semibold text-text-primary">Registros recentes</h2>

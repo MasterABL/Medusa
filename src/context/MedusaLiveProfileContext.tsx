@@ -18,6 +18,14 @@ export interface LiveFixedBill {
   tag: 'essencial' | 'revisar' | 'cortar' | 'variavel';
 }
 
+export interface LiveMedicalExam {
+  id: string;
+  name: string;
+  status: 'a_agendar' | 'agendado' | 'retirar_resultado' | 'concluido';
+  dateLabel: string;
+  notes: string;
+}
+
 export interface MedusaLiveProfile {
   saldoAtual: number;
   dividaPai: number;
@@ -31,6 +39,7 @@ export interface MedusaLiveProfile {
   aacHoras: number;
   faturas: LiveInvoiceCard[];
   fixos: LiveFixedBill[];
+  exames: LiveMedicalExam[];
   updatedAt?: string;
 }
 
@@ -88,8 +97,31 @@ const DEFAULT_PROFILE: MedusaLiveProfile = {
     { id: 'fix-aluguel', title: 'Aluguel', amount: 150, due: 'Final do mês', active: true, tag: 'essencial' },
     { id: 'fix-net', title: 'Internet', amount: 70, due: 'Todo dia 15', active: true, tag: 'essencial' },
     { id: 'fix-assin', title: 'Assinaturas', amount: 100, due: 'Mensal', active: true, tag: 'revisar' },
-    { id: 'fix-acad', title: 'Smart Fit (Academia)', amount: 150, due: 'Cancelar hoje (21/12)', active: true, tag: 'cortar' },
+    { id: 'fix-acad', title: 'Smart Fit (Academia)', amount: 150, due: 'Cancelada em 21/12 (taxa/última R$ 87,35)', active: false, tag: 'cortar' },
     { id: 'fix-cab', title: 'Cabeleireiro', amount: null, due: 'Variável', active: true, tag: 'variavel' },
+  ],
+  exames: [
+    {
+      id: 'ex-espiro',
+      name: 'Prova de função pulmonar completa (Espirometria)',
+      status: 'a_agendar',
+      dateLabel: 'A agendar',
+      notes: 'Tentando agendar hoje (21/12).',
+    },
+    {
+      id: 'ex-seios',
+      name: 'Raio-X Seios da Face',
+      status: 'retirar_resultado',
+      dateLabel: 'Retirar em 23/12/2026',
+      notes: 'Exame já realizado; resultado sai dia 23/12.',
+    },
+    {
+      id: 'ex-torax',
+      name: 'Exame de Tórax',
+      status: 'agendado',
+      dateLabel: '06/01/2027 às 16:00',
+      notes: 'Chegar às 15:50 (10 min antes).',
+    },
   ],
 };
 
@@ -144,7 +176,11 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
           setProfile((prev) => {
             const localTs = Date.parse(prev.updatedAt || '1970-01-01T00:00:00Z') || 0;
             const remoteTs = Date.parse(data.liveProfile.updatedAt || '1970-01-01T00:00:00Z') || 0;
-            return remoteTs >= localTs ? { ...prev, ...data.liveProfile } : prev;
+            const merged = remoteTs >= localTs ? { ...prev, ...data.liveProfile } : prev;
+            if (!Array.isArray(merged.exames) || merged.exames.length === 0) {
+              merged.exames = DEFAULT_PROFILE.exames;
+            }
+            return merged;
           });
         }
         if (Array.isArray(data.councilState?.top3)) {

@@ -246,6 +246,49 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem('medusa_week_2026_12_21_seeded_v2', '1');
       }
 
+      if (localStorage.getItem('medusa_exams_2026_12_seeded_v1') !== '1') {
+        const examEvents: AgendaItem[] = [
+          {
+            id: 'exam-seios-2026-12-23',
+            title: 'Retirar Raio-X Seios da Face',
+            date: '2026-12-23',
+            startTime: '14:50',
+            endTime: '15:25',
+            durationMinutes: 35,
+            allDay: false,
+            kind: 'event',
+            domain: 'body',
+            categoryId: 'cat-body',
+            colorId: 'mint',
+            status: 'scheduled',
+            source: { sourceType: 'task', sourceId: 'exam-seios-2026-12-23', sourceLabel: 'Saúde Medusa' },
+            description: 'Resultado do exame de seios da face fica pronto dia 23/12.',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+          {
+            id: 'exam-torax-2027-01-06',
+            title: 'Exame de Tórax (chegar 15:50)',
+            date: '2027-01-06',
+            startTime: '15:50',
+            endTime: '16:45',
+            durationMinutes: 55,
+            allDay: false,
+            kind: 'event',
+            domain: 'body',
+            categoryId: 'cat-body',
+            colorId: 'mint',
+            status: 'scheduled',
+            source: { sourceType: 'task', sourceId: 'exam-torax-2027-01-06', sourceLabel: 'Saúde Medusa' },
+            description: 'Exame marcado para 06/01 às 16:00 — chegar às 15:50.',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+        ];
+        additions.push(...examEvents);
+        localStorage.setItem('medusa_exams_2026_12_seeded_v1', '1');
+      }
+
       if (additions.length > 0) {
         setItems((prev) => deduplicateAgendaItems([...prev, ...additions]));
       }

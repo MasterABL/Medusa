@@ -25,7 +25,7 @@ const DEFAULT_STATE: RealDecisionsState = {
   reservaTarget: '',
   reservaCurrent: '',
   reservaTargetDate: '2027-12-31',
-  smartFitStatus: 'pendente_21_12',
+  smartFitStatus: 'concluido',
   timStatus: 'em_analise',
   timNotes: '',
   cltConfirmed: false,
