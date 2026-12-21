@@ -16,6 +16,7 @@ import {
 import { CopoAguaAnimado } from './CopoAguaAnimado';
 import { Modulos360Panel, useModulosSnapshot360 } from './Modulos360Panel';
 import { getSmartActionsForNow } from '@/lib/medusaIntelligence';
+import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 
 type HubTab = 'fluxo' | 'conselho' | 'ferias';
 
@@ -305,6 +306,7 @@ export function ConselhoHubContainer({
   const { setIslandState, setActiveRoute } = useShell();
   const { items: agendaItems, addExternalItem } = useAgenda();
   const { os } = usePersonalOS();
+  const { metaAguaMl, smartFitActive, councilTop3 } = useMedusaLiveProfile();
 
   const [internalTab, setInternalTab] = useState<HubTab>('fluxo');
   const activeTab = externalTab ?? internalTab;
@@ -318,7 +320,7 @@ export function ConselhoHubContainer({
   const [aguaMl, setAguaMl] = useState<number>(0);
   const [customMl, setCustomMl] = useState('250');
   const [splashKey, setSplashKey] = useState(0);
-  const metaAgua = 2000;
+  const metaAgua = metaAguaMl;
   const [clima, setClima] = useState<{
     temp: number;
     min: number;
@@ -967,6 +969,16 @@ export function ConselhoHubContainer({
                   </button>
                 </div>
               </div>
+              {councilTop3.length > 0 && (
+                <div className="pt-2 border-t border-border/50 flex items-center gap-2 flex-wrap text-[11.5px] text-text-secondary">
+                  <span className="font-semibold text-text-primary">Conselho na nuvem:</span>
+                  {councilTop3.map((t, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-lg bg-surface-secondary border border-border/60">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Alerta real de conflitos das férias (varredura Zapia) + status de limpeza */}
@@ -1085,7 +1097,13 @@ export function ConselhoHubContainer({
                 <span className="text-[11px] font-mono text-text-muted">Cruzamento automático</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {getSmartActionsForNow({ aguaMl, rainProb: clima?.rainProb }).slice(0, 4).map((act) => (
+                {getSmartActionsForNow({
+                  aguaMl,
+                  rainProb: clima?.rainProb,
+                  smartFitCancelled: !smartFitActive,
+                })
+                  .slice(0, 4)
+                  .map((act) => (
                   <div
                     key={act.id}
                     className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
@@ -1108,6 +1126,16 @@ export function ConselhoHubContainer({
                   </div>
                 ))}
               </div>
+              {councilTop3.length > 0 && (
+                <div className="pt-2 border-t border-border/50 flex items-center gap-2 flex-wrap text-[11.5px] text-text-secondary">
+                  <span className="font-semibold text-text-primary">Conselho na nuvem:</span>
+                  {councilTop3.map((t, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-lg bg-surface-secondary border border-border/60">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Linha do Tempo Interativa */}
@@ -1374,6 +1402,16 @@ export function ConselhoHubContainer({
                   </button>
                 </div>
               </div>
+              {councilTop3.length > 0 && (
+                <div className="pt-2 border-t border-border/50 flex items-center gap-2 flex-wrap text-[11.5px] text-text-secondary">
+                  <span className="font-semibold text-text-primary">Conselho na nuvem:</span>
+                  {councilTop3.map((t, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-lg bg-surface-secondary border border-border/60">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {thinkingAgent && (
@@ -1485,6 +1523,16 @@ export function ConselhoHubContainer({
                   );
                 })}
               </div>
+              {councilTop3.length > 0 && (
+                <div className="pt-2 border-t border-border/50 flex items-center gap-2 flex-wrap text-[11.5px] text-text-secondary">
+                  <span className="font-semibold text-text-primary">Conselho na nuvem:</span>
+                  {councilTop3.map((t, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-lg bg-surface-secondary border border-border/60">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
@@ -1524,6 +1572,16 @@ export function ConselhoHubContainer({
                   </a>
                 ))}
               </div>
+              {councilTop3.length > 0 && (
+                <div className="pt-2 border-t border-border/50 flex items-center gap-2 flex-wrap text-[11.5px] text-text-secondary">
+                  <span className="font-semibold text-text-primary">Conselho na nuvem:</span>
+                  {councilTop3.map((t, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-lg bg-surface-secondary border border-border/60">
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

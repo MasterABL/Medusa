@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 import { CopoAguaAnimado } from '@/components/conselho/CopoAguaAnimado';
+import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 
 interface DailyWellbeingLog {
   date: string;
@@ -12,9 +13,10 @@ interface DailyWellbeingLog {
 }
 
 const CHECKIN_STORAGE_KEY = 'medusa_body_checkin_v1';
-const WATER_GOAL_ML = 2000; // 57 kg × 35 ml/kg = 1.995 ml -> 2.000 ml/dia
 
 export function BodyContainer() {
+  const { profile, metaAguaMl } = useMedusaLiveProfile();
+  const WATER_GOAL_ML = metaAguaMl;
   const [hydrated, setHydrated] = useState(false);
   const [aguaMl, setAguaMl] = useState(0);
   const [customMl, setCustomMl] = useState('250');
@@ -109,7 +111,7 @@ export function BodyContainer() {
             Corpo
           </h1>
           <p className="text-[12px] text-text-muted mt-0.5">
-            57 kg · 1,67 m · Meta de água calculada: 2.000 ml/dia · Meta de sono: deitar às 22h30
+            {profile.pesoKg} kg · {profile.alturaM} m · Meta de água calculada: {WATER_GOAL_ML} ml/dia · Dormir às {profile.dormirMeta}
           </p>
         </div>
         <span className="text-[12px] text-text-muted">

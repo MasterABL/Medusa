@@ -18,6 +18,7 @@ const ALLOWED_ACTIONS = new Set([
   'conselho_passo',
   'medusa_cloud_load',
   'medusa_cloud_save',
+  'medusa_profile_save',
   'modulo_acao_ia',
   'limpar_conflitos_ferias',
   'marcar_conflitos_limpos',
@@ -167,6 +168,7 @@ export async function POST(req: NextRequest) {
             }
           };
           const cloudState = findVal('medusa_hoje_state');
+          const liveProfile = findVal('medusa_live_profile');
           const conflitosLimpeza = findVal('conflitos_ferias_limpeza');
           const gcal1 = findVal('google_calendar_30d');
           const gcal2 = findVal('google_calendar_30d_p2');
@@ -178,10 +180,20 @@ export async function POST(req: NextRequest) {
             ...(Array.isArray(gcal3?.events) ? gcal3.events : []),
           ];
           const emailsAcionaveis = Array.isArray(gmailLive?.emails) ? gmailLive.emails : [];
+
+          let councilState = null;
+          try {
+            const cRes = await callCloudflareD1(secret, { action: 'list', block: 'iahub_state' });
+            const foundC = cRes?.items?.find((x: { mem_key?: string }) => x.mem_key === 'estado_global');
+            if (foundC?.value) councilState = JSON.parse(foundC.value);
+          } catch {}
+
           return NextResponse.json(
             {
               ok: true,
               cloudState,
+              liveProfile,
+              councilState,
               conflitosLimpeza,
               googleCalendarEvents,
               googleCalendarUpdatedAt: gcal1?.updatedAt || null,
@@ -293,6 +305,27 @@ export async function POST(req: NextRequest) {
         }
       } catch {
         // segue para fallback Apps Script
+      }
+    }
+
+    if (action === 'medusa_profile_save') {
+      try {
+        const profile = body.profile && typeof body.profile === 'object' ? body.profile : null;
+        if (!profile) {
+          return NextResponse.json({ ok: false, error: 'Perfil inválido.' }, { status: 400 });
+        }
+        const payload = JSON.stringify({ ...profile, updatedAt: new Date().toISOString() }).slice(0, 3800);
+        const d1Res = await callCloudflareD1(secret, {
+          action: 'upsert',
+          block: 'medusa_sync',
+          memKey: 'medusa_live_profile',
+          value: payload,
+          source: 'medusa_web',
+          confirmed: true,
+        });
+        return NextResponse.json({ ok: Boolean(d1Res?.ok), source: 'cloudflare_d1' }, { status: 200 });
+      } catch {
+        return NextResponse.json({ ok: false, error: 'Falha ao salvar perfil no D1.' }, { status: 200 });
       }
     }
 

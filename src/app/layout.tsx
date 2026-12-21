@@ -4,6 +4,7 @@ import { ShellProvider } from '@/context/ShellContext';
 import { AgendaProvider } from '@/context/AgendaContext';
 import { EducationPanelProvider } from '@/context/EducationPanelContext';
 import { PersonalOSProvider } from '@/context/PersonalOSContext';
+import { MedusaLiveProfileProvider } from '@/context/MedusaLiveProfileContext';
 import { ShellLayout } from '@/components/shell/ShellLayout';
 
 export const metadata: Metadata = {
@@ -41,9 +42,11 @@ export default function RootLayout({
         <ShellProvider>
           <AgendaProvider>
             <PersonalOSProvider>
-              <EducationPanelProvider>
-                <ShellLayout>{children}</ShellLayout>
-              </EducationPanelProvider>
+              <MedusaLiveProfileProvider>
+                <EducationPanelProvider>
+                  <ShellLayout>{children}</ShellLayout>
+                </EducationPanelProvider>
+              </MedusaLiveProfileProvider>
             </PersonalOSProvider>
           </AgendaProvider>
         </ShellProvider>

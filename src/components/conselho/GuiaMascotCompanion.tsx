@@ -20,6 +20,7 @@ import {
   MascotSummonPayload,
   subscribeMascotSummon,
 } from '@/lib/mascotCompanionBus';
+import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 
 interface LiveEmailAlert {
   id: string;
@@ -42,6 +43,7 @@ export function GuiaMascotCompanion() {
   const { items: agendaItems } = useAgenda();
   const { os, version, ready } = usePersonalOS();
   const { currentTrack, faculdadeDisciplineCode } = useEducationPanel();
+  const { janCardsOpen, activeFixedTotal, smartFitActive, metaAguaMl, profile } = useMedusaLiveProfile();
   const speech = useMascotSpeechState();
 
   const [open, setOpen] = useState(false);
@@ -197,7 +199,11 @@ export function GuiaMascotCompanion() {
     if (activeRoute === 'financas') {
       return {
         agentId: 'gpt',
-        text: 'Janeiro soma R$ 1.607,66 em cartões + R$ 590 de fixos. Cortando a Smart Fit amanhã e segurando novas parcelas até abril (quando cai para R$ 345), você quita os R$ 292 do seu pai e compra os óculos (R$ 600–800) com folga.',
+        text: `Janeiro soma R$ ${janCardsOpen.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em cartões + R$ ${activeFixedTotal} de fixos. ${
+          smartFitActive
+            ? 'Cancelar a Smart Fit economiza R$ 150/mês.'
+            : 'Smart Fit já cancelada — foco em segurar novas parcelas até abril.'
+        }${profile.dividaPaiPaid ? '' : ` Dívida pai: R$ ${profile.dividaPai}.`}`,
       };
     }
 
@@ -219,13 +225,13 @@ export function GuiaMascotCompanion() {
     }
 
     if (activeRoute === 'corpo') {
-      const falta = Math.max(0, 2000 - aguaMlToday);
+      const falta = Math.max(0, metaAguaMl - aguaMlToday);
       return {
         agentId: 'zapia',
         text:
           falta > 0
-            ? `Para seus 57 kg, sua meta é 2.000 ml. Você já bebeu ${aguaMlToday} ml (faltam ${falta} ml). Lembrete de exames marcado amanhã às 16h.`
-            : 'Meta de 2.000 ml batida hoje! Tente desacelerar antes das 22h30 para melhorar seu sono.',
+            ? `Para seus ${profile.pesoKg} kg, sua meta é ${metaAguaMl} ml. Você já bebeu ${aguaMlToday} ml (faltam ${falta} ml).`
+            : `Meta de ${metaAguaMl} ml batida hoje! Tente desacelerar antes das ${profile.dormirMeta} para melhorar seu sono.`,
         actions: falta > 0 ? [{ label: '+250 ml', onClick: addQuickWater }] : undefined,
       };
     }
@@ -275,6 +281,11 @@ export function GuiaMascotCompanion() {
     liveEmail,
     hasFreshEmailAlert,
     aguaMlToday,
+    janCardsOpen,
+    activeFixedTotal,
+    smartFitActive,
+    metaAguaMl,
+    profile,
   ]);
 
   const resident = COUNCIL_MASCOTS[contextNote.agentId];

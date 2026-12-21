@@ -1,0 +1,249 @@
+'use client';
+
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+
+export interface LiveInvoiceCard {
+  id: string;
+  card: string;
+  dueDay: string;
+  months: Array<{ m: string; v: number; paid?: boolean }>;
+}
+
+export interface LiveFixedBill {
+  id: string;
+  title: string;
+  amount: number | null;
+  due: string;
+  active: boolean;
+  tag: 'essencial' | 'revisar' | 'cortar' | 'variavel';
+}
+
+export interface MedusaLiveProfile {
+  saldoAtual: number;
+  dividaPai: number;
+  dividaPaiPaid: boolean;
+  oculosMin: number;
+  oculosMax: number;
+  oculosBought: boolean;
+  pesoKg: number;
+  alturaM: number;
+  dormirMeta: string;
+  aacHoras: number;
+  faturas: LiveInvoiceCard[];
+  fixos: LiveFixedBill[];
+  updatedAt?: string;
+}
+
+const DEFAULT_PROFILE: MedusaLiveProfile = {
+  saldoAtual: 282.76,
+  dividaPai: 292,
+  dividaPaiPaid: false,
+  oculosMin: 600,
+  oculosMax: 800,
+  oculosBought: false,
+  pesoKg: 57,
+  alturaM: 1.67,
+  dormirMeta: '22:30',
+  aacHoras: 0,
+  faturas: [
+    {
+      id: 'picpay',
+      card: 'PicPay',
+      dueDay: 'Dia 25 (paga dia 30)',
+      months: [
+        { m: 'Jan', v: 309.0, paid: false },
+        { m: 'Fev', v: 309.0, paid: false },
+        { m: 'Mar', v: 309.0, paid: false },
+        { m: 'Abr', v: 309.0, paid: false },
+        { m: 'Mai', v: 0, paid: true },
+      ],
+    },
+    {
+      id: 'nubank',
+      card: 'Nubank',
+      dueDay: 'Fatura mensal',
+      months: [
+        { m: 'Jan', v: 547.86, paid: false },
+        { m: 'Fev', v: 332.67, paid: false },
+        { m: 'Mar', v: 133.65, paid: false },
+        { m: 'Abr', v: 36.8, paid: false },
+        { m: 'Mai', v: 36.8, paid: false },
+      ],
+    },
+    {
+      id: 'inter',
+      card: 'Banco Inter',
+      dueDay: 'Fatura mensal',
+      months: [
+        { m: 'Jan', v: 750.8, paid: false },
+        { m: 'Fev', v: 401.05, paid: false },
+        { m: 'Mar', v: 306.34, paid: false },
+        { m: 'Abr', v: 0, paid: true },
+        { m: 'Mai', v: 0, paid: true },
+      ],
+    },
+  ],
+  fixos: [
+    { id: 'fix-facul', title: 'Faculdade (ADM)', amount: 270, due: 'Todo dia 10', active: true, tag: 'essencial' },
+    { id: 'fix-aluguel', title: 'Aluguel', amount: 150, due: 'Final do mês', active: true, tag: 'essencial' },
+    { id: 'fix-net', title: 'Internet', amount: 70, due: 'Todo dia 15', active: true, tag: 'essencial' },
+    { id: 'fix-assin', title: 'Assinaturas', amount: 100, due: 'Mensal', active: true, tag: 'revisar' },
+    { id: 'fix-acad', title: 'Smart Fit (Academia)', amount: 150, due: 'Cancelar hoje (21/12)', active: true, tag: 'cortar' },
+    { id: 'fix-cab', title: 'Cabeleireiro', amount: null, due: 'Variável', active: true, tag: 'variavel' },
+  ],
+};
+
+const STORAGE_KEY = 'medusa_live_profile_v1';
+
+interface MedusaLiveProfileContextValue {
+  profile: MedusaLiveProfile;
+  metaAguaMl: number;
+  janCardsOpen: number;
+  activeFixedTotal: number;
+  smartFitActive: boolean;
+  councilTop3: string[];
+  cloudSynced: boolean;
+  updateProfile: (updater: (prev: MedusaLiveProfile) => MedusaLiveProfile) => void;
+  toggleInvoicePaid: (cardId: string, month: string) => void;
+  toggleFixedActive: (billId: string) => void;
+}
+
+const MedusaLiveProfileContext = createContext<MedusaLiveProfileContextValue | undefined>(undefined);
+
+export function MedusaLiveProfileProvider({ children }: { children: React.ReactNode }) {
+  const [profile, setProfile] = useState<MedusaLiveProfile>(DEFAULT_PROFILE);
+  const [councilTop3, setCouncilTop3] = useState<string[]>([]);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const hydratedRef = useRef(false);
+  const cloudLoadedRef = useRef(false);
+
+  // 1. Hidrata localStorage + Cloudflare D1 (estado_global do Conselho + medusa_live_profile)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setProfile((prev) => ({ ...prev, ...parsed }));
+        }
+      }
+    } catch {}
+    hydratedRef.current = true;
+
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/iahub', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'medusa_cloud_load' }),
+        });
+        const data = await res.json();
+        if (!alive || !data?.ok) return;
+        if (data.liveProfile && typeof data.liveProfile === 'object') {
+          setProfile((prev) => {
+            const localTs = Date.parse(prev.updatedAt || '1970-01-01T00:00:00Z') || 0;
+            const remoteTs = Date.parse(data.liveProfile.updatedAt || '1970-01-01T00:00:00Z') || 0;
+            return remoteTs >= localTs ? { ...prev, ...data.liveProfile } : prev;
+          });
+        }
+        if (Array.isArray(data.councilState?.top3)) {
+          setCouncilTop3(data.councilState.top3);
+        }
+        setCloudSynced(true);
+      } catch {}
+      finally {
+        cloudLoadedRef.current = true;
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 2. Auto-save no localStorage + Cloudflare D1 (600ms debounce)
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    } catch {}
+    if (!cloudLoadedRef.current) return;
+
+    const timer = setTimeout(() => {
+      fetch('/api/iahub', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'medusa_profile_save', profile }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.ok) setCloudSynced(true);
+        })
+        .catch(() => {});
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [profile]);
+
+  const updateProfile = (updater: (prev: MedusaLiveProfile) => MedusaLiveProfile) => {
+    setProfile((prev) => ({ ...updater(prev), updatedAt: new Date().toISOString() }));
+  };
+
+  const toggleInvoicePaid = (cardId: string, month: string) => {
+    updateProfile((prev) => ({
+      ...prev,
+      faturas: prev.faturas.map((c) =>
+        c.id !== cardId
+          ? c
+          : {
+              ...c,
+              months: c.months.map((m) => (m.m === month ? { ...m, paid: !m.paid } : m)),
+            }
+      ),
+    }));
+  };
+
+  const toggleFixedActive = (billId: string) => {
+    updateProfile((prev) => ({
+      ...prev,
+      fixos: prev.fixos.map((b) => (b.id === billId ? { ...b, active: !b.active } : b)),
+    }));
+  };
+
+  const metaAguaMl = Math.max(1500, Math.round((profile.pesoKg * 35) / 50) * 50);
+  const janCardsOpen = profile.faturas.reduce((acc, c) => {
+    const jan = c.months.find((m) => m.m === 'Jan');
+    return acc + (jan && !jan.paid ? jan.v : 0);
+  }, 0);
+  const activeFixedTotal = profile.fixos.reduce(
+    (acc, b) => acc + (b.active && b.amount ? b.amount : 0),
+    0
+  );
+  const smartFitActive = Boolean(profile.fixos.find((b) => b.id === 'fix-acad')?.active);
+
+  return (
+    <MedusaLiveProfileContext.Provider
+      value={{
+        profile,
+        metaAguaMl,
+        janCardsOpen,
+        activeFixedTotal,
+        smartFitActive,
+        councilTop3,
+        cloudSynced,
+        updateProfile,
+        toggleInvoicePaid,
+        toggleFixedActive,
+      }}
+    >
+      {children}
+    </MedusaLiveProfileContext.Provider>
+  );
+}
+
+export function useMedusaLiveProfile() {
+  const ctx = useContext(MedusaLiveProfileContext);
+  if (!ctx) throw new Error('useMedusaLiveProfile deve ser usado dentro de MedusaLiveProfileProvider');
+  return ctx;
+}
