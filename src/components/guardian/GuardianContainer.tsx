@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   GUARDIAN_CASES,
   GUARDIAN_RADAR_ITEMS,
@@ -39,6 +39,79 @@ export function GuardianContainer() {
 
   // Estados do Radar
   const [radarItems, setRadarItems] = useState<GuardianRadarItem[]>(GUARDIAN_RADAR_ITEMS);
+
+  // Fila real de propostas do Medusa (E-mail, Finanças, Agenda) com Advogado do Diabo IA
+  interface LiveGuardianProposal {
+    id: string;
+    domain: string;
+    title: string;
+    detail: string;
+    status: 'pending' | 'approved' | 'rejected';
+    createdAt: string;
+    riskNote?: string;
+  }
+
+  const DEFAULT_LIVE_QUEUE: LiveGuardianProposal[] = [
+    {
+      id: 'g-tim-claro',
+      domain: 'Finanças',
+      title: 'Avaliar portabilidade TIM → Claro Controle',
+      detail: 'Checar multa de fidelidade no Meu TIM antes de aprovar portabilidade.',
+      status: 'pending',
+      createdAt: 'Hoje',
+    },
+    {
+      id: 'g-exame-esp',
+      domain: 'Corpo',
+      title: 'Agendar Espirometria (Prova de Função Pulmonar)',
+      detail: 'Exame solicitado pelo médico · Tórax já agendado para 06/01 às 16:00.',
+      status: 'pending',
+      createdAt: 'Hoje',
+    },
+  ];
+
+  const [liveQueue, setLiveQueue] = useState<LiveGuardianProposal[]>(DEFAULT_LIVE_QUEUE);
+  const [riskLoadingId, setRiskLoadingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('medusa_guardian_queue_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) setLiveQueue(parsed);
+      }
+    } catch {}
+  }, []);
+
+  const persistLiveQueue = (next: LiveGuardianProposal[]) => {
+    setLiveQueue(next);
+    try {
+      localStorage.setItem('medusa_guardian_queue_v1', JSON.stringify(next));
+    } catch {}
+  };
+
+  const handleDevilAdvocate = async (item: LiveGuardianProposal) => {
+    setRiskLoadingId(item.id);
+    playFeedback('action');
+    try {
+      const res = await fetch('/api/ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: 'auto',
+          prompt: `Aja como Advogado do Diabo (Corvo) em 2 linhas objetivas: quais os 2 maiores riscos ou pegadinhas de "${item.title}" (${item.detail})?`,
+        }),
+      });
+      const data = await res.json();
+      if (data?.ok && data.text) {
+        persistLiveQueue(
+          liveQueue.map((q) => (q.id === item.id ? { ...q, riskNote: String(data.text) } : q)),
+        );
+      }
+    } finally {
+      setRiskLoadingId(null);
+    }
+  };
 
   const { triggerIslandNotification } = useShell();
   const { os, version } = usePersonalOS();
@@ -652,7 +725,86 @@ export function GuardianContainer() {
           </div>
 
           <div className="flex flex-col gap-3.5">
-            {displayedActions.length === 0 && (
+            {/* Fila Real do Medusa (propostas vivas com Advogado do Diabo IA) */}
+            {liveQueue.map((item) => (
+              <div
+                key={item.id}
+                className={`p-4 rounded-2xl border flex flex-col gap-2.5 ${
+                  item.status === 'pending'
+                    ? 'bg-surface-elevated border-medusa-primary/50 shadow-calm'
+                    : 'bg-surface border-border/60 opacity-75'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-medusa-primary/15 text-[#2A7A73] dark:text-medusa-primary font-semibold">
+                        {item.domain}
+                      </span>
+                      <span className="text-[10.5px] font-mono text-text-muted">{item.createdAt}</span>
+                      {item.status !== 'pending' && (
+                        <span className="text-[10.5px] font-semibold text-text-secondary">
+                          {item.status === 'approved' ? '✓ Aprovada' : '× Recusada'}
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="text-[13.5px] font-semibold text-text-primary">{item.title}</h4>
+                    <p className="text-[12px] text-text-secondary">{item.detail}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                    <button
+                      type="button"
+                      disabled={riskLoadingId === item.id}
+                      onClick={() => handleDevilAdvocate(item)}
+                      className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
+                    >
+                      {riskLoadingId === item.id ? 'Analisando...' : 'Riscos (IA)'}
+                    </button>
+                    {item.status === 'pending' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playFeedback('success');
+                            persistLiveQueue(liveQueue.map((q) => (q.id === item.id ? { ...q, status: 'approved' } : q)));
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                        >
+                          Aprovar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playFeedback('press');
+                            persistLiveQueue(liveQueue.map((q) => (q.id === item.id ? { ...q, status: 'rejected' } : q)));
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-medusa-alert/15 border border-medusa-alert/35 text-medusa-alert text-[11.5px] font-medium"
+                        >
+                          Recusar
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistLiveQueue(liveQueue.map((q) => (q.id === item.id ? { ...q, status: 'pending' } : q)))
+                        }
+                        className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-muted hover:text-text-primary"
+                      >
+                        Desfazer
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {item.riskNote && (
+                  <div className="p-2.5 rounded-xl bg-surface-secondary/70 border border-border/60 text-[11.5px] text-text-primary whitespace-pre-wrap">
+                    {item.riskNote}
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {displayedActions.length === 0 && liveQueue.length === 0 && (
               <div className="p-8 rounded-2xl bg-surface border border-border/60 text-center text-[13px] text-text-secondary">
                 Nenhuma ação proposta ainda. Contestações, planos e recomendações aceitas aparecem aqui para sua decisão.
               </div>

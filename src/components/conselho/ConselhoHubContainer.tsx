@@ -321,6 +321,9 @@ export function ConselhoHubContainer({
   const [aguaMl, setAguaMl] = useState<number>(0);
   const [customMl, setCustomMl] = useState('250');
   const [splashKey, setSplashKey] = useState(0);
+  const [tightDayMode, setTightDayMode] = useState(false);
+  const [nightNote, setNightNote] = useState('');
+  const [nightSaved, setNightSaved] = useState(false);
   const metaAgua = metaAguaMl;
   const [clima, setClima] = useState<{
     temp: number;
@@ -1075,10 +1078,24 @@ export function ConselhoHubContainer({
 
             {/* Prioridades de hoje */}
             <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h2 className="text-[15px] font-semibold text-text-primary">
                   Prioridades de hoje
                 </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playFeedback('action');
+                    setTightDayMode((v) => !v);
+                  }}
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors ${
+                    tightDayMode
+                      ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary'
+                      : 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {tightDayMode ? 'Dia apertado: ativo (só essencial)' : 'Modo dia apertado'}
+                </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {getSmartActionsForNow({
@@ -1086,7 +1103,7 @@ export function ConselhoHubContainer({
                   rainProb: clima?.rainProb,
                   smartFitCancelled: !smartFitActive,
                 })
-                  .slice(0, 4)
+                  .slice(0, tightDayMode ? 2 : 4)
                   .map((act) => (
                   <div
                     key={act.id}
@@ -1120,6 +1137,42 @@ export function ConselhoHubContainer({
                   ))}
                 </div>
               )}
+
+              {/* Fechamento rápido do dia (30s) */}
+              <div className="pt-2 border-t border-border/50 flex items-center gap-2 flex-wrap">
+                <input
+                  type="text"
+                  value={nightNote}
+                  onChange={(e) => {
+                    setNightNote(e.target.value);
+                    setNightSaved(false);
+                  }}
+                  placeholder="Fechamento do dia (ex.: o que deu certo hoje / hora que vou dormir)..."
+                  className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!nightNote.trim()) return;
+                    try {
+                      const key = 'medusa_night_checkins_v1';
+                      const raw = localStorage.getItem(key);
+                      const arr = raw ? JSON.parse(raw) : [];
+                      const todayIso = new Date().toISOString().slice(0, 10);
+                      const next = [
+                        { date: todayIso, note: nightNote.trim(), aguaMl, doneCount },
+                        ...(Array.isArray(arr) ? arr.filter((x: { date: string }) => x.date !== todayIso) : []),
+                      ].slice(0, 90);
+                      localStorage.setItem(key, JSON.stringify(next));
+                      setNightSaved(true);
+                      playFeedback('success');
+                    } catch {}
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold shrink-0"
+                >
+                  {nightSaved ? 'Salvo ✓' : 'Salvar fechamento'}
+                </button>
+              </div>
             </div>
 
             {/* Linha do Tempo Interativa */}

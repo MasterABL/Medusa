@@ -115,6 +115,23 @@ export function MapaTrajetoHojeCard() {
     }
   };
 
+  const parseMinutes = (txt: string): number | null => {
+    const hMatch = txt.match(/(\d+)\s*h/i);
+    const mMatch = txt.match(/(\d+)\s*min/i);
+    if (!hMatch && !mMatch) return null;
+    return (hMatch ? Number(hMatch[1]) * 60 : 0) + (mMatch ? Number(mMatch[1]) : 0);
+  };
+
+  const suggestedDeparture = (() => {
+    if (!metric || !destination.toLowerCase().includes('inapel')) return null;
+    const mins = parseMinutes(metric.durationText);
+    if (!mins) return null;
+    const departMin = Math.max(300, 8 * 60 - mins - 10); // 10 min margem de segurança
+    const hh = String(Math.floor(departMin / 60)).padStart(2, '0');
+    const mm = String(departMin % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  })();
+
   const dirflg = mode === 'TRANSIT' ? 'r' : mode === 'WALK' ? 'w' : 'd';
   const embedSrc = `https://maps.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(destination)}&dirflg=${dirflg}&output=embed`;
   const externalMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=${mode === 'TRANSIT' ? 'transit' : mode === 'WALK' ? 'walking' : 'driving'}`;
@@ -133,6 +150,11 @@ export function MapaTrajetoHojeCard() {
           {metric && (
             <span className="px-2.5 py-0.5 rounded-full bg-medusa-primary/15 text-[#2A7A73] dark:text-medusa-primary text-[12px] font-mono font-semibold">
               {metric.durationText} · {metric.distanceText}
+            </span>
+          )}
+          {suggestedDeparture && (
+            <span className="px-2.5 py-0.5 rounded-full bg-medusa-accent/20 text-text-primary text-[11.5px] font-mono font-semibold">
+              Sair até {suggestedDeparture} (chegar 08:00)
             </span>
           )}
         </div>

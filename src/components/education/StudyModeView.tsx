@@ -10,6 +10,15 @@ import { getTrackAccent } from './trackAccent';
 import { playFeedback } from '@/lib/audioFeedback';
 import { AnimatedIcon } from '@/components/ui/AnimatedIcon';
 import { LearningStorageService } from '@/foundation/persistence/learningStorage';
+import { openDockedAIChat } from '@/lib/aiPanelBus';
+
+interface RealYouTubeLesson {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  publishedAt: string;
+  url: string;
+}
 
 interface StudyModeViewProps {
   trackDef: TrackDefinition;
@@ -55,8 +64,44 @@ export function StudyModeView({
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(initialTimeSeconds);
   const [showInterruptConfirm, setShowInterruptConfirm] = useState(false);
+  const [ytVideos, setYtVideos] = useState<RealYouTubeLesson[]>([]);
+  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const [ytLoading, setYtLoading] = useState(true);
+  const [stageMode, setStageMode] = useState<'youtube' | 'lousa'>('youtube');
   useEscapeKey(showInterruptConfirm, () => setShowInterruptConfirm(false));
   const duration = lesson.actualDurationSeconds;
+
+  // Busca automática e inteligente de videoaula recente no YouTube para o tema atual
+  useEffect(() => {
+    let alive = true;
+    setYtLoading(true);
+    const langParam = isIngles ? 'en' : 'pt';
+    const q = isIngles
+      ? `${lesson.topic} English B2 lesson`
+      : `${lesson.discipline} ${lesson.topic} aula`;
+    fetch(`/api/youtube?q=${encodeURIComponent(q)}&lang=${langParam}&duration=medium&years=3&max=4`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!alive) return;
+        const list: RealYouTubeLesson[] = Array.isArray(d?.items) ? d.items : [];
+        setYtVideos(list);
+        if (list[0]?.videoId) {
+          setSelectedVideoId(list[0].videoId);
+          setStageMode('youtube');
+        } else {
+          setStageMode('lousa');
+        }
+      })
+      .catch(() => {
+        if (alive) setStageMode('lousa');
+      })
+      .finally(() => {
+        if (alive) setYtLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [lesson.discipline, lesson.topic, isIngles]);
 
   // Supabase/Local Focus Session Tracking
   const wasPlayingRef = React.useRef(isPlaying);
@@ -421,14 +466,66 @@ export function StudyModeView({
               a altura de verdade é sempre o cálculo relativo à tela — o piso só evita um palco
               minúsculo numa tela hipotética bem mais baixa que as testadas. */}
           <div
-            className={`relative w-full flex-1 min-h-[340px] sm:min-h-[420px] flex flex-col justify-between p-4 sm:p-6 overflow-hidden select-none transition-[min-height] duration-500 ease-out ${
+            className={`relative w-full flex-1 min-h-[340px] sm:min-h-[420px] flex flex-col justify-between overflow-hidden select-none transition-[min-height] duration-500 ease-out ${
+              stageMode === 'youtube' && selectedVideoId ? 'p-0' : 'p-4 sm:p-6'
+            } ${
               isAulaFocusMode
                 ? 'min-h-[500px] sm:min-h-[600px] lg:min-h-[calc(100vh-220px)]'
                 : 'lg:min-h-[300px] xl:min-h-[max(300px,calc(100vh-480px))]'
             } ${isFaculdade ? 'bg-[#0B1120]' : 'bg-[#0E1311]'}`}
           >
-            {/* Visualização de Fundo por Trilha — a composição (Aula/Aula+Resumo/Dividido) muda
-                a proporção do palco, não o que toca nele: mesma cena visual nos 3 modos. */}
+            {stageMode === 'youtube' && selectedVideoId ? (
+              <div className="relative w-full h-full flex-1 flex flex-col">
+                <iframe
+                  src={`https://www.youtube.com/embed/${selectedVideoId}?rel=0&modestbranding=1`}
+                  title={`${lesson.discipline} · ${lesson.topic}`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  className="w-full flex-1 min-h-[320px] border-0"
+                />
+                <div className="bg-[#0E1311] border-t border-white/10 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    {ytVideos.map((v, idx) => (
+                      <button
+                        key={v.videoId}
+                        type="button"
+                        onClick={() => setSelectedVideoId(v.videoId)}
+                        title={`${v.title} — ${v.channelTitle}`}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors truncate max-w-[175px] ${
+                          selectedVideoId === v.videoId
+                            ? 'bg-medusa-primary text-[#1C2420] font-semibold'
+                            : 'bg-white/10 text-white/80 hover:bg-white/20'
+                        }`}
+                      >
+                        Aula {idx + 1}: {v.channelTitle}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openDockedAIChat({
+                          prompt: `Explique de forma visual e crie 3 perguntas rápidas de revisão sobre: ${lesson.discipline} — ${lesson.topic}.`,
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-medusa-primary/20 border border-medusa-primary/50 text-medusa-primary text-[11px] font-semibold hover:bg-medusa-primary/30"
+                    >
+                      Quiz & Resumo IA
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStageMode('lousa')}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 text-white/80 hover:bg-white/20 text-[11px]"
+                    >
+                      Lousa visual
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+            {/* Visualização de Fundo por Trilha — usada como Lousa Visual ou fallback */}
             <div className="absolute inset-0 flex items-center justify-center opacity-35 pointer-events-none">
                 {isIngles ? (
                   // Visualizador de Espectro de Voz e Diálogo para Inglês
@@ -475,6 +572,20 @@ export function StudyModeView({
                 <span>{lesson.discipline} · {trackDef.name}</span>
               </div>
               <div className="flex items-center gap-2">
+                {selectedVideoId && (
+                  <button
+                    type="button"
+                    onClick={() => setStageMode('youtube')}
+                    className="text-[11px] font-semibold text-[#1C2420] bg-medusa-primary px-2.5 py-1 rounded-lg"
+                  >
+                    Voltar ao YouTube
+                  </button>
+                )}
+                {ytLoading && (
+                  <span className="text-[10.5px] font-mono text-white/75 bg-black/60 px-2.5 py-1 rounded-lg">
+                    Buscando aula no YouTube...
+                  </span>
+                )}
                 {voiceEmphasis && (
                   <span className="text-[10px] font-mono text-[#D0EAA3] bg-black/60 px-2.5 py-0.5 rounded border border-[#D0EAA3]/30 flex items-center gap-1">
                     <span className="material-symbols-outlined text-[13px]">mic</span>
@@ -511,6 +622,8 @@ export function StudyModeView({
                     : 'Distratores Recorrentes: Refração e Fenômenos Ondulatórios no Cotidiano')}
               </span>
             </div>
+              </>
+            )}
 
             {/* Feedback temporário de Nota Salva */}
             {noteSavedFeedback && (

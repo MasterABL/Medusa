@@ -12,6 +12,7 @@ import {
   MemoryVerseCard,
 } from './spiritualFixtures';
 import { useShell } from '@/context/ShellContext';
+import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { playFeedback } from '@/lib/audioFeedback';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import { useDemoMode } from '@/lib/dataMode';
@@ -79,6 +80,14 @@ export function SpiritualContainer() {
   const [studySecondsLeft, setStudySecondsLeft] = useState<number>(15 * 60);
   const [studyTimerRunning, setStudyTimerRunning] = useState<boolean>(false);
   const [completedStudies, setCompletedStudies] = useState<string[]>([]);
+  const [reflectionByStudy, setReflectionByStudy] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    try {
+      const refRaw = localStorage.getItem('medusa_spiritual_reflections_v1');
+      if (refRaw) setReflectionByStudy(JSON.parse(refRaw));
+    } catch {}
+  }, []);
 
   useEffect(() => {
     try {
@@ -488,6 +497,37 @@ export function SpiritualContainer() {
                     <div className="text-[11.5px] font-semibold text-text-primary">Explicação clara</div>
                     <p className="text-[13px] text-text-secondary leading-relaxed">{cur.explanation}</p>
                   </div>
+                </div>
+
+                {/* Reflexão curta + Debate com IA */}
+                <div className="p-4 rounded-2xl bg-surface-secondary/40 border border-border/60 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[12px] font-semibold text-text-primary">Reflexão de hoje (3 linhas)</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openDockedAIChat({
+                          prompt: `Vamos estudar juntos ${cur.ref} ("${cur.verse}"). Me conecte com passagens do Antigo Testamento (Daniel/Ezequiel/Isaías) e me faça 2 perguntas de reflexão prática.`,
+                        })
+                      }
+                      className="px-3 py-1 rounded-xl bg-medusa-primary/20 border border-medusa-primary/45 text-[11.5px] font-semibold text-text-primary"
+                    >
+                      Debater passagem no Chat IA
+                    </button>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={reflectionByStudy[cur.id] || ''}
+                    onChange={(e) => {
+                      const next = { ...reflectionByStudy, [cur.id]: e.target.value };
+                      setReflectionByStudy(next);
+                      try {
+                        localStorage.setItem('medusa_spiritual_reflections_v1', JSON.stringify(next));
+                      } catch {}
+                    }}
+                    placeholder="O que mais chamou atenção nesta passagem hoje?"
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-medusa-primary resize-none"
+                  />
                 </div>
 
                 <div className="p-4 rounded-2xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -38,6 +38,10 @@ export function FinanceContainer() {
   const [newFixDay, setNewFixDay] = useState('10');
   const [docLoading, setDocLoading] = useState(false);
   const [docSummary, setDocSummary] = useState<string | null>(null);
+  const [ocrTitle, setOcrTitle] = useState('');
+  const [ocrAmount, setOcrAmount] = useState('');
+  const [simCltActive, setSimCltActive] = useState(false);
+  const [simCltSalary, setSimCltSalary] = useState('2400');
 
   const cardsHighlight = useReactiveHighlight('finance-cards');
   const fixedHighlight = useReactiveHighlight('finance-fixed');
@@ -81,7 +85,13 @@ export function FinanceContainer() {
           }),
         });
         const data = await res.json();
-        setDocSummary(data?.ok && data.text ? String(data.text) : data?.error || 'Não foi possível ler o arquivo.');
+        const txt = data?.ok && data.text ? String(data.text) : data?.error || 'Não foi possível ler o arquivo.';
+        setDocSummary(txt);
+        const moneyMatch = txt.match(/R\$\s*([\d.,]+)/i);
+        if (moneyMatch?.[1]) {
+          setOcrAmount(moneyMatch[1].replace(/\./g, '').replace(',', '.'));
+          setOcrTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 32));
+        }
       } catch {
         setDocSummary('Falha ao enviar arquivo para /api/ia.');
       } finally {
@@ -472,10 +482,133 @@ export function FinanceContainer() {
                 <input type="file" accept="image/*,.pdf,.csv,.txt" onChange={handleUploadFinanceDoc} className="hidden" />
               </label>
               {docSummary && (
-                <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 text-[12px] text-text-primary whitespace-pre-wrap max-h-44 overflow-y-auto">
-                  {docSummary}
+                <div className="space-y-2">
+                  <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 text-[12px] text-text-primary whitespace-pre-wrap max-h-40 overflow-y-auto">
+                    {docSummary}
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <input
+                      type="text"
+                      value={ocrTitle}
+                      onChange={(e) => setOcrTitle(e.target.value)}
+                      placeholder="Descrição do lançamento"
+                      className="flex-1 min-w-[120px] px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] text-text-primary outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={ocrAmount}
+                      onChange={(e) => setOcrAmount(e.target.value)}
+                      placeholder="Valor R$"
+                      className="w-20 px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = Number(ocrAmount.replace(',', '.'));
+                        if (!ocrTitle.trim() || !Number.isFinite(val) || val <= 0) return;
+                        updateProfile((p) => ({
+                          ...p,
+                          gastosVariaveis: [
+                            ...(p.gastosVariaveis || []),
+                            {
+                              id: `ocr-${Date.now()}`,
+                              title: ocrTitle.trim(),
+                              amount: val,
+                              date: new Date().toISOString().slice(0, 10),
+                            },
+                          ],
+                        }));
+                        setOcrTitle('');
+                        setOcrAmount('');
+                        playFeedback('success');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                    >
+                      Lançar em Variáveis
+                    </button>
+                  </div>
                 </div>
               )}
+            </section>
+          </div>
+
+          {/* Calendário de Fluxo de Caixa (Dia 15 / 30 vs Vencimentos) + Simulador 2027 */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
+              <h2 className="text-[14.5px] font-semibold text-text-primary">Fluxo do mês (Entradas × Vencimentos)</h2>
+              <div className="space-y-1.5 text-[12px]">
+                {[
+                  { day: 'Dia 10', label: 'Faculdade (libera 3º sem ADM)', val: -270 },
+                  { day: 'Dia 15', label: 'Entrada salário (1ª parcela) · Internet (-R$ 70)', val: Math.round(salarioMensal / 2) - 70 },
+                  { day: 'Dia 25', label: 'Vencimento PicPay (paga no dia 30)', val: -309 },
+                  { day: 'Dia 30', label: 'Entrada salário (2ª parcela) · Aluguel (-R$ 150)', val: Math.round(salarioMensal / 2) - 150 },
+                ].map((row) => (
+                  <div key={row.day} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-secondary/50 border border-border/50">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="px-2 py-0.5 rounded-md bg-surface border border-border/60 font-mono text-[10.5px] text-text-muted shrink-0">
+                        {row.day}
+                      </span>
+                      <span className="truncate text-text-primary">{row.label}</span>
+                    </div>
+                    <span className={`font-mono font-semibold shrink-0 ${row.val >= 0 ? 'text-[#2E6F40] dark:text-medusa-support' : 'text-medusa-alert'}`}>
+                      {row.val >= 0 ? `+${brl(row.val)}` : brl(row.val)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="text-[14.5px] font-semibold text-text-primary">Simulador Zerar Dívidas 2027</h2>
+                <button
+                  type="button"
+                  onClick={() => setSimCltActive((v) => !v)}
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border ${
+                    simCltActive
+                      ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary'
+                      : 'bg-surface-secondary border-border/70 text-text-secondary'
+                  }`}
+                >
+                  {simCltActive ? 'CLT Fev/2027: ON' : 'Simular CLT Fev/2027'}
+                </button>
+              </div>
+              {simCltActive && (
+                <div className="flex items-center gap-2 text-[12px]">
+                  <span className="text-text-secondary">Salário CLT estimado:</span>
+                  <input
+                    type="text"
+                    value={simCltSalary}
+                    onChange={(e) => setSimCltSalary(e.target.value)}
+                    className="w-24 px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 font-mono text-text-primary outline-none"
+                  />
+                </div>
+              )}
+              {(() => {
+                const effSalary = simCltActive ? Math.max(salarioMensal, Number(simCltSalary.replace(',', '.')) || 2400) : salarioMensal;
+                const monthlyFreeAfterMay = Math.max(0, effSalary - activeFixedTotal - monthlyTotals[4].total);
+                const goalExtras = (profile.dividaPaiPaid ? 0 : profile.dividaPai) + (profile.oculosBought ? 0 : profile.oculosMax);
+                const monthsToGoal = monthlyFreeAfterMay > 0 ? Math.max(1, Math.ceil(goalExtras / monthlyFreeAfterMay)) : null;
+                return (
+                  <div className="p-3.5 rounded-xl bg-surface-secondary/50 border border-border/60 space-y-1.5 text-[12px]">
+                    <div className="flex justify-between">
+                      <span className="text-text-secondary">Folga mensal estimada pós-Maio:</span>
+                      <strong className="font-mono text-[#2A7A73] dark:text-medusa-primary">{brl(monthlyFreeAfterMay)}/mês</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-text-secondary">Restante (Pai + Óculos):</span>
+                      <strong className="font-mono text-text-primary">{brl(goalExtras)}</strong>
+                    </div>
+                    <div className="text-[11.5px] text-text-secondary pt-1">
+                      {goalExtras === 0
+                        ? 'Todas as metas extras já foram concluídas!'
+                        : monthsToGoal
+                        ? `Com ${brl(effSalary)}/mês, você quita pai + compra os óculos em ~${monthsToGoal} mês(es) após a queda dos cartões.`
+                        : 'Ajuste fixos ou salário para liberar folga mensal.'}
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
           </div>
 

@@ -91,6 +91,20 @@ function classifyEmailBucket(em: ActionableEmail): PriorityBucket {
   return 'acao';
 }
 
+function explainBucketReason(em: ActionableEmail, bucket: PriorityBucket): string {
+  const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
+  if (bucket === 'urgente') {
+    if (/(m[eé]dico|laudo|exame|consulta)/.test(hay)) return 'Motivo: envolve saúde, exame ou consulta médica.';
+    if (/(toppan|\brh\b|ciee|efetiva)/.test(hay)) return 'Motivo: assunto direto de trabalho (TOPPAN/CIEE/RH).';
+    if (/(cruzeiro do sul|prova|matr[íi]cula)/.test(hay)) return 'Motivo: prazo ou aviso acadêmico da faculdade.';
+    return 'Motivo: contém prazo crítico ou decisão prioritária.';
+  }
+  if (bucket === 'excluir') return 'Motivo: padrão promocional/newsletter — seguro para descartar.';
+  if (bucket === 'arquivar') return 'Motivo: informativo já resolvido — seguro para arquivar.';
+  if (/(inter|nubank|picpay|fatura|boleto|vencimento)/.test(hay)) return 'Motivo: movimentação bancária ou fatura para conferir em Finanças.';
+  return 'Motivo: pode exigir uma resposta curta ou registro na Agenda.';
+}
+
 async function callIaHub(payload: Record<string, unknown>) {
   const res = await fetch('/api/iahub', {
     method: 'POST',
@@ -179,27 +193,38 @@ export function GmailLiveRadarPanel() {
 
     if (op === 'analisar_ia') {
       const bucket = classifyEmailBucket(em);
-      const localSummary =
-        bucket === 'urgente'
-          ? `Prioridade alta: "${em.subject}" de ${em.from.replace(/<.*>/, '').trim()}. Vale abrir agora para checar prazo ou resposta necessária.`
-          : bucket === 'acao'
-          ? `Requer decisão simples: "${em.subject}". Veja se precisa responder ou agendar um bloco rápido na Agenda.`
-          : bucket === 'arquivar'
-          ? `Informativo ou registro concluído ("${em.subject}"). Seguro para arquivar sem perder o histórico.`
-          : `Mensagem promocional/descartável ("${em.subject}"). Pode excluir para manter a caixa limpa.`;
+      setBusyId(em.id);
+      setIslandState('processing');
+      try {
+        const res = await fetch('/api/ia', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: 'auto',
+            prompt: `Analise este e-mail do Abimael e responda em 3 tópicos curtos:
+1) Por que classificar como "${BUCKET_META[bucket].label}" (ou se deve arquivar/excluir)
+2) Ação recomendada (Agenda, Finanças, Responder ou Arquivar)
+3) Rascunho curto de resposta (se precisar responder)
 
-      summonMascotCompanion({
-        agentId: 'qwen',
-        title: `Triagem · ${BUCKET_META[bucket].label}`,
-        summary: localSummary,
-        details: [
-          `Remetente: ${em.from}`,
-          `Trecho: ${em.snippet || 'Sem prévia disponível.'}`,
-        ],
-        autoSpeak: true,
-        mood: bucket === 'urgente' ? 'alerta' : 'alegre',
-        actions: [{ label: 'Abrir no Gmail', href: em.url }],
-      });
+De: ${em.from}
+Assunto: ${em.subject}
+Trecho: ${em.snippet}`,
+          }),
+        });
+        const data = await res.json();
+        if (data?.ok && data.text) {
+          setAiNotes((prev) => ({ ...prev, [em.id]: String(data.text) }));
+          playFeedback('success');
+        } else {
+          setAiNotes((prev) => ({ ...prev, [em.id]: explainBucketReason(em, bucket) }));
+        }
+      } catch {
+        setAiNotes((prev) => ({ ...prev, [em.id]: explainBucketReason(em, bucket) }));
+      } finally {
+        setBusyId(null);
+        setIslandState('idle');
+      }
+      return;
     }
 
     if (op === 'excluir' && confirmDeleteId !== em.id) {
@@ -216,9 +241,6 @@ export function GmailLiveRadarPanel() {
       if (r && r.ok) {
         if (op === 'ler' && r.body) {
           setExpandedBody((prev) => ({ ...prev, [em.id]: r.body }));
-        } else if (op === 'analisar_ia' && r.analise) {
-          setAiNotes((prev) => ({ ...prev, [em.id]: r.analise }));
-          playFeedback('success');
         } else if (op === 'arquivar' || op === 'excluir') {
           setEmails((prev) => prev.filter((x) => x.id !== em.id));
           playFeedback('success');
@@ -453,6 +475,9 @@ export function GmailLiveRadarPanel() {
                   </div>
                   <h4 className="text-[13.5px] font-semibold text-text-primary mt-1">{em.subject}</h4>
                   <p className="text-[12px] text-text-secondary mt-0.5 line-clamp-2">{em.snippet}</p>
+                  <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary mt-1">
+                    {explainBucketReason(em, bucket)}
+                  </p>
                 </div>
 
                 {expandedBody[em.id] && (
@@ -475,7 +500,31 @@ export function GmailLiveRadarPanel() {
                     onClick={() => handleAction(em, 'analisar_ia')}
                     className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-primary/20 border border-medusa-primary/45 text-[11.5px] font-semibold text-text-primary"
                   >
-                    IA analisar
+                    {busyId === em.id ? 'Analisando...' : 'Explicar & Rascunho IA'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        const raw = localStorage.getItem('medusa_guardian_queue_v1');
+                        const list = raw ? JSON.parse(raw) : [];
+                        const item = {
+                          id: `g-mail-${em.id}`,
+                          domain: 'E-mail',
+                          title: `Decidir ação: ${em.subject}`,
+                          detail: `${em.from.replace(/<.*>/, '').trim()} · ${explainBucketReason(em, bucket)}`,
+                          status: 'pending',
+                          createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+                        };
+                        const next = [item, ...(Array.isArray(list) ? list.filter((x: { id: string }) => x.id !== item.id) : [])];
+                        localStorage.setItem('medusa_guardian_queue_v1', JSON.stringify(next));
+                        playFeedback('success');
+                        setNotice('Enviado para a fila de aprovação do Guardian.');
+                      } catch {}
+                    }}
+                    className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
+                  >
+                    Enviar p/ Guardian
                   </button>
                   <button
                     type="button"

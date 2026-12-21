@@ -11,9 +11,10 @@ import { BodyContainer } from '@/components/corpo/BodyContainer';
 import { GuardianContainer } from '@/components/guardian/GuardianContainer';
 import { SpiritualContainer } from '@/components/espiritual/SpiritualContainer';
 import { EmailContainer } from '@/components/email/EmailContainer';
+import { ProgressContainer } from '@/components/progresso/ProgressContainer';
 import { RoutePending } from '@/components/shell/RoutePending';
 
-const PENDING_ROUTES = ['progresso'];
+const PENDING_ROUTES: string[] = [];
 
 export default function HomePage() {
   const { setMode, mode, theme, setIslandState, activeRoute } = useShell();
@@ -50,6 +51,10 @@ export default function HomePage() {
 
   if (activeRoute === 'email') {
     return <EmailContainer />;
+  }
+
+  if (activeRoute === 'progresso') {
+    return <ProgressContainer />;
   }
 
   if (PENDING_ROUTES.includes(activeRoute)) {

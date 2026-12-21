@@ -32,6 +32,45 @@ export function BodyContainer() {
   const { profile, metaAguaMl, updateProfile } = useMedusaLiveProfile();
   const WATER_GOAL_ML = metaAguaMl;
   const [hydrated, setHydrated] = useState(false);
+  const [laudoLoading, setLaudoLoading] = useState(false);
+  const [laudoSummary, setLaudoSummary] = useState<string | null>(null);
+
+  const handleUploadLaudo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setLaudoSummary('Arquivo maior que 4 MB. Envie um PDF ou foto menor.');
+      return;
+    }
+    setLaudoLoading(true);
+    setLaudoSummary(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const result = String(reader.result || '');
+        const base64 = result.includes(',') ? result.split(',')[1] : result;
+        const res = await fetch('/api/ia', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: 'gemini',
+            prompt: `Analise este laudo/exame médico (${file.name}) em linguagem simples (sem substituir diagnóstico médico):
+1) O que o exame avaliou e principais achados
+2) Pontos que merecem atenção
+3) 3 perguntas práticas para levar ao médico na consulta.`,
+            attachments: [{ name: file.name, mimeType: file.type || 'application/pdf', base64 }],
+          }),
+        });
+        const data = await res.json();
+        setLaudoSummary(data?.ok && data.text ? String(data.text) : data?.error || 'Não foi possível ler o laudo.');
+      } catch {
+        setLaudoSummary('Erro ao enviar laudo para /api/ia.');
+      } finally {
+        setLaudoLoading(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
   const [aguaMl, setAguaMl] = useState(0);
   const [customMl, setCustomMl] = useState('250');
   const [splashKey, setSplashKey] = useState(0);
@@ -273,8 +312,17 @@ export function BodyContainer() {
       <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h2 className="text-[15px] font-semibold text-text-primary">Exames recentes e agendados</h2>
-          <span className="text-[11.5px] text-text-muted">Clique no status para atualizar</span>
+          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold cursor-pointer">
+            <span className="material-symbols-outlined text-[15px]">upload_file</span>
+            <span>{laudoLoading ? 'Lendo laudo...' : 'Enviar laudo p/ IA'}</span>
+            <input type="file" accept="image/*,.pdf" onChange={handleUploadLaudo} className="hidden" />
+          </label>
         </div>
+        {laudoSummary && (
+          <div className="p-3.5 rounded-xl bg-surface-secondary/60 border border-medusa-primary/40 text-[12px] text-text-primary whitespace-pre-wrap">
+            {laudoSummary}
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {(profile.exames || []).map((ex) => (
             <div
