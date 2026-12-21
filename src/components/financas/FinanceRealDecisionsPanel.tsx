@@ -75,6 +75,11 @@ export function FinanceRealDecisionsPanel() {
   const [analyzingTelecom, setAnalyzingTelecom] = useState(false);
   const [showTelecomAnalysis, setShowTelecomAnalysis] = useState(false);
   const [aiLiveNote, setAiLiveNote] = useState<string | null>(null);
+  const [pluggyLoading, setPluggyLoading] = useState(false);
+  const [pluggyConnectUrl, setPluggyConnectUrl] = useState<string | null>(null);
+  const [pluggyItemId, setPluggyItemId] = useState('');
+  const [pluggyAccounts, setPluggyAccounts] = useState<Array<{ id: string; name?: string; type?: string; balance?: number; currencyCode?: string }>>([]);
+  const [pluggyStatus, setPluggyStatus] = useState<string | null>(null);
   const speech = useMascotSpeechState();
 
   useEffect(() => {
@@ -124,23 +129,21 @@ export function FinanceRealDecisionsPanel() {
       mood: 'alegre',
     });
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 9000);
     try {
-      const res = await fetch('/api/iahub', {
+      const res = await fetch('/api/ia', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'modulo_acao_ia',
-          modulo: 'financas',
-          acao: 'comparar_tim_claro',
+          provider: 'auto',
           prompt:
-            'Compare TIM Controle vs Claro Controle 2026 no Brasil para Jovem Aprendiz (preço, franquia, fidelidade, WhatsApp ilimitado e portabilidade) e dê uma recomendação direta.',
+            'Compare TIM Controle vs Claro Controle 2026 no Brasil para Jovem Aprendiz (preço, franquia, fidelidade, WhatsApp ilimitado e portabilidade) e dê uma recomendação direta em até 4 linhas.',
         }),
         signal: controller.signal,
       });
       const data = await res.json();
-      if (data?.ok && (data.resposta || data.analise)) {
-        setAiLiveNote(String(data.resposta || data.analise));
+      if (data?.ok && data.text) {
+        setAiLiveNote(String(data.text));
       }
     } catch {
       // Mantém a análise verificada 2026 já exibida sem travar a UI
@@ -148,6 +151,52 @@ export function FinanceRealDecisionsPanel() {
       clearTimeout(timer);
       setAnalyzingTelecom(false);
       playFeedback('success');
+    }
+  };
+
+  const handleOpenPluggyConnect = async () => {
+    setPluggyLoading(true);
+    setPluggyStatus(null);
+    playFeedback('action');
+    try {
+      const res = await fetch('/api/pluggy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pluggyItemId.trim() ? { itemId: pluggyItemId.trim() } : {}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.connectUrl) {
+        setPluggyStatus(data?.error || 'Falha ao gerar token do Open Finance.');
+      } else {
+        setPluggyConnectUrl(data.connectUrl);
+        setPluggyStatus('Widget Open Finance pronto! Clique em "Abrir Pluggy Connect" para autorizar Inter, Nubank ou PicPay.');
+        window.open(data.connectUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch {
+      setPluggyStatus('Erro ao conectar em /api/pluggy.');
+    } finally {
+      setPluggyLoading(false);
+    }
+  };
+
+  const handleSyncPluggyAccounts = async () => {
+    const id = pluggyItemId.trim();
+    if (!id) return;
+    setPluggyLoading(true);
+    setPluggyStatus(null);
+    try {
+      const res = await fetch(`/api/pluggy?itemId=${encodeURIComponent(id)}`);
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setPluggyStatus(data?.error || 'Não foi possível buscar contas deste itemId.');
+      } else {
+        setPluggyAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+        setPluggyStatus(`Sincronizado: ${Array.isArray(data.accounts) ? data.accounts.length : 0} conta(s) encontrada(s).`);
+      }
+    } catch {
+      setPluggyStatus('Erro ao consultar contas na Pluggy.');
+    } finally {
+      setPluggyLoading(false);
     }
   };
 
@@ -412,6 +461,76 @@ export function FinanceRealDecisionsPanel() {
           </div>
         </div>
       )}
+
+      {/* Open Finance (Pluggy) */}
+      <div className="p-4 rounded-xl bg-surface-secondary/45 border border-border/70 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h3 className="text-[13.5px] font-semibold text-text-primary">
+              Open Finance · Inter, Nubank e PicPay (Pluggy)
+            </h3>
+            <p className="text-[11.5px] text-text-secondary">
+              Conecte pelo widget oficial do Banco Central sem compartilhar senha.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleOpenPluggyConnect}
+              disabled={pluggyLoading}
+              className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60"
+            >
+              {pluggyLoading ? 'Gerando...' : 'Conectar Banco (Open Finance)'}
+            </button>
+            {pluggyConnectUrl && (
+              <a
+                href={pluggyConnectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-surface border border-medusa-primary/60 text-[12px] font-semibold text-text-primary"
+              >
+                Abrir Pluggy Connect ↗
+              </a>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            type="text"
+            value={pluggyItemId}
+            onChange={(e) => setPluggyItemId(e.target.value)}
+            placeholder="Cole o itemId após conectar (opcional)"
+            className="flex-1 min-w-[210px] px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
+          />
+          <button
+            type="button"
+            onClick={handleSyncPluggyAccounts}
+            disabled={pluggyLoading || !pluggyItemId.trim()}
+            className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary disabled:opacity-50"
+          >
+            Sincronizar saldos
+          </button>
+        </div>
+
+        {pluggyStatus && <p className="text-[11.5px] text-text-secondary">{pluggyStatus}</p>}
+
+        {pluggyAccounts.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {pluggyAccounts.map((acc) => (
+              <div key={acc.id} className="p-3 rounded-xl bg-surface border border-border/60 text-[12px]">
+                <div className="font-semibold text-text-primary truncate">{acc.name || 'Conta'}</div>
+                <div className="text-[11px] text-text-muted">{acc.type || 'Open Finance'}</div>
+                <div className="font-mono font-semibold text-[#2A7A73] dark:text-medusa-primary mt-1">
+                  {typeof acc.balance === 'number'
+                    ? acc.balance.toLocaleString('pt-BR', { style: 'currency', currency: acc.currencyCode || 'BRL' })
+                    : '—'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

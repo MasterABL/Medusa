@@ -65,12 +65,49 @@ const NOTEBOOKLM_FERIAS = [
 
 const STORAGE_KEY = 'medusa_edu_frentes_v1';
 
+interface YouTubeLesson {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  thumbnail: string;
+  url: string;
+}
+
+const YT_PRESETS = ['Power Query notas fiscais', 'Reforma Tributária IBS CBS', 'ENEM matemática razão', 'Inglês B2 listening'];
+
 export function EducacaoFrentesPanel() {
   const { addExternalItem } = useAgenda();
   const { triggerIslandNotification } = useShell();
 
   const [doneIds, setDoneIds] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [ytQuery, setYtQuery] = useState('Power Query notas fiscais');
+  const [ytResults, setYtResults] = useState<YouTubeLesson[]>([]);
+  const [ytLoading, setYtLoading] = useState(false);
+  const [ytError, setYtError] = useState<string | null>(null);
+
+  const searchYouTube = async (customQuery?: string) => {
+    const q = (customQuery ?? ytQuery).trim();
+    if (!q) return;
+    if (customQuery) setYtQuery(customQuery);
+    setYtLoading(true);
+    setYtError(null);
+    playFeedback('action');
+    try {
+      const res = await fetch(`/api/youtube?q=${encodeURIComponent(q)}&max=4`);
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setYtError(data?.error || 'Não foi possível buscar aulas.');
+        setYtResults([]);
+      } else {
+        setYtResults(Array.isArray(data.items) ? data.items : []);
+      }
+    } catch {
+      setYtError('Falha ao conectar em /api/youtube.');
+    } finally {
+      setYtLoading(false);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -395,6 +432,79 @@ export function EducacaoFrentesPanel() {
                 </a>
               ))}
             </div>
+          </section>
+
+          <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold text-text-primary">
+                Aulas no YouTube
+              </h2>
+              <span className="text-[11px] font-mono text-text-muted">YOUTUBE_API_KEY</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={ytQuery}
+                onChange={(e) => setYtQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') searchYouTube();
+                }}
+                placeholder="Buscar aula ou tema..."
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-medusa-primary"
+              />
+              <button
+                type="button"
+                onClick={() => searchYouTube()}
+                disabled={ytLoading}
+                className="px-3.5 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold shrink-0 disabled:opacity-60"
+              >
+                {ytLoading ? 'Buscando...' : 'Buscar'}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {YT_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => searchYouTube(preset)}
+                  className="px-2.5 py-1 rounded-full bg-surface-secondary/70 border border-border/60 hover:border-medusa-primary/60 text-[11px] text-text-secondary transition-colors"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            {ytError && (
+              <p className="text-[11.5px] text-rose-500">{ytError}</p>
+            )}
+
+            {ytResults.length > 0 && (
+              <div className="space-y-2 pt-1">
+                {ytResults.map((video) => (
+                  <a
+                    key={video.videoId}
+                    href={video.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2.5 rounded-xl bg-surface-secondary/45 border border-border/60 hover:border-medusa-primary/60 flex items-center gap-3 transition-colors"
+                  >
+                    {video.thumbnail && (
+                      <img
+                        src={video.thumbnail}
+                        alt={video.title}
+                        className="w-20 h-12 object-cover rounded-lg shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-semibold text-text-primary line-clamp-1">{video.title}</div>
+                      <div className="text-[11px] text-text-muted truncate">{video.channelTitle}</div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       </div>
