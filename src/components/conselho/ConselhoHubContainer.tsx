@@ -15,6 +15,7 @@ import {
 } from './MascotesIA';
 import { CopoAguaAnimado } from './CopoAguaAnimado';
 import { Modulos360Panel, useModulosSnapshot360 } from './Modulos360Panel';
+import { getSmartActionsForNow } from '@/lib/medusaIntelligence';
 
 type HubTab = 'fluxo' | 'conselho' | 'ferias';
 
@@ -301,7 +302,7 @@ export function ConselhoHubContainer({
 }: {
   externalTab?: HubTab;
 } = {}) {
-  const { setIslandState } = useShell();
+  const { setIslandState, setActiveRoute } = useShell();
   const { items: agendaItems, addExternalItem } = useAgenda();
   const { os } = usePersonalOS();
 
@@ -1074,6 +1075,40 @@ export function ConselhoHubContainer({
                 </div>
               </div>
             )}
+
+            {/* Ações inteligentes geradas em tempo real a partir dos seus dados reais */}
+            <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-text-primary">
+                  O que seus dados pedem agora
+                </h2>
+                <span className="text-[11px] font-mono text-text-muted">Cruzamento automático</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {getSmartActionsForNow({ aguaMl, rainProb: clima?.rainProb }).slice(0, 4).map((act) => (
+                  <div
+                    key={act.id}
+                    className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                      act.priority === 'alta'
+                        ? 'bg-medusa-primary/10 border-medusa-primary/45'
+                        : 'bg-surface-secondary/45 border-border/60'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="text-[13px] font-semibold text-text-primary">{act.title}</div>
+                      <p className="text-[12px] text-text-secondary leading-snug">{act.reason}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveRoute(act.route)}
+                      className="self-start px-3 py-1 rounded-lg bg-surface border border-border/70 hover:border-medusa-primary text-[11.5px] font-medium text-text-primary"
+                    >
+                      {act.actionLabel}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
 
             {/* Linha do Tempo Interativa */}
             <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
+import { getFinanceStrategyAdvice } from '@/lib/medusaIntelligence';
 
 type FinanceSubView = 'resumo' | 'faturas' | 'fixos';
 
@@ -66,6 +67,7 @@ export function FinanceContainer() {
   const janCardsTotal = monthlyTotals[0].total; // 1.607,66
   const essentialFixedTotal = 270 + 150 + 70; // 490
   const allFixedWithoutGym = 270 + 150 + 70 + 100; // 590
+  const strategy = getFinanceStrategyAdvice();
 
   return (
     <main
@@ -148,10 +150,29 @@ export function FinanceContainer() {
                 {brl(292)}
               </div>
               <div className="text-[11.5px] text-text-secondary">
-                + compra prioritária dos óculos
+                + óculos (R$ 600–800) na queda das faturas
               </div>
             </div>
           </div>
+
+          {/* O que o Medusa calcula e recomenda com seus dados reais */}
+          <section className="bg-surface rounded-2xl p-5 border border-medusa-primary/45 shadow-calm space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h2 className="text-[15px] font-semibold text-text-primary">
+                Plano de ação automático para zerar dívidas em 2027
+              </h2>
+              <span className="text-[11.5px] font-mono text-medusa-alert font-semibold">
+                Saída total prevista Jan: {brl(strategy.janTotalOutflow)}
+              </span>
+            </div>
+            <ul className="space-y-1.5 text-[12.5px] text-text-secondary">
+              {strategy.steps.map((step) => (
+                <li key={step} className="leading-relaxed">
+                  {step}
+                </li>
+              ))}
+            </ul>
+          </section>
 
           {/* Curva de Queda das Faturas até Maio */}
           <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4">

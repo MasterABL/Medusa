@@ -197,7 +197,7 @@ export function GuiaMascotCompanion() {
     if (activeRoute === 'financas') {
       return {
         agentId: 'gpt',
-        text: 'Pendências reais abertas: cancelar Smart Fit em 21/12, comparar TIM → Claro com a IA e definir sua meta Reserva 2027.',
+        text: 'Janeiro soma R$ 1.607,66 em cartões + R$ 590 de fixos. Cortando a Smart Fit amanhã e segurando novas parcelas até abril (quando cai para R$ 345), você quita os R$ 292 do seu pai e compra os óculos (R$ 600–800) com folga.',
       };
     }
 
@@ -211,25 +211,21 @@ export function GuiaMascotCompanion() {
     }
 
     if (activeRoute === 'educacao') {
-      const trackDef = TRACK_DEFINITIONS[currentTrack];
-      const disc =
-        trackDef.disciplines?.find((d) => d.code === faculdadeDisciplineCode)?.title ??
-        trackDef.lesson.discipline;
       return {
         agentId: 'gemini',
-        text: `Disciplina ativa: ${disc}. Quinze a vinte minutos leves no NotebookLM mantêm o ritmo nas férias sem pesar.`,
+        text: 'As matérias do 3º semestre de ADM só liberam em 10/01 ao pagar os R$ 270. Nas férias (10h–15h), foque em Power Query, tópicos do ENEM e Inglês A2 para B2.',
         actions: [{ label: 'Abrir NotebookLM', href: 'https://notebooklm.google.com/' }],
       };
     }
 
     if (activeRoute === 'corpo') {
-      const falta = Math.max(0, 3000 - aguaMlToday);
+      const falta = Math.max(0, 2000 - aguaMlToday);
       return {
         agentId: 'zapia',
         text:
           falta > 0
-            ? `Você já bebeu ${aguaMlToday} ml hoje. Faltam ${falta} ml para fechar a meta com calma.`
-            : 'Meta de água de hoje batida. Excelente ritmo!',
+            ? `Para seus 57 kg, sua meta é 2.000 ml. Você já bebeu ${aguaMlToday} ml (faltam ${falta} ml). Lembrete de exames marcado amanhã às 16h.`
+            : 'Meta de 2.000 ml batida hoje! Tente desacelerar antes das 22h30 para melhorar seu sono.',
         actions: falta > 0 ? [{ label: '+250 ml', onClick: addQuickWater }] : undefined,
       };
     }
@@ -250,7 +246,7 @@ export function GuiaMascotCompanion() {
     if (activeRoute === 'espiritual' || activeRoute === 'progresso') {
       return {
         agentId: 'antigravity',
-        text: 'Consistência calma no que importa vale mais do que tentar fazer tudo ao mesmo tempo.',
+        text: 'Seu estudo diário de 15 minutos em Apocalipse já está pronto com versículo, contexto e explicação prática.',
       };
     }
 
