@@ -212,7 +212,7 @@ async function callOpenAICompatible(
         ...(extraHeaders || {}),
       },
       body: JSON.stringify({ model, messages, temperature: 0.55, max_tokens: 1800 }),
-      signal: AbortSignal.timeout(14000),
+      signal: AbortSignal.timeout(10000),
     });
     if (res.ok) {
       const data = await res.json();
@@ -305,7 +305,7 @@ export async function POST(req: NextRequest) {
           const out = await callOpenAICompatible(
             'https://openrouter.ai/api/v1/chat/completions',
             keys.openrouter,
-            ['google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'],
+            ['nvidia/nemotron-3.5-lightning:free', 'openrouter/free', 'google/gemma-4-26b-a4b-it:free'],
             system,
             history,
             prompt,
