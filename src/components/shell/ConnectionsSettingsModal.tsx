@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getSupabaseConfig } from '@/lib/supabaseClient';
 
 interface ConnectionsSettingsModalProps {
@@ -32,7 +33,7 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const rows = [
     { name: 'OpenRouter (IA Grátis)', ok: Boolean(iaStatus.openrouter) },
@@ -41,13 +42,13 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
     { name: 'OpenAI API', ok: Boolean(iaStatus.openai) },
     { name: 'IA-Hub Nuvem (D1 + Gmail + Agenda)', ok: Boolean(iaStatus.iahub_cloud) },
     { name: 'Pluggy Open Finance', ok: pluggyConfigured },
-    { name: 'Supabase Postgres (6 tabelas)', ok: supabase.isConfigured },
+    { name: 'Supabase Postgres (7 tabelas)', ok: supabase.isConfigured },
   ];
 
-  return (
+  return createPortal(
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -91,6 +92,7 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

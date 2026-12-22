@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { TutorMessage, TrackDefinition } from './types';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { playFeedback } from '@/lib/audioFeedback';
+import { speakAsMascot, stopMascotSpeech } from '@/components/conselho/MascotesIA';
 
 interface TutorDrawerProps {
   isOpen: boolean;
@@ -48,13 +49,27 @@ export function TutorDrawer({
     },
   ]);
   const [inputText, setInputText] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<'idle' | 'listening' | 'speaking'>('idle');
   const [transcription, setTranscription] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
-  // Reiniciar mensagem inicial quando a trilha mudar
+  // Restaura histórico salvo da trilha ou inicia saudação
   useEffect(() => {
+    const storageKey = `medusa_tutor_msgs_${trackDef?.id || 'default'}`;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          return;
+        }
+      }
+    } catch {}
     if (trackDef) {
       setMessages([
         {
@@ -66,6 +81,13 @@ export function TutorDrawer({
       ]);
     }
   }, [trackDef?.id, trackDef?.tutorGreeting]);
+
+  useEffect(() => {
+    const storageKey = `medusa_tutor_msgs_${trackDef?.id || 'default'}`;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(messages.slice(-30)));
+    } catch {}
+  }, [messages, trackDef?.id]);
 
   // Auto-scroll ao receber nova mensagem
   useEffect(() => {
@@ -103,94 +125,169 @@ export function TutorDrawer({
     }
   }, [contextQuestion, isOpen, messages]);
 
-  // PROTÓTIPO DE VOZ: Máquina de estados de frontend para validação de UX.
-  // AUDITORIA ANTI-FICÇÃO: Backend Whisper / WebRTC TTS / STT nativo NÃO ESTÁ IMPLEMENTADO.
-  // O ciclo demonstra a contenção de estados e anti-autoescuta (STT pausado durante TTS) via flags de interface.
   const updateVoiceActive = (active: boolean) => {
     setIsVoiceActive(active);
     onVoiceActiveChange?.(active);
   };
 
+  const askRealTutorAI = async (promptText: string, speakReply: boolean) => {
+    setIsSending(true);
+    const isEnglishTrack = trackDef?.id === 'ingles';
+    const recentHistory = messages
+      .slice(-6)
+      .map((m) => `${m.sender === 'user' ? 'Aluno' : 'Tutor'}: ${m.text}`)
+      .join('\n');
+
+    try {
+      const res = await fetch('/api/ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: 'auto',
+          system: isEnglishTrack
+            ? `Você é o Tutor pessoal de Inglês do Abimael (nível atual A2, meta B2). Tema da aula: ${trackDef?.lesson.topic || 'Conversação'}. Responda de forma natural, calorosa e útil, corrigindo suavemente erros e praticando frases curtas em inglês com tradução quando ajudar.`
+            : `Você é o Tutor acadêmico pessoal do Abimael. Disciplina: ${trackDef?.lesson.discipline || 'Estudos'}. Tópico: ${trackDef?.lesson.topic || 'Aula atual'}. Responda de forma clara, didática, direta e sem frases genéricas repetidas.`,
+          context: `Histórico recente:\n${recentHistory}`,
+          prompt: promptText,
+        }),
+      });
+      const data = await res.json();
+      const replyText =
+        data?.ok && data.text
+          ? String(data.text)
+          : 'Não consegui responder agora. Tente novamente em alguns segundos.';
+
+      const tutorReply: TutorMessage = {
+        id: `msg-reply-${Date.now()}`,
+        sender: 'tutor',
+        text: replyText,
+        timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        isVoice: speakReply,
+      };
+      setMessages((prev) => [...prev, tutorReply]);
+      playFeedback('notification');
+
+      if (speakReply || autoSpeak || /ouvir|fala|voz|pron[uú]ncia/i.test(promptText)) {
+        setVoiceStatus('speaking');
+        speakAsMascot('claude', replyText, undefined, 'tutor-drawer');
+        setTimeout(() => {
+          setVoiceStatus('idle');
+          updateVoiceActive(false);
+        }, 1200);
+      }
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-err-${Date.now()}`,
+          sender: 'tutor',
+          text: 'Falha de conexão com /api/ia. Verifique sua internet e tente novamente.',
+          timestamp: 'Agora',
+        },
+      ]);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   const toggleVoiceMode = () => {
     if (isVoiceActive) {
+      recognitionRef.current?.stop();
+      stopMascotSpeech();
       updateVoiceActive(false);
       setVoiceStatus('idle');
       setTranscription('');
       return;
     }
 
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setAutoSpeak((v) => !v);
+      setTranscription('Microfone não suportado neste navegador — modo "Ouvir respostas automaticamente" alternado.');
+      return;
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = trackDef?.id === 'ingles' ? 'en-US' : 'pt-BR';
+    rec.interimResults = false;
+    recognitionRef.current = rec;
     updateVoiceActive(true);
     setVoiceStatus('listening');
-    setTranscription(
-      trackDef?.id === 'ingles'
-        ? 'Ouvindo sua prática de fala...'
-        : 'Ouvindo sua dúvida...'
-    );
+    setTranscription(trackDef?.id === 'ingles' ? 'Ouvindo sua fala (microfone ativo)...' : 'Ouvindo sua pergunta...');
 
-    // Simulação de fala do usuário
-    const listenTimeout = setTimeout(() => {
-      setTranscription(
-        trackDef?.id === 'ingles'
-          ? '"Could you explain the difference between come up with and run out of?"'
-          : '"Poderia detalhar a dedução analítica das equações?"'
-      );
+    rec.onresult = (ev) => {
+      const spoken = ev.results?.[0]?.[0]?.transcript?.trim();
+      if (!spoken) return;
+      setTranscription(`"${spoken}"`);
       setVoiceStatus('speaking');
+      const userMsg: TutorMessage = {
+        id: `msg-voice-${Date.now()}`,
+        sender: 'user',
+        text: spoken,
+        timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        isVoice: true,
+      };
+      setMessages((prev) => [...prev, userMsg]);
+      void askRealTutorAI(spoken, true);
+    };
 
-      // Simulação de resposta sintetizada
-      const speakTimeout = setTimeout(() => {
-        const simulatedVoiceResponse: TutorMessage = {
-          id: `voice-msg-${Date.now()}`,
-          sender: 'tutor',
-          text:
-            trackDef?.id === 'ingles'
-              ? 'Ótima pergunta! "Come up with" significa propor ou elaborar uma ideia ou solução, enquanto "run out of" significa ficar sem algo, como tempo ou café.'
-              : 'Com certeza! Analisando a conservação de energia e as condições de contorno, a frequência permanece invariante enquanto a velocidade varia com o meio.',
-          timestamp: 'Agora',
-          isVoice: true,
-        };
-        setMessages((prev) => [...prev, simulatedVoiceResponse]);
+    rec.onerror = () => {
+      setVoiceStatus('idle');
+      updateVoiceActive(false);
+      setTranscription('Não consegui captar o áudio. Verifique a permissão do microfone.');
+    };
+
+    rec.onend = () => {
+      if (voiceStatus === 'listening') {
         setVoiceStatus('idle');
-        setTranscription('');
         updateVoiceActive(false);
-      }, 2600);
+      }
+    };
 
-      return () => clearTimeout(speakTimeout);
-    }, 2200);
-
-    return () => clearTimeout(listenTimeout);
+    try {
+      rec.start();
+    } catch {
+      updateVoiceActive(false);
+      setVoiceStatus('idle');
+    }
   };
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim()) return;
+    const text = inputText.trim();
+    if (!text || isSending) return;
 
     const userMsg: TutorMessage = {
       id: `msg-${Date.now()}`,
       sender: 'user',
-      text: inputText.trim(),
-      timestamp: 'Agora',
+      text,
+      timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
 
     setMessages((prev) => [...prev, userMsg]);
     setInputText('');
-
-    // Resposta contextual simulada
-    setTimeout(() => {
-      const tutorReply: TutorMessage = {
-        id: `msg-reply-${Date.now()}`,
-        sender: 'tutor',
-        text:
-          trackDef?.id === 'ingles'
-            ? `Essa é uma dúvida bem comum na fala do dia a dia. Prestar atenção ao turn-taking (a alternância natural entre falantes) e usar conectores vai deixar sua fala bem mais fluente.`
-            : `Excelente colocação sobre ${trackDef?.lesson.topic || 'o tema'}. A compreensão analítica desse ponto é fundamental para garantir o domínio conceitual completo.`,
-        timestamp: 'Agora',
-      };
-      setMessages((prev) => [...prev, tutorReply]);
-      // Round 5 §10: a resposta do Tutor chega sem o usuário pedir NAQUELE instante (ele já
-      // mandou a pergunta e pode estar olhando outra coisa) — é exatamente o caso de uso de
-      // "notification", diferente de uma ação que o próprio clique já confirma visualmente.
-      playFeedback('notification');
-    }, 900);
+    void askRealTutorAI(text, autoSpeak);
   };
 
   // Round 5 §24: o overlay do Tutor (fora do Modo Dividido de Inglês) não tinha Esc nem
@@ -321,12 +418,30 @@ export function TutorDrawer({
             >
               {msg.text}
             </div>
-            <span className="text-[10px] font-mono text-text-muted mt-1 px-1">
-              {msg.sender === 'user' ? 'Você' : 'Tutor'} · {msg.timestamp}
-              {msg.isVoice ? ' (Voz)' : ''}
-            </span>
+            <div className="flex items-center gap-2 mt-1 px-1">
+              <span className="text-[10px] font-mono text-text-muted">
+                {msg.sender === 'user' ? 'Você' : 'Tutor'} · {msg.timestamp}
+                {msg.isVoice ? ' (Voz)' : ''}
+              </span>
+              {msg.sender === 'tutor' && (
+                <button
+                  type="button"
+                  onClick={() => speakAsMascot('claude', msg.text, undefined, 'tutor-drawer')}
+                  className="text-[10px] text-medusa-primary hover:underline flex items-center gap-0.5"
+                >
+                  <span className="material-symbols-outlined text-[12px]">volume_up</span>
+                  <span>Ouvir</span>
+                </button>
+              )}
+            </div>
           </div>
         ))}
+        {isSending && (
+          <div className="text-[12px] text-text-muted flex items-center gap-2 px-1">
+            <span className="w-3.5 h-3.5 rounded-full border-2 border-medusa-primary border-t-transparent animate-spin" />
+            <span>Tutor pensando...</span>
+          </div>
+        )}
         <div ref={messagesEndRef} />
       </div>
 

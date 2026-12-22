@@ -33,6 +33,15 @@ export interface LiveVariableExpense {
   date: string;
 }
 
+export interface LiveStudyTimelineItem {
+  id: string;
+  slot: string;
+  title: string;
+  track: string;
+  done: boolean;
+  updatedAt?: string;
+}
+
 export interface MedusaLiveProfile {
   saldoAtual: number;
   salarioMensal?: number;
@@ -50,6 +59,7 @@ export interface MedusaLiveProfile {
   fixos: LiveFixedBill[];
   gastosVariaveis?: LiveVariableExpense[];
   pluggyItemIds?: string[];
+  studyTimeline?: LiveStudyTimelineItem[];
   exames: LiveMedicalExam[];
   updatedAt?: string;
 }

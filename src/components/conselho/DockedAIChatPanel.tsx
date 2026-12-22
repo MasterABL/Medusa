@@ -44,8 +44,25 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
   const [input, setInput] = useState(initialPrompt || '');
   const [loading, setLoading] = useState(false);
   const [attachment, setAttachment] = useState<{ name: string; mimeType: string; base64: string } | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('medusa_docked_chat_history_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return [];
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (messages.length === 0) return;
+    try {
+      localStorage.setItem('medusa_docked_chat_history_v1', JSON.stringify(messages.slice(-40)));
+    } catch {}
+  }, [messages]);
 
   const gastosVariaveisTotal = (profile.gastosVariaveis || []).reduce((acc, g) => acc + g.amount, 0);
 
@@ -117,7 +134,7 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
     if (e) e.preventDefault();
     const promptText =
       input.trim() ||
-      (attachment ? `Analise o arquivo anexo (${attachment.name}) e extraia os valores, datas e ações práticas.` : '');
+      (attachment ? `Leia e resuma os pontos principais do arquivo anexo (${attachment.name}).` : '');
     if (!promptText || loading) return;
 
     reactToText(promptText);
@@ -133,13 +150,16 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
     setLoading(true);
 
     try {
+      const studySummary = Array.isArray(profile.studyTimeline) && profile.studyTimeline.length > 0
+        ? ` Estudos hoje: ${profile.studyTimeline.filter((s) => s.done).length}/${profile.studyTimeline.length} concluídos (${profile.studyTimeline.filter((s) => !s.done).map((s) => s.title).slice(0, 3).join(', ') || 'tudo concluído'}).`
+        : '';
       const res = await fetch('/api/ia', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider,
           prompt: promptText,
-          context: `Aba atual: ${activeRoute}. Saldo atual: R$ ${profile.saldoAtual.toFixed(2)}. Salário: R$ ${(profile.salarioMensal ?? 1518).toFixed(2)}. Faturas Jan: R$ ${janCardsOpen.toFixed(2)}. Fixos ativos: R$ ${activeFixedTotal.toFixed(2)}. Variáveis: R$ ${gastosVariaveisTotal.toFixed(2)}. Meta água: ${metaAguaMl} ml.`,
+          context: `Aba atual: ${activeRoute}. Saldo atual: R$ ${profile.saldoAtual.toFixed(2)}. Salário: R$ ${(profile.salarioMensal ?? 1518).toFixed(2)}. Faturas Jan: R$ ${janCardsOpen.toFixed(2)}. Fixos ativos: R$ ${activeFixedTotal.toFixed(2)}. Variáveis: R$ ${gastosVariaveisTotal.toFixed(2)}. Meta água: ${metaAguaMl} ml.${studySummary}`,
           ...(currentAtt ? { attachments: [currentAtt] } : {}),
         }),
       });
