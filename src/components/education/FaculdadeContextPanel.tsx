@@ -186,10 +186,10 @@ export function FaculdadeContextPanel() {
       </div>
       <p className="text-[11px] text-text-secondary -mt-4">{selected.dateRange}</p>
 
-      {/* 2. PRÓXIMA AÇÃO — protagonista do painel: glass + hover (ver Refinamento Visual §3/§6.3) */}
+      {/* 2. PRÓXIMA AÇÃO — disponível para TODAS as disciplinas */}
       {nextAction && (
         <ContextPanelSection label="Próxima Ação">
-          {isPrimaryDiscipline && requestStartStudy ? (
+          {requestStartStudy ? (
             <button
               type="button"
               id="panel-next-action-faculdade"
@@ -200,7 +200,7 @@ export function FaculdadeContextPanel() {
               <p className="text-[11px] text-text-secondary">{selected.focusDuration} · {nextAction.code}</p>
               <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#18534B] dark:text-[#71DBD2]">
                 <span className="material-symbols-outlined text-[14px]">play_circle</span>
-                Continuar sessão
+                Iniciar sessão
               </span>
             </button>
           ) : (
@@ -210,9 +210,6 @@ export function FaculdadeContextPanel() {
             >
               <h4 className="text-[13px] font-semibold text-text-primary leading-snug">{nextAction.title}</h4>
               <p className="text-[11px] text-text-secondary">{selected.focusDuration} · {nextAction.code}</p>
-              <p className="text-[10px] font-mono text-text-muted italic mt-1">
-                Sessão de estudo ainda não disponível para esta disciplina.
-              </p>
             </div>
           )}
         </ContextPanelSection>

@@ -11,6 +11,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { AnimatedIcon } from '@/components/ui/AnimatedIcon';
 import { LearningStorageService } from '@/foundation/persistence/learningStorage';
 import { openDockedAIChat } from '@/lib/aiPanelBus';
+import { getRealModuleLesson } from './admRealLessons';
 
 interface RealYouTubeLesson {
   videoId: string;
@@ -22,6 +23,7 @@ interface RealYouTubeLesson {
 
 interface StudyModeViewProps {
   trackDef: TrackDefinition;
+  activeModuleId?: string | null;
   onCompleteLesson: () => void;
   onOpenTutor: (timestamp: number) => void;
   notes: StudyNote[];
@@ -33,6 +35,7 @@ interface StudyModeViewProps {
 
 export function StudyModeView({
   trackDef,
+  activeModuleId,
   onCompleteLesson,
   onOpenTutor,
   notes,
@@ -42,6 +45,7 @@ export function StudyModeView({
   initialViewMode = 'aula-resumo',
 }: StudyModeViewProps) {
   const { lesson, summaryPoints: initialSummaryPoints } = trackDef;
+  const realModule = getRealModuleLesson(activeModuleId);
   const isIngles = trackDef.id === 'ingles';
   const accent = getTrackAccent(trackDef.id);
   const { openCronogramaOverlay } = useEducationPanel();
@@ -60,9 +64,11 @@ export function StudyModeView({
     let alive = true;
     setYtLoading(true);
     const langParam = isIngles ? 'en' : 'pt';
-    const q = isIngles
-      ? `${lesson.topic} English B2 lesson`
-      : `${lesson.discipline} ${lesson.topic} aula`;
+    const q = realModule?.youtubeQuery
+      ? realModule.youtubeQuery
+      : isIngles
+        ? `${lesson.topic} English B2 lesson`
+        : `${lesson.discipline} ${lesson.topic} aula`;
     fetch(`/api/youtube?q=${encodeURIComponent(q)}&lang=${langParam}&duration=medium&years=3&max=4`)
       .then((r) => r.json())
       .then((d) => {
@@ -80,7 +86,7 @@ export function StudyModeView({
     return () => {
       alive = false;
     };
-  }, [lesson.discipline, lesson.topic, isIngles]);
+  }, [lesson.discipline, lesson.topic, isIngles, realModule?.youtubeQuery]);
 
   // Registro real da sessão de foco
   const wasRunningRef = React.useRef(isTimerRunning);
@@ -292,38 +298,40 @@ export function StudyModeView({
             ))}
           </div>
 
-          {/* Cronômetro de foco opcional (começa pausado em 00:00) + Marcar ponto */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => {
-                playFeedback('toggle');
-                setIsTimerRunning((v) => !v);
-              }}
-              className={`px-3 py-1.5 rounded-xl border text-[11.5px] font-mono flex items-center gap-1.5 transition-colors duration-150 ${
-                isTimerRunning
-                  ? 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary font-semibold'
-                  : 'bg-surface border-border/70 text-text-secondary hover:text-text-primary'
-              }`}
-              title={isTimerRunning ? 'Pausar cronômetro de foco' : 'Iniciar cronômetro de foco'}
-            >
-              <span className="material-symbols-outlined text-[15px] text-medusa-primary">
-                {isTimerRunning ? 'pause_circle' : 'play_circle'}
-              </span>
-              <span className="tabular-nums">{formatTime(elapsedSeconds)}</span>
-            </button>
+          {/* Cronômetro e Marcar ponto só fazem sentido quando há vídeo visível (ocultos no modo escrito Resumo!) */}
+          {!isResumoFocusMode && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  playFeedback('toggle');
+                  setIsTimerRunning((v) => !v);
+                }}
+                className={`px-3 py-1.5 rounded-xl border text-[11.5px] font-mono flex items-center gap-1.5 transition-colors duration-150 ${
+                  isTimerRunning
+                    ? 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary font-semibold'
+                    : 'bg-surface border-border/70 text-text-secondary hover:text-text-primary'
+                }`}
+                title={isTimerRunning ? 'Pausar cronômetro de foco' : 'Iniciar cronômetro de foco'}
+              >
+                <span className="material-symbols-outlined text-[15px] text-medusa-primary">
+                  {isTimerRunning ? 'pause_circle' : 'play_circle'}
+                </span>
+                <span className="tabular-nums">{formatTime(elapsedSeconds)}</span>
+              </button>
 
-            <button
-              type="button"
-              id="btn-bookmark-point"
-              onClick={handleBookmarkCurrentPoint}
-              className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 hover:border-medusa-primary/50 text-[11.5px] font-medium text-text-secondary hover:text-text-primary flex items-center gap-1.5 transition-colors duration-150"
-              title="Salvar ponto para revisão futura"
-            >
-              <AnimatedIcon name="bookmark" size={14} className="text-medusa-primary" />
-              <span>Marcar ponto</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                id="btn-bookmark-point"
+                onClick={handleBookmarkCurrentPoint}
+                className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 hover:border-medusa-primary/50 text-[11.5px] font-medium text-text-secondary hover:text-text-primary flex items-center gap-1.5 transition-colors duration-150"
+                title="Salvar ponto silenciosamente para a IA usar na revisão"
+              >
+                <AnimatedIcon name="bookmark" size={14} className="text-medusa-primary" />
+                <span>Marcar ponto</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Feedback temporário de Nota / Ponto salvo */}
@@ -469,7 +477,11 @@ export function StudyModeView({
             } ${isAulaFocusMode ? 'hidden' : 'opacity-100 min-h-[460px]'}`}
           >
             {isResumoFocusMode ? (
-              <LessonWrittenContent trackDef={trackDef} onAskTutor={() => onOpenTutor(elapsedSeconds)} />
+              <LessonWrittenContent
+                trackDef={trackDef}
+                activeModuleId={activeModuleId}
+                onAskTutor={() => onOpenTutor(elapsedSeconds)}
+              />
             ) : (
               <>
                 <div className="flex items-center border-b border-border/70 bg-surface-secondary/40 p-1.5 gap-1">

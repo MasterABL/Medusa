@@ -125,7 +125,7 @@ export function AudioSettingsWidget() {
               }`}
             >
               <span
-                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
+                className={`absolute left-0 top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
                   prefs.enabled ? 'translate-x-[18px]' : 'translate-x-0.5'
                 }`}
               />
@@ -173,8 +173,8 @@ export function AudioSettingsWidget() {
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                        active ? 'translate-x-[15px]' : 'translate-x-0.5'
+                      className={`absolute left-0 top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                        active ? 'translate-x-[16px]' : 'translate-x-0.5'
                       }`}
                     />
                   </span>

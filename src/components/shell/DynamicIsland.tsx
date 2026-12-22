@@ -8,27 +8,41 @@ import { usePersonalOS } from '@/context/PersonalOSContext';
 import { routeIslandDefault } from '@/lib/islandDefaults';
 
 export function DynamicIsland() {
-  const { islandState, isQuiet, setIslandState, breakpoint, isVoiceActive, setVoiceActive, islandNotification, activeRoute } = useShell();
-  const baseFixture = ISLAND_FIXTURES[islandState] || ISLAND_FIXTURES.active;
+  const {
+    islandState,
+    isQuiet,
+    setIslandState,
+    breakpoint,
+    isVoiceActive,
+    setVoiceActive,
+    islandNotification,
+    islandActivity,
+    activeRoute,
+  } = useShell();
+  const effectiveNotif = islandNotification || islandActivity;
+  const effectiveState = effectiveNotif?.state || islandState;
+  const baseFixture = ISLAND_FIXTURES[effectiveState] || ISLAND_FIXTURES.active;
   const { os, version } = usePersonalOS();
 
-  // Contexto dinâmico por domínio quando não há notificação transitória prioritária
+  // Contexto dinâmico por domínio quando não há notificação/atividade prioritária
   const domainDefaultFixture = React.useMemo(() => {
-    if (islandState !== 'active') return baseFixture;
+    if (effectiveState !== 'active') return baseFixture;
     return routeIslandDefault(baseFixture, activeRoute, os);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [islandState, activeRoute, baseFixture, os, version]);
+  }, [effectiveState, activeRoute, baseFixture, os, version]);
 
-  const fixture = islandNotification ? {
-    ...domainDefaultFixture,
-    tag: islandNotification.title || islandNotification.tag || domainDefaultFixture.tag,
-    desc: islandNotification.desc || islandNotification.description || domainDefaultFixture.desc,
-    timerBadge: islandNotification.badge || domainDefaultFixture.timerBadge,
-  } : domainDefaultFixture;
+  const fixture = effectiveNotif
+    ? {
+        ...domainDefaultFixture,
+        tag: effectiveNotif.title || effectiveNotif.tag || domainDefaultFixture.tag,
+        desc: effectiveNotif.desc || effectiveNotif.description || '',
+        timerBadge: effectiveNotif.badge || domainDefaultFixture.timerBadge,
+      }
+    : domainDefaultFixture;
 
-  const isExpanded = islandState !== 'collapsed';
-  const isFocusMode = islandState === 'focus';
-  const isCollapsed = islandState === 'collapsed';
+  const isExpanded = effectiveState !== 'collapsed';
+  const isFocusMode = effectiveState === 'focus' && !effectiveNotif;
+  const isCollapsed = effectiveState === 'collapsed' && !effectiveNotif;
   const isMobile = breakpoint === 'mobile';
 
   // Deduplicação de áudio de transição de estado (Round Human Visual Gate 2 §12/§13)
@@ -180,6 +194,8 @@ export function DynamicIsland() {
         onClick={() => {
           if (isVoiceActive) {
             setVoiceActive(false);
+          } else if (effectiveNotif?.onAction) {
+            effectiveNotif.onAction();
           } else if (isCollapsed) {
             setIslandState('active');
           }
@@ -249,23 +265,23 @@ export function DynamicIsland() {
           }`}
         />
 
-        {/* Inline Actions (em telas desktop/tablet) ou Ação de Lembrete Proativo */}
+        {/* Inline Actions (em telas desktop/tablet) ou Ação de Lembrete/Atividade Reativa */}
         <div
           id="island-actions-group"
           className={`island-collapsible flex items-center gap-1.5 flex-shrink-0 overflow-hidden ${
-            showActions || islandNotification?.actionLabel ? 'island-item-in max-w-[240px]' : 'island-item-out max-w-0 pointer-events-none'
+            showActions || effectiveNotif?.actionLabel ? 'island-item-in max-w-[240px]' : 'island-item-out max-w-0 pointer-events-none'
           }`}
         >
-          {islandNotification?.actionLabel ? (
+          {effectiveNotif?.actionLabel ? (
             <button
               type="button"
               className="btn-interactive px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#18534B] text-[#71DBD2] dark:bg-[#71DBD2] dark:text-[#0D1F1A] hover:opacity-90 transition-all flex items-center gap-1 shadow-sm flex-shrink-0"
               onClick={(e) => {
                 e.stopPropagation();
-                islandNotification.onAction?.();
+                effectiveNotif.onAction?.();
               }}
             >
-              <span>{islandNotification.actionLabel}</span>
+              <span>{effectiveNotif.actionLabel}</span>
               <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
             </button>
           ) : (

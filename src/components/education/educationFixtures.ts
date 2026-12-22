@@ -17,43 +17,43 @@
 
 import { StudyTrack, TrackDefinition, TrackModuleItem } from './types';
 
-// Conteúdo real de Administração da Produção e Operações (ADM-PROD · Cruzeiro do Sul Virtual)
+// Conteúdo real de Administração da Produção e Operações (4 PDFs reais — Profa. Giovana Gavioli / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_PROD_MODULES: TrackModuleItem[] = [
   {
     id: 'fac-mod-1',
     code: 'ADM-PROD-U1',
-    title: 'Unidade I · Sistemas Produtivos, Transformação e Estratégia de Operações',
+    title: 'Unidade I · Evolução da Produção (Artesão → Massa → Enxuta)',
     status: 'completed',
     score: '9.2',
-    date: 'Revisado · Drive',
-    duration: 'Unidade I PDF',
+    date: 'PDF Real · 20 pág.',
+    duration: '30 min',
   },
   {
     id: 'fac-mod-2',
     code: 'ADM-PROD-U2',
-    title: 'Unidade II · Capacidade Produtiva, Arranjo Físico (Layout) e Gargalos',
+    title: 'Unidade II · Processo Produtivo, Os 4 Vs e Objetivos de Desempenho',
     status: 'completed',
     score: '8.8',
-    date: 'Revisado · Drive',
-    duration: 'Unidade II PDF',
+    date: 'PDF Real · 24 pág.',
+    duration: '35 min',
   },
   {
     id: 'fac-mod-3',
     code: 'ADM-PROD-U3',
-    title: 'Unidade III · Planejamento e Controle da Produção (PCP), Takt Time e MRP',
+    title: 'Unidade III · Projetos Produtivos, Tipos de Layout e Localização',
     status: 'in_progress',
     score: 'Pendente',
-    date: 'Férias · Sessão Recomendada',
-    duration: '35 min programados',
+    date: 'PDF Real · 22 pág.',
+    duration: '35 min',
   },
   {
     id: 'fac-mod-4',
     code: 'ADM-PROD-U4',
-    title: 'Unidade IV · Gestão da Qualidade (PDCA, 5S), Lean Manufacturing e Just-in-Time',
-    status: 'locked',
-    score: 'Próxima',
-    date: 'Próxima etapa da trilha',
-    duration: '40 min estimados',
+    title: 'Unidade IV · PPCP, Demanda e Cálculo Prático do MRP',
+    status: 'in_progress',
+    score: 'Disponível',
+    date: 'PDF Real · 24 pág.',
+    duration: '35 min',
   },
 ];
 

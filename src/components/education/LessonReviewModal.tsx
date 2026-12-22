@@ -4,8 +4,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useMedusaChat } from '@/context/MedusaChatContext';
+import { useShell } from '@/context/ShellContext';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { TRACK_DEFINITIONS } from './educationFixtures';
+import { getRealModuleLesson } from './admRealLessons';
+import { markModuleDeadlineDone } from './studyDeadlines';
 import { playFeedback } from '@/lib/audioFeedback';
 
 const REVISION_STORAGE_KEY = 'medusa_revisions_completed_v1';
@@ -20,31 +23,32 @@ interface SavedRevisionRecord {
 }
 
 /**
- * Revisão Interativa Real (sem vídeo):
- * - Resumo direto + exemplo prático + pontos marcados na aula
- * - Flashcards interativos (virar + marcar "Domino" / "Reforçar")
- * - Quiz prático com feedback imediato e pontuação salva no histórico
- * - Conexão direta com a Medusa IA para aprofundar os pontos marcados
+ * Experiência de Revisão em Tela Cheia (~30 min: 15 min Guia + Flashcards / 15 min Exercícios):
+ * - Ocupa a tela inteira (igual ao Modo Aula, nunca uma janelinha apertada!)
+ * - Puxa o conteúdo real exato do módulo clicado (PDFs reais da Cruzeiro do Sul)
+ * - NÃO mostra lista de pontos marcados na tela: envia esses pontos SILENCIOSAMENTE para a Medusa IA
+ * - Marca o prazo da revisão como concluído ao finalizar e reage na Dynamic Island!
  */
 export function LessonReviewModal() {
   const { reviewModalItem, closeReviewModal, currentTrack } = useEducationPanel();
   const { openChat } = useMedusaChat();
+  const { triggerIslandNotification } = useShell();
   useEscapeKey(Boolean(reviewModalItem), closeReviewModal);
 
-  const [tab, setTab] = useState<'resumo' | 'flashcards' | 'quiz'>('resumo');
+  const [stage, setStage] = useState<'guia' | 'exercicios'>('guia');
   const [cardIndex, setCardIndex] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
   const [cardRatings, setCardRatings] = useState<Record<number, 'good' | 'reinforce'>>({});
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
   const [savedRevision, setSavedRevision] = useState<SavedRevisionRecord | null>(null);
-  const [savedBookmarks, setSavedBookmarks] = useState<string[]>([]);
+  const [silentBookmarks, setSilentBookmarks] = useState<string[]>([]);
 
   const trackDef = TRACK_DEFINITIONS[currentTrack];
+  const realModule = getRealModuleLesson(reviewModalItem?.id);
 
-  // Reset de estado sempre que abrir outro item de revisão
   useEffect(() => {
     if (!reviewModalItem) return;
-    setTab('resumo');
+    setStage('guia');
     setCardIndex(0);
     setCardFlipped(false);
     setCardRatings({});
@@ -60,34 +64,46 @@ export function LessonReviewModal() {
         setSavedRevision(null);
       }
 
+      // Pontos marcados na aula são lidos SILENCIOSAMENTE apenas como insumo para a Medusa IA
       const bmRaw = localStorage.getItem('medusa_study_bookmarks_v1');
       if (bmRaw) {
         const bmList = JSON.parse(bmRaw) as Array<{ label?: string }>;
-        setSavedBookmarks(
+        setSilentBookmarks(
           Array.isArray(bmList)
             ? bmList
                 .map((b) => b.label)
                 .filter((x): x is string => Boolean(x))
-                .slice(0, 4)
+                .slice(0, 6)
             : [],
         );
       }
     } catch {}
   }, [reviewModalItem]);
 
+  const summaryPoints = useMemo(
+    () => (realModule ? realModule.summaryPoints : trackDef.summaryPoints),
+    [realModule, trackDef.summaryPoints],
+  );
+
+  const writtenBlocks = useMemo(
+    () => (realModule ? realModule.writtenLesson.blocks : trackDef.writtenLesson?.blocks || []),
+    [realModule, trackDef.writtenLesson],
+  );
+
   const flashcards = useMemo(() => {
-    const fromSummary = trackDef.summaryPoints.map((p) => ({
-      front: p.title,
-      back: p.text,
-    }));
+    if (realModule && realModule.flashcards.length > 0) return realModule.flashcards;
+    const fromSummary = trackDef.summaryPoints.map((p) => ({ front: p.title, back: p.text }));
     const fromVocab = (trackDef.vocabulary || []).slice(0, 3).map((v) => ({
       front: `${v.term} — o que significa e como usar?`,
       back: `${v.translation}. Exemplo: "${v.example}"`,
     }));
     return fromVocab.length > 0 ? [...fromSummary, ...fromVocab] : fromSummary;
-  }, [trackDef]);
+  }, [realModule, trackDef]);
 
-  const quizQuestions = useMemo(() => trackDef.exerciseQuestions.slice(0, 4), [trackDef]);
+  const quizQuestions = useMemo(
+    () => (realModule ? realModule.exercises : trackDef.exerciseQuestions),
+    [realModule, trackDef.exerciseQuestions],
+  );
 
   const answeredCount = Object.keys(quizAnswers).length;
   const correctCount = quizQuestions.filter((q) => quizAnswers[q.id] === q.correctOptionId).length;
@@ -109,37 +125,47 @@ export function LessonReviewModal() {
       reviewedAt: new Date().toLocaleDateString('pt-BR'),
     };
     setSavedRevision(record);
+    markModuleDeadlineDone(reviewModalItem.id);
+    playFeedback('completion');
+    triggerIslandNotification({
+      title: 'Revisão concluída',
+      desc: `${reviewModalItem.title.slice(0, 34)} · ${correctCount}/${quizQuestions.length}`,
+      badge: `${Math.round((correctCount / quizQuestions.length) * 100)}%`,
+      state: 'success',
+      durationMs: 5500,
+    });
     try {
       const raw = localStorage.getItem(REVISION_STORAGE_KEY);
       const prev: SavedRevisionRecord[] = raw ? JSON.parse(raw) : [];
       const next = [record, ...prev.filter((r) => r.itemId !== record.itemId)].slice(0, 30);
       localStorage.setItem(REVISION_STORAGE_KEY, JSON.stringify(next));
     } catch {}
-  }, [quizFinished, reviewModalItem, correctCount, quizQuestions.length, cardRatings, flashcards]);
+  }, [quizFinished, reviewModalItem, correctCount, quizQuestions.length, cardRatings, flashcards, triggerIslandNotification]);
 
   if (!reviewModalItem || typeof document === 'undefined') return null;
 
   const activeCard = flashcards[cardIndex];
-  const exampleBlock = trackDef.writtenLesson?.blocks.find(
-    (b) => b.type === 'example' || b.type === 'application',
-  );
-  const formulaBlock = trackDef.writtenLesson?.blocks.find((b) => b.type === 'formula');
+  const silentBookmarkContext =
+    silentBookmarks.length > 0
+      ? `Pontos marcados pelo aluno anteriormente nas aulas (use internamente para direcionar exemplos/questões, sem listar mecanicamente): ${silentBookmarks.join(' | ')}`
+      : undefined;
 
-  const handleOpenInAI = () => {
+  const handleAskAIQuestions = () => {
     const toReinforce = Object.entries(cardRatings)
       .filter(([, r]) => r === 'reinforce')
       .map(([idx]) => flashcards[Number(idx)]?.front)
       .filter(Boolean);
-    const missedQuestions = quizQuestions
+    const missed = quizQuestions
       .filter((q) => quizAnswers[q.id] && quizAnswers[q.id] !== q.correctOptionId)
       .map((q) => q.topic);
 
     closeReviewModal();
     openChat({
-      prompt: `Quero revisar "${reviewModalItem.title}" (${reviewModalItem.subtitle}) com foco prático.${
-        toReinforce.length > 0 ? `\nFlashcards que marquei para reforçar: ${toReinforce.join('; ')}.` : ''
-      }${missedQuestions.length > 0 ? `\nTópicos que errei no quiz agora: ${missedQuestions.join('; ')}.` : ''}\nMe passe 2 exemplos rápidos aplicados ao dia a dia e 2 perguntas novas para eu testar.`,
+      prompt: `Crie 3 questões inéditas estilo prova A1/A2 sobre "${reviewModalItem.title}" em linguagem clara, com gabarito comentado no final.${
+        toReinforce.length > 0 ? `\nFoque nos flashcards que marquei para reforçar: ${toReinforce.join('; ')}.` : ''
+      }${missed.length > 0 ? `\nReforce estes temas em que errei no quiz: ${missed.join('; ')}.` : ''}`,
       autoSend: true,
+      extraContext: silentBookmarkContext,
     });
   };
 
@@ -148,253 +174,322 @@ export function LessonReviewModal() {
       id="lesson-review-modal-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Revisão interativa da aula"
-      className="modal-backdrop-enter fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-5 bg-black/55 backdrop-blur-sm"
-      onClick={closeReviewModal}
+      aria-label="Revisão completa em tela cheia"
+      className="fixed inset-0 z-[80] bg-background text-text-primary flex flex-col overflow-hidden animate-in fade-in duration-150"
     >
-      <div
-        id="lesson-review-modal"
-        onClick={(e) => e.stopPropagation()}
-        className="modal-pop-enter w-full max-w-2xl max-h-[88vh] bg-surface rounded-2xl border border-border/80 shadow-island flex flex-col overflow-hidden"
-      >
-        {/* Cabeçalho */}
-        <div className="p-5 pb-3.5 border-b border-border/60 flex items-start justify-between gap-3 shrink-0">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-medusa-primary/20 border border-medusa-primary/40 flex items-center justify-center text-[#18534B] dark:text-[#71DBD2] flex-shrink-0">
-              <span className="material-symbols-outlined text-[19px]">bolt</span>
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
-                  Revisão Rápida · {reviewModalItem.subtitle}
+      {/* Topo Fixo Full-Screen */}
+      <header className="border-b border-border/70 bg-surface/95 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-9 h-9 rounded-xl bg-medusa-primary/20 border border-medusa-primary/40 flex items-center justify-center text-[#18534B] dark:text-[#71DBD2] shrink-0">
+            <span className="material-symbols-outlined text-[20px]">bolt</span>
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10.5px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
+                Sessão de Revisão (~30 min) · {reviewModalItem.subtitle}
+              </span>
+              {savedRevision && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-medusa-support/15 text-[#1B502C] dark:text-medusa-support border border-medusa-support/35">
+                  Último resultado: {savedRevision.score}/{savedRevision.total} ({savedRevision.reviewedAt})
                 </span>
-                {savedRevision && (
-                  <span className="text-[10px] font-mono px-2 py-0.2 rounded-full bg-medusa-support/15 text-[#1B502C] dark:text-medusa-support border border-medusa-support/35">
-                    Último quiz: {savedRevision.score}/{savedRevision.total} ({savedRevision.reviewedAt})
-                  </span>
-                )}
-              </div>
-              <h3 className="text-[16px] font-bold text-text-primary tracking-tight leading-snug mt-0.5">
-                {reviewModalItem.title}
-              </h3>
+              )}
             </div>
+            <h1 className="text-[16px] sm:text-[18px] font-bold text-text-primary tracking-tight truncate">
+              {reviewModalItem.title}
+            </h1>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleAskAIQuestions}
+            className="hidden sm:flex px-3.5 py-1.5 rounded-full bg-medusa-primary/15 border border-medusa-primary/45 text-[12px] font-semibold text-text-primary hover:bg-medusa-primary/25 items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[15px] text-medusa-primary">auto_awesome</span>
+            <span>+3 questões com IA</span>
+          </button>
           <button
             type="button"
             id="btn-close-review-modal"
             onClick={closeReviewModal}
-            aria-label="Fechar"
-            className="btn-interactive p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-secondary flex-shrink-0"
+            className="px-3.5 py-1.5 rounded-full bg-surface-secondary border border-border/70 hover:border-border text-[12px] font-medium text-text-secondary hover:text-text-primary flex items-center gap-1"
           >
-            <span className="material-symbols-outlined text-[18px]">close</span>
+            <span className="material-symbols-outlined text-[16px]">close</span>
+            <span>Sair</span>
           </button>
         </div>
+      </header>
 
-        {/* Navegação da Revisão (3 abas diretas, sem vídeo) */}
-        <div className="px-5 pt-3 pb-2 shrink-0">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-surface-secondary/70 border border-border/60">
-            {(
-              [
-                { id: 'resumo', label: 'Resumo & Exemplo', icon: 'auto_stories' },
-                { id: 'flashcards', label: `Flashcards (${flashcards.length})`, icon: 'style' },
-                { id: 'quiz', label: `Quiz (${answeredCount}/${quizQuestions.length})`, icon: 'quiz' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  playFeedback('navigation');
-                  setTab(t.id);
-                }}
-                className={`py-1.5 px-2 rounded-lg text-[12px] font-medium transition-colors duration-150 border flex items-center justify-center gap-1.5 ${
-                  tab === t.id
-                    ? 'bg-surface text-text-primary font-semibold shadow-subtle border-border/60'
-                    : 'border-transparent text-text-muted hover:text-text-primary'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[15px]">{t.icon}</span>
-                <span className="truncate">{t.label}</span>
-              </button>
-            ))}
-          </div>
+      {/* Navegação das 2 Etapas (15 min + 15 min) */}
+      <div className="border-b border-border/60 bg-surface-secondary/35 px-4 sm:px-8 py-2.5 shrink-0">
+        <div className="max-w-5xl mx-auto grid grid-cols-2 gap-2 p-1 rounded-2xl bg-surface border border-border/70">
+          <button
+            type="button"
+            onClick={() => {
+              playFeedback('navigation');
+              setStage('guia');
+            }}
+            className={`py-2 px-3 rounded-xl text-[12.5px] font-semibold transition-colors duration-150 border flex items-center justify-center gap-2 ${
+              stage === 'guia'
+                ? 'bg-medusa-primary/15 text-text-primary border-medusa-primary/45'
+                : 'border-transparent text-text-muted hover:text-text-primary'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px] text-medusa-primary">menu_book</span>
+            <span>1. Guia &amp; Flashcards (~15 min)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playFeedback('navigation');
+              setStage('exercicios');
+            }}
+            className={`py-2 px-3 rounded-xl text-[12.5px] font-semibold transition-colors duration-150 border flex items-center justify-center gap-2 ${
+              stage === 'exercicios'
+                ? 'bg-medusa-primary/15 text-text-primary border-medusa-primary/45'
+                : 'border-transparent text-text-muted hover:text-text-primary'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px] text-medusa-primary">quiz</span>
+            <span>
+              2. Bateria de Exercícios ({answeredCount}/{quizQuestions.length} · ~15 min)
+            </span>
+          </button>
         </div>
+      </div>
 
-        {/* Corpo rolável */}
-        <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
-          {/* ABA 1: RESUMO DIRETO & EXEMPLO */}
-          {tab === 'resumo' && (
+      {/* Área Principal Ampla (Tela Cheia) */}
+      <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+        <div className="max-w-5xl mx-auto flex flex-col gap-8 pb-12">
+          {/* ================= ETAPA 1: GUIA COMPLETO + ANALOGIA + FLASHCARDS (~15 MIN) ================= */}
+          {stage === 'guia' && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {trackDef.summaryPoints.map((pt) => (
-                  <div
-                    key={pt.id}
-                    className="p-3.5 rounded-xl bg-surface-secondary/55 border border-border/60 flex flex-col gap-1.5"
-                  >
-                    <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-text-primary">
-                      <span className="material-symbols-outlined text-[16px] text-medusa-primary">
-                        {pt.icon}
-                      </span>
-                      <span>{pt.title}</span>
+              {realModule?.simpleAnalogy && (
+                <div className="p-5 rounded-2xl bg-medusa-primary/10 border border-medusa-primary/35 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
+                    <span className="material-symbols-outlined text-[16px]">lightbulb</span>
+                    <span>Ideia Central em Linguagem Simples</span>
+                  </div>
+                  <p className="text-[14.5px] text-text-primary leading-relaxed">{realModule.simpleAnalogy}</p>
+                </div>
+              )}
+
+              {/* Pontos-Chave Estruturados */}
+              <section className="space-y-3">
+                <h2 className="text-[12px] font-mono uppercase tracking-wider text-text-muted font-bold">
+                  Mapa Completo dos Conceitos
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {summaryPoints.map((pt) => (
+                    <div
+                      key={pt.id}
+                      className="p-4 rounded-2xl bg-surface border border-border/70 flex flex-col gap-1.5 shadow-subtle"
+                    >
+                      <div className="flex items-center gap-2 text-[14px] font-bold text-text-primary">
+                        <span className="material-symbols-outlined text-[18px] text-medusa-primary">
+                          {pt.icon}
+                        </span>
+                        <span>{pt.title}</span>
+                      </div>
+                      <p className="text-[13px] text-text-secondary leading-relaxed">{pt.text}</p>
                     </div>
-                    <p className="text-[12px] text-text-secondary leading-relaxed">{pt.text}</p>
+                  ))}
+                </div>
+              </section>
+
+              {/* Explicações, Fórmulas e Exemplos Práticos */}
+              <section className="space-y-4">
+                {writtenBlocks.map((block) => (
+                  <div
+                    key={block.id}
+                    className="p-5 rounded-2xl bg-surface border border-border/70 space-y-2.5"
+                  >
+                    <h3 className="text-[15px] font-bold text-text-primary">{block.title}</h3>
+                    {block.formula && (
+                      <div className="p-3.5 rounded-xl bg-medusa-primary/10 border border-medusa-primary/35 font-mono text-[15px] font-bold text-medusa-primary">
+                        {block.formula}
+                        {block.formulaLabel && (
+                          <span className="block text-[11.5px] font-sans font-normal text-text-secondary mt-1">
+                            {block.formulaLabel}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <p className="text-[13.5px] text-text-secondary leading-relaxed">{block.body}</p>
+                    {block.items && block.items.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        {block.items.map((it) => (
+                          <div
+                            key={it.label}
+                            className="p-3.5 rounded-xl bg-surface-secondary/55 border border-border/60 space-y-1"
+                          >
+                            <div className="text-[11px] font-mono font-bold uppercase text-medusa-primary">
+                              {it.label}
+                            </div>
+                            <div className="text-[12.5px] text-text-secondary leading-relaxed">{it.text}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
-              </div>
+              </section>
 
-              {formulaBlock?.formula && (
-                <div className="p-4 rounded-xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col gap-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
-                    {formulaBlock.title}
-                  </span>
-                  <div className="text-[15px] font-mono font-bold text-text-primary">
-                    {formulaBlock.formula}
+              {realModule?.examTip && (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-1">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">
+                    Dica de Prova A1 / A2
                   </div>
-                  {formulaBlock.formulaLabel && (
-                    <span className="text-[11.5px] text-text-secondary">{formulaBlock.formulaLabel}</span>
-                  )}
+                  <p className="text-[13.5px] text-text-primary leading-relaxed">{realModule.examTip}</p>
                 </div>
               )}
 
-              {exampleBlock && (
-                <div className="p-4 rounded-xl bg-surface-secondary/45 border border-border/60 space-y-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted font-bold">
-                    Exemplo Prático · {exampleBlock.title}
-                  </span>
-                  <p className="text-[12.5px] text-text-secondary leading-relaxed">{exampleBlock.body}</p>
-                </div>
+              {/* Flashcards de Fixação Ativa */}
+              {activeCard && (
+                <section className="p-5 rounded-2xl bg-surface border border-border/70 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[10.5px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
+                        Flashcards de Memória Ativa
+                      </span>
+                      <h3 className="text-[15px] font-bold text-text-primary">
+                        Teste sua memória antes dos exercícios ({cardIndex + 1}/{flashcards.length})
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-mono text-text-muted">Clique no cartão para virar</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playFeedback('toggle');
+                      setCardFlipped((f) => !f);
+                    }}
+                    className={`w-full min-h-[170px] p-6 rounded-2xl border text-left transition-colors duration-150 flex flex-col justify-between gap-3 ${
+                      cardFlipped
+                        ? 'bg-medusa-primary/12 border-medusa-primary/50'
+                        : 'bg-surface-secondary/60 border-border/70 hover:border-medusa-primary/45'
+                    }`}
+                  >
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
+                      {cardFlipped ? 'Resposta direta' : 'Pergunta'}
+                    </span>
+                    <p className="text-[16px] font-semibold text-text-primary leading-relaxed">
+                      {cardFlipped ? activeCard.back : activeCard.front}
+                    </p>
+                    <span className="text-[11px] font-mono text-text-muted">
+                      {cardFlipped ? 'Clique para voltar à pergunta' : 'Clique para revelar a resposta'}
+                    </span>
+                  </button>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCardFlipped(false);
+                          setCardIndex((i) => (i > 0 ? i - 1 : flashcards.length - 1));
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-secondary hover:text-text-primary"
+                      >
+                        ← Anterior
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCardFlipped(false);
+                          setCardIndex((i) => (i + 1) % flashcards.length);
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-secondary hover:text-text-primary"
+                      >
+                        Próximo →
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playFeedback('press');
+                          setCardRatings((prev) => ({ ...prev, [cardIndex]: 'reinforce' }));
+                          setCardFlipped(false);
+                          setCardIndex((i) => (i + 1) % flashcards.length);
+                        }}
+                        className={`px-3.5 py-1.5 rounded-xl border text-[12px] font-medium ${
+                          cardRatings[cardIndex] === 'reinforce'
+                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                            : 'bg-surface border-border/70 text-text-secondary hover:border-amber-500/50'
+                        }`}
+                      >
+                        Preciso reforçar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playFeedback('success');
+                          setCardRatings((prev) => ({ ...prev, [cardIndex]: 'good' }));
+                          setCardFlipped(false);
+                          setCardIndex((i) => (i + 1) % flashcards.length);
+                        }}
+                        className={`px-3.5 py-1.5 rounded-xl border text-[12px] font-semibold ${
+                          cardRatings[cardIndex] === 'good'
+                            ? 'bg-medusa-support/25 border-medusa-support text-[#1B502C] dark:text-medusa-support'
+                            : 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary hover:bg-medusa-primary/25'
+                        }`}
+                      >
+                        Domino ✓
+                      </button>
+                    </div>
+                  </div>
+                </section>
               )}
 
-              {savedBookmarks.length > 0 && (
-                <div className="p-3.5 rounded-xl bg-surface-secondary/40 border border-border/50 space-y-1.5">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
-                    Pontos que você marcou nas aulas
-                  </span>
-                  <ul className="list-disc pl-4 space-y-1 text-[12px] text-text-secondary">
-                    {savedBookmarks.map((b, i) => (
-                      <li key={i}>{b}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playFeedback('navigation');
+                    setStage('exercicios');
+                  }}
+                  className="px-6 py-3 rounded-full bg-medusa-primary text-[#1C2420] text-[13.5px] font-bold hover:opacity-95 flex items-center gap-2 shadow-subtle"
+                >
+                  <span>Avançar para os Exercícios (~15 min)</span>
+                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                </button>
+              </div>
             </>
           )}
 
-          {/* ABA 2: FLASHCARDS INTERATIVOS */}
-          {tab === 'flashcards' && activeCard && (
-            <div className="flex flex-col items-center gap-4 py-2">
-              <div className="w-full flex items-center justify-between text-[11px] font-mono text-text-muted">
-                <span>
-                  Card {cardIndex + 1} de {flashcards.length}
-                </span>
-                <span>Clique no cartão para virar</span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playFeedback('toggle');
-                  setCardFlipped((f) => !f);
-                }}
-                className={`w-full min-h-[190px] p-6 rounded-2xl border text-left transition-colors duration-150 flex flex-col justify-between gap-4 ${
-                  cardFlipped
-                    ? 'bg-medusa-primary/12 border-medusa-primary/50'
-                    : 'bg-surface-secondary/65 border-border/70 hover:border-medusa-primary/45'
-                }`}
-              >
-                <span className="text-[10px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
-                  {cardFlipped ? 'Resposta / Conceito' : 'Pergunta / Tópico'}
-                </span>
-                <p className="text-[15px] font-semibold text-text-primary leading-relaxed">
-                  {cardFlipped ? activeCard.back : activeCard.front}
-                </p>
-                <span className="text-[11px] font-mono text-text-muted">
-                  {cardFlipped ? 'Toque para voltar à frente' : 'Toque para revelar a resposta'}
-                </span>
-              </button>
-
-              <div className="w-full flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCardFlipped(false);
-                      setCardIndex((i) => (i > 0 ? i - 1 : flashcards.length - 1));
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-secondary hover:text-text-primary"
-                  >
-                    ← Anterior
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCardFlipped(false);
-                      setCardIndex((i) => (i + 1) % flashcards.length);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-secondary hover:text-text-primary"
-                  >
-                    Próximo →
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playFeedback('press');
-                      setCardRatings((prev) => ({ ...prev, [cardIndex]: 'reinforce' }));
-                      setCardFlipped(false);
-                      setCardIndex((i) => (i + 1) % flashcards.length);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl border text-[12px] font-medium ${
-                      cardRatings[cardIndex] === 'reinforce'
-                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                        : 'bg-surface border-border/70 text-text-secondary hover:border-amber-500/50'
-                    }`}
-                  >
-                    Reforçar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playFeedback('success');
-                      setCardRatings((prev) => ({ ...prev, [cardIndex]: 'good' }));
-                      setCardFlipped(false);
-                      setCardIndex((i) => (i + 1) % flashcards.length);
-                    }}
-                    className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold ${
-                      cardRatings[cardIndex] === 'good'
-                        ? 'bg-medusa-support/25 border-medusa-support text-[#1B502C] dark:text-medusa-support'
-                        : 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary hover:bg-medusa-primary/25'
-                    }`}
-                  >
-                    Domino ✓
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ABA 3: QUIZ PRÁTICO */}
-          {tab === 'quiz' && (
-            <div className="space-y-4">
+          {/* ================= ETAPA 2: BATERIA DE EXERCÍCIOS PRÁTICOS (~15 MIN) ================= */}
+          {stage === 'exercicios' && (
+            <div className="space-y-5">
               {quizFinished && (
-                <div className="p-3.5 rounded-xl bg-medusa-support/15 border border-medusa-support/45 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[13px] font-bold text-text-primary">
-                      Revisão concluída: {correctCount}/{quizQuestions.length} acertos ({Math.round((correctCount / quizQuestions.length) * 100)}%)
+                <div className="p-5 rounded-2xl bg-medusa-support/15 border border-medusa-support/45 flex items-center justify-between gap-4 flex-wrap">
+                  <div className="space-y-1">
+                    <div className="text-[16px] font-bold text-text-primary">
+                      Revisão concluída: {correctCount}/{quizQuestions.length} acertos (
+                      {Math.round((correctCount / quizQuestions.length) * 100)}%)
                     </div>
-                    <p className="text-[11.5px] text-text-secondary">
-                      Resultado salvo no seu histórico de revisões.
+                    <p className="text-[13px] text-text-secondary">
+                      Prazo marcado como cumprido e resultado salvo no seu histórico.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setQuizAnswers({})}
-                    className="px-3 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
-                  >
-                    Refazer
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQuizAnswers({})}
+                      className="px-4 py-2 rounded-full bg-surface border border-border/70 text-[12px] font-medium text-text-primary"
+                    >
+                      Refazer bateria
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAskAIQuestions}
+                      className="px-4 py-2 rounded-full bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
+                    >
+                      Gerar +3 questões com Medusa IA
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -404,25 +499,25 @@ export function LessonReviewModal() {
                 return (
                   <div
                     key={q.id}
-                    className="p-4 rounded-xl bg-surface-secondary/50 border border-border/60 space-y-2.5"
+                    className="p-5 rounded-2xl bg-surface border border-border/70 space-y-3 shadow-subtle"
                   >
-                    <div className="text-[10px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
-                      Questão {idx + 1} · {q.topic}
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
+                      Questão {idx + 1} de {quizQuestions.length} · {q.topic}
                     </div>
-                    <p className="text-[13px] font-medium text-text-primary leading-relaxed">{q.question}</p>
-                    <div className="space-y-1.5">
+                    <p className="text-[14.5px] font-semibold text-text-primary leading-relaxed">{q.question}</p>
+                    <div className="space-y-2">
                       {q.options.map((opt) => {
                         const selected = chosen === opt.id;
                         const rightOption = opt.id === q.correctOptionId;
                         let style =
-                          'bg-surface border-border/70 text-text-secondary hover:border-medusa-primary/50 hover:text-text-primary';
+                          'bg-surface-secondary/50 border-border/70 text-text-secondary hover:border-medusa-primary/60 hover:text-text-primary';
                         if (chosen) {
                           if (rightOption) {
                             style = 'bg-medusa-support/15 border-medusa-support text-text-primary font-medium';
                           } else if (selected) {
                             style = 'bg-rose-500/15 border-rose-500/60 text-text-primary';
                           } else {
-                            style = 'bg-surface/50 border-border/40 text-text-muted opacity-70';
+                            style = 'bg-surface/40 border-border/40 text-text-muted opacity-65';
                           }
                         }
                         return (
@@ -434,7 +529,7 @@ export function LessonReviewModal() {
                               setQuizAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
                               playFeedback(opt.id === q.correctOptionId ? 'learning_correct' : 'learning_error');
                             }}
-                            className={`w-full text-left p-2.5 rounded-xl border text-[12px] transition-colors flex items-start gap-2 ${style}`}
+                            className={`w-full text-left p-3.5 rounded-xl border text-[13px] transition-colors flex items-start gap-2.5 ${style}`}
                           >
                             <span className="font-mono font-bold text-medusa-primary shrink-0">{opt.letter})</span>
                             <span>{opt.text}</span>
@@ -444,44 +539,58 @@ export function LessonReviewModal() {
                     </div>
                     {chosen && (
                       <div
-                        className={`p-2.5 rounded-lg text-[11.5px] leading-relaxed border ${
+                        className={`p-3.5 rounded-xl text-[12.5px] leading-relaxed border space-y-1 ${
                           isCorrect
                             ? 'bg-medusa-support/10 border-medusa-support/35 text-text-secondary'
                             : 'bg-amber-500/10 border-amber-500/35 text-text-secondary'
                         }`}
                       >
-                        <strong className="text-text-primary">{isCorrect ? 'Correto: ' : 'Atenção: '}</strong>
-                        {q.explanation}
+                        <div>
+                          <strong className="text-text-primary">{isCorrect ? 'Correto: ' : 'Explicação: '}</strong>
+                          {q.explanation}
+                        </div>
+                        {!isCorrect && q.confusionDiagnosis && (
+                          <div className="text-[12px] text-amber-300/90">
+                            <strong>Pegadinha comum:</strong> {q.confusionDiagnosis}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 );
               })}
+
+              <div className="flex items-center justify-between gap-3 pt-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setStage('guia')}
+                  className="px-4 py-2 rounded-full bg-surface-secondary border border-border/70 text-[12.5px] font-medium text-text-secondary hover:text-text-primary"
+                >
+                  ← Voltar ao Guia &amp; Flashcards
+                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleAskAIQuestions}
+                    className="px-4 py-2.5 rounded-full bg-medusa-primary/15 border border-medusa-primary/45 text-[12.5px] font-semibold text-text-primary hover:bg-medusa-primary/25 flex items-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-medusa-primary">auto_awesome</span>
+                    <span>Gerar +3 questões com Medusa IA</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-review-modal-close-action"
+                    onClick={closeReviewModal}
+                    className="px-5 py-2.5 rounded-full bg-medusa-primary text-[#1C2420] text-[13px] font-bold hover:opacity-95"
+                  >
+                    Finalizar Revisão
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>
-
-        {/* Rodapé */}
-        <div className="p-4 border-t border-border/60 flex items-center justify-between gap-2 flex-wrap shrink-0 bg-surface-secondary/30">
-          <button
-            type="button"
-            onClick={handleOpenInAI}
-            className="px-3.5 py-2 rounded-full bg-medusa-primary/15 border border-medusa-primary/45 text-[12px] font-semibold text-text-primary hover:bg-medusa-primary/25 flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-[15px] text-medusa-primary">auto_awesome</span>
-            <span>Treinar mais com Medusa IA</span>
-          </button>
-
-          <button
-            type="button"
-            id="btn-review-modal-close-action"
-            onClick={closeReviewModal}
-            className="btn-interactive bg-medusa-primary hover:opacity-95 text-[#1C2420] px-5 py-2 rounded-full text-[12.5px] font-semibold transition-opacity"
-          >
-            Concluir Revisão
-          </button>
-        </div>
-      </div>
+      </main>
     </div>,
     document.body,
   );

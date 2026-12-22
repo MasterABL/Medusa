@@ -13,6 +13,8 @@ import {
   LessonViewMode,
 } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
+import { ADM_REAL_LESSONS, getRealModuleLesson } from './admRealLessons';
+import { markModuleDeadlineDone } from './studyDeadlines';
 import { EducationDashboard } from './EducationDashboard';
 import { StudyLoadingState } from './StudyLoadingState';
 import { StudyReadyState } from './StudyReadyState';
@@ -30,8 +32,15 @@ import { playFeedback } from '@/lib/audioFeedback';
 const RECEDE_MS = 320;
 
 export function EducationContainer() {
-  const { setIslandState, setMode, mode } = useShell();
-  const { setCurrentTrackMirror, setIsSessionCompletedMirror, setSessionResultMirror, setRequestStartStudyMirror } = useEducationPanel();
+  const { setIslandState, setMode, mode, triggerIslandNotification } = useShell();
+  const {
+    setCurrentTrackMirror,
+    setIsSessionCompletedMirror,
+    setSessionResultMirror,
+    setRequestStartStudyMirror,
+    faculdadeDisciplineCode,
+    facultyExtraDisciplines,
+  } = useEducationPanel();
   const { openChat } = useMedusaChat();
 
   // Trilha ativa no Learning OS (Faculdade, Inglês, Vestibular)
@@ -72,6 +81,7 @@ export function EducationContainer() {
   // depois que o marcador do dashboard já foi limpo ao entrar em loading/ready.
   const [activeResumeTimeSeconds, setActiveResumeTimeSeconds] = useState<number | null>(null);
   const [activeResumeViewMode, setActiveResumeViewMode] = useState<LessonViewMode | null>(null);
+  const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
 
   // Espelha trilha ativa + sessão concluída para o Context Panel do Shell — ele não tem acesso
   // direto ao estado local deste container (ver EducationPanelContext.tsx).
@@ -85,8 +95,38 @@ export function EducationContainer() {
     setSessionResultMirror(sessionResult);
   }, [sessionResult, setSessionResultMirror]);
 
-  // Definição da trilha ativa (Derivado de currentTrack + FIXTURE)
-  const trackDef = TRACK_DEFINITIONS[currentTrack];
+  // Definição da trilha ativa + injeção do módulo real selecionado (todas as aulas/disciplinas clicáveis!)
+  const baseTrackDef = TRACK_DEFINITIONS[currentTrack];
+  const resolvedModuleId = React.useMemo(() => {
+    if (activeModuleId && ADM_REAL_LESSONS[activeModuleId]) return activeModuleId;
+    if (currentTrack === 'faculdade') {
+      const allDisciplines = [...(baseTrackDef.disciplines ?? []), ...facultyExtraDisciplines];
+      const disc = allDisciplines.find((d) => d.code === faculdadeDisciplineCode);
+      const inProg = disc?.content.find((m) => m.status === 'in_progress') ?? disc?.content[0];
+      if (inProg && ADM_REAL_LESSONS[inProg.id]) return inProg.id;
+      return 'fac-mod-3';
+    }
+    return null;
+  }, [activeModuleId, baseTrackDef.disciplines, currentTrack, faculdadeDisciplineCode, facultyExtraDisciplines]);
+
+  const activeRealLesson = getRealModuleLesson(resolvedModuleId);
+
+  const trackDef = React.useMemo(() => {
+    if (!activeRealLesson || currentTrack !== 'faculdade') return baseTrackDef;
+    return {
+      ...baseTrackDef,
+      lesson: {
+        ...baseTrackDef.lesson,
+        discipline: activeRealLesson.discipline,
+        topic: activeRealLesson.topic,
+        sessionObjective: activeRealLesson.sessionObjective,
+        estimatedDuration: activeRealLesson.estimatedDuration,
+      },
+      summaryPoints: activeRealLesson.summaryPoints,
+      writtenLesson: activeRealLesson.writtenLesson,
+      exerciseQuestions: activeRealLesson.exercises,
+    };
+  }, [activeRealLesson, baseTrackDef, currentTrack]);
 
   // Alternância de Trilha sem reload de página. O Island participa da troca com um pulso do
   // próprio catálogo canônico (processing -> active) — sem inventar um 11º estado — e o
@@ -106,15 +146,23 @@ export function EducationContainer() {
     [currentTrack, sessionState, setIslandState]
   );
 
-  // 1. Iniciar fluxo de estudo: dashboard -> loading
+  // 1. Iniciar fluxo de estudo: dashboard -> loading (aceita qualquer moduleId clicado!)
   const handleStartStudy = useCallback(
-    (simulateError = false) => {
+    (simulateError = false, moduleId?: string) => {
+      if (moduleId) setActiveModuleId(moduleId);
       setIsSimulateFailureActive(simulateError);
       setPreviousShellMode(mode === 'foco' ? 'amplo' : mode);
       setSessionState('loading');
       setIslandState('processing');
     },
     [mode, setIslandState]
+  );
+
+  const handleStartModule = useCallback(
+    (moduleId: string) => {
+      handleStartStudy(false, moduleId);
+    },
+    [handleStartStudy]
   );
 
   // Espelha handleStartStudy pro card "Próxima Ação" dos 3 Context Panels (Round 5 §9) — só
@@ -211,16 +259,26 @@ export function EducationContainer() {
       };
 
       setSessionResult(result);
+      if (resolvedModuleId) {
+        markModuleDeadlineDone(resolvedModuleId);
+      }
 
       if (currentTrack === 'ingles') {
         advanceStudyFlow('flashcards', 'transitioning_to_flashcards');
       } else {
         setSessionState('completion');
         setIslandState('success');
+        triggerIslandNotification({
+          title: 'Aula concluída',
+          desc: `${trackDef.lesson.discipline} · ${scorePercentage}%`,
+          badge: `${correctCount}/${totalCount}`,
+          state: 'success',
+          durationMs: 4500,
+        });
         playFeedback('completion');
       }
     },
-    [currentTrack, trackDef.lesson.estimatedDuration, trackDef.lesson.topic, setIslandState, advanceStudyFlow]
+    [currentTrack, resolvedModuleId, trackDef.lesson.discipline, trackDef.lesson.estimatedDuration, trackDef.lesson.topic, setIslandState, triggerIslandNotification, advanceStudyFlow]
   );
 
   // 6b. Somente Inglês: Flashcards -> Conclusão
@@ -355,6 +413,7 @@ export function EducationContainer() {
           currentTrack={currentTrack}
           onSelectTrack={handleSelectTrack}
           onStartStudy={handleStartStudy}
+          onStartModule={handleStartModule}
           isSessionCompleted={isSessionCompleted}
           completedScore={sessionResult?.scorePercentage ?? 80}
           interruptedSession={interruptedSession}
@@ -397,6 +456,7 @@ export function EducationContainer() {
         >
           <StudyModeView
             trackDef={trackDef}
+            activeModuleId={resolvedModuleId}
             onCompleteLesson={handleCompleteLesson}
             onOpenTutor={handleOpenTutorFromVideo}
             notes={notes}

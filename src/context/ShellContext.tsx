@@ -23,6 +23,8 @@ interface ShellContextValue {
   setIslandState: (state: IslandState) => void;
   islandNotification: IslandNotification | null;
   triggerIslandNotification: (notification: IslandNotification) => void;
+  islandActivity: IslandNotification | null;
+  setIslandActivity: (activity: IslandNotification | null) => void;
   isVoiceActive: boolean;
   setVoiceActive: (active: boolean) => void;
   isQuiet: boolean;
@@ -48,6 +50,15 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [breakpoint, setBreakpoint] = useState<Breakpoint>('desktop');
   const [activeRoute, setActiveRouteState] = useState<string>('hoje');
   const [islandNotification, setIslandNotification] = useState<IslandNotification | null>(null);
+  const [islandActivity, setIslandActivityState] = useState<IslandNotification | null>(null);
+  const setIslandActivity = useCallback((activity: IslandNotification | null) => {
+    setIslandActivityState(activity);
+    if (activity?.state) {
+      setIslandState(activity.state);
+    } else if (!activity) {
+      setIslandState((prev) => (prev === 'processing' ? 'active' : prev));
+    }
+  }, []);
   const notificationTimerRef = React.useRef<NodeJS.Timeout | null>(null);
   const notificationQueueRef = React.useRef<IslandNotification[]>([]);
   const currentNotificationPriorityRef = React.useRef<number>(0);
@@ -355,6 +366,8 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
         setIslandState,
         islandNotification,
         triggerIslandNotification,
+        islandActivity,
+        setIslandActivity,
         isVoiceActive,
         setVoiceActive,
         isQuiet,

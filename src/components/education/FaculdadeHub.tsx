@@ -11,6 +11,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 interface FaculdadeHubProps {
   trackDef: TrackDefinition;
   trackItems: TrackModuleItem[];
+  onStartModule?: (moduleId: string) => void;
 }
 
 /**
@@ -22,13 +23,14 @@ interface FaculdadeHubProps {
  * disciplina ativa aparecem no Context Panel (ver FaculdadeContextPanel.tsx) — não duplicados
  * aqui na área principal.
  */
-export function FaculdadeHub({ trackDef, trackItems }: FaculdadeHubProps) {
+export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeHubProps) {
   const accent = getTrackAccent(trackDef.id);
   const {
     faculdadeDisciplineCode: selectedCode,
     setFaculdadeDisciplineCode: setSelectedCode,
     facultyExtraDisciplines,
     addFaculdadeDiscipline,
+    openReviewModal,
   } = useEducationPanel();
   // Fixture + disciplinas adicionadas nesta sessão (ver EducationPanelContext.tsx) — a mesma
   // lista combinada que o Context Panel usa, para as duas superfícies nunca divergirem.
@@ -216,11 +218,6 @@ export function FaculdadeHub({ trackDef, trackItems }: FaculdadeHubProps) {
           </div>
           <h4 className="text-[15px] font-semibold text-text-primary">{selected.focusTopic}</h4>
           <p className="text-[12.5px] text-text-secondary leading-relaxed">{selected.focusObjective}</p>
-          {!isPrimaryDiscipline && (
-            <p className="text-[11px] font-mono text-text-muted italic">
-              Sessão de estudo completa ainda não disponível para esta disciplina — conteúdo em preparação.
-            </p>
-          )}
         </section>
 
         <TrackModuleList
@@ -228,6 +225,15 @@ export function FaculdadeHub({ trackDef, trackItems }: FaculdadeHubProps) {
           domainLabel={trackDef.domainLabel}
           items={contentToShow}
           accent={accent}
+          onSelectModule={(item) => onStartModule?.(item.id)}
+          onReviewModule={(item) =>
+            openReviewModal({
+              id: item.id,
+              title: item.title,
+              subtitle: `${selected.title} · ${item.code}`,
+              completedAt: item.date,
+            })
+          }
         />
 
         <CompletedActivityList

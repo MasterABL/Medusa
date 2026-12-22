@@ -305,7 +305,13 @@ export async function POST(req: NextRequest) {
           const out = await callOpenAICompatible(
             'https://openrouter.ai/api/v1/chat/completions',
             keys.openrouter,
-            ['nvidia/nemotron-3.5-lightning:free', 'openrouter/free', 'google/gemma-4-26b-a4b-it:free'],
+            [
+              'nvidia/nemotron-3.5-lightning:free',
+              'google/gemma-3-27b-it:free',
+              'meta-llama/llama-3.3-70b-instruct:free',
+              'openrouter/free',
+              'google/gemma-4-26b-a4b-it:free',
+            ],
             system,
             history,
             prompt,

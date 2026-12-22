@@ -1,8 +1,14 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { StudyTrack, LessonViewMode } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
+import {
+  computeDeadlineMeta,
+  loadStudyDeadlines,
+  rescheduleDeadlineToToday,
+  StudyDeadlineItem,
+} from './studyDeadlines';
 import { EnglishHub } from './EnglishHub';
 import { EnemHub } from './EnemHub';
 import { FaculdadeHub } from './FaculdadeHub';
@@ -12,7 +18,10 @@ import { AacCalculatorView } from './AacCalculatorView';
 import { BolsasEstagiosView } from './BolsasEstagiosView';
 import { EducacaoFrentesPanel } from './EducacaoFrentesPanel';
 import { useEducationPanel } from '@/context/EducationPanelContext';
+import { useShell } from '@/context/ShellContext';
+import { useAgenda } from '@/context/AgendaContext';
 import { getTrackAccent } from './trackAccent';
+import { playFeedback } from '@/lib/audioFeedback';
 
 // Ordem espacial fixa das trilhas (DESIGN.md §5.1): ENEM(0) → Faculdade(1) → Inglês(2).
 // Controla a DIREÇÃO do carrossel — não é o mesmo índice usado como StudyTrack.
@@ -28,10 +37,10 @@ const TRACK_ENTER_MS = 260;
 interface EducationDashboardProps {
   currentTrack: StudyTrack;
   onSelectTrack: (track: StudyTrack) => void;
-  onStartStudy: (simulateError?: boolean) => void;
+  onStartStudy: (simulateError?: boolean, moduleId?: string) => void;
+  onStartModule?: (moduleId: string) => void;
   isSessionCompleted: boolean;
   completedScore?: number;
-  /** Aula interrompida (ver "Interromper aula" no Study Mode) — usada para oferecer "Continuar aula" no hero. */
   interruptedSession?: { track: StudyTrack; currentTimeSeconds: number; viewMode: LessonViewMode } | null;
   onResumeInterruptedSession?: () => void;
 }
@@ -40,6 +49,7 @@ export function EducationDashboard({
   currentTrack,
   onSelectTrack,
   onStartStudy,
+  onStartModule,
   isSessionCompleted,
   completedScore = 80,
   interruptedSession,
@@ -48,6 +58,48 @@ export function EducationDashboard({
   const [eduSection, setEduSection] = useState<'trilhas' | 'frentes' | 'aac' | 'bolsas'>('trilhas');
   const [qaSimulateFailure, setQaSimulateFailure] = useState(false);
   const [qaPanelOpen, setQaPanelOpen] = useState(false);
+  const [deadlines, setDeadlines] = useState<StudyDeadlineItem[]>([]);
+  const islandNotifiedRef = useRef(false);
+  const { triggerIslandNotification } = useShell();
+  const { addExternalItem } = useAgenda();
+  const { faculdadeDisciplineCode, openReviewModal } = useEducationPanel();
+
+  useEffect(() => {
+    const sync = () => setDeadlines(loadStudyDeadlines());
+    sync();
+    window.addEventListener('medusa:study-deadlines-updated', sync);
+    return () => window.removeEventListener('medusa:study-deadlines-updated', sync);
+  }, []);
+
+  // Sinaliza atraso real na Dynamic Island ao entrar em Educação
+  useEffect(() => {
+    if (islandNotifiedRef.current || deadlines.length === 0) return;
+    const overdue = deadlines.find((d) => computeDeadlineMeta(d).status === 'atrasada');
+    if (overdue) {
+      const meta = computeDeadlineMeta(overdue);
+      islandNotifiedRef.current = true;
+      triggerIslandNotification({
+        title: `${overdue.kind === 'revisao' ? 'Revisão atrasada' : 'Aula atrasada'}`,
+        desc: `${overdue.discipline} · retenção ~${meta.retentionPct}%`,
+        badge: `${meta.daysOverdue}d`,
+        state: 'attention',
+        durationMs: 6500,
+        actionLabel: overdue.kind === 'revisao' ? 'Revisar' : 'Abrir',
+        onAction: () => {
+          if (overdue.kind === 'revisao') {
+            openReviewModal({
+              id: overdue.moduleId,
+              title: overdue.title,
+              subtitle: overdue.discipline,
+              completedAt: meta.dueLabel,
+            });
+          } else {
+            onStartModule?.(overdue.moduleId);
+          }
+        },
+      });
+    }
+  }, [deadlines, onStartModule, openReviewModal, triggerIslandNotification]);
 
   // Motion de travessia entre trilhas (carrossel direcional, ver DESIGN.md §5.1). Fica local a
   // este componente — não duplica nem substitui a máquina de estados de EducationContainer
@@ -105,14 +157,47 @@ export function EducationDashboard({
   // abaixo — a mesma seleção que já controlava o Hub e o Context Panel. Visualmente isso parecia
   // uma dessincronização (área principal "presa" na disciplina anterior). Agora o hero também lê
   // a disciplina selecionada como fonte única, igual ao resto da tela.
-  const { faculdadeDisciplineCode } = useEducationPanel();
   const faculdadeDisciplines = trackDef.disciplines ?? [];
   const selectedFaculdadeDiscipline =
     currentTrack === 'faculdade'
       ? faculdadeDisciplines.find((d) => d.code === faculdadeDisciplineCode) ?? faculdadeDisciplines.find((d) => d.isActive)
       : undefined;
-  const isPrimaryFaculdadeDiscipline =
-    !selectedFaculdadeDiscipline || selectedFaculdadeDiscipline.code === faculdadeDisciplines.find((d) => d.isActive)?.code;
+  const selectedDisciplineFirstModuleId =
+    selectedFaculdadeDiscipline?.content.find((m) => m.status === 'in_progress')?.id ??
+    selectedFaculdadeDiscipline?.content[0]?.id;
+
+  const activeDeadlines = deadlines.filter((d) => !d.completedAt);
+  const overdueCount = activeDeadlines.filter((d) => computeDeadlineMeta(d).status === 'atrasada').length;
+
+  const handleRescheduleToAgenda = (item: StudyDeadlineItem) => {
+    const today = new Date().toISOString().slice(0, 10);
+    rescheduleDeadlineToToday(item.id);
+    addExternalItem({
+      id: `edu-rescue-${item.id}-${today}`,
+      title: `${item.kind === 'revisao' ? 'Revisão de Resgate' : 'Aula'}: ${item.title}`,
+      kind: 'time_block',
+      domain: 'education',
+      categoryId: 'cat-education',
+      colorId: 'violet',
+      date: today,
+      startTime: '14:30',
+      endTime: '15:00',
+      durationMinutes: 30,
+      source: { sourceType: 'review', sourceId: item.moduleId, sourceLabel: 'Educação Medusa' },
+      status: 'scheduled',
+      description: `Reagendado para recuperar prazo. ${item.consequence}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    playFeedback('success');
+    triggerIslandNotification({
+      title: 'Reagendado para hoje',
+      desc: `${item.discipline} · 14:30 na Agenda`,
+      badge: 'Agenda',
+      state: 'success',
+      durationMs: 4000,
+    });
+  };
 
   const heroDiscipline = selectedFaculdadeDiscipline?.title ?? lesson.discipline;
   const heroTopic = selectedFaculdadeDiscipline?.focusTopic ?? lesson.topic;
@@ -352,31 +437,20 @@ export function EducationDashboard({
                   className="btn-interactive bg-medusa-accent hover:opacity-95 text-[#4A3B00] px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
                 >
                   <span className="material-symbols-outlined text-[16px]">play_circle</span>
-                  <span>
-                    Continuar aula ({Math.max(0, Math.round((lesson.actualDurationSeconds - interruptedSession.currentTimeSeconds) / 60))} min)
-                  </span>
+                  <span>Continuar aula</span>
                 </button>
-              ) : isPrimaryFaculdadeDiscipline ? (
+              ) : (
                 <button
                   type="button"
                   id="btn-start-study-session"
-                  onClick={() => onStartStudy(qaSimulateFailure)}
+                  onClick={() => onStartStudy(qaSimulateFailure, selectedDisciplineFirstModuleId)}
                   className={`btn-interactive ${accent.solidBg} hover:opacity-95 ${accent.solidText} px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none`}
                 >
                   <span className="material-symbols-outlined text-[16px]">play_circle</span>
                   <span>
-                    {isSessionCompleted ? `Nova Sessão de ${trackDef.name}` : `Iniciar Sessão`}
+                    {isSessionCompleted ? `Nova Sessão de ${trackDef.name}` : 'Iniciar Sessão'}
                   </span>
                 </button>
-              ) : (
-                <span
-                  id="btn-start-study-session-unavailable"
-                  title="Sessão de estudo completa ainda não disponível para esta disciplina"
-                  className="text-[11px] font-mono text-text-muted bg-surface-secondary/60 border border-border/50 px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-not-allowed"
-                >
-                  <span className="material-symbols-outlined text-[14px]">hourglass_empty</span>
-                  Indisponível
-                </span>
               )}
             </div>
           </div>
@@ -420,6 +494,126 @@ export function EducationDashboard({
             </div>
           </div>
         </div>
+        {/* ================= 2B. PRAZOS, ATRASOS & CONSEQUÊNCIAS REAIS ================= */}
+        {activeDeadlines.length > 0 && currentTrack === 'faculdade' && (
+          <section
+            aria-label="Prazos e Atrasos de Estudo"
+            className={`rounded-2xl p-4 border flex flex-col gap-3 ${
+              overdueCount > 0
+                ? 'bg-rose-500/[0.06] border-rose-500/35'
+                : 'bg-surface border-border/70'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`material-symbols-outlined text-[18px] ${
+                    overdueCount > 0 ? 'text-rose-400' : 'text-medusa-primary'
+                  }`}
+                >
+                  {overdueCount > 0 ? 'warning' : 'event_upcoming'}
+                </span>
+                <span className="text-[12.5px] font-bold text-text-primary">
+                  {overdueCount > 0
+                    ? `${overdueCount} pendência${overdueCount > 1 ? 's' : ''} em atraso — impacto na retenção`
+                    : 'Prazos de Revisão e Aulas'}
+                </span>
+              </div>
+              <span className="text-[10.5px] font-mono text-text-muted">
+                {activeDeadlines.length} pendente{activeDeadlines.length > 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {activeDeadlines.slice(0, 2).map((item) => {
+                const meta = computeDeadlineMeta(item);
+                const isOverdue = meta.status === 'atrasada';
+                const isToday = meta.status === 'pendente_hoje';
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3.5 rounded-xl border bg-surface flex flex-col justify-between gap-2.5 ${
+                      isOverdue
+                        ? 'border-rose-500/45'
+                        : isToday
+                          ? 'border-amber-500/45'
+                          : 'border-border/60'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded-full border ${
+                            isOverdue
+                              ? 'bg-rose-500/15 text-rose-400 border-rose-500/35'
+                              : isToday
+                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+                                : 'bg-medusa-primary/15 text-medusa-primary border-medusa-primary/35'
+                          }`}
+                        >
+                          {item.kind === 'revisao' ? 'Revisão' : 'Aula'} · {meta.dueLabel}
+                        </span>
+                        <span className="text-[10.5px] font-mono text-text-muted tabular-nums">
+                          Retenção ~{meta.retentionPct}%
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-semibold text-text-primary leading-snug">
+                        {item.title}
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-surface-secondary overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            meta.retentionPct < 65
+                              ? 'bg-rose-500'
+                              : meta.retentionPct < 80
+                                ? 'bg-amber-400'
+                                : 'bg-medusa-primary'
+                          }`}
+                          style={{ width: `${meta.retentionPct}%` }}
+                        />
+                      </div>
+                      <p className="text-[11.5px] text-text-secondary leading-relaxed">
+                        {item.consequence}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (item.kind === 'revisao') {
+                            openReviewModal({
+                              id: item.moduleId,
+                              title: item.title,
+                              subtitle: item.discipline,
+                              completedAt: meta.dueLabel,
+                            });
+                          } else {
+                            onStartModule?.(item.moduleId);
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold transition-opacity hover:opacity-95 ${
+                          isOverdue
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-medusa-primary text-[#1C2420]'
+                        }`}
+                      >
+                        {item.kind === 'revisao' ? 'Fazer revisão (30 min)' : 'Abrir aula agora'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRescheduleToAgenda(item)}
+                        className="px-3 py-1.5 rounded-full bg-surface-secondary border border-border/70 text-[11.5px] font-medium text-text-secondary hover:text-text-primary"
+                      >
+                        Reagendar hoje (Agenda)
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
         </div>
       </section>
 
@@ -443,8 +637,12 @@ export function EducationDashboard({
         )}
         {currentTrack === 'faculdade' && (
           <div className="flex flex-col gap-8">
-            <FaculdadeHub trackDef={trackDef} trackItems={trackItems} />
-            <FaculdadeBlackboardView onStartStudy={() => onStartStudy(qaSimulateFailure)} />
+            <FaculdadeHub
+              trackDef={trackDef}
+              trackItems={trackItems}
+              onStartModule={onStartModule}
+            />
+            <FaculdadeBlackboardView onStartStudy={() => onStartStudy(qaSimulateFailure, selectedDisciplineFirstModuleId)} />
           </div>
         )}
       </div>

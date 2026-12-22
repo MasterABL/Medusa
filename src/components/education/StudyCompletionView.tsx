@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { SessionResult, TrackDefinition } from './types';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useAgenda } from '@/context/AgendaContext';
-import { openDockedAIChat } from '@/lib/aiPanelBus';
+import { useMedusaChat } from '@/context/MedusaChatContext';
 
 interface StudyCompletionViewProps {
   result: SessionResult;
@@ -19,6 +19,7 @@ export function StudyCompletionView({
 }: StudyCompletionViewProps) {
   const { lesson } = trackDef;
   const { addExternalItem } = useAgenda();
+  const { openChat } = useMedusaChat();
   const [realMinutes, setRealMinutes] = useState<number | null>(null);
   const [topicBookmarks, setTopicBookmarks] = useState<string[]>([]);
   const [scheduledInAgenda, setScheduledInAgenda] = useState(false);
@@ -180,12 +181,13 @@ export function StudyCompletionView({
             <button
               type="button"
               onClick={() =>
-                openDockedAIChat({
-                  prompt: `Prepare minha revisão curta de ${lesson.discipline} (${lesson.topic}) com base no que fiz agora:
-- Aproveitamento: ${result.scorePercentage}% (${realMinutes ?? 1} min reais)
-- Ponto a reforçar: ${result.pointToReinforce}
-${topicBookmarks.length > 0 ? `- Pontos que marquei na aula: ${topicBookmarks.join('; ')}` : ''}
-Crie 3 flashcards diretos e 1 exemplo prático.`,
+                openChat({
+                  prompt: `Crie uma revisão prática de ${lesson.discipline} (${lesson.topic}) com linguagem simples, 3 flashcards diretos e 2 questões de prova, focando no que preciso reforçar (${result.pointToReinforce}).`,
+                  autoSend: true,
+                  extraContext:
+                    topicBookmarks.length > 0
+                      ? `Pontos marcados pelo aluno durante a aula (use silenciosamente como contexto): ${topicBookmarks.join(' | ')}`
+                      : undefined,
                 })
               }
               className="px-3 py-1 rounded-xl bg-medusa-primary/20 border border-medusa-primary/45 text-[11.5px] font-semibold text-text-primary hover:bg-medusa-primary/30"
@@ -196,16 +198,6 @@ Crie 3 flashcards diretos e 1 exemplo prático.`,
           <p className="text-[12px] text-text-secondary leading-relaxed">
             {result.pointToReinforce}
           </p>
-          {topicBookmarks.length > 0 && (
-            <div className="pt-1.5 border-t border-border/50 space-y-1">
-              <div className="text-[11px] font-semibold text-text-primary">Pontos marcados por você na aula:</div>
-              <ul className="list-disc pl-4 text-[11.5px] text-text-secondary space-y-0.5">
-                {topicBookmarks.map((b, i) => (
-                  <li key={i}>{b}</li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
 
         {/* Próximo Passo na Trilha */}

@@ -48,7 +48,7 @@ const STORAGE_KEY = 'medusa_docked_chat_history_v1';
 const MedusaChatContext = createContext<MedusaChatContextValue | undefined>(undefined);
 
 export function MedusaChatProvider({ children }: { children: React.ReactNode }) {
-  const { activeRoute, setContextOpen } = useShell();
+  const { activeRoute, setContextOpen, setIslandActivity, triggerIslandNotification } = useShell();
   const { profile, janCardsOpen, activeFixedTotal, metaAguaMl } = useMedusaLiveProfile();
 
   const [messages, setMessages] = useState<MedusaChatMessage[]>([]);
@@ -144,6 +144,17 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
       };
       setMessages((prev) => [...prev, userMsg]);
       setLoading(true);
+      setIslandActivity({
+        title: attachment ? `Lendo ${attachment.name}` : 'Medusa IA preparando resposta...',
+        desc: trimmed ? trimmed.slice(0, 48) : 'Processando em segundo plano',
+        badge: 'IA',
+        state: 'processing',
+        actionLabel: 'Abrir chat',
+        onAction: () => {
+          setIsChatOpen(true);
+          setContextOpen(true);
+        },
+      });
 
       try {
         const gastosVariaveisTotal = (profile.gastosVariaveis || []).reduce((acc, g) => acc + g.amount, 0);
@@ -189,6 +200,19 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               createdAt: new Date().toISOString(),
             },
           ]);
+          setIslandActivity(null);
+          triggerIslandNotification({
+            title: 'Erro na Medusa IA',
+            desc: 'Clique para tentar novamente',
+            badge: 'Erro',
+            state: 'error',
+            durationMs: 6000,
+            actionLabel: 'Abrir',
+            onAction: () => {
+              setIsChatOpen(true);
+              setContextOpen(true);
+            },
+          });
         } else {
           const reply = String(data.text);
           reactToText(reply);
@@ -202,9 +226,30 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               createdAt: new Date().toISOString(),
             },
           ]);
-        }
-        if (!isChatOpenRef.current) {
-          setHasUnread(true);
+          setIslandActivity(null);
+          if (!isChatOpenRef.current) {
+            setHasUnread(true);
+            triggerIslandNotification({
+              title: 'Medusa IA respondeu',
+              desc: reply.replace(/\s+/g, ' ').slice(0, 46),
+              badge: 'Pronto',
+              state: 'success',
+              durationMs: 7000,
+              actionLabel: 'Ver',
+              onAction: () => {
+                setIsChatOpen(true);
+                setContextOpen(true);
+              },
+            });
+          } else {
+            triggerIslandNotification({
+              title: 'Resposta pronta',
+              desc: `${data.provider}`,
+              badge: 'IA',
+              state: 'success',
+              durationMs: 2400,
+            });
+          }
         }
       } catch {
         setMessages((prev) => [
@@ -216,11 +261,24 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
             createdAt: new Date().toISOString(),
           },
         ]);
+        setIslandActivity(null);
+        triggerIslandNotification({
+          title: 'Falha de conexão na IA',
+          desc: 'Verifique a rede e tente de novo',
+          badge: 'Erro',
+          state: 'error',
+          durationMs: 6000,
+          actionLabel: 'Abrir',
+          onAction: () => {
+            setIsChatOpen(true);
+            setContextOpen(true);
+          },
+        });
       } finally {
         setLoading(false);
       }
     },
-    [activeFixedTotal, activeRoute, janCardsOpen, metaAguaMl, profile, reactToText],
+    [activeFixedTotal, activeRoute, janCardsOpen, metaAguaMl, profile, reactToText, setContextOpen, setIslandActivity, triggerIslandNotification],
   );
 
   const openChat = useCallback(
