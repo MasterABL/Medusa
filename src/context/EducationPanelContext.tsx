@@ -108,7 +108,7 @@ export function EducationPanelProvider({ children }: { children: React.ReactNode
   const [enemView, setEnemView] = useState<EnemView>('visao-geral');
   // FIS-204 é a disciplina ativa por fixture (ver educationFixtures.ts) — mesmo default usado
   // antes desta mudança, quando a seleção ainda era estado local do FaculdadeHub.
-  const [faculdadeDisciplineCode, setFaculdadeDisciplineCode] = useState('FIS-204');
+  const [faculdadeDisciplineCode, setFaculdadeDisciplineCode] = useState('ADM-PROD');
   const [facultyExtraDisciplines, setFacultyExtraDisciplines] = useState<DisciplineChip[]>([]);
   const [reviewModalItem, setReviewModalItem] = useState<CompletedActivityItem | null>(null);
   const [isCronogramaOverlayOpen, setIsCronogramaOverlayOpen] = useState(false);

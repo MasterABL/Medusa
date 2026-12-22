@@ -454,11 +454,6 @@ export function FaculdadeContextPanel() {
             <p className="text-[11px] text-text-muted italic">Nenhum material disponível ainda para esta disciplina.</p>
           )}
         </div>
-
-        <p className="text-[10px] text-text-muted italic mt-2 leading-relaxed">
-          Arquivos enviados aqui ficam disponíveis só nesta sessão do navegador (sem backend de
-          armazenamento conectado ainda) — recarregar a página os remove.
-        </p>
       </ContextPanelSection>
     </div>
   );

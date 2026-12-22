@@ -79,24 +79,9 @@ export function TrackContextPanel() {
       <ContextPanelSection
         label="Linha do Tempo de Estudos"
         rightSlot={
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10.5px] font-mono text-text-muted">
-              {doneCount}/{timeline.length}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                const doneList = timeline.filter((t) => t.done).map((t) => t.title).join('; ') || 'nenhum ainda';
-                const todoList = timeline.filter((t) => !t.done).map((t) => `${t.slot} ${t.title}`).join('; ') || 'tudo concluído';
-                openDockedAIChat({
-                  prompt: `Analise minha Linha do Tempo de Estudos de hoje e sugira a melhor ordem para o resto do dia.\nConcluídos: ${doneList}.\nPendentes: ${todoList}.`,
-                });
-              }}
-              className="px-2 py-0.5 rounded-md bg-medusa-primary/15 border border-medusa-primary/40 text-[10px] font-semibold text-text-primary hover:bg-medusa-primary/25"
-            >
-              IA otimizar
-            </button>
-          </div>
+          <span className="text-[10.5px] font-mono text-text-muted tabular-nums">
+            {doneCount}/{timeline.length}
+          </span>
         }
       >
         <div className="relative pl-4 border-l border-border/70 space-y-2.5">
@@ -153,6 +138,21 @@ export function TrackContextPanel() {
             className="px-2 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold disabled:opacity-40"
           >
             +
+          </button>
+          <button
+            type="button"
+            title="Pedir à Medusa IA para otimizar a ordem dos blocos"
+            onClick={() => {
+              const doneList = timeline.filter((t) => t.done).map((t) => t.title).join('; ') || 'nenhum ainda';
+              const todoList = timeline.filter((t) => !t.done).map((t) => `${t.slot} ${t.title}`).join('; ') || 'tudo concluído';
+              openDockedAIChat({
+                prompt: `Analise minha Linha do Tempo de Estudos de hoje e sugira a melhor ordem para o resto do dia.\nConcluídos: ${doneList}.\nPendentes: ${todoList}.`,
+              });
+            }}
+            className="p-1 rounded-lg bg-surface-secondary border border-border/70 text-medusa-primary hover:border-medusa-primary/60 transition-colors"
+            aria-label="Otimizar linha do tempo com IA"
+          >
+            <span className="material-symbols-outlined text-[15px] block">auto_awesome</span>
           </button>
         </form>
       </ContextPanelSection>

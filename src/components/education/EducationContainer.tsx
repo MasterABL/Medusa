@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { useEducationPanel } from '@/context/EducationPanelContext';
+import { useMedusaChat } from '@/context/MedusaChatContext';
 import {
   StudySessionState,
   StudyTrack,
@@ -22,7 +23,6 @@ import { LiveImmersionView } from './LiveImmersionView';
 import { StudyExercisesView } from './StudyExercisesView';
 import { FlashcardsView } from './FlashcardsView';
 import { StudyCompletionView } from './StudyCompletionView';
-import { TutorDrawer } from './TutorDrawer';
 import { LessonReviewModal } from './LessonReviewModal';
 import { CronogramaOverlay } from './CronogramaOverlay';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -30,8 +30,9 @@ import { playFeedback } from '@/lib/audioFeedback';
 const RECEDE_MS = 320;
 
 export function EducationContainer() {
-  const { setIslandState, setMode, mode, setVoiceActive } = useShell();
+  const { setIslandState, setMode, mode } = useShell();
   const { setCurrentTrackMirror, setIsSessionCompletedMirror, setSessionResultMirror, setRequestStartStudyMirror } = useEducationPanel();
+  const { openChat } = useMedusaChat();
 
   // Trilha ativa no Learning OS (Faculdade, Inglês, Vestibular)
   const [currentTrack, setCurrentTrack] = useState<StudyTrack>(() => {
@@ -71,16 +72,6 @@ export function EducationContainer() {
   // depois que o marcador do dashboard já foi limpo ao entrar em loading/ready.
   const [activeResumeTimeSeconds, setActiveResumeTimeSeconds] = useState<number | null>(null);
   const [activeResumeViewMode, setActiveResumeViewMode] = useState<LessonViewMode | null>(null);
-
-  // Tutor Contextual
-  const [isTutorOpen, setIsTutorOpen] = useState(false);
-  const [tutorContextQuestion, setTutorContextQuestion] = useState<{
-    id: number;
-    topic: string;
-    question: string;
-    confusionDiagnosis: string;
-  } | null>(null);
-  const [currentVideoTimestamp, setCurrentVideoTimestamp] = useState(0);
 
   // Espelha trilha ativa + sessão concluída para o Context Panel do Shell — ele não tem acesso
   // direto ao estado local deste container (ver EducationPanelContext.tsx).
@@ -290,27 +281,30 @@ export function EducationContainer() {
     handleStartStudy(false);
   }, [interruptedSession, currentTrack, handleStartStudy]);
 
-  // Abrir Tutor a partir do conteúdo
-  const handleOpenTutorFromVideo = useCallback((timestamp: number) => {
-    setCurrentVideoTimestamp(timestamp);
-    setTutorContextQuestion(null);
-    setIsTutorOpen(true);
-  }, []);
+  // Abrir Medusa IA unificada a partir da aula (substitui o antigo Tutor separado)
+  const handleOpenTutorFromVideo = useCallback(
+    (timestamp: number) => {
+      const mins = Math.floor(timestamp / 60);
+      const secs = Math.floor(timestamp % 60);
+      const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      openChat({
+        extraContext: `Estudando agora: ${trackDef.name} — ${trackDef.lesson.discipline}: ${trackDef.lesson.topic} (tempo: ${formatted}).`,
+      });
+    },
+    [openChat, trackDef.lesson.discipline, trackDef.lesson.topic, trackDef.name],
+  );
 
-  // Abrir Tutor a partir de erro no exercício ("[ Entender meu erro ]")
-  const handleOpenTutorForError = useCallback((question: ExerciseQuestion) => {
-    setTutorContextQuestion({
-      id: question.id,
-      topic: question.topic,
-      question: question.question,
-      confusionDiagnosis: question.confusionDiagnosis,
-    });
-    setIsTutorOpen(true);
-  }, []);
-
-  const handleCloseTutor = useCallback(() => {
-    setIsTutorOpen(false);
-  }, []);
+  // Abrir Medusa IA unificada a partir de erro no exercício ("[ Entender meu erro ]")
+  const handleOpenTutorForError = useCallback(
+    (question: ExerciseQuestion) => {
+      openChat({
+        prompt: `Errei esta questão de ${trackDef.lesson.discipline} (${question.topic}) e quero entender de forma direta e com um exemplo prático:\n"${question.question}"`,
+        autoSend: true,
+        extraContext: `Diagnóstico pedagógico da questão: ${question.confusionDiagnosis}`,
+      });
+    },
+    [openChat, trackDef.lesson.discipline],
+  );
 
   const handleSaveNote = useCallback((note: StudyNote) => {
     setNotes((prev) => [note, ...prev]);
@@ -453,18 +447,7 @@ export function EducationContainer() {
         />
       )}
 
-      {/* Drawer Contextual do Tutor */}
-      <TutorDrawer
-        isOpen={isTutorOpen}
-        onClose={handleCloseTutor}
-        trackDef={trackDef}
-        contextQuestion={tutorContextQuestion}
-        videoTimestamp={currentVideoTimestamp}
-        onVoiceActiveChange={setVoiceActive}
-      />
-
-      {/* Destino real de "Rever"/"Revisão" — Minhas Aulas (Hub) e "Próximas Revisões" (Context
-          Panel) abrem o mesmo modal, ver LessonReviewModal.tsx */}
+      {/* Revisão interativa completa (flashcards + resumo + quiz sem vídeo) */}
       <LessonReviewModal />
 
       {/* Cronograma do ENEM em contexto (Refinamento Visual §10) — acionável tanto do Context

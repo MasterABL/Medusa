@@ -21,6 +21,7 @@ import {
   subscribeMascotSummon,
 } from '@/lib/mascotCompanionBus';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
+import { useMedusaChat } from '@/context/MedusaChatContext';
 import { openDockedAIChat, triggerReactiveHighlight } from '@/lib/aiPanelBus';
 
 interface LiveEmailAlert {
@@ -45,6 +46,7 @@ export function GuiaMascotCompanion() {
   const { os, version, ready } = usePersonalOS();
   const { currentTrack, faculdadeDisciplineCode } = useEducationPanel();
   const { janCardsOpen, activeFixedTotal, smartFitActive, metaAguaMl, profile } = useMedusaLiveProfile();
+  const { isChatOpen, loading: chatLoading, hasUnread: chatHasUnread } = useMedusaChat();
   const speech = useMascotSpeechState();
 
   const [open, setOpen] = useState(false);
@@ -314,14 +316,22 @@ export function GuiaMascotCompanion() {
     speech.sourceInstanceId === CORNER_INSTANCE_ID && speech.speakingAgentId === contextNote.agentId;
 
   const rightOffsetPx =
-    breakpoint !== 'mobile' && geometry.isContextVisible
-      ? geometry.effectiveContextWidth + 16
+    breakpoint !== 'mobile' && (geometry.isContextVisible || isChatOpen)
+      ? Math.max(360, geometry.effectiveContextWidth || 360) + 16
       : 16;
+
+  // Quando o Painel Lateral já está visível no desktop (exceto na Agenda, que não tem o botão
+  // "Medusa IA" no topo), evita duplicar o botão flutuante "Chat IA" colidindo com a borda.
+  const panelHasOwnChatButton =
+    breakpoint !== 'mobile' && geometry.isContextVisible && activeRoute !== 'agenda';
+  const showFloatingLauncher = !isChatOpen && !panelHasOwnChatButton;
+
+  if (!open && !showFloatingLauncher) return null;
 
   return (
     <div
       style={{ right: `${rightOffsetPx}px` }}
-      className="fixed bottom-[72px] z-40 flex flex-col items-end gap-2.5 pointer-events-none transition-[right] duration-300"
+      className="fixed bottom-[24px] z-40 flex flex-col items-end gap-2.5 pointer-events-none transition-[right] duration-300"
     >
       {open && (
         <section
@@ -472,37 +482,41 @@ export function GuiaMascotCompanion() {
         </section>
       )}
 
-      {/* Botão Chat IA + Mascote integrado suavemente ao Painel Lateral */}
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(false);
-          openDockedAIChat();
-        }}
-        aria-label={`Abrir Chat IA ${resident.animal} no painel lateral`}
-        className={`pointer-events-auto relative rounded-full p-1 pr-3 bg-surface shadow-island hover:scale-105 active:scale-95 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring flex items-center gap-2 ${
-          hasUrgentFinanceAlert
-            ? 'border-2 border-rose-500/80'
-            : 'border border-border/80'
-        }`}
-      >
-        <MascotAvatar
-          id={contextNote.agentId}
-          instanceId={open ? 'launcher-idle' : CORNER_INSTANCE_ID}
-          size={40}
-          speaking={!open && isTalkingHere}
-          mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')}
-        />
-        <span className="text-[11.5px] font-semibold text-text-primary hidden sm:inline">
-          Chat IA
-        </span>
-        {(hasFreshEmailAlert || Boolean(summoned) || hasUrgentFinanceAlert) && (
-          <span
-            aria-label="Aviso ativo"
-            className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 border-2 border-surface"
+      {/* Botão flutuante Chat IA — só aparece quando o painel lateral está fechado (ex.: Modo Aula / Foco / Mobile) */}
+      {showFloatingLauncher && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            openDockedAIChat();
+          }}
+          aria-label="Abrir Medusa IA"
+          className={`pointer-events-auto relative rounded-full p-1 pr-3 bg-surface shadow-island hover:scale-105 active:scale-95 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring flex items-center gap-2 ${
+            hasUrgentFinanceAlert
+              ? 'border-2 border-rose-500/80'
+              : 'border border-border/80'
+          }`}
+        >
+          <MascotAvatar
+            id={contextNote.agentId}
+            instanceId={open ? 'launcher-idle' : CORNER_INSTANCE_ID}
+            size={36}
+            speaking={!open && isTalkingHere}
+            mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')}
           />
-        )}
-      </button>
+          <span className="text-[11.5px] font-semibold text-text-primary hidden sm:inline">
+            {chatLoading ? 'Respondendo...' : 'Medusa IA'}
+          </span>
+          {(hasFreshEmailAlert || Boolean(summoned) || hasUrgentFinanceAlert || chatHasUnread || chatLoading) && (
+            <span
+              aria-label="Aviso ativo"
+              className={`absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-surface ${
+                chatHasUnread || chatLoading ? 'bg-medusa-primary animate-pulse' : 'bg-rose-500'
+              }`}
+            />
+          )}
+        </button>
+      )}
     </div>
   );
 }

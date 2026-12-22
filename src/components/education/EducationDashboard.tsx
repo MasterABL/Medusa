@@ -159,17 +159,17 @@ export function EducationDashboard({
     >
       {/* ================= 1. CABEÇALHO DO LEARNING OS & SUB-NAVEGAÇÃO (4 PILARES) ================= */}
       <section aria-label="Visão Geral de Educação" className="flex flex-col gap-6">
-        {/* Sub-navegação do Learning OS (4 Pilares Integrados) */}
+        {/* Sub-navegação da Educação */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
-          <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle">
+          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle">
             <button
               type="button"
               id="btn-tab-edu-trilhas"
               onClick={() => setEduSection('trilhas')}
-              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus:outline-none ${
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-150 flex items-center gap-1.5 focus:outline-none border ${
                 eduSection === 'trilhas'
-                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border-border/60'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
               }`}
               aria-pressed={eduSection === 'trilhas'}
             >
@@ -180,10 +180,10 @@ export function EducationDashboard({
               type="button"
               id="btn-tab-edu-frentes"
               onClick={() => setEduSection('frentes')}
-              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 focus:outline-none ${
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-150 flex items-center gap-1.5 focus:outline-none border ${
                 eduSection === 'frentes'
-                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border-border/60'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
               }`}
               aria-pressed={eduSection === 'frentes'}
             >
@@ -194,10 +194,10 @@ export function EducationDashboard({
               type="button"
               id="btn-tab-edu-aac"
               onClick={() => setEduSection('aac')}
-              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus:outline-none ${
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-150 flex items-center gap-1.5 focus:outline-none border ${
                 eduSection === 'aac'
-                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border-border/60'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
               }`}
               aria-pressed={eduSection === 'aac'}
             >
@@ -208,21 +208,16 @@ export function EducationDashboard({
               type="button"
               id="btn-tab-edu-bolsas"
               onClick={() => setEduSection('bolsas')}
-              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus:outline-none ${
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-150 flex items-center gap-1.5 focus:outline-none border ${
                 eduSection === 'bolsas'
-                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border-border/60'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
               }`}
               aria-pressed={eduSection === 'bolsas'}
             >
               <span className="material-symbols-outlined text-[15px]">account_balance</span>
-              <span>Dossiê Bolsas & Estágios</span>
+              <span>Dossiê Bolsas &amp; Estágios</span>
             </button>
-          </div>
-
-          <div className="flex items-center gap-2 text-[11px] font-mono text-text-muted">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#71DBD2] living-pulse" />
-            <span>Learning OS · 4 Pilares Integrados</span>
           </div>
         </div>
 
@@ -326,7 +321,7 @@ export function EducationDashboard({
             <div className="flex items-start sm:items-center gap-3 min-w-0">
               <div className={`w-8 h-8 rounded-xl ${accent.softBg} border ${accent.softBorder} flex items-center justify-center ${accent.text} flex-shrink-0 shadow-subtle`}>
                 <span className={`material-symbols-outlined text-[18px] ${accent.text}`}>
-                  {currentTrack === 'ingles' ? 'record_voice_over' : currentTrack === 'faculdade' ? 'functions' : 'waves'}
+                  {currentTrack === 'ingles' ? 'record_voice_over' : currentTrack === 'faculdade' ? 'precision_manufacturing' : 'waves'}
                 </span>
               </div>
               <div className="space-y-0.5 min-w-0">

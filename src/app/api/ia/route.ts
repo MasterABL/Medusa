@@ -32,8 +32,69 @@ Diretrizes:
 - Converse de forma natural, fluida, inteligente e sem amarras — como um parceiro capaz que sabe navegar entre qualquer assunto (estudos, finanças, rotina, código, saúde, ideias, vida pessoal).
 - Lembre e use o histórico completo da conversa.
 - Você recebe um retrato silencioso dos dados atuais do site como contexto de apoio: NUNCA despeje esses números sem motivo quando o usuário apenas cumprimentar ("Olá", "Oi", "Tudo bem?"). Use os dados somente quando forem relevantes ao assunto perguntado.
+- Quando houver um bloco "[Conteúdo extraído do anexo ...]" na mensagem, esse é o texto real do arquivo que o usuário enviou agora. Leia e analise esse conteúdo diretamente — nunca diga que não consegue abrir anexos quando o texto estiver presente.
 - Escreva fórmulas matemáticas de maneira limpa e legível usando Unicode (ex.: T = 2π · √(m/k), F = -k · x, →, ×, ²), evitando código LaTeX cru como \\frac ou \\sqrt.
 - Responda sempre em português do Brasil (a menos que o usuário peça inglês).`;
+
+async function extractAttachmentTexts(attachments?: IaAttachment[]): Promise<string[]> {
+  if (!Array.isArray(attachments) || attachments.length === 0) return [];
+  const blocks: string[] = [];
+
+  for (const att of attachments.slice(0, 4)) {
+    if (!att?.base64) continue;
+    const name = att.name || 'arquivo';
+    const lowerName = name.toLowerCase();
+    const mime = (att.mimeType || '').toLowerCase();
+
+    try {
+      if (mime === 'application/pdf' || lowerName.endsWith('.pdf')) {
+        const { extractText } = await import('unpdf');
+        const buf = Buffer.from(att.base64, 'base64');
+        const result = await extractText(new Uint8Array(buf), { mergePages: true });
+        const rawText =
+          typeof result?.text === 'string'
+            ? result.text
+            : Array.isArray(result?.text)
+              ? (result.text as string[]).join('\n')
+              : '';
+        const cleaned = rawText.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (cleaned) {
+          const clipped =
+            cleaned.length > 14000
+              ? `${cleaned.slice(0, 14000)}\n...[conteúdo truncado por tamanho]`
+              : cleaned;
+          blocks.push(`[Conteúdo extraído do anexo "${name}"]:\n---\n${clipped}\n---`);
+        } else {
+          blocks.push(
+            `[Aviso sobre o anexo "${name}"]: Este PDF parece ser uma imagem escaneada sem camada de texto selecionável.`,
+          );
+        }
+      } else if (
+        mime.startsWith('text/') ||
+        mime === 'application/json' ||
+        lowerName.endsWith('.txt') ||
+        lowerName.endsWith('.csv') ||
+        lowerName.endsWith('.md') ||
+        lowerName.endsWith('.json')
+      ) {
+        const decoded = Buffer.from(att.base64, 'base64').toString('utf-8').trim();
+        if (decoded) {
+          const clipped =
+            decoded.length > 14000
+              ? `${decoded.slice(0, 14000)}\n...[conteúdo truncado por tamanho]`
+              : decoded;
+          blocks.push(`[Conteúdo extraído do anexo "${name}"]:\n---\n${clipped}\n---`);
+        }
+      }
+    } catch (err) {
+      blocks.push(
+        `[Erro ao ler o texto de "${name}"]: ${err instanceof Error ? err.message : 'falha na extração'}`,
+      );
+    }
+  }
+
+  return blocks;
+}
 
 function getKeys() {
   return {
@@ -202,10 +263,25 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as IaRequestBody;
-    const prompt = (body.prompt || '').trim();
-    if (!prompt) {
-      return NextResponse.json({ ok: false, error: 'Prompt obrigatório' }, { status: 400 });
+    const rawPrompt = (body.prompt || '').trim();
+    const hasAttachments = Array.isArray(body.attachments) && body.attachments.length > 0;
+    if (!rawPrompt && !hasAttachments) {
+      return NextResponse.json({ ok: false, error: 'Envie uma mensagem ou anexe um arquivo.' }, { status: 400 });
     }
+
+    const extractedBlocks = await extractAttachmentTexts(body.attachments);
+    const promptParts: string[] = [];
+    if (rawPrompt) {
+      promptParts.push(rawPrompt);
+    } else if (hasAttachments) {
+      promptParts.push(
+        `O usuário enviou o(s) arquivo(s) anexo(s) (${body.attachments!.map((a) => a.name).join(', ')}) sem texto adicional. Identifique o conteúdo do documento e pergunte brevemente o que ele deseja fazer ou apresente os pontos principais de forma direta.`,
+      );
+    }
+    if (extractedBlocks.length > 0) {
+      promptParts.push(extractedBlocks.join('\n\n'));
+    }
+    const prompt = promptParts.join('\n\n');
 
     const baseSystem = (body.system || '').trim() || UNIFIED_SYSTEM_PROMPT;
     const system = body.context
@@ -214,9 +290,7 @@ export async function POST(req: NextRequest) {
 
     const history = Array.isArray(body.messages) ? body.messages : [];
     const keys = getKeys();
-    const defaultOrder: ProviderId[] = body.attachments?.length
-      ? ['gemini', 'openrouter', 'openai', 'groq']
-      : ['openrouter', 'gemini', 'groq', 'openai'];
+    const defaultOrder: ProviderId[] = ['openrouter', 'gemini', 'groq', 'openai'];
 
     const order: ProviderId[] =
       body.provider && body.provider !== 'auto'

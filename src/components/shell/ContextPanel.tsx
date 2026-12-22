@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useShell } from '@/context/ShellContext';
 import { useAgenda } from '@/context/AgendaContext';
+import { useMedusaChat } from '@/context/MedusaChatContext';
 import { AgendaContextSummary } from '@/components/agenda/AgendaContextSummary';
 import { TrackContextPanel } from '@/components/education/TrackContextPanel';
 import { TodayContextPanel } from '@/components/hoje/TodayContextPanel';
@@ -12,38 +13,25 @@ import { GuardianContextPanel } from '@/components/guardian/GuardianContextPanel
 import { SpiritualContextPanel } from '@/components/espiritual/SpiritualContextPanel';
 import { EmailContextPanel } from '@/components/email/EmailContextPanel';
 import { DockedAIChatPanel } from '@/components/conselho/DockedAIChatPanel';
-import { useDockedAIChatListener } from '@/lib/aiPanelBus';
 
-/**
- * Corpo do painel — compartilhado entre o `<aside>` fixo do desktop e o bottom sheet de
- * mobile/tablet, para as duas superfícies nunca divergirem em conteúdo (só na moldura visual em
- * volta). `onRequestClose` é o botão de fechar do cabeçalho: no desktop recolhe o Context Panel;
- * no bottom sheet fecha a folha.
- */
 function ContextPanelBody({
   onRequestClose,
   closeIcon,
-  chatMode,
-  setChatMode,
-  chatInitialPrompt,
 }: {
   onRequestClose: () => void;
   closeIcon: string;
-  chatMode: boolean;
-  setChatMode: (open: boolean) => void;
-  chatInitialPrompt?: string;
 }) {
   const { activeRoute } = useShell();
   const agenda = useAgenda();
+  const { isChatOpen, openChat, closeChat, loading, hasUnread } = useMedusaChat();
 
-  if (chatMode) {
+  if (isChatOpen) {
     return (
       <div className="px-4 h-full">
         <DockedAIChatPanel
-          initialPrompt={chatInitialPrompt}
-          onBackToPanel={() => setChatMode(false)}
+          onBackToPanel={closeChat}
           onClosePanel={() => {
-            setChatMode(false);
+            closeChat();
             onRequestClose();
           }}
         />
@@ -61,7 +49,6 @@ function ContextPanelBody({
         />
       ) : (
         <>
-          {/* Topo do Painel Padrão */}
           <div className="flex items-center justify-between pb-3 border-b border-border/60">
             <div className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary living-pulse" />
@@ -72,10 +59,14 @@ function ContextPanelBody({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setChatMode(true)}
-                className="px-2 py-0.5 rounded-lg bg-medusa-primary/15 border border-medusa-primary/40 text-[10.5px] font-semibold text-text-primary hover:bg-medusa-primary/25 transition-colors"
+                onClick={() => openChat()}
+                className="relative px-2.5 py-1 rounded-lg bg-medusa-primary/15 border border-medusa-primary/40 text-[10.5px] font-semibold text-text-primary hover:bg-medusa-primary/25 transition-colors flex items-center gap-1.5"
               >
-                Chat IA
+                <span className="material-symbols-outlined text-[14px] text-medusa-primary">auto_awesome</span>
+                <span>{loading ? 'Respondendo...' : 'Medusa IA'}</span>
+                {(hasUnread || loading) && (
+                  <span className="w-2 h-2 rounded-full bg-medusa-primary animate-pulse" />
+                )}
               </button>
               <button
                 type="button"
@@ -90,7 +81,6 @@ function ContextPanelBody({
             </div>
           </div>
 
-          {/* Corpo do painel com extensão contextual dedicada por domínio */}
           {activeRoute === 'educacao' ? (
             <TrackContextPanel />
           ) : activeRoute === 'hoje' ? (
@@ -106,8 +96,6 @@ function ContextPanelBody({
           ) : activeRoute === 'email' ? (
             <EmailContextPanel />
           ) : (
-            // Rotas sem painel próprio (Progresso, rota desconhecida): o painel do Hoje, com dados reais.
-            // Antes: texto fixo "99.8% Estável · Sync ativo há 2m · Nuvem Pessoal" e marcos inventados.
             <TodayContextPanel />
           )}
         </>
@@ -118,26 +106,17 @@ function ContextPanelBody({
 
 export function ContextPanel() {
   const { geometry, isContextOpen, setContextOpen, breakpoint } = useShell();
-  const [chatMode, setChatMode] = useState(false);
-  const [chatInitialPrompt, setChatInitialPrompt] = useState<string | undefined>(undefined);
+  const { isChatOpen, closeChat } = useMedusaChat();
 
-  useDockedAIChatListener((detail) => {
-    setChatMode(detail.open);
-    if (detail.prompt) setChatInitialPrompt(detail.prompt);
-    if (detail.open) setContextOpen(true);
-  });
-
-  // No mobile estreito (<768px), o Context Panel funciona como bottom sheet acionado pelo botão do Header,
-  // eliminando o botão flutuante sobreposto ao conteúdo (correção P0 de mobile).
   if (breakpoint === 'mobile') {
-    const mobileVisible = isContextOpen || chatMode;
+    const mobileVisible = isContextOpen || isChatOpen;
     return (
       <>
         <div
           id="context-sheet-backdrop"
           aria-hidden="true"
           onClick={() => {
-            setChatMode(false);
+            closeChat();
             setContextOpen(false);
           }}
           className={`fixed inset-0 bg-black/40 backdrop-blur-sm z-40 transition-opacity duration-200 ${
@@ -153,20 +132,16 @@ export function ContextPanel() {
             mobileVisible ? 'translate-y-0' : 'translate-y-full pointer-events-none'
           }`}
         >
-          {/* Handle — sinaliza a folha que desliza suavemente */}
           <div className="flex justify-center pb-3 flex-shrink-0">
             <div className="w-10 h-1.5 rounded-full bg-border/80" />
           </div>
           <div className="overflow-y-auto">
             <ContextPanelBody
               onRequestClose={() => {
-                setChatMode(false);
+                closeChat();
                 setContextOpen(false);
               }}
               closeIcon="close"
-              chatMode={chatMode}
-              setChatMode={setChatMode}
-              chatInitialPrompt={chatInitialPrompt}
             />
           </div>
         </aside>
@@ -174,13 +149,11 @@ export function ContextPanel() {
     );
   }
 
-  // Mesmo no Modo Aula / Modo Foco, abrir o Chat IA desliza o painel lateral suavemente por cima
-  const isOpen = geometry.isContextVisible || chatMode;
+  const isOpen = geometry.isContextVisible || isChatOpen;
   const panelWidth = Math.max(360, geometry.effectiveContextWidth || 360);
 
   return (
     <>
-      {/* Painel Estrutural Regional / Chat IA Integrado */}
       <aside
         id="context-panel"
         aria-label="Painel de Contexto Regional"
@@ -189,7 +162,7 @@ export function ContextPanel() {
           width: `${panelWidth}px`,
           pointerEvents: isOpen ? 'auto' : 'none',
         }}
-        className={`fixed right-0 top-0 h-full bg-surface ${chatMode ? 'z-50 shadow-2xl' : 'z-30 shadow-sm'} flex flex-col pt-16 pb-6 overflow-y-auto panel-transition ${
+        className={`fixed right-0 top-0 h-full bg-surface ${isChatOpen ? 'z-50 shadow-2xl' : 'z-30 shadow-sm'} flex flex-col pt-16 pb-6 overflow-y-auto panel-transition ${
           isOpen
             ? 'translate-x-0 border-l border-border opacity-100'
             : 'translate-x-full border-l-0 border-transparent opacity-0'
@@ -197,17 +170,13 @@ export function ContextPanel() {
       >
         <ContextPanelBody
           onRequestClose={() => {
-            setChatMode(false);
+            closeChat();
             setContextOpen(false);
           }}
           closeIcon="chevron_right"
-          chatMode={chatMode}
-          setChatMode={setChatMode}
-          chatInitialPrompt={chatInitialPrompt}
         />
       </aside>
 
-      {/* Botão Flutuante de Reabertura (quando recolhido no Desktop, exceto no Foco) */}
       {geometry.isContextAvailable && !isOpen && (
         <button
           type="button"
