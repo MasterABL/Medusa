@@ -17,62 +17,52 @@
 
 import { StudyTrack, TrackDefinition, TrackModuleItem } from './types';
 
-// Conteúdo real de Administração da Produção e Operações (4 PDFs reais — Profa. Giovana Gavioli / Cruzeiro do Sul Virtual)
+// Conteúdo real de Administração da Produção e Operações (6 PDFs reais — Profa. Giovana Gavioli / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_PROD_MODULES: TrackModuleItem[] = [
-  {
-    id: 'fac-mod-1',
-    code: 'ADM-PROD-U1',
-    title: 'Unidade I · Evolução da Produção (Artesão → Massa → Enxuta)',
-    status: 'completed',
-    score: '9.2',
-    date: 'PDF Real · 20 pág.',
-    duration: '30 min',
-  },
-  {
-    id: 'fac-mod-2',
-    code: 'ADM-PROD-U2',
-    title: 'Unidade II · Processo Produtivo, Os 4 Vs e Objetivos de Desempenho',
-    status: 'completed',
-    score: '8.8',
-    date: 'PDF Real · 24 pág.',
-    duration: '35 min',
-  },
-  {
-    id: 'fac-mod-3',
-    code: 'ADM-PROD-U3',
-    title: 'Unidade III · Projetos Produtivos, Tipos de Layout e Localização',
-    status: 'in_progress',
-    score: 'Pendente',
-    date: 'PDF Real · 22 pág.',
-    duration: '35 min',
-  },
-  {
-    id: 'fac-mod-4',
-    code: 'ADM-PROD-U4',
-    title: 'Unidade IV · PPCP, Demanda e Cálculo Prático do MRP',
-    status: 'in_progress',
-    score: 'Disponível',
-    date: 'PDF Real · 24 pág.',
-    duration: '35 min',
-  },
+  { id: 'fac-mod-1', code: 'ADM-PROD-U1', title: 'Unidade I · Evolução da Produção (Artesão → Massa → Enxuta)', status: 'completed', score: '9.2', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'fac-mod-2', code: 'ADM-PROD-U2', title: 'Unidade II · Processo Produtivo, Os 4 Vs e Objetivos de Desempenho', status: 'completed', score: '8.8', date: 'PDF Real · 24 pág.', duration: '35 min' },
+  { id: 'fac-mod-3', code: 'ADM-PROD-U3', title: 'Unidade III · Projetos Produtivos, Tipos de Layout e Localização', status: 'in_progress', score: 'Pendente', date: 'PDF Real · 22 pág.', duration: '35 min' },
+  { id: 'fac-mod-4', code: 'ADM-PROD-U4', title: 'Unidade IV · PPCP I: Demanda, Árvore do Produto e Cálculo do MRP', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 24 pág.', duration: '35 min' },
+  { id: 'fac-mod-5', code: 'ADM-PROD-U5', title: 'Unidade V · PPCP II: Setup, Capacidade, Gargalos, PERT-CPM e OPT', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 22 pág.', duration: '35 min' },
+  { id: 'fac-mod-6', code: 'ADM-PROD-U6', title: 'Unidade VI · Qualidade, Tecnologia (CNC/Robótica), P+L e PNRS', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 24 pág.', duration: '35 min' },
 ];
 
+// Psicologia do Trabalho (6 PDFs reais — Profa. Dra. Gisele L. Fernandes / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_PSIC_MODULES: TrackModuleItem[] = [
-  { id: 'psic-mod-1', code: 'ADM-PSIC-01', title: 'Teorias da Motivação (Maslow, Herzberg, McClelland)', status: 'completed', score: '9.0', date: 'Revisão base', duration: '25 min' },
-  { id: 'psic-mod-2', code: 'ADM-PSIC-02', title: 'Clima, Cultura Organizacional e Liderança', status: 'in_progress', score: 'Pendente', date: 'Férias · NotebookLM', duration: '30 min' },
-  { id: 'psic-mod-3', code: 'ADM-PSIC-03', title: 'Comunicação Interna, Conflitos e Saúde Mental no Trabalho', status: 'locked', score: 'Próxima', date: 'Próxima etapa', duration: '30 min' },
+  { id: 'psic-mod-1', code: 'ADM-PSIC-U1', title: 'Unidade I · Da Psicologia Industrial à Psicologia do Trabalho (Hawthorne/Trist)', status: 'completed', score: '9.0', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'psic-mod-2', code: 'ADM-PSIC-U2', title: 'Unidade II · Motivação, Ciclo Motivacional (Lewin) e Frustração', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 26 pág.', duration: '30 min' },
+  { id: 'psic-mod-3', code: 'ADM-PSIC-U3', title: 'Unidade III · Teorias da Motivação: Maslow, Herzberg e Equidade', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'psic-mod-4', code: 'ADM-PSIC-U4', title: 'Unidade IV · Liderança: Traços, Grid Gerencial, Situacional e Transformacional', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'psic-mod-5', code: 'ADM-PSIC-U5', title: 'Unidade V · Psicodinâmica do Trabalho (Dejours) e Estresse Organizacional', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'psic-mod-6', code: 'ADM-PSIC-U6', title: 'Unidade VI · Cultura, Endomarketing, Clima e Pesquisa de Clima', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
 ];
 
+// Gestão da Demanda e dos Estoques (6 PDFs reais — Prof. Ms. José Joaquim do Nascimento / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_DEMANDA_MODULES: TrackModuleItem[] = [
-  { id: 'dem-mod-1', code: 'ADM-DEM-01', title: 'Previsão de Demanda e Sazonalidade', status: 'completed', score: '8.9', date: 'Revisão base', duration: '30 min' },
-  { id: 'dem-mod-2', code: 'ADM-DEM-02', title: 'Classificação ABC, Giro de Estoque e Estoque de Segurança', status: 'in_progress', score: 'Pendente', date: 'Férias · Revisão', duration: '35 min' },
-  { id: 'dem-mod-3', code: 'ADM-DEM-03', title: 'Lote Econômico de Compra (LEC) e Ponto de Pedido', status: 'locked', score: 'Próxima', date: 'Próxima etapa', duration: '35 min' },
+  { id: 'dem-mod-1', code: 'ADM-DEM-U1', title: 'Unidade I · A Gestão do Estoque nas Empresas, CMV e Giro', status: 'completed', score: '8.9', date: 'PDF Real · 28 pág.', duration: '30 min' },
+  { id: 'dem-mod-2', code: 'ADM-DEM-U2', title: 'Unidade II · Custos de Manutenção, Carregamento (Cc) e Custo Total', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 28 pág.', duration: '35 min' },
+  { id: 'dem-mod-3', code: 'ADM-DEM-U3', title: 'Unidade III · Previsão de Demanda, Suavização Exponencial e Erros', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 28 pág.', duration: '35 min' },
+  { id: 'dem-mod-4', code: 'ADM-DEM-U4', title: 'Unidade IV · Ponto de Pedido (PP), Estoque Mínimo, MRP e LEC', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 27 pág.', duration: '35 min' },
+  { id: 'dem-mod-5', code: 'ADM-DEM-U5', title: 'Unidade V · Inventário Físico, Inventário Rotativo e Acuracidade', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 23 pág.', duration: '30 min' },
+  { id: 'dem-mod-6', code: 'ADM-DEM-U6', title: 'Unidade VI · Avaliação de Estoques: PEPS, UEPS, Custo Médio e Lucro', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 24 pág.', duration: '35 min' },
 ];
 
+// Estrutura das Demonstrações Financeiras (6 PDFs reais — Prof. Wellington Rodrigues & Prof. João Luiz / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_FIN_MODULES: TrackModuleItem[] = [
-  { id: 'fin-mod-1', code: 'ADM-FIN-01', title: 'Balanço Patrimonial (Ativo, Passivo e Patrimônio Líquido)', status: 'completed', score: '9.1', date: 'Revisão base', duration: '30 min' },
-  { id: 'fin-mod-2', code: 'ADM-FIN-02', title: 'DRE, DMPL e DVA — Leitura e Interpretação Prática', status: 'in_progress', score: 'Pendente', date: 'Férias · Revisão', duration: '35 min' },
-  { id: 'fin-mod-3', code: 'ADM-FIN-03', title: 'Demonstração dos Fluxos de Caixa (DFC) e Indicadores', status: 'locked', score: 'Próxima', date: 'Próxima etapa', duration: '40 min' },
+  { id: 'fin-mod-1', code: 'ADM-FIN-U1', title: 'Unidade I · Contabilidade: Usuários, Partidas Dobradas e Contas', status: 'completed', score: '9.1', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'fin-mod-2', code: 'ADM-FIN-U2', title: 'Unidade II · Balanço Patrimonial (Imobilizado/Intangível) e DRE', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 26 pág.', duration: '35 min' },
+  { id: 'fin-mod-3', code: 'ADM-FIN-U3', title: 'Unidade III · DRA (Resultados Abrangentes) e DFC (Fluxos de Caixa)', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 24 pág.', duration: '35 min' },
+  { id: 'fin-mod-4', code: 'ADM-FIN-U4', title: 'Unidade IV · DMPL (Mutações do PL) e DVA (Valor Adicionado)', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 26 pág.', duration: '35 min' },
+  { id: 'fin-mod-5', code: 'ADM-FIN-U5', title: 'Unidade V · DOAR (Origens e Aplicações) e Capital Circulante Líquido', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'fin-mod-6', code: 'ADM-FIN-U6', title: 'Unidade VI · DFC/DVA na Prática, Notas Explicativas e Pareceres', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 22 pág.', duration: '35 min' },
+];
+
+// Temas Transversais (4 PDFs reais — Cruzeiro do Sul Virtual 2026/2)
+const FACULDADE_ADM_TRANSV_MODULES: TrackModuleItem[] = [
+  { id: 'transv-mod-1', code: 'ADM-TRV-U1', title: 'Unidade I · Direitos Humanos, DUDH, Diversidade e Proteção Legal', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 39 pág.', duration: '25 min' },
+  { id: 'transv-mod-2', code: 'ADM-TRV-U2', title: 'Unidade II · História e Cultura Afro-Brasileira e Africana', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 50 pág.', duration: '25 min' },
+  { id: 'transv-mod-3', code: 'ADM-TRV-U3', title: 'Unidade III · Questão Ambiental, Sustentabilidade, IBAMA e ISO', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 35 pág.', duration: '25 min' },
+  { id: 'transv-mod-4', code: 'ADM-TRV-U4', title: 'Unidade IV · Prevenção ao Uso e Dependência de Álcool e Drogas', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 38 pág.', duration: '25 min' },
 ];
 
 export const TRACK_DEFINITIONS: Record<StudyTrack, TrackDefinition> = {
@@ -403,20 +393,18 @@ export const TRACK_DEFINITIONS: Record<StudyTrack, TrackDefinition> = {
       {
         code: 'ADM-PROD',
         title: 'Administração da Produção',
-        dateRange: 'Cruzeiro do Sul · Revisão Férias',
+        dateRange: 'Cruzeiro do Sul · 6 PDFs Reais (2026/2)',
         credits: 4,
         isActive: true,
-        focusTopic: 'PCP, Capacidade Produtiva, Gargalos e Takt Time',
-        focusObjective: 'Dominar o cálculo de capacidade efetiva, gargalos, Takt Time e lógica de programação no PCP/MRP (Unidades I–IV).',
+        focusTopic: 'Evolução, 4 Vs, Layouts, PPCP/MRP, PERT-CPM/OPT e Qualidade/P+L',
+        focusObjective: 'Dominar todas as 6 Unidades reais da Profa. Giovana Gavioli (Unidades I–VI), da produção enxuta ao MRP, PERT-CPM, OPT e Produção mais Limpa.',
         focusDuration: '35 min',
         content: FACULDADE_ADM_PROD_MODULES,
         notices: [],
         noticeDetails: [],
         materials: [
-          { id: 'adm-mat-1', name: 'Administracao_Producao_Unidade_I.pdf', kind: 'pdf', sizeLabel: 'Drive' },
-          { id: 'adm-mat-2', name: 'Administracao_Producao_Unidade_II.pdf', kind: 'pdf', sizeLabel: 'Drive' },
-          { id: 'adm-mat-3', name: 'Administracao_Producao_Unidade_III.pdf', kind: 'pdf', sizeLabel: 'Drive' },
-          { id: 'adm-mat-4', name: 'Administracao_Producao_Unidade_IV.pdf', kind: 'pdf', sizeLabel: 'Drive' },
+          { id: 'adm-mat-1', name: 'Administracao_Producao_Unidade_I_a_IV.pdf', kind: 'pdf', sizeLabel: '4 PDFs' },
+          { id: 'adm-mat-2', name: 'Administracao_Producao_Unidade_V_e_VI.pdf', kind: 'pdf', sizeLabel: '2 PDFs' },
         ],
         deadlines: [
           { id: 'adm-dl-1', label: 'Liberação 3º Semestre (Mensalidade R$ 270)', date: '10/Jan' },
@@ -425,53 +413,70 @@ export const TRACK_DEFINITIONS: Record<StudyTrack, TrackDefinition> = {
       {
         code: 'ADM-PSIC',
         title: 'Psicologia do Trabalho',
-        dateRange: 'Cruzeiro do Sul · Revisão Férias',
+        dateRange: 'Cruzeiro do Sul · 6 PDFs Reais (2026/2)',
         credits: 4,
         isActive: false,
-        focusTopic: 'Clima, Cultura Organizacional e Liderança',
-        focusObjective: 'Revisar teorias motivacionais, clima organizacional e dinâmica de equipes no NotebookLM.',
+        focusTopic: 'Motivação, Liderança, Psicodinâmica e Cultura Organizacional',
+        focusObjective: 'Dominar as 6 Unidades reais da Profa. Dra. Gisele Fernandes: Hawthorne, Ciclo Motivacional, Maslow/Herzberg/Equidade, Grid Gerencial, Estresse e Clima.',
         focusDuration: '30 min',
         content: FACULDADE_ADM_PSIC_MODULES,
         notices: [],
         noticeDetails: [],
         materials: [
-          { id: 'psic-mat-1', name: 'Caderno Psicologia do Trabalho · NotebookLM', kind: 'pdf', sizeLabel: 'Revisão' },
+          { id: 'psic-mat-1', name: 'Psicologia_do_Trabalho_Unidade_I_a_VI.pdf', kind: 'pdf', sizeLabel: '6 PDFs' },
         ],
-        deadlines: [{ id: 'psic-dl-1', label: 'Revisão de Férias', date: '24/Dez – 04/Jan' }],
+        deadlines: [{ id: 'psic-dl-1', label: 'Revisão de Férias (Unidades I–VI)', date: '24/Dez – 04/Jan' }],
       },
       {
         code: 'ADM-DEMANDA',
         title: 'Gestão da Demanda e Estoques',
-        dateRange: 'Cruzeiro do Sul · Revisão Férias',
+        dateRange: 'Cruzeiro do Sul · 6 PDFs Reais (2026/2)',
         credits: 4,
         isActive: false,
-        focusTopic: 'Curva ABC, Estoque de Segurança e LEC',
-        focusObjective: 'Aplicar Curva ABC, giro de estoque e cálculo do Lote Econômico de Compra (LEC).',
+        focusTopic: 'Custos de Estoque, Suavização Exponencial, Ponto de Pedido e PEPS/UEPS',
+        focusObjective: 'Dominar as 6 Unidades reais do Prof. José Joaquim: CMV/Giro, Custo de Carregamento, Previsão de Demanda, PP/LEC, Inventário Rotativo e PEPS/UEPS/Custo Médio.',
         focusDuration: '35 min',
         content: FACULDADE_ADM_DEMANDA_MODULES,
         notices: [],
         noticeDetails: [],
         materials: [
-          { id: 'dem-mat-1', name: 'Resumo · Curva ABC e LEC', kind: 'planilha', sizeLabel: 'Prática' },
+          { id: 'dem-mat-1', name: 'Gestao_da_Demanda_e_dos_Estoques_Unidade_I_a_VI.pdf', kind: 'pdf', sizeLabel: '6 PDFs' },
         ],
-        deadlines: [{ id: 'dem-dl-1', label: 'Revisão de Férias', date: '24/Dez – 04/Jan' }],
+        deadlines: [{ id: 'dem-dl-1', label: 'Revisão de Férias (Unidades I–VI)', date: '24/Dez – 04/Jan' }],
       },
       {
         code: 'ADM-FIN',
         title: 'Demonstrações Financeiras',
-        dateRange: 'Cruzeiro do Sul · Revisão Férias',
+        dateRange: 'Cruzeiro do Sul · 6 PDFs Reais (2026/2)',
         credits: 4,
         isActive: false,
-        focusTopic: 'Balanço Patrimonial, DRE, DMPL e DVA',
-        focusObjective: 'Praticar leitura integrada de Balanço Patrimonial, DRE, DFC, DMPL e DVA.',
+        focusTopic: 'BP, DRE, DRA, DFC, DMPL, DVA, DOAR, Notas Explicativas e Pareceres',
+        focusObjective: 'Dominar as 6 Unidades reais dos Profs. Wellington Rodrigues e João Luiz: partidas dobradas, Balanço/DRE, DRA/DFC, DMPL/DVA, DOAR/CCL e Auditoria.',
         focusDuration: '35 min',
         content: FACULDADE_ADM_FIN_MODULES,
         notices: [],
         noticeDetails: [],
         materials: [
-          { id: 'fin-mat-1', name: 'Guia · Estrutura DRE, BP, DMPL e DVA', kind: 'pdf', sizeLabel: 'Revisão' },
+          { id: 'fin-mat-1', name: 'Estrutura_Demonstracoes_Financeiras_Unidade_I_a_VI.pdf', kind: 'pdf', sizeLabel: '6 PDFs' },
         ],
-        deadlines: [{ id: 'fin-dl-1', label: 'Revisão de Férias', date: '24/Dez – 04/Jan' }],
+        deadlines: [{ id: 'fin-dl-1', label: 'Revisão de Férias (Unidades I–VI)', date: '24/Dez – 04/Jan' }],
+      },
+      {
+        code: 'ADM-TRANSV',
+        title: 'Temas Transversais',
+        dateRange: 'Cruzeiro do Sul · 4 PDFs Reais (2026/2)',
+        credits: 2,
+        isActive: false,
+        focusTopic: 'Direitos Humanos, Cultura Afro-Brasileira, Sustentabilidade e Prevenção',
+        focusObjective: 'Revisar os 4 PDFs oficiais de Temas Transversais (DUDH, Cultura Afro-Brasileira, IBAMA/CONAMA/ISO e Prevenção às Dependências).',
+        focusDuration: '25 min',
+        content: FACULDADE_ADM_TRANSV_MODULES,
+        notices: [],
+        noticeDetails: [],
+        materials: [
+          { id: 'trv-mat-1', name: 'Temas_Transversais_Unidade_I_a_IV.pdf', kind: 'pdf', sizeLabel: '4 PDFs' },
+        ],
+        deadlines: [{ id: 'trv-dl-1', label: 'Conteúdo Completo (Unidades I–IV)', date: '2026/2' }],
       },
     ],
   },
