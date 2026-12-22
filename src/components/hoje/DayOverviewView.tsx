@@ -297,7 +297,7 @@ export function DayOverviewView({ initialDateStr = '2026-11-01', onOpenItemDetai
         topic: 'Gestão da Demanda e Estoques / Psicologia do Trabalho',
         tag8020: 'Avaliações Regulares Blackboard',
         durationLabel: '90 min',
-        videoUrl: 'https://cruzeirodosul.blackboard.com/',
+        videoUrl: 'https://bb.cruzeirodosulvirtual.com.br/webapps/login/',
         platformName: 'Blackboard Virtual',
         actionLabel: 'Acessar Blackboard',
         isCritical: false,

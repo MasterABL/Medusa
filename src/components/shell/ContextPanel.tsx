@@ -20,17 +20,21 @@ import { useDockedAIChatListener } from '@/lib/aiPanelBus';
  * volta). `onRequestClose` é o botão de fechar do cabeçalho: no desktop recolhe o Context Panel;
  * no bottom sheet fecha a folha.
  */
-function ContextPanelBody({ onRequestClose, closeIcon }: { onRequestClose: () => void; closeIcon: string }) {
-  const { activeRoute, setContextOpen } = useShell();
+function ContextPanelBody({
+  onRequestClose,
+  closeIcon,
+  chatMode,
+  setChatMode,
+  chatInitialPrompt,
+}: {
+  onRequestClose: () => void;
+  closeIcon: string;
+  chatMode: boolean;
+  setChatMode: (open: boolean) => void;
+  chatInitialPrompt?: string;
+}) {
+  const { activeRoute } = useShell();
   const agenda = useAgenda();
-  const [chatMode, setChatMode] = useState(false);
-  const [chatInitialPrompt, setChatInitialPrompt] = useState<string | undefined>(undefined);
-
-  useDockedAIChatListener((detail) => {
-    setChatMode(detail.open);
-    if (detail.prompt) setChatInitialPrompt(detail.prompt);
-    if (detail.open) setContextOpen(true);
-  });
 
   if (chatMode) {
     return (
@@ -113,28 +117,40 @@ function ContextPanelBody({ onRequestClose, closeIcon }: { onRequestClose: () =>
 }
 
 export function ContextPanel() {
-  const { geometry, isContextOpen, setContextOpen, breakpoint, activeRoute } = useShell();
+  const { geometry, isContextOpen, setContextOpen, breakpoint } = useShell();
+  const [chatMode, setChatMode] = useState(false);
+  const [chatInitialPrompt, setChatInitialPrompt] = useState<string | undefined>(undefined);
+
+  useDockedAIChatListener((detail) => {
+    setChatMode(detail.open);
+    if (detail.prompt) setChatInitialPrompt(detail.prompt);
+    if (detail.open) setContextOpen(true);
+  });
 
   // No mobile estreito (<768px), o Context Panel funciona como bottom sheet acionado pelo botão do Header,
   // eliminando o botão flutuante sobreposto ao conteúdo (correção P0 de mobile).
   if (breakpoint === 'mobile') {
+    const mobileVisible = isContextOpen || chatMode;
     return (
       <>
         <div
           id="context-sheet-backdrop"
           aria-hidden="true"
-          onClick={() => setContextOpen(false)}
+          onClick={() => {
+            setChatMode(false);
+            setContextOpen(false);
+          }}
           className={`fixed inset-0 bg-black/40 backdrop-blur-sm z-40 transition-opacity duration-200 ${
-            isContextOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            mobileVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         />
 
         <aside
           id="context-panel-mobile-sheet"
           aria-label="Painel de Contexto Regional"
-          aria-hidden={!isContextOpen}
-          className={`fixed left-0 right-0 bottom-0 z-40 bg-surface rounded-t-2xl shadow-island max-h-[80vh] flex flex-col pt-2 pb-6 panel-transition border-t border-border/70 ${
-            isContextOpen ? 'translate-y-0' : 'translate-y-full pointer-events-none'
+          aria-hidden={!mobileVisible}
+          className={`fixed left-0 right-0 bottom-0 z-50 bg-surface rounded-t-2xl shadow-island max-h-[85vh] flex flex-col pt-2 pb-6 panel-transition border-t border-border/70 ${
+            mobileVisible ? 'translate-y-0' : 'translate-y-full pointer-events-none'
           }`}
         >
           {/* Handle — sinaliza a folha que desliza suavemente */}
@@ -142,34 +158,53 @@ export function ContextPanel() {
             <div className="w-10 h-1.5 rounded-full bg-border/80" />
           </div>
           <div className="overflow-y-auto">
-            <ContextPanelBody onRequestClose={() => setContextOpen(false)} closeIcon="close" />
+            <ContextPanelBody
+              onRequestClose={() => {
+                setChatMode(false);
+                setContextOpen(false);
+              }}
+              closeIcon="close"
+              chatMode={chatMode}
+              setChatMode={setChatMode}
+              chatInitialPrompt={chatInitialPrompt}
+            />
           </div>
         </aside>
       </>
     );
   }
 
-  // No Modo Foco, o Context Panel desliza continuamente para fora (translate-x-full) sem remount
-  const isOpen = geometry.isContextVisible;
+  // Mesmo no Modo Aula / Modo Foco, abrir o Chat IA desliza o painel lateral suavemente por cima
+  const isOpen = geometry.isContextVisible || chatMode;
+  const panelWidth = Math.max(360, geometry.effectiveContextWidth || 360);
 
   return (
     <>
-      {/* Painel Estrutural Regional */}
+      {/* Painel Estrutural Regional / Chat IA Integrado */}
       <aside
         id="context-panel"
         aria-label="Painel de Contexto Regional"
         aria-hidden={!isOpen}
         style={{
-          width: `${geometry.effectiveContextWidth}px`,
+          width: `${panelWidth}px`,
           pointerEvents: isOpen ? 'auto' : 'none',
         }}
-        className={`fixed right-0 top-0 h-full bg-surface z-30 flex flex-col pt-16 pb-6 overflow-y-auto panel-transition shadow-sm ${
+        className={`fixed right-0 top-0 h-full bg-surface ${chatMode ? 'z-50 shadow-2xl' : 'z-30 shadow-sm'} flex flex-col pt-16 pb-6 overflow-y-auto panel-transition ${
           isOpen
             ? 'translate-x-0 border-l border-border opacity-100'
             : 'translate-x-full border-l-0 border-transparent opacity-0'
         }`}
       >
-        <ContextPanelBody onRequestClose={() => setContextOpen(false)} closeIcon="chevron_right" />
+        <ContextPanelBody
+          onRequestClose={() => {
+            setChatMode(false);
+            setContextOpen(false);
+          }}
+          closeIcon="chevron_right"
+          chatMode={chatMode}
+          setChatMode={setChatMode}
+          chatInitialPrompt={chatInitialPrompt}
+        />
       </aside>
 
       {/* Botão Flutuante de Reabertura (quando recolhido no Desktop, exceto no Foco) */}

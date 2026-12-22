@@ -20,30 +20,16 @@ interface LessonWrittenContentProps {
 const EXPLANATION_MODES: ExplanationModeInfo[] = [
   {
     id: 'essencial',
-    label: 'Essencial',
+    label: 'Direto (Essencial)',
     tagline: 'Intuição & Conceito',
-    description: 'Vocabulário direto, foco no comportamento físico e intuição sem excesso de fórmulas.',
+    description: 'Explicação clara, direta e prática para entender rápido.',
     icon: 'auto_stories',
-  },
-  {
-    id: 'explicativo',
-    label: 'Explicativo',
-    tagline: 'Causa & Efeito',
-    description: 'Equilíbrio, proporcionalidade das grandezas e relação causal passo a passo.',
-    icon: 'school',
-  },
-  {
-    id: 'tecnico',
-    label: 'Técnico',
-    tagline: 'Analítico & Vetorial',
-    description: 'Equações diferenciais, formalismo de Newton e dedução matemática rigorosa.',
-    icon: 'functions',
   },
   {
     id: 'aprofundado',
     label: 'Aprofundado',
-    tagline: 'Energia & Espaço de Fase',
-    description: 'Conservação de energia mecânica, hipótese do regime elástico e análise avançada.',
+    tagline: 'Dedução & Detalhes',
+    description: 'Fórmulas completas, rigor analítico e análise avançada.',
     icon: 'psychology',
   },
 ];
@@ -60,7 +46,7 @@ const EXPLANATION_MODES: ExplanationModeInfo[] = [
 export function LessonWrittenContent({ trackDef, onAskTutor }: LessonWrittenContentProps) {
   const accent = getTrackAccent(trackDef.id);
   const writtenLesson = trackDef.writtenLesson;
-  const [selectedMode, setSelectedMode] = useState<ExplanationMode>('explicativo');
+  const [selectedMode, setSelectedMode] = useState<ExplanationMode>('essencial');
 
   if (!writtenLesson) {
     return (

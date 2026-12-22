@@ -28,7 +28,7 @@ interface ConflictSuggestion {
 function getOfficialLink(item: AgendaItem): { label: string; url: string } | null {
   const t = (item.title + ' ' + (item.description || '') + ' ' + (item.location || '')).toLowerCase();
   if (t.includes('blackboard') || t.includes('cruzeiro') || t.includes('regimental') || t.includes('projeto de extensão') || t.includes('demanda')) {
-    return { label: 'Blackboard Cruzeiro do Sul Virtual', url: 'https://cruzeirodosul.blackboard.com/' };
+    return { label: 'Blackboard Cruzeiro do Sul Virtual', url: 'https://bb.cruzeirodosulvirtual.com.br/webapps/login/' };
   }
   if (t.includes('fgv') || t.includes('tributário') || t.includes('auditoria')) {
     return { label: 'FGV Educação Executiva', url: 'https://cursosgratuitos.fgv.br/' };

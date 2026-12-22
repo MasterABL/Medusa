@@ -10,8 +10,14 @@ interface IaAttachment {
   base64: string;
 }
 
+interface IaHistoryMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 interface IaRequestBody {
   prompt?: string;
+  messages?: IaHistoryMessage[];
   system?: string;
   provider?: ProviderId | 'auto';
   context?: string;
@@ -20,6 +26,14 @@ interface IaRequestBody {
 
 const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbzQObom33aUy71Xf-klh7MzKS-NZdFpwaI1U4tlreqp5AsASj2mFvObPMQXUJ61thqu/exec';
+
+const UNIFIED_SYSTEM_PROMPT = `Você é a Medusa IA, a inteligência pessoal unificada do Abimael (em Jundiaí-SP).
+Diretrizes:
+- Converse de forma natural, fluida, inteligente e sem amarras — como um parceiro capaz que sabe navegar entre qualquer assunto (estudos, finanças, rotina, código, saúde, ideias, vida pessoal).
+- Lembre e use o histórico completo da conversa.
+- Você recebe um retrato silencioso dos dados atuais do site como contexto de apoio: NUNCA despeje esses números sem motivo quando o usuário apenas cumprimentar ("Olá", "Oi", "Tudo bem?"). Use os dados somente quando forem relevantes ao assunto perguntado.
+- Escreva fórmulas matemáticas de maneira limpa e legível usando Unicode (ex.: T = 2π · √(m/k), F = -k · x, →, ×, ²), evitando código LaTeX cru como \\frac ou \\sqrt.
+- Responda sempre em português do Brasil (a menos que o usuário peça inglês).`;
 
 function getKeys() {
   return {
@@ -32,9 +46,43 @@ function getKeys() {
   };
 }
 
+function buildOpenAIMessages(
+  system: string,
+  history: IaHistoryMessage[],
+  latestPrompt: string,
+  attachments?: IaAttachment[],
+) {
+  const out: Array<{ role: 'system' | 'user' | 'assistant'; content: unknown }> = [];
+  if (system) out.push({ role: 'system', content: system });
+
+  for (const m of history.slice(-16)) {
+    if (m.content?.trim()) {
+      out.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content });
+    }
+  }
+
+  const userContent: unknown =
+    attachments && attachments.length > 0 && attachments.some((a) => a.mimeType.startsWith('image/'))
+      ? [
+          { type: 'text', text: latestPrompt },
+          ...attachments
+            .filter((a) => a.mimeType.startsWith('image/'))
+            .slice(0, 2)
+            .map((a) => ({
+              type: 'image_url',
+              image_url: { url: `data:${a.mimeType};base64,${a.base64}` },
+            })),
+        ]
+      : latestPrompt;
+
+  out.push({ role: 'user', content: userContent });
+  return out;
+}
+
 async function callGemini(
   apiKey: string,
   system: string,
+  history: IaHistoryMessage[],
   prompt: string,
   attachments?: IaAttachment[],
 ): Promise<{ text: string; model: string }> {
@@ -42,23 +90,33 @@ async function callGemini(
   let lastErr = 'Gemini erro';
   for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const parts: Array<Record<string, unknown>> = [{ text: prompt }];
+    const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = history
+      .slice(-14)
+      .filter((m) => m.content?.trim())
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      }));
+
+    const latestParts: Array<Record<string, unknown>> = [{ text: prompt }];
     if (Array.isArray(attachments)) {
       for (const att of attachments.slice(0, 4)) {
         if (att?.base64 && att?.mimeType) {
-          parts.push({ inline_data: { mime_type: att.mimeType, data: att.base64 } });
+          latestParts.push({ inline_data: { mime_type: att.mimeType, data: att.base64 } });
         }
       }
     }
+    contents.push({ role: 'user', parts: latestParts });
+
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: system ? { parts: [{ text: system }] } : undefined,
-        contents: [{ role: 'user', parts }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 1600 },
+        contents,
+        generationConfig: { temperature: 0.55, maxOutputTokens: 2048 },
       }),
-      signal: AbortSignal.timeout(22000),
+      signal: AbortSignal.timeout(15000),
     });
     if (res.ok) {
       const data = await res.json();
@@ -76,30 +134,15 @@ async function callOpenAICompatible(
   apiKey: string,
   models: string[],
   system: string,
+  history: IaHistoryMessage[],
   prompt: string,
   extraHeaders?: Record<string, string>,
   attachments?: IaAttachment[],
 ): Promise<{ text: string; model: string }> {
   let lastErr = 'Erro OpenAI-compatible';
-  for (const model of models) {
-    const userContent: unknown =
-      attachments && attachments.length > 0 && attachments.some((a) => a.mimeType.startsWith('image/'))
-        ? [
-            { type: 'text', text: prompt },
-            ...attachments
-              .filter((a) => a.mimeType.startsWith('image/'))
-              .slice(0, 2)
-              .map((a) => ({
-                type: 'image_url',
-                image_url: { url: `data:${a.mimeType};base64,${a.base64}` },
-              })),
-          ]
-        : prompt;
+  const messages = buildOpenAIMessages(system, history, prompt, attachments);
 
-    const messages = [
-      ...(system ? [{ role: 'system', content: system }] : []),
-      { role: 'user', content: userContent },
-    ];
+  for (const model of models) {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -107,8 +150,8 @@ async function callOpenAICompatible(
         Authorization: `Bearer ${apiKey}`,
         ...(extraHeaders || {}),
       },
-      body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 1400 }),
-      signal: AbortSignal.timeout(22000),
+      body: JSON.stringify({ model, messages, temperature: 0.55, max_tokens: 1800 }),
+      signal: AbortSignal.timeout(14000),
     });
     if (res.ok) {
       const data = await res.json();
@@ -133,7 +176,7 @@ async function callGasFallback(gasUrl: string, secret: string, prompt: string): 
       acao: 'chat_direto',
       prompt,
     }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(18000),
   });
   if (!res.ok) throw new Error(`GAS HTTP ${res.status}`);
   const data = await res.json();
@@ -163,11 +206,13 @@ export async function POST(req: NextRequest) {
     if (!prompt) {
       return NextResponse.json({ ok: false, error: 'Prompt obrigatório' }, { status: 400 });
     }
-    const system =
-      (body.system || '').trim() ||
-      'Você é o Conselho IA do Medusa (assistente pessoal do Abimael em Jundiaí-SP). Responda em português do Brasil, de forma direta, prática, reativa e sem inventar dados.';
-    const fullPrompt = body.context ? `Contexto atual:\n${body.context}\n\nPedido:\n${prompt}` : prompt;
 
+    const baseSystem = (body.system || '').trim() || UNIFIED_SYSTEM_PROMPT;
+    const system = body.context
+      ? `${baseSystem}\n\n[Contexto silencioso do Medusa — consulte apenas se for relevante ao pedido]:\n${body.context}`
+      : baseSystem;
+
+    const history = Array.isArray(body.messages) ? body.messages : [];
     const keys = getKeys();
     const defaultOrder: ProviderId[] = body.attachments?.length
       ? ['gemini', 'openrouter', 'openai', 'groq']
@@ -186,16 +231,17 @@ export async function POST(req: NextRequest) {
           const out = await callOpenAICompatible(
             'https://openrouter.ai/api/v1/chat/completions',
             keys.openrouter,
-            ['openrouter/free', 'google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-lightning:free'],
+            ['google/gemma-4-26b-a4b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'],
             system,
-            fullPrompt,
+            history,
+            prompt,
             { 'HTTP-Referer': 'https://medusa-livid-iota.vercel.app', 'X-Title': 'Medusa Life OS' },
             body.attachments,
           );
           return NextResponse.json({ ok: true, provider: 'openrouter', model: out.model, text: out.text });
         }
         if (provider === 'gemini' && keys.gemini) {
-          const out = await callGemini(keys.gemini, system, fullPrompt, body.attachments);
+          const out = await callGemini(keys.gemini, system, history, prompt, body.attachments);
           return NextResponse.json({ ok: true, provider: 'gemini', model: out.model, text: out.text });
         }
         if (provider === 'groq' && keys.groqOrGrok) {
@@ -206,7 +252,7 @@ export async function POST(req: NextRequest) {
           const models = isXai
             ? ['grok-3-mini', 'grok-2-latest']
             : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'];
-          const out = await callOpenAICompatible(endpoint, keys.groqOrGrok, models, system, fullPrompt);
+          const out = await callOpenAICompatible(endpoint, keys.groqOrGrok, models, system, history, prompt);
           return NextResponse.json({ ok: true, provider: isXai ? 'xai' : 'groq', model: out.model, text: out.text });
         }
         if (provider === 'openai' && keys.openai) {
@@ -215,7 +261,8 @@ export async function POST(req: NextRequest) {
             keys.openai,
             ['gpt-4o-mini', 'gpt-4.1-mini'],
             system,
-            fullPrompt,
+            history,
+            prompt,
             undefined,
             body.attachments,
           );
@@ -226,9 +273,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Última linha de defesa: ponte Google Apps Script (Super Agente 24h)
     try {
-      const text = await callGasFallback(keys.gasUrl, keys.bridgeSecret, fullPrompt);
+      const text = await callGasFallback(keys.gasUrl, keys.bridgeSecret, `${system}\n\nUsuário: ${prompt}`);
       return NextResponse.json({ ok: true, provider: 'iahub-cloud', model: 'conselho-nuvem', text });
     } catch (err) {
       errors.push(`iahub-cloud: ${err instanceof Error ? err.message : 'erro'}`);

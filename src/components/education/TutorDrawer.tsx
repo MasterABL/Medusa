@@ -5,6 +5,7 @@ import { TutorMessage, TrackDefinition } from './types';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { playFeedback } from '@/lib/audioFeedback';
 import { speakAsMascot, stopMascotSpeech } from '@/components/conselho/MascotesIA';
+import { FormattedChatText } from '@/components/ui/FormattedChatText';
 
 interface TutorDrawerProps {
   isOpen: boolean;
@@ -57,7 +58,6 @@ export function TutorDrawer({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
-  // Restaura histórico salvo da trilha ou inicia saudação
   useEffect(() => {
     const storageKey = `medusa_tutor_msgs_${trackDef?.id || 'default'}`;
     try {
@@ -133,21 +133,19 @@ export function TutorDrawer({
   const askRealTutorAI = async (promptText: string, speakReply: boolean) => {
     setIsSending(true);
     const isEnglishTrack = trackDef?.id === 'ingles';
-    const recentHistory = messages
-      .slice(-6)
-      .map((m) => `${m.sender === 'user' ? 'Aluno' : 'Tutor'}: ${m.text}`)
-      .join('\n');
-
     try {
       const res = await fetch('/api/ia', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: 'auto',
+          messages: messages.slice(-10).map((m) => ({
+            role: m.sender === 'user' ? 'user' : 'assistant',
+            content: m.text,
+          })),
           system: isEnglishTrack
-            ? `Você é o Tutor pessoal de Inglês do Abimael (nível atual A2, meta B2). Tema da aula: ${trackDef?.lesson.topic || 'Conversação'}. Responda de forma natural, calorosa e útil, corrigindo suavemente erros e praticando frases curtas em inglês com tradução quando ajudar.`
-            : `Você é o Tutor acadêmico pessoal do Abimael. Disciplina: ${trackDef?.lesson.discipline || 'Estudos'}. Tópico: ${trackDef?.lesson.topic || 'Aula atual'}. Responda de forma clara, didática, direta e sem frases genéricas repetidas.`,
-          context: `Histórico recente:\n${recentHistory}`,
+            ? `Você é o Tutor pessoal de Inglês do Abimael (nível atual A2, meta B2). Tema da aula: ${trackDef?.lesson.topic || 'Conversação'}. Responda de forma natural, calorosa e útil, usando frases curtas em inglês com tradução quando ajudar. NUNCA use código LaTeX cru.`
+            : `Você é o Tutor acadêmico pessoal do Abimael. Disciplina: ${trackDef?.lesson.discipline || 'Estudos'}. Tópico: ${trackDef?.lesson.topic || 'Aula atual'}. Responda de forma clara, didática e direta. Escreva fórmulas em Unicode limpo (ex.: T = 2π · √(m/k), →, ²), NUNCA use código LaTeX cru como \\frac ou \\sqrt.`,
           prompt: promptText,
         }),
       });
@@ -181,7 +179,7 @@ export function TutorDrawer({
         {
           id: `msg-err-${Date.now()}`,
           sender: 'tutor',
-          text: 'Falha de conexão com /api/ia. Verifique sua internet e tente novamente.',
+          text: 'Falha de conexão com /api/ia. Tente novamente.',
           timestamp: 'Agora',
         },
       ]);
@@ -224,7 +222,7 @@ export function TutorDrawer({
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
       setAutoSpeak((v) => !v);
-      setTranscription('Microfone não suportado neste navegador — modo "Ouvir respostas automaticamente" alternado.');
+      setTranscription('Microfone não suportado neste navegador — leitura em voz automática alternada.');
       return;
     }
 
@@ -234,7 +232,7 @@ export function TutorDrawer({
     recognitionRef.current = rec;
     updateVoiceActive(true);
     setVoiceStatus('listening');
-    setTranscription(trackDef?.id === 'ingles' ? 'Ouvindo sua fala (microfone ativo)...' : 'Ouvindo sua pergunta...');
+    setTranscription(trackDef?.id === 'ingles' ? 'Ouvindo sua fala...' : 'Ouvindo sua pergunta...');
 
     rec.onresult = (ev) => {
       const spoken = ev.results?.[0]?.[0]?.transcript?.trim();
@@ -259,10 +257,8 @@ export function TutorDrawer({
     };
 
     rec.onend = () => {
-      if (voiceStatus === 'listening') {
-        setVoiceStatus('idle');
-        updateVoiceActive(false);
-      }
+      setVoiceStatus('idle');
+      updateVoiceActive(false);
     };
 
     try {
@@ -412,11 +408,11 @@ export function TutorDrawer({
             <div
               className={`max-w-[88%] p-3.5 rounded-2xl shadow-subtle ${
                 msg.sender === 'user'
-                  ? 'bg-medusa-primary text-[#1C2420] rounded-br-none font-medium'
-                  : 'bg-surface-secondary text-text-primary rounded-bl-none border border-border/60 whitespace-pre-line'
+                  ? 'bg-medusa-primary text-[#1C2420] rounded-br-none font-medium whitespace-pre-wrap'
+                  : 'bg-surface-secondary text-text-primary rounded-bl-none border border-border/60'
               }`}
             >
-              {msg.text}
+              {msg.sender === 'tutor' ? <FormattedChatText text={msg.text} /> : msg.text}
             </div>
             <div className="flex items-center gap-2 mt-1 px-1">
               <span className="text-[10px] font-mono text-text-muted">
@@ -439,7 +435,7 @@ export function TutorDrawer({
         {isSending && (
           <div className="text-[12px] text-text-muted flex items-center gap-2 px-1">
             <span className="w-3.5 h-3.5 rounded-full border-2 border-medusa-primary border-t-transparent animate-spin" />
-            <span>Tutor pensando...</span>
+            <span>Pensando...</span>
           </div>
         )}
         <div ref={messagesEndRef} />

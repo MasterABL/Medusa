@@ -3,9 +3,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
-import { COUNCIL_MASCOTS, CouncilAgentId, MascotAvatar, speakAsMascot, stopMascotSpeech } from './MascotesIA';
+import { MascotAvatar, speakAsMascot, stopMascotSpeech } from './MascotesIA';
 import { useMascotSpeechState } from '@/lib/mascotVoiceEngine';
 import { triggerReactiveHighlight } from '@/lib/aiPanelBus';
+import { FormattedChatText } from '@/components/ui/FormattedChatText';
 
 interface ChatMessage {
   id: string;
@@ -13,18 +14,6 @@ interface ChatMessage {
   text: string;
   meta?: string;
 }
-
-const ROUTE_AGENT: Record<string, CouncilAgentId> = {
-  hoje: 'gemini',
-  agenda: 'zapia',
-  email: 'qwen',
-  educacao: 'claude',
-  financas: 'gpt',
-  corpo: 'gemini',
-  guardian: 'antigravity',
-  espiritual: 'claude',
-  progresso: 'gemini',
-};
 
 interface DockedAIChatPanelProps {
   initialPrompt?: string;
@@ -37,10 +26,6 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
   const { profile, janCardsOpen, activeFixedTotal, metaAguaMl } = useMedusaLiveProfile();
   const speech = useMascotSpeechState();
 
-  const agentId = ROUTE_AGENT[activeRoute] || 'gemini';
-  const mascot = COUNCIL_MASCOTS[agentId];
-
-  const [provider, setProvider] = useState<'auto' | 'openrouter' | 'gemini' | 'groq' | 'openai'>('auto');
   const [input, setInput] = useState(initialPrompt || '');
   const [loading, setLoading] = useState(false);
   const [attachment, setAttachment] = useState<{ name: string; mimeType: string; base64: string } | null>(null);
@@ -56,44 +41,28 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
     return [];
   });
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const gastosVariaveisTotal = (profile.gastosVariaveis || []).reduce((acc, g) => acc + g.amount, 0);
 
   useEffect(() => {
     if (messages.length === 0) return;
     try {
-      localStorage.setItem('medusa_docked_chat_history_v1', JSON.stringify(messages.slice(-40)));
+      localStorage.setItem('medusa_docked_chat_history_v1', JSON.stringify(messages.slice(-50)));
     } catch {}
   }, [messages]);
-
-  const gastosVariaveisTotal = (profile.gastosVariaveis || []).reduce((acc, g) => acc + g.amount, 0);
-
-  // Mensagem contextual proativa quando entra em Finanças ou abre o chat
-  useEffect(() => {
-    if (messages.length > 0) return;
-    if (activeRoute === 'financas' && janCardsOpen > 0) {
-      triggerReactiveHighlight('finance-cards', 'urgent', 'Faturas de Janeiro em aberto');
-      setMessages([
-        {
-          id: 'welcome-fin',
-          role: 'ai',
-          text: `Você tem R$ ${janCardsOpen.toFixed(2).replace('.', ',')} em cartões abertos para Janeiro (destacado na tela). Fixos ativos: R$ ${activeFixedTotal.toFixed(2).replace('.', ',')}, variáveis: R$ ${gastosVariaveisTotal.toFixed(2).replace('.', ',')}. Pode perguntar algo ou anexar uma fatura/boleto aqui.`,
-          meta: `${mascot.animal} · ${mascot.name}`,
-        },
-      ]);
-    } else {
-      setMessages([
-        {
-          id: 'welcome-gen',
-          role: 'ai',
-          text: `Sou ${mascot.animal} (${mascot.name}). Como posso ajudar agora na guia ${activeRoute}? Você pode anexar PDFs, fotos ou pedir análises diretas.`,
-          meta: mascot.role,
-        },
-      ]);
-    }
-  }, [activeRoute, janCardsOpen, activeFixedTotal, gastosVariaveisTotal, mascot.animal, mascot.name, mascot.role, messages.length]);
 
   useEffect(() => {
     if (initialPrompt) setInput(initialPrompt);
   }, [initialPrompt]);
+
+  // Auto-redimensiona a caixa de texto conforme você digita (igual ao chat do Antigravity)
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(200, Math.max(42, el.scrollHeight))}px`;
+  }, [input]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -134,10 +103,15 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
     if (e) e.preventDefault();
     const promptText =
       input.trim() ||
-      (attachment ? `Leia e resuma os pontos principais do arquivo anexo (${attachment.name}).` : '');
+      (attachment ? `Leia e resuma o arquivo anexo (${attachment.name}).` : '');
     if (!promptText || loading) return;
 
     reactToText(promptText);
+    const historyPayload = messages.slice(-14).map((m) => ({
+      role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
+      content: m.text,
+    }));
+
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       role: 'user',
@@ -150,16 +124,19 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
     setLoading(true);
 
     try {
-      const studySummary = Array.isArray(profile.studyTimeline) && profile.studyTimeline.length > 0
-        ? ` Estudos hoje: ${profile.studyTimeline.filter((s) => s.done).length}/${profile.studyTimeline.length} concluídos (${profile.studyTimeline.filter((s) => !s.done).map((s) => s.title).slice(0, 3).join(', ') || 'tudo concluído'}).`
-        : '';
+      const studySummary =
+        Array.isArray(profile.studyTimeline) && profile.studyTimeline.length > 0
+          ? ` Estudos hoje: ${profile.studyTimeline.filter((s) => s.done).length}/${profile.studyTimeline.length} concluídos (${profile.studyTimeline.filter((s) => !s.done).map((s) => s.title).slice(0, 3).join(', ') || 'tudo concluído'}).`
+          : '';
+
       const res = await fetch('/api/ia', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          provider,
+          provider: 'auto',
+          messages: historyPayload,
           prompt: promptText,
-          context: `Aba atual: ${activeRoute}. Saldo atual: R$ ${profile.saldoAtual.toFixed(2)}. Salário: R$ ${(profile.salarioMensal ?? 1518).toFixed(2)}. Faturas Jan: R$ ${janCardsOpen.toFixed(2)}. Fixos ativos: R$ ${activeFixedTotal.toFixed(2)}. Variáveis: R$ ${gastosVariaveisTotal.toFixed(2)}. Meta água: ${metaAguaMl} ml.${studySummary}`,
+          context: `Guia aberta: ${activeRoute}. Saldo atual: R$ ${profile.saldoAtual.toFixed(2)}. Salário: R$ ${(profile.salarioMensal ?? 1518).toFixed(2)}. Faturas Jan: R$ ${janCardsOpen.toFixed(2)}. Fixos ativos: R$ ${activeFixedTotal.toFixed(2)}. Variáveis: R$ ${gastosVariaveisTotal.toFixed(2)}. Meta água: ${metaAguaMl} ml.${studySummary}`,
           ...(currentAtt ? { attachments: [currentAtt] } : {}),
         }),
       });
@@ -186,27 +163,40 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
   };
 
   const lastAiText = [...messages].reverse().find((m) => m.role === 'ai')?.text || '';
-  const isSpeaking = speech.sourceInstanceId === 'docked-chat' && speech.speakingAgentId === agentId;
+  const isSpeaking = speech.sourceInstanceId === 'docked-chat';
 
   return (
     <div className="flex flex-col h-[calc(100vh-5.5rem)] bg-surface text-text-primary">
-      {/* Cabeçalho integrado ao painel lateral */}
+      {/* Cabeçalho Unificado — Medusa IA */}
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-border/70 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <MascotAvatar id={agentId} instanceId="docked-chat" size={38} speaking={isSpeaking} mood="idle" />
+          <MascotAvatar id="gemini" instanceId="docked-chat" size={36} speaking={isSpeaking} mood="idle" />
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-text-primary truncate">
-              {mascot.animal} · Chat IA
-            </div>
-            <div className="text-[10.5px] text-text-muted truncate">{mascot.role}</div>
+            <div className="text-[13px] font-semibold text-text-primary truncate">Medusa IA</div>
+            <div className="text-[10.5px] text-text-muted truncate">Assistente unificada</div>
           </div>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMessages([]);
+                try {
+                  localStorage.removeItem('medusa_docked_chat_history_v1');
+                } catch {}
+              }}
+              title="Limpar conversa"
+              className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-secondary"
+            >
+              <span className="material-symbols-outlined text-[16px]">delete_sweep</span>
+            </button>
+          )}
           {lastAiText && (
             <button
               type="button"
-              onClick={() => (isSpeaking ? stopMascotSpeech() : speakAsMascot(agentId, lastAiText, undefined, 'docked-chat'))}
+              onClick={() => (isSpeaking ? stopMascotSpeech() : speakAsMascot('gemini', lastAiText, undefined, 'docked-chat'))}
               title={isSpeaking ? 'Parar fala' : 'Ouvir última resposta'}
               className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-secondary"
             >
@@ -232,45 +222,24 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
         </div>
       </div>
 
-      {/* Seletor de motor IA */}
-      <div className="flex items-center gap-1 flex-wrap py-2.5 border-b border-border/50 shrink-0">
-        {(
-          [
-            { id: 'auto', label: 'Auto' },
-            { id: 'openrouter', label: 'OpenRouter' },
-            { id: 'gemini', label: 'Gemini' },
-            { id: 'groq', label: 'Groq' },
-            { id: 'openai', label: 'OpenAI' },
-          ] as const
-        ).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => setProvider(p.id)}
-            className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-medium border transition-colors ${
-              provider === p.id
-                ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary font-semibold'
-                : 'bg-surface-secondary/70 border-border/60 text-text-muted hover:text-text-primary'
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-
       {/* Conversa expandida */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto py-3 space-y-2.5 pr-1">
+        {messages.length === 0 && (
+          <div className="p-3.5 rounded-2xl bg-surface-secondary/50 border border-border/50 text-[12.5px] text-text-secondary">
+            Oi, Abimael! Pode conversar comigo sobre qualquer coisa — estudos, finanças, agenda, código ou ideias.
+          </div>
+        )}
         {messages.map((msg) => (
           <div
             key={msg.id}
             className={`p-3 rounded-2xl text-[12.5px] leading-relaxed ${
               msg.role === 'user'
-                ? 'bg-medusa-primary/15 border border-medusa-primary/35 text-text-primary ml-6'
+                ? 'bg-medusa-primary/15 border border-medusa-primary/35 text-text-primary ml-6 whitespace-pre-wrap'
                 : 'bg-surface-secondary/75 border border-border/60 text-text-primary mr-2'
             }`}
           >
-            <p className="whitespace-pre-wrap">{msg.text}</p>
-            {msg.meta && <span className="block text-[10px] font-mono text-text-muted mt-1.5">{msg.meta}</span>}
+            {msg.role === 'ai' ? <FormattedChatText text={msg.text} /> : msg.text}
+            {msg.meta && <span className="block text-[9.5px] font-mono text-text-muted mt-1.5">{msg.meta}</span>}
           </div>
         ))}
         {loading && (
@@ -281,7 +250,7 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
         )}
       </div>
 
-      {/* Área de envio com anexo (estilo chat normal) */}
+      {/* Área de envio auto-expansível (igual ao Antigravity) */}
       <div className="pt-2.5 border-t border-border/70 shrink-0 space-y-2">
         {attachment && (
           <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-medusa-primary/15 border border-medusa-primary/35 text-[11px]">
@@ -291,16 +260,20 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
             </button>
           </div>
         )}
-        <form onSubmit={handleSend} className="flex items-end gap-1.5 bg-surface-secondary/70 border border-border/80 rounded-2xl p-2 focus-within:border-medusa-primary transition-colors">
+        <form
+          onSubmit={handleSend}
+          className="flex items-end gap-1.5 bg-surface-secondary/70 border border-border/80 rounded-2xl p-2 focus-within:border-medusa-primary transition-colors"
+        >
           <label
-            title="Anexar fatura, PDF ou imagem"
+            title="Anexar imagem ou arquivo"
             className="cursor-pointer p-1.5 rounded-xl text-text-secondary hover:text-text-primary hover:bg-surface shrink-0"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>
             <input type="file" accept="image/*,.pdf,.csv,.txt" onChange={handleFile} className="hidden" />
           </label>
           <textarea
-            rows={2}
+            ref={textareaRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -309,8 +282,8 @@ export function DockedAIChatPanel({ initialPrompt, onBackToPanel, onClosePanel }
                 void handleSend();
               }
             }}
-            placeholder="Pergunte qualquer coisa ou anexe um arquivo..."
-            className="flex-1 min-w-0 bg-transparent text-[12.5px] text-text-primary placeholder:text-text-muted outline-none resize-none leading-snug py-1"
+            placeholder="Converse comigo sobre qualquer coisa..."
+            className="flex-1 min-w-0 max-h-[200px] overflow-y-auto bg-transparent text-[12.5px] text-text-primary placeholder:text-text-muted outline-none resize-none leading-snug py-1.5"
           />
           <button
             type="submit"

@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
     url.searchParams.set('type', 'video');
     url.searchParams.set('videoEmbeddable', 'true');
     url.searchParams.set('order', 'relevance');
+    url.searchParams.set('videoCategoryId', '27'); // Categoria Educação no YouTube
     url.searchParams.set('relevanceLanguage', lang);
     url.searchParams.set('maxResults', String(maxResults));
     if (['short', 'medium', 'long'].includes(duration)) {
