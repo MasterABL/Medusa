@@ -98,7 +98,7 @@ async function extractAttachmentTexts(attachments?: IaAttachment[]): Promise<str
 
 function getKeys() {
   return {
-    gemini: (process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim(),
+    gemini: (process.env.GEMIENI_API_KEY || process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim(),
     openai: (process.env.OPENAI_API_KEY || process.env.OpenAI_api_key || '').trim(),
     groqOrGrok: (process.env.GROQ_API_KEY || process.env.GROK_API_KEY || '').trim(),
     openrouter: (process.env.OPENROUTER_API_KEY || '').trim(),

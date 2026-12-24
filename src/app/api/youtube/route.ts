@@ -243,9 +243,9 @@ export async function GET(req: NextRequest) {
       .filter((it) => (it.qualityScore ?? 0) > -10)
       .sort((a, b) => (b.qualityScore ?? 0) - (a.qualityScore ?? 0));
 
-    // 4. Save top 6 ranked lessons to Supabase 7-day cache
+    // 4. Save top 6 ranked lessons to Supabase 7-day cache (awaited so serverless lambda persists before return)
     if (enriched.length > 0) {
-      void callYoutubeCache('set', {
+      await callYoutubeCache('set', {
         cache_key: cacheKey,
         query: q,
         lang,

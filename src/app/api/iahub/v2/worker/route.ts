@@ -110,7 +110,7 @@ async function callGroqOrXai(
     : 'https://api.groq.com/openai/v1/chat/completions';
   const models = isXai
     ? ['grok-3-mini', 'grok-2-latest']
-    : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'];
+    : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 
   let lastErr = 'Groq/xAI falhou';
   for (const model of models) {
@@ -204,7 +204,7 @@ async function callOpenAiResponses(systemPrompt: string, userPrompt: string): Pr
 }
 
 async function callGeminiApi(systemPrompt: string, userPrompt: string): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = (process.env.GEMIENI_API_KEY || process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
   const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
