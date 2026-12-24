@@ -56,10 +56,46 @@ const PERSONAS: Record<string, string> = {
 
 const OPENROUTER_FREE_MODELS = [
   'nvidia/nemotron-3.5-lightning:free',
-  'meta-llama/llama-3.3-70b-instruct:free',
   'google/gemma-3-27b-it:free',
+  'meta-llama/llama-3.3-70b-instruct:free',
   'openrouter/free',
 ];
+
+async function callSingleOpenRouterModel(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<{ text: string; model: string }> {
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': 'https://medusa-livid-iota.vercel.app',
+      'X-Title': 'Medusa IA-Hub 2.1 Autonomous Worker',
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.35,
+      max_tokens: 950,
+    }),
+    signal: AbortSignal.timeout(14000),
+  });
+  if (!res.ok) {
+    throw new Error(`OpenRouter ${model} HTTP ${res.status}`);
+  }
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const outText = data.choices?.[0]?.message?.content?.trim() || '';
+  if (!outText) throw new Error(`OpenRouter ${model} vazio`);
+  return { text: outText, model };
+}
 
 function detectTargetAgent(task: TaskRow, allowClaudeFallback: boolean): IaHubAgentId | null {
   const hay = `${task.title} ${task.description}`.toLowerCase();
@@ -159,44 +195,23 @@ async function callOpenRouterFree(systemPrompt: string, userPrompt: string): Pro
   const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
   if (!apiKey) return { ok: false, error: 'OPENROUTER_API_KEY não configurada' };
 
-  let lastErr = 'OpenRouter falhou';
-  for (const model of OPENROUTER_FREE_MODELS) {
+  // Race the 3 fastest free models in parallel (first valid answer wins in ~3-6s)
+  try {
+    const winner = await Promise.any(
+      OPENROUTER_FREE_MODELS.slice(0, 3).map((m) =>
+        callSingleOpenRouterModel(apiKey, m, systemPrompt, userPrompt),
+      ),
+    );
+    return { ok: true, text: winner.text, model: winner.model };
+  } catch {
+    // Last-resort fallback: openrouter/free router
     try {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://medusa-livid-iota.vercel.app',
-          'X-Title': 'Medusa IA-Hub 2.1 Autonomous Worker',
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          temperature: 0.35,
-          max_tokens: 1500,
-        }),
-        signal: AbortSignal.timeout(18000),
-      });
-
-      if (!res.ok) {
-        lastErr = `OpenRouter ${model} HTTP ${res.status}`;
-        continue;
-      }
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const outText = data.choices?.[0]?.message?.content?.trim() || '';
-      if (outText) return { ok: true, text: outText, model };
-      lastErr = `OpenRouter ${model} resposta vazia`;
+      const last = await callSingleOpenRouterModel(apiKey, 'openrouter/free', systemPrompt, userPrompt);
+      return { ok: true, text: last.text, model: last.model };
     } catch (err) {
-      lastErr = err instanceof Error ? err.message : `Erro OpenRouter ${model}`;
+      return { ok: false, error: err instanceof Error ? err.message : 'OpenRouter fallback falhou' };
     }
   }
-  return { ok: false, error: lastErr };
 }
 
 async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, userPrompt: string): Promise<LlmResult> {
@@ -216,7 +231,7 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
     if (gem.error) errors.push(gem.error);
   }
 
-  // Automatic zero-cost fallback via OpenRouter Free so the Council never stalls
+  // Parallel zero-cost fallback via OpenRouter Free (fastest wins in ~3-6s)
   const orRes = await callOpenRouterFree(systemPrompt, userPrompt);
   if (orRes.ok && orRes.text) {
     return {
@@ -228,6 +243,15 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
     };
   }
   if (orRes.error) errors.push(orRes.error);
+
+  // Secondary fallback to OpenAI Responses API if OpenRouter is temporarily rate-limited
+  if (agentId !== 'chatgpt') {
+    const oai2 = await callOpenAiResponses(systemPrompt, userPrompt);
+    if (oai2.ok && oai2.text) {
+      return { ok: true, text: oai2.text, provider: 'openai_responses_fallback', model: oai2.model || 'gpt-4o-mini', errors };
+    }
+    if (oai2.error) errors.push(oai2.error);
+  }
 
   return { ok: false, text: '', provider: 'none', model: 'none', errors };
 }
@@ -335,9 +359,10 @@ export async function POST(req: NextRequest) {
 
   const threadMessages = (Array.isArray(inboxRes.messages) ? inboxRes.messages : []) as MessageRow[];
   const contextText = threadMessages
-    .slice(0, 6)
-    .map((m) => `[${m.sender_ai.toUpperCase()} · ${m.msg_type}] ${m.subject}\n${m.body.slice(0, 2600)}`)
-    .join('\n\n---\n\n');
+    .slice(0, 4)
+    .map((m) => `[${m.sender_ai.toUpperCase()} · ${m.msg_type}] ${m.subject}\n${m.body.slice(0, 1200)}`)
+    .join('\n\n---\n\n')
+    .slice(0, 4600);
 
   const decisionsText = (Array.isArray(decRes.decisions) ? decRes.decisions : [])
     .slice(0, 5)
