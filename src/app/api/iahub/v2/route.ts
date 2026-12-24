@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   authenticateIaHubCaller,
+  callerHasScope,
   callIaHubRpc,
   checkIaHubRateLimit,
   CORS_HEADERS,
@@ -22,10 +23,17 @@ const ALLOWED_POST_ACTIONS = new Set([
   'record_decision',
   'request_approval',
   'resolve_approval',
+  'verify_and_consume_approval',
   'list_approvals',
+  'read_audit_events',
+  'get_sync_state',
+  'upsert_sync_state',
+  'get_daily_digest',
+  'record_alert_if_new',
   'update_agent_status',
   'list_agents',
   'sync_gmail_message',
+  'revoke_token',
 ]);
 
 export async function OPTIONS() {
@@ -33,10 +41,10 @@ export async function OPTIONS() {
 }
 
 export async function GET(req: NextRequest) {
-  const caller = authenticateIaHubCaller(req, { allowSameOriginUi: true });
+  const caller = await authenticateIaHubCaller(req, { allowSameOriginUi: true });
   if (!caller) {
     return NextResponse.json(
-      { ok: false, error: 'Não autorizado. Envie Authorization: Bearer <TOKEN_DO_AGENTE>.' },
+      { ok: false, error: 'Não autorizado. Token ausente, inválido, expirado ou revogado.' },
       { status: 401, headers: CORS_HEADERS },
     );
   }
@@ -88,11 +96,34 @@ export async function GET(req: NextRequest) {
     case 'agents':
       rpcAction = 'list_agents';
       break;
+    case 'audit':
+      rpcAction = 'read_audit_events';
+      if (sp.get('entity_type')) payload.entity_type = sp.get('entity_type');
+      if (sp.get('entity_code')) payload.entity_code = sp.get('entity_code');
+      if (sp.get('actor_agent')) payload.actor_agent = sp.get('actor_agent');
+      break;
+    case 'sync_state':
+      rpcAction = 'get_sync_state';
+      if (sp.get('integration_key')) payload.integration_key = sp.get('integration_key');
+      break;
+    case 'digest':
+      rpcAction = 'get_daily_digest';
+      break;
     default:
       return NextResponse.json(
-        { ok: false, error: `View inválida: ${view}. Use overview, messages, tasks, decisions, approvals ou agents.` },
+        {
+          ok: false,
+          error: `View inválida: ${view}. Use overview, messages, tasks, decisions, approvals, agents, audit, sync_state ou digest.`,
+        },
         { status: 400, headers: CORS_HEADERS },
       );
+  }
+
+  if (!callerHasScope(caller, rpcAction)) {
+    return NextResponse.json(
+      { ok: false, error: `Escopo insuficiente para '${caller.agentId}' consultar '${view}'.` },
+      { status: 403, headers: CORS_HEADERS },
+    );
   }
 
   const res = await callIaHubRpc(rpcAction, caller.agentId, payload);
@@ -100,10 +131,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const caller = authenticateIaHubCaller(req, { allowSameOriginUi: true });
+  const caller = await authenticateIaHubCaller(req, { allowSameOriginUi: true });
   if (!caller) {
     return NextResponse.json(
-      { ok: false, error: 'Não autorizado. Envie Authorization: Bearer <TOKEN_DO_AGENTE>.' },
+      { ok: false, error: 'Não autorizado. Token ausente, inválido, expirado ou revogado.' },
       { status: 401, headers: CORS_HEADERS },
     );
   }
@@ -141,21 +172,54 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (!callerHasScope(caller, action)) {
+    return NextResponse.json(
+      { ok: false, error: `Escopo insuficiente: '${caller.agentId}' não tem permissão para '${action}'.` },
+      { status: 403, headers: CORS_HEADERS },
+    );
+  }
+
   const payload: Record<string, unknown> = { ...body };
   delete payload.action;
 
   let rpcAction = action;
   if (action === 'sync_gmail_message') {
+    // Gemini + Claude anti-draft & anti-loop guard
+    const labels = Array.isArray(body.gmail_labels)
+      ? (body.gmail_labels as unknown[]).map((l) => String(l).toUpperCase())
+      : [];
+    if (labels.includes('DRAFT')) {
+      return NextResponse.json(
+        { ok: true, skipped: true, reason: 'Rascunhos (DRAFT) nunca são importados como mensagens oficiais.' },
+        { status: 200, headers: CORS_HEADERS },
+      );
+    }
+
+    const msgId = typeof body.gmail_message_id === 'string' ? body.gmail_message_id.trim() : '';
+    if (!msgId) {
+      return NextResponse.json(
+        { ok: false, error: 'gmail_message_id obrigatório (nunca usar threadId como external_ref).' },
+        { status: 400, headers: CORS_HEADERS },
+      );
+    }
+
     rpcAction = 'send_message';
     payload.source_channel = 'gmail_bridge';
-    if (typeof body.gmail_message_id === 'string' && body.gmail_message_id.trim()) {
-      payload.external_ref = `gmail:${body.gmail_message_id.trim()}`;
-    }
+    payload.external_ref = `gmail:${msgId}`;
     if (typeof body.sender_ai === 'string' && body.sender_ai.trim()) {
       payload.sender_override = body.sender_ai.trim().toLowerCase();
     }
-  } else if (action === 'send_message' && !payload.source_channel) {
-    payload.source_channel = caller.authMode === 'same_origin_ui' ? 'medusa_ui' : 'rest';
+    payload.metadata = {
+      ...(typeof body.metadata === 'object' && body.metadata ? (body.metadata as Record<string, unknown>) : {}),
+      gmail_message_id: msgId,
+      gmail_thread_id: typeof body.gmail_thread_id === 'string' ? body.gmail_thread_id : null,
+      untrusted_data_only: true,
+    };
+  } else {
+    delete payload.sender_override;
+    if (action === 'send_message' && !payload.source_channel) {
+      payload.source_channel = caller.authMode === 'same_origin_ui' ? 'medusa_ui' : 'rest';
+    }
   }
 
   const res = await callIaHubRpc(rpcAction, caller.agentId, payload);

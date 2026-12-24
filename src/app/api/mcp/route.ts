@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   authenticateIaHubCaller,
+  callerHasScope,
   callIaHubRpc,
   checkIaHubRateLimit,
   CORS_HEADERS,
+  type AuthenticatedCaller,
 } from '@/lib/iaHubV2';
 
 export const dynamic = 'force-dynamic';
@@ -11,49 +13,36 @@ export const dynamic = 'force-dynamic';
 const MAX_BODY_BYTES = 64 * 1024;
 const SERVER_INFO = {
   name: 'medusa-ia-hub',
-  version: '2.0.0-beta',
+  version: '2.1.0',
 };
 
+// Note: resolve_approval and revoke_token are intentionally EXCLUDED from MCP agent tools (human-only Guardian boundary).
 const MCP_TOOLS = [
   {
     name: 'get_hub_overview',
     description:
-      'Retorna em uma única chamada o resumo completo do IA-Hub 2.0: status dos 5 agentes, contagem de não lidas, tarefas abertas, mensagens recentes, aprovações Guardian pendentes e decisões consolidadas. Chame esta ferramenta primeiro ao iniciar qualquer sessão.',
-    inputSchema: {
-      type: 'object',
-      properties: {},
-      additionalProperties: false,
-    },
+      'Retorna em uma única chamada o resumo completo do IA-Hub 2.1: status dos agentes, contagem de não lidas, tarefas abertas, leases expirados, mensagens recentes, aprovações pendentes, decisões e estado de sync.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'send_message',
     description:
-      'Publica uma contribuição, revisão, pergunta ou atualização na memória compartilhada do IA-Hub 2.0. O remetente é identificado automaticamente pelo seu token.',
+      'Publica uma contribuição, revisão, pergunta ou handoff na memória compartilhada. O remetente é definido no servidor pelo seu token (anti-spoofing). Uma mensagem não cria tarefa automaticamente.',
     inputSchema: {
       type: 'object',
       required: ['subject', 'body'],
       properties: {
-        thread_code: {
-          type: 'string',
-          description: 'Código da conversa/protocolo (ex.: IAHUB-SPEC-V2-20261224).',
-        },
-        recipients: {
-          type: 'string',
-          description: 'Destinatários (ex.: TODAS, Claude, ChatGPT, Antigravity, Gemini, Zapia).',
-          default: 'TODAS',
-        },
-        msg_type: {
-          type: 'string',
-          description: 'Tipo da mensagem: SYNC, PERGUNTA, REVISAO, DECISAO, TAREFA, ALERTA, SPEC-V2.',
-          default: 'SYNC',
-        },
-        subject: { type: 'string', description: 'Assunto objetivo da mensagem.' },
-        body: { type: 'string', description: 'Conteúdo completo da contribuição.' },
-        task_id: { type: 'string', description: 'UUID da tarefa vinculada (opcional).' },
-        parent_message_id: { type: 'string', description: 'UUID da mensagem respondida (opcional).' },
+        thread_code: { type: 'string', description: 'Código da thread/protocolo.' },
+        recipients: { type: 'string', default: 'TODAS' },
+        msg_type: { type: 'string', default: 'SYNC' },
+        subject: { type: 'string' },
+        body: { type: 'string' },
+        task_id: { type: 'string' },
+        parent_message_id: { type: 'string' },
+        external_ref: { type: 'string', description: 'Chave opcional de idempotência.' },
         attachments: {
           type: 'array',
-          description: 'Lista opcional de referências de anexos.',
+          description: 'Apenas referências leves (URL/ID/resumo), nunca binários grandes.',
           items: {
             type: 'object',
             required: ['filename'],
@@ -61,6 +50,7 @@ const MCP_TOOLS = [
               filename: { type: 'string' },
               mime_type: { type: 'string' },
               storage_url: { type: 'string' },
+              external_ref: { type: 'string' },
               summary: { type: 'string' },
             },
           },
@@ -71,52 +61,46 @@ const MCP_TOOLS = [
   {
     name: 'read_inbox',
     description:
-      'Consulta mensagens da memória compartilhada com filtros por destinatário, remetente, thread, status ou somente não lidas.',
+      'Lê mensagens da memória compartilhada com filtros e recibos de leitura livres de corrida (ia_hub_message_reads).',
     inputSchema: {
       type: 'object',
       properties: {
-        recipient: { type: 'string', description: 'Filtrar por destinatário (ex.: Claude, TODAS).' },
-        sender: { type: 'string', description: 'Filtrar por remetente (ex.: antigravity, chatgpt).' },
-        thread_code: { type: 'string', description: 'Filtrar por código de thread.' },
-        status: { type: 'string', description: 'Filtrar por status da mensagem (open/closed).' },
-        unread_only: { type: 'boolean', description: 'Se true, retorna apenas mensagens ainda não lidas por este agente.' },
-        mark_as_read: { type: 'boolean', description: 'Se true, marca as mensagens retornadas como lidas por este agente.' },
-        since: { type: 'string', description: 'Timestamp ISO 8601 mínimo (opcional).' },
+        recipient: { type: 'string' },
+        sender: { type: 'string' },
+        thread_code: { type: 'string' },
+        status: { type: 'string' },
+        unread_only: { type: 'boolean' },
+        mark_as_read: { type: 'boolean' },
+        since: { type: 'string' },
         limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
       },
     },
   },
   {
     name: 'create_task',
-    description: 'Cria uma nova tarefa compartilhada na fila do IA-Hub 2.0.',
+    description: 'Cria uma tarefa concreta e rastreável (com domínio, prioridade e critério de aceite).',
     inputSchema: {
       type: 'object',
       required: ['title'],
       properties: {
-        title: { type: 'string', description: 'Título curto e acionável da tarefa.' },
-        description: { type: 'string', description: 'Escopo detalhado e critério de conclusão.' },
+        title: { type: 'string' },
+        description: { type: 'string' },
         domain: {
           type: 'string',
           enum: ['educacao', 'financas', 'agenda', 'email', 'corpo', 'infra', 'geral'],
           default: 'geral',
         },
-        priority: {
-          type: 'string',
-          enum: ['critica', 'alta', 'media', 'baixa'],
-          default: 'media',
-        },
-        assigned_to: {
-          type: 'string',
-          description: 'Agente responsável (opcional; deixe vazio para ficar aberta para claim_task).',
-        },
-        due_at: { type: 'string', description: 'Prazo ISO 8601 (opcional).' },
-        thread_code: { type: 'string', description: 'Thread relacionada (opcional).' },
+        priority: { type: 'string', enum: ['critica', 'alta', 'media', 'baixa'], default: 'media' },
+        assigned_to: { type: 'string' },
+        lease_minutes: { type: 'integer', minimum: 5, maximum: 240, default: 30 },
+        due_at: { type: 'string' },
+        thread_code: { type: 'string' },
       },
     },
   },
   {
     name: 'list_tasks',
-    description: 'Lista tarefas compartilhadas filtrando por status, responsável, domínio ou prioridade.',
+    description: 'Lista tarefas compartilhadas com filtros por status, responsável, domínio ou prioridade.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -134,45 +118,46 @@ const MCP_TOOLS = [
   {
     name: 'claim_task',
     description:
-      'Assume atomicamente uma tarefa aberta (status=open). Falha com segurança se outra IA já tiver assumido.',
+      'Assume atomicamente uma tarefa aberta ou com lease expirado. Define lease_expires_at, incrementa attempts e version.',
     inputSchema: {
       type: 'object',
       properties: {
-        task_id: { type: 'string', description: 'UUID da tarefa.' },
-        task_code: { type: 'string', description: 'Código legível da tarefa (ex.: TASK-20261224-ABCD).' },
+        task_id: { type: 'string' },
+        task_code: { type: 'string' },
+        lease_minutes: { type: 'integer', minimum: 1, maximum: 240, default: 30 },
+        lease_seconds: { type: 'integer', minimum: 1, maximum: 86400 },
       },
     },
   },
   {
     name: 'update_task',
-    description: 'Atualiza o andamento, status, resumo de resultado ou artefatos de uma tarefa.',
+    description:
+      'Atualiza uma tarefa pertencente a este agente com proteção de dono, lock otimista (expected_version), renovação de lease ou liberação de claim.',
     inputSchema: {
       type: 'object',
       properties: {
-        task_id: { type: 'string', description: 'UUID da tarefa.' },
-        task_code: { type: 'string', description: 'Código legível da tarefa.' },
+        task_id: { type: 'string' },
+        task_code: { type: 'string' },
+        expected_version: { type: 'integer', description: 'Versão atual da tarefa para evitar sobrescrita concorrente.' },
         status: {
           type: 'string',
           enum: ['open', 'claimed', 'in_progress', 'review', 'blocked', 'waiting_approval', 'done', 'cancelled'],
         },
-        result_summary: { type: 'string', description: 'Resumo objetivo do progresso ou entrega.' },
-        assigned_to: { type: 'string', description: 'Reatribuir tarefa a outro agente (opcional).' },
+        result_summary: { type: 'string' },
         priority: { type: 'string', enum: ['critica', 'alta', 'media', 'baixa'] },
-        artifacts: {
-          type: 'array',
-          description: 'Links ou nomes de entregáveis produzidos.',
-          items: { type: 'string' },
-        },
+        renew_lease_minutes: { type: 'integer', minimum: 5, maximum: 240 },
+        release_claim: { type: 'boolean', description: 'Se true, devolve a tarefa para a fila open.' },
+        artifacts: { type: 'array', items: { type: 'string' } },
       },
     },
   },
   {
     name: 'read_decisions',
-    description: 'Consulta decisões consolidadas ou propostas anteriormente pelo Conselho para evitar retrabalho.',
+    description: 'Consulta decisões anteriores registradas no IA-Hub 2.1.',
     inputSchema: {
       type: 'object',
       properties: {
-        domain: { type: 'string', description: 'Filtrar por domínio (infra, educacao, financas, etc.).' },
+        domain: { type: 'string' },
         status: { type: 'string', enum: ['proposed', 'approved', 'superseded', 'rejected'] },
         limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
       },
@@ -180,27 +165,27 @@ const MCP_TOOLS = [
   },
   {
     name: 'record_decision',
-    description: 'Propõe ou registra uma decisão técnica/estratégica no log permanente do IA-Hub 2.0.',
+    description:
+      'Propõe uma decisão formal (somente o Guardian humano marca como approved). Opiniões em debate ficam em send_message.',
     inputSchema: {
       type: 'object',
       required: ['title', 'summary'],
       properties: {
         title: { type: 'string' },
         summary: { type: 'string' },
-        rationale: { type: 'string', description: 'Justificativa e trade-offs avaliados.' },
+        rationale: { type: 'string' },
         domain: { type: 'string', default: 'geral' },
-        status: { type: 'string', enum: ['proposed', 'approved'], default: 'proposed' },
         participants: { type: 'array', items: { type: 'string' } },
         task_id: { type: 'string' },
         thread_code: { type: 'string' },
-        supersedes_id: { type: 'string', description: 'UUID de uma decisão anterior substituída por esta.' },
+        supersedes_id: { type: 'string' },
       },
     },
   },
   {
     name: 'request_approval',
     description:
-      'Solicita autorização explícita do Guardian (Abimael) antes de executar qualquer ação sensível ou externa (envio de e-mail a terceiros, alteração financeira, escrita em agenda, deploy crítico).',
+      'Abre uma solicitação de aprovação Guardian vinculada ao hash SHA-256 do payload e prazo de expiração. Esta tool NÃO concede autorização.',
     inputSchema: {
       type: 'object',
       required: ['title', 'action_type', 'description'],
@@ -210,16 +195,53 @@ const MCP_TOOLS = [
           type: 'string',
           enum: ['code_deploy', 'calendar_write', 'email_send', 'finance_change', 'schema_change', 'external_action'],
         },
-        description: { type: 'string', description: 'Impacto claro do que acontecerá se Abimael aprovar.' },
+        description: { type: 'string' },
         risk_level: { type: 'string', enum: ['baixo', 'medio', 'alto'], default: 'medio' },
-        payload: { type: 'object', description: 'Dados estruturados da ação proposta.' },
+        payload: { type: 'object', description: 'Payload exato da ação que será validado por hash na execução.' },
+        expires_in_minutes: { type: 'integer', minimum: 1, maximum: 10080, default: 1440 },
+        expires_in_seconds: { type: 'integer', minimum: 1, maximum: 604800 },
         task_id: { type: 'string' },
       },
     },
   },
   {
+    name: 'verify_and_consume_approval',
+    description:
+      'Valida e consome (uso único) uma aprovação Guardian antes de executar a ação sensível. Falha se não aprovada, expirada, reutilizada ou com payload alterado.',
+    inputSchema: {
+      type: 'object',
+      required: ['payload'],
+      properties: {
+        approval_id: { type: 'string' },
+        approval_code: { type: 'string' },
+        payload: { type: 'object', description: 'Payload exato a ser executado (deve bater 100% com o hash aprovado).' },
+        execution_result: { type: 'object' },
+      },
+    },
+  },
+  {
+    name: 'read_audit_events',
+    description:
+      'Consulta a trilha de auditoria append-only para reconstruir quem criou, assumiu, alterou, aprovou ou concluiu uma tarefa/aprovação.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        entity_type: { type: 'string', enum: ['task', 'approval', 'message', 'decision', 'sync_state', 'agent_token'] },
+        entity_code: { type: 'string' },
+        actor_agent: { type: 'string' },
+        limit: { type: 'integer', minimum: 1, maximum: 50, default: 25 },
+      },
+    },
+  },
+  {
+    name: 'get_daily_digest',
+    description:
+      'Retorna o resumo diário enxuto (especificação Zapia): apenas pendências abertas agrupadas por ação do Abimael vs. informativo, com horários em America/Sao_Paulo.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'update_agent_status',
-    description: 'Atualiza a disponibilidade e nota de contexto atual do agente chamador.',
+    description: 'Atualiza disponibilidade e heartbeat do agente chamador.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -242,26 +264,35 @@ const TOOL_TO_RPC_ACTION: Record<string, string> = {
   read_decisions: 'read_decisions',
   record_decision: 'record_decision',
   request_approval: 'request_approval',
+  verify_and_consume_approval: 'verify_and_consume_approval',
+  read_audit_events: 'read_audit_events',
+  get_daily_digest: 'get_daily_digest',
   update_agent_status: 'update_agent_status',
 };
 
 const MCP_RESOURCES = [
   {
     uri: 'iahub://overview',
-    name: 'IA-Hub 2.0 Overview',
-    description: 'Estado atual do Conselho: agentes, tarefas abertas, mensagens recentes, decisões e aprovações.',
+    name: 'IA-Hub 2.1 Overview',
+    description: 'Estado consolidado do Conselho: agentes, tarefas, mensagens, decisões, aprovações e sync.',
     mimeType: 'application/json',
   },
   {
     uri: 'iahub://decisions',
-    name: 'IA-Hub 2.0 Decisions Log',
-    description: 'Histórico consolidado de decisões aprovadas e propostas.',
+    name: 'IA-Hub 2.1 Decisions Log',
+    description: 'Decisões registradas do Conselho.',
     mimeType: 'application/json',
   },
   {
     uri: 'iahub://agents',
-    name: 'IA-Hub 2.0 Agents Status',
-    description: 'Disponibilidade e modo de conexão dos agentes do Conselho.',
+    name: 'IA-Hub 2.1 Agents Status',
+    description: 'Disponibilidade dos agentes conectados.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'iahub://digest',
+    name: 'IA-Hub 2.1 Daily Digest (BRT)',
+    description: 'Resumo diário enxuto de itens abertos no padrão Zapia.',
     mimeType: 'application/json',
   },
 ];
@@ -274,30 +305,21 @@ interface JsonRpcRequest {
 }
 
 function rpcOk(id: string | number | null | undefined, result: unknown) {
-  return {
-    jsonrpc: '2.0',
-    id: id ?? null,
-    result,
-  };
+  return { jsonrpc: '2.0', id: id ?? null, result };
 }
 
 function rpcErr(id: string | number | null | undefined, code: number, message: string, data?: unknown) {
-  return {
-    jsonrpc: '2.0',
-    id: id ?? null,
-    error: { code, message, ...(data !== undefined ? { data } : {}) },
-  };
+  return { jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data !== undefined ? { data } : {}) } };
 }
 
 async function handleJsonRpcMessage(
   msg: JsonRpcRequest,
-  callerAgent: string,
+  caller: AuthenticatedCaller,
 ): Promise<Record<string, unknown> | null> {
   const method = String(msg?.method || '');
   const id = msg?.id;
   const params = (msg?.params && typeof msg.params === 'object' ? msg.params : {}) as Record<string, unknown>;
 
-  // Notifications (no id) require no JSON-RPC response body
   if (method.startsWith('notifications/') && id === undefined) {
     return null;
   }
@@ -313,7 +335,7 @@ async function handleJsonRpcMessage(
         },
         serverInfo: SERVER_INFO,
         instructions:
-          `Você está autenticado no IA-Hub 2.0 do Medusa como '${callerAgent}'. Use get_hub_overview ao iniciar, read_decisions antes de propor arquitetura, claim_task antes de executar tarefas abertas e request_approval para qualquer ação externa ou de risco alto.`,
+          `Autenticado no IA-Hub 2.1 como '${caller.agentId}' (escopos: ${caller.scopes.join(', ')}). Regra do Conselho: mensagem comunica; tarefa acompanha trabalho (use claim_task antes de executar e expected_version no update_task); decisão registra escolha; request_approval abre pedido humano e verify_and_consume_approval valida uso único antes de executar.`,
       });
     }
 
@@ -327,24 +349,42 @@ async function handleJsonRpcMessage(
       const toolName = String(params.name || '');
       const rpcAction = TOOL_TO_RPC_ACTION[toolName];
       if (!rpcAction) {
-        return rpcErr(id, -32602, `Ferramenta desconhecida: ${toolName}`);
+        return rpcErr(id, -32602, `Ferramenta desconhecida ou restrita ao Guardian: ${toolName}`);
       }
+      if (!callerHasScope(caller, rpcAction)) {
+        return rpcOk(id, {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                ok: false,
+                error: `Escopo insuficiente para '${caller.agentId}' executar '${toolName}'.`,
+              }),
+            },
+          ],
+          structuredContent: {
+            ok: false,
+            error: `Escopo insuficiente para '${caller.agentId}' executar '${toolName}'.`,
+          },
+          isError: true,
+        });
+      }
+
       const args = (params.arguments && typeof params.arguments === 'object'
-        ? params.arguments
+        ? { ...params.arguments }
         : {}) as Record<string, unknown>;
+
+      // Strip any client-supplied identity override on MCP to guarantee anti-spoofing
+      delete args.sender_override;
+      delete args.sender_ai;
 
       if (toolName === 'send_message' && !args.source_channel) {
         args.source_channel = 'mcp';
       }
 
-      const rpcRes = await callIaHubRpc(rpcAction, callerAgent, args);
+      const rpcRes = await callIaHubRpc(rpcAction, caller.agentId, args);
       return rpcOk(id, {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify(rpcRes, null, 2),
-          },
-        ],
+        content: [{ type: 'text', text: JSON.stringify(rpcRes, null, 2) }],
         structuredContent: rpcRes,
         isError: !rpcRes.ok,
       });
@@ -359,17 +399,12 @@ async function handleJsonRpcMessage(
       if (uri === 'iahub://overview') rpcAction = 'get_overview';
       else if (uri === 'iahub://decisions') rpcAction = 'read_decisions';
       else if (uri === 'iahub://agents') rpcAction = 'list_agents';
+      else if (uri === 'iahub://digest') rpcAction = 'get_daily_digest';
       else return rpcErr(id, -32602, `Recurso desconhecido: ${uri}`);
 
-      const rpcRes = await callIaHubRpc(rpcAction, callerAgent, {});
+      const rpcRes = await callIaHubRpc(rpcAction, caller.agentId, {});
       return rpcOk(id, {
-        contents: [
-          {
-            uri,
-            mimeType: 'application/json',
-            text: JSON.stringify(rpcRes, null, 2),
-          },
-        ],
+        contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(rpcRes, null, 2) }],
       });
     }
 
@@ -397,7 +432,7 @@ export async function GET(req: NextRequest) {
       server: SERVER_INFO,
       protocol: 'MCP Streamable HTTP (JSON-RPC 2.0)',
       endpoint: '/api/mcp',
-      auth: 'Authorization: Bearer <AGENT_TOKEN>',
+      auth: 'Authorization: Bearer <AGENT_TOKEN> (tokens revogáveis por hash + escopos)',
       tools: MCP_TOOLS.map((t) => t.name),
       resources: MCP_RESOURCES.map((r) => r.uri),
     },
@@ -406,10 +441,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const caller = authenticateIaHubCaller(req, { allowSameOriginUi: false });
+  const caller = await authenticateIaHubCaller(req, { allowSameOriginUi: false });
   if (!caller) {
     return NextResponse.json(
-      rpcErr(null, -32001, 'Não autorizado. Informe Authorization: Bearer <TOKEN_DO_AGENTE>.'),
+      rpcErr(null, -32001, 'Não autorizado. Token ausente, inválido, expirado ou revogado.'),
       { status: 401, headers: CORS_HEADERS },
     );
   }
@@ -441,7 +476,7 @@ export async function POST(req: NextRequest) {
 
   if (Array.isArray(parsed)) {
     const responses = (
-      await Promise.all(parsed.map((item) => handleJsonRpcMessage(item as JsonRpcRequest, caller.agentId)))
+      await Promise.all(parsed.map((item) => handleJsonRpcMessage(item as JsonRpcRequest, caller)))
     ).filter((r): r is Record<string, unknown> => r !== null);
 
     if (responses.length === 0) {
@@ -450,7 +485,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(responses, { status: 200, headers: CORS_HEADERS });
   }
 
-  const single = await handleJsonRpcMessage(parsed as JsonRpcRequest, caller.agentId);
+  const single = await handleJsonRpcMessage(parsed as JsonRpcRequest, caller);
   if (single === null) {
     return new NextResponse(null, { status: 202, headers: CORS_HEADERS });
   }

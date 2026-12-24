@@ -13,7 +13,8 @@ export type IaHubAgentId =
 
 export interface AuthenticatedCaller {
   agentId: IaHubAgentId;
-  authMode: 'bearer_agent' | 'bridge_secret' | 'same_origin_ui';
+  authMode: 'db_token' | 'env_token' | 'bridge_secret' | 'same_origin_ui';
+  scopes: string[];
 }
 
 const VALID_AGENTS = new Set<string>([
@@ -26,6 +27,42 @@ const VALID_AGENTS = new Set<string>([
   'guardian',
   'abimael',
 ]);
+
+const DEFAULT_SCOPES_BY_AGENT: Record<string, string[]> = {
+  antigravity: ['read', 'message', 'task', 'decision', 'approval_request', 'approval_consume', 'sync', 'audit', 'digest'],
+  claude: ['read', 'message', 'task', 'decision', 'approval_request', 'audit'],
+  chatgpt: ['read', 'message', 'task', 'decision', 'approval_request', 'audit'],
+  gemini: ['read', 'message', 'task', 'decision', 'approval_request', 'sync'],
+  zapia: ['read', 'message', 'task', 'digest', 'alert'],
+  orchestrator: ['read', 'message', 'task', 'sync', 'digest', 'alert', 'approval_consume'],
+  guardian: ['read', 'message', 'task', 'decision', 'approval_request', 'approval_resolve', 'approval_consume', 'audit', 'digest', 'alert', 'sync', 'admin'],
+  abimael: ['read', 'message', 'task', 'decision', 'approval_request', 'approval_resolve', 'approval_consume', 'audit', 'digest', 'alert', 'sync', 'admin'],
+};
+
+const ACTION_REQUIRED_SCOPE: Record<string, string> = {
+  get_overview: 'read',
+  read_inbox: 'read',
+  list_tasks: 'read',
+  read_decisions: 'read',
+  list_approvals: 'read',
+  list_agents: 'read',
+  get_sync_state: 'read',
+  read_audit_events: 'audit',
+  send_message: 'message',
+  sync_gmail_message: 'sync',
+  upsert_sync_state: 'sync',
+  create_task: 'task',
+  claim_task: 'task',
+  update_task: 'task',
+  update_agent_status: 'read',
+  record_decision: 'decision',
+  request_approval: 'approval_request',
+  resolve_approval: 'approval_resolve',
+  verify_and_consume_approval: 'approval_consume',
+  get_daily_digest: 'digest',
+  record_alert_if_new: 'alert',
+  revoke_token: 'admin',
+};
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQ = 120;
@@ -43,6 +80,12 @@ export function checkIaHubRateLimit(key: string): boolean {
   return true;
 }
 
+export function callerHasScope(caller: AuthenticatedCaller, action: string): boolean {
+  const needed = ACTION_REQUIRED_SCOPE[action];
+  if (!needed) return false;
+  return caller.scopes.includes(needed) || caller.scopes.includes('admin');
+}
+
 function safeEqual(a: string, b: string): boolean {
   if (!a || !b) return false;
   const bufA = Buffer.from(a, 'utf8');
@@ -51,7 +94,7 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function parseAgentTokenMap(): Record<string, string> {
+function parseEnvAgentTokenMap(): Record<string, string> {
   const raw = (process.env.IAHUB_AGENT_TOKENS || '').trim();
   if (!raw) return {};
   try {
@@ -98,44 +141,6 @@ export function isTrustedSameOriginUiRequest(req: NextRequest): boolean {
   return false;
 }
 
-export function authenticateIaHubCaller(
-  req: NextRequest,
-  options: { allowSameOriginUi?: boolean } = {},
-): AuthenticatedCaller | null {
-  const token = extractBearerToken(req);
-
-  if (token) {
-    const tokenMap = parseAgentTokenMap();
-    for (const [agentId, expected] of Object.entries(tokenMap)) {
-      if (safeEqual(token, expected)) {
-        return {
-          agentId: agentId as IaHubAgentId,
-          authMode: 'bearer_agent',
-        };
-      }
-    }
-
-    const bridgeSecret = (process.env.IAHUB_BRIDGE_SECRET || '').trim();
-    if (bridgeSecret && safeEqual(token, bridgeSecret)) {
-      return {
-        agentId: 'orchestrator',
-        authMode: 'bridge_secret',
-      };
-    }
-
-    return null;
-  }
-
-  if (options.allowSameOriginUi && isTrustedSameOriginUiRequest(req)) {
-    return {
-      agentId: 'guardian',
-      authMode: 'same_origin_ui',
-    };
-  }
-
-  return null;
-}
-
 export interface IaHubRpcResult {
   ok: boolean;
   error?: string;
@@ -148,13 +153,14 @@ export async function callIaHubRpc(
   payload: Record<string, unknown> = {},
 ): Promise<IaHubRpcResult> {
   const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
-  const anonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+  // Automatically upgrades to SUPABASE_SERVICE_ROLE_KEY when configured on Vercel
+  const serverKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
   const dbSecret = (process.env.IAHUB_MCP_DB_SECRET || '').trim();
 
-  if (!supabaseUrl || !anonKey || !dbSecret) {
+  if (!supabaseUrl || !serverKey || !dbSecret) {
     return {
       ok: false,
-      error: 'Configuração do IA-Hub 2.0 incompleta no servidor (Supabase/DB secret).',
+      error: 'Configuração do IA-Hub 2.1 incompleta no servidor (Supabase/DB secret).',
     };
   }
 
@@ -162,8 +168,8 @@ export async function callIaHubRpc(
     const res = await fetch(`${supabaseUrl}/rest/v1/rpc/ia_hub_exec`, {
       method: 'POST',
       headers: {
-        apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
+        apikey: serverKey,
+        Authorization: `Bearer ${serverKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -179,7 +185,7 @@ export async function callIaHubRpc(
     if (!res.ok) {
       let msg = `Supabase RPC HTTP ${res.status}`;
       try {
-        const parsed = JSON.parse(text) as { message?: string; hint?: string };
+        const parsed = JSON.parse(text) as { message?: string };
         if (parsed.message) msg = parsed.message;
       } catch {}
       return { ok: false, error: msg };
@@ -195,8 +201,67 @@ export async function callIaHubRpc(
   }
 }
 
+export async function authenticateIaHubCaller(
+  req: NextRequest,
+  options: { allowSameOriginUi?: boolean } = {},
+): Promise<AuthenticatedCaller | null> {
+  const token = extractBearerToken(req);
+
+  if (token) {
+    // 1. Primary SSOT: revocable hashed tokens in private.ia_hub_agent_tokens
+    const dbAuth = await callIaHubRpc('authenticate_token', 'orchestrator', { token });
+    if (dbAuth.ok && typeof dbAuth.agent_id === 'string' && VALID_AGENTS.has(dbAuth.agent_id.toLowerCase())) {
+      const id = dbAuth.agent_id.toLowerCase() as IaHubAgentId;
+      const scopes = Array.isArray(dbAuth.scopes)
+        ? (dbAuth.scopes as unknown[]).map((s) => String(s))
+        : DEFAULT_SCOPES_BY_AGENT[id] || ['read'];
+      return { agentId: id, authMode: 'db_token', scopes };
+    }
+    // Hard reject explicitly revoked or expired DB tokens (never bypass via env fallback!)
+    if (dbAuth.error === 'token_revoked' || dbAuth.error === 'token_expired') {
+      return null;
+    }
+
+    // 2. Fallback: env token map (only when token is not tracked in DB table)
+    const tokenMap = parseEnvAgentTokenMap();
+    for (const [agentId, expected] of Object.entries(tokenMap)) {
+      if (safeEqual(token, expected)) {
+        const id = agentId as IaHubAgentId;
+        return {
+          agentId: id,
+          authMode: 'env_token',
+          scopes: DEFAULT_SCOPES_BY_AGENT[id] || ['read'],
+        };
+      }
+    }
+
+    // 3. Bridge secret for legacy Apps Script webhook -> orchestrator scope only
+    const bridgeSecret = (process.env.IAHUB_BRIDGE_SECRET || '').trim();
+    if (bridgeSecret && safeEqual(token, bridgeSecret)) {
+      return {
+        agentId: 'orchestrator',
+        authMode: 'bridge_secret',
+        scopes: DEFAULT_SCOPES_BY_AGENT.orchestrator,
+      };
+    }
+
+    return null;
+  }
+
+  if (options.allowSameOriginUi && isTrustedSameOriginUiRequest(req)) {
+    return {
+      agentId: 'guardian',
+      authMode: 'same_origin_ui',
+      scopes: DEFAULT_SCOPES_BY_AGENT.guardian,
+    };
+  }
+
+  return null;
+}
+
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-iahub-token, Mcp-Session-Id, MCP-Protocol-Version',
+  'Access-Control-Allow-Headers':
+    'Content-Type, Authorization, x-iahub-token, Mcp-Session-Id, MCP-Protocol-Version',
 };
