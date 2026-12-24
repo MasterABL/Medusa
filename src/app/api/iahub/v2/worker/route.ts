@@ -58,6 +58,7 @@ const OPENROUTER_FREE_MODELS = [
   'nvidia/nemotron-3.5-lightning:free',
   'google/gemma-3-27b-it:free',
   'meta-llama/llama-3.3-70b-instruct:free',
+  'google/gemma-4-26b-a4b-it:free',
   'openrouter/free',
 ];
 
@@ -81,20 +82,70 @@ async function callSingleOpenRouterModel(
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
-      temperature: 0.35,
-      max_tokens: 950,
+      temperature: 0.4,
+      max_tokens: 2200,
     }),
-    signal: AbortSignal.timeout(14000),
+    signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) {
     throw new Error(`OpenRouter ${model} HTTP ${res.status}`);
   }
   const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string; reasoning?: string } }>;
   };
-  const outText = data.choices?.[0]?.message?.content?.trim() || '';
+  const outText = (data.choices?.[0]?.message?.content || '').trim();
   if (!outText) throw new Error(`OpenRouter ${model} vazio`);
   return { text: outText, model };
+}
+
+async function callGroqOrXai(
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<{ ok: boolean; text?: string; provider?: string; model?: string; error?: string }> {
+  const apiKey = (process.env.GROQ_API_KEY || process.env.GROK_API_KEY || '').trim();
+  if (!apiKey) return { ok: false, error: 'GROQ/GROK_API_KEY não configurada' };
+
+  const isXai = apiKey.startsWith('xai-');
+  const endpoint = isXai
+    ? 'https://api.x.ai/v1/chat/completions'
+    : 'https://api.groq.com/openai/v1/chat/completions';
+  const models = isXai
+    ? ['grok-3-mini', 'grok-2-latest']
+    : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'];
+
+  let lastErr = 'Groq/xAI falhou';
+  for (const model of models) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.4,
+          max_tokens: 1800,
+        }),
+        signal: AbortSignal.timeout(14000),
+      });
+      if (!res.ok) {
+        lastErr = `${isXai ? 'xAI' : 'Groq'} ${model} HTTP ${res.status}`;
+        continue;
+      }
+      const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const outText = (data.choices?.[0]?.message?.content || '').trim();
+      if (outText) return { ok: true, text: outText, provider: isXai ? 'xai' : 'groq_free', model };
+      lastErr = `${model} resposta vazia`;
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : lastErr;
+    }
+  }
+  return { ok: false, error: lastErr };
 }
 
 function detectTargetAgent(task: TaskRow, allowClaudeFallback: boolean): IaHubAgentId | null {
@@ -230,6 +281,19 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
     }
     if (gem.error) errors.push(gem.error);
   }
+
+  // Fast free Groq / xAI fallback (~1-2s latency!)
+  const groqRes = await callGroqOrXai(systemPrompt, userPrompt);
+  if (groqRes.ok && groqRes.text) {
+    return {
+      ok: true,
+      text: groqRes.text,
+      provider: groqRes.provider || 'groq_free',
+      model: groqRes.model || 'llama-3.3-70b-versatile',
+      errors,
+    };
+  }
+  if (groqRes.error) errors.push(groqRes.error);
 
   // Parallel zero-cost fallback via OpenRouter Free (fastest wins in ~3-6s)
   const orRes = await callOpenRouterFree(systemPrompt, userPrompt);
