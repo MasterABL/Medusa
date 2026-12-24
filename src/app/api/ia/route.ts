@@ -169,16 +169,35 @@ async function callGemini(
     }
     contents.push({ role: 'user', parts: latestParts });
 
-    const res = await fetch(url, {
+    const basePayload = {
+      systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+      contents,
+      generationConfig: {
+        temperature: 0.55,
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    };
+
+    let res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: system ? { parts: [{ text: system }] } : undefined,
-        contents,
-        generationConfig: { temperature: 0.55, maxOutputTokens: 2048 },
-      }),
-      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify(basePayload),
+      signal: AbortSignal.timeout(12000),
     });
+    // Fallback limpo caso o modelo não suporte thinkingConfig
+    if (res.status === 400) {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+          contents,
+          generationConfig: { temperature: 0.55, maxOutputTokens: 2048 },
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+    }
     if (res.ok) {
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;

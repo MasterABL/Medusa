@@ -184,9 +184,9 @@ export function InteractiveEnglishBlock() {
             {activeWord.impliedMeaning}
           </div>
 
-          <p className="text-[11.5px] text-white/60 leading-relaxed">
-            No inglês falado natural, a palavra que recebe o pico de entonação (Pitch Accent) carrega o foco semântico da
-            frase inteira. Alterar a palavra tônica muda completamente o subtexto comunicado.
+          <p className="text-[12px] text-white/70 leading-relaxed">
+            No inglês falado no dia a dia, a palavra que você fala com mais força muda completamente a intenção da frase —
+            do mesmo jeito que no português. Clique em outra palavra acima para sentir a diferença na hora.
           </p>
         </div>
       </div>

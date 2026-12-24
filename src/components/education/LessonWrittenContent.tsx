@@ -5,6 +5,7 @@ import { TrackDefinition } from './types';
 import { getTrackAccent } from './trackAccent';
 import { getRealModuleLesson } from './admRealLessons';
 import { InteractiveOperationsLab } from './InteractiveOperationsLab';
+import { InteractiveBiologyEcologyLab } from './InteractiveBiologyEcologyLab';
 import { InteractiveWaveBlock } from './InteractiveWaveBlock';
 import { InteractiveEnemElectromagneticSpectrum } from './InteractiveEnemElectromagneticSpectrum';
 import { InteractiveEnglishBlock } from './InteractiveEnglishBlock';
@@ -130,8 +131,15 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {showOpsLab && <InteractiveOperationsLab />}
             {isVestibular && (
               <>
-                <InteractiveWaveBlock />
-                <InteractiveEnemElectromagneticSpectrum />
+                {activeModuleId === 'enem-mod-5' ? (
+                  <InteractiveBiologyEcologyLab />
+                ) : (
+                  <>
+                    <InteractiveBiologyEcologyLab />
+                    <InteractiveWaveBlock />
+                    <InteractiveEnemElectromagneticSpectrum />
+                  </>
+                )}
               </>
             )}
             {isIngles && (

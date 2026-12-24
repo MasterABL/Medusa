@@ -1,16 +1,167 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { TrackDefinition, TrackModuleItem } from './types';
 import { TrackModuleList } from './TrackModuleList';
 import { EnemCronogramaView } from './EnemCronogramaView';
 import { CompletedActivityList } from './CompletedActivityList';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useAgenda } from '@/context/AgendaContext';
+import { useShell } from '@/context/ShellContext';
 import { intervalosOcupados } from '@/lib/agendaBusy';
 import { CronogramaOnboarding } from './CronogramaOnboarding';
 import { gerarBlocosAgendaSemana } from './cronogramaPlanner';
 import { getTrackAccent } from './trackAccent';
+import { computeSafeStudyDate, getStudyPaceConfig, loadStudyPaceMode } from './studyDeadlines';
+import { playFeedback } from '@/lib/audioFeedback';
+
+interface EnemSubjectTop5 {
+  id: string;
+  subject: string;
+  area: string;
+  icon: string;
+  moduleId: string;
+  source: string;
+  top5: string[];
+}
+
+const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
+  {
+    id: 'mat',
+    subject: 'Matemática',
+    area: 'Matemática',
+    icon: 'calculate',
+    moduleId: 'enem-mod-1',
+    source: 'SAS/Inep 2009–2024',
+    top5: [
+      'Proporcionalidade, Regra de Três e Escalas (~14,8%)',
+      'Estatística: Média, Mediana, Moda e Gráficos (~12,8%)',
+      'Geometria Plana: Áreas e Semelhança (~7,5%)',
+      'Geometria Espacial: Prismas, Cilindros e Volumes (~6,5%)',
+      'Probabilidade e Funções 1º/2º Grau (~10,8% somados)',
+    ],
+  },
+  {
+    id: 'bio',
+    subject: 'Biologia',
+    area: 'Natureza',
+    icon: 'eco',
+    moduleId: 'enem-mod-5',
+    source: 'SAS/Inep 2009–2024',
+    top5: [
+      'Ecologia: Cadeias, Eutrofização e Impactos (#1)',
+      'Fisiologia Humana e Sistemas do Corpo',
+      'Genética, DNA, Biotecnologia e Evolução',
+      'Citologia: Organelas e Transporte de Membrana',
+      'Programas de Saúde, Vacinas e Imunologia',
+    ],
+  },
+  {
+    id: 'fis',
+    subject: 'Física',
+    area: 'Natureza',
+    icon: 'bolt',
+    moduleId: 'enem-mod-5',
+    source: 'SAS/Inep 2009–2024',
+    top5: [
+      'Eletrodinâmica: Potência, Circuitos e kWh (#1)',
+      'Mecânica: Cinemática, Leis de Newton e Energia',
+      'Ondulatória: v = λ·f, Refração e Acústica',
+      'Termologia e Calorimetria (Trocas de Calor)',
+      'Óptica Geométrica e Hidrostática',
+    ],
+  },
+  {
+    id: 'qui',
+    subject: 'Química',
+    area: 'Natureza',
+    icon: 'science',
+    moduleId: 'enem-mod-5',
+    source: 'SAS/Inep 2009–2024',
+    top5: [
+      'Funções Orgânicas e Reações Orgânicas (#1)',
+      'Estequiometria e Cálculos Químicos',
+      'Soluções, Concentração e pH (Ácidos/Bases)',
+      'Termoquímica e Eletroquímica (Pilhas)',
+      'Forças Intermoleculares e Separação de Misturas',
+    ],
+  },
+  {
+    id: 'ling',
+    subject: 'Linguagens',
+    area: 'Linguagens',
+    icon: 'menu_book',
+    moduleId: 'enem-mod-3',
+    source: 'Matriz Inep C1/C6/C8',
+    top5: [
+      'Competência Leitora e Interpretação (500+ questões)',
+      'Funções da Linguagem (Jakobson) e Gêneros Textuais',
+      'Variação Linguística e Adequação Situacional',
+      'Modernismo, Realismo e Arte Contemporânea',
+      'Inglês Instrumental: Leitura e Inferência (~45%)',
+    ],
+  },
+  {
+    id: 'hist',
+    subject: 'História',
+    area: 'Humanas',
+    icon: 'history_edu',
+    moduleId: 'enem-mod-4',
+    source: 'SAS/Inep 2009–2024',
+    top5: [
+      'Era Vargas (1930–1945), Trabalhismo e Estado Novo',
+      'Brasil Colonial: Escravidão, Açúcar e Mineração',
+      'Segundo Reinado, Abolição e Proclamação da República',
+      'Regime Militar (1964–1985) e Redemocratização',
+      'Revolução Industrial, Antiguidade Clássica e Guerras',
+    ],
+  },
+  {
+    id: 'geo',
+    subject: 'Geografia',
+    area: 'Humanas',
+    icon: 'public',
+    moduleId: 'enem-mod-4',
+    source: 'SAS/Inep 2009–2024',
+    top5: [
+      'Urbanização Brasileira, Metrópoles e Segregação',
+      'Geografia Agrária, Agronegócio e Conflitos no Campo',
+      'Meio Ambiente, Biomas Brasileiros e Clima',
+      'Globalização, Blocos Econômicos e Geopolítica',
+      'Fontes de Energia e Cartografia/Escalas',
+    ],
+  },
+  {
+    id: 'fil',
+    subject: 'Filosofia & Sociologia',
+    area: 'Humanas',
+    icon: 'gavel',
+    moduleId: 'enem-mod-4',
+    source: 'Matriz Inep C3/C5',
+    top5: [
+      'Contratualismo: Hobbes, Locke e Rousseau',
+      'Ética, Cidadania, Direitos Humanos e Democracia',
+      'Filosofia Antiga: Sócrates, Platão e Aristóteles',
+      'Trabalho, Indústria Cultural e Desigualdade Social',
+      'Movimentos Sociais, Cultura e Identidade',
+    ],
+  },
+  {
+    id: 'red',
+    subject: 'Redação',
+    area: 'Redação',
+    icon: 'draw',
+    moduleId: 'enem-mod-6',
+    source: 'Cartilha Inep/MEC',
+    top5: [
+      'C1: Norma culta (máx. 2 desvios leves p/ 200 pts)',
+      'C2: Tema completo + Repertório produtivo',
+      'C3: Projeto de texto com 2 causas desenvolvidas',
+      'C4: Conectivos inter e intraparágrafos',
+      'C5: 5 elementos obrigatórios da Proposta de Intervenção',
+    ],
+  },
+];
 
 interface EnemHubProps {
   trackDef: TrackDefinition;
@@ -46,10 +197,46 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
     markCronogramaOnboardingSeen,
     openReviewModal,
   } = useEducationPanel();
-  const { reconcileEducationBlocks, items: agendaItems } = useAgenda();
+  const { reconcileEducationBlocks, addExternalItem, items: agendaItems } = useAgenda();
+  const { triggerIslandNotification } = useShell();
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('mat');
   const cronograma = trackDef.cronograma ?? [];
   const simulados = cronograma.filter((b) => b.activityType === 'simulado');
   const completedModules = trackItems.filter((m) => m.status === 'completed');
+  const activeSubject = ENEM_SUBJECTS_TOP5.find((s) => s.id === selectedSubjectId) ?? ENEM_SUBJECTS_TOP5[0];
+
+  const handleScheduleSubjectTopic = (subj: EnemSubjectTop5, topicText: string) => {
+    const pace = loadStudyPaceMode();
+    const cfg = getStudyPaceConfig(pace);
+    const duration = cfg.agendaDurationMinutes > 0 ? cfg.agendaDurationMinutes : 25;
+    const isoDate = computeSafeStudyDate(1, cfg.skipHolidays);
+    addExternalItem({
+      id: `enem-subj-${subj.id}-${isoDate}-${topicText.slice(0, 14).toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
+      title: `ENEM ${subj.subject}: ${topicText.split('(')[0].trim()}`,
+      kind: 'time_block',
+      domain: 'education',
+      categoryId: 'cat-education',
+      colorId: 'amber',
+      date: isoDate,
+      startTime: cfg.defaultStartTime,
+      endTime: cfg.defaultEndTime,
+      durationMinutes: duration,
+      source: { sourceType: 'education_session', sourceId: subj.moduleId, sourceLabel: `ENEM · ${subj.subject}` },
+      status: 'scheduled',
+      description: `Tópico de alta incidência (${subj.source}). Bloco de ${duration} min no ritmo ${cfg.label}.`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    playFeedback('success');
+    const [, mm, dd] = isoDate.split('-');
+    triggerIslandNotification({
+      title: `${subj.subject} na Agenda (${dd}/${mm})`,
+      desc: `${topicText.split('(')[0].trim()} · ${duration} min`,
+      badge: 'Agenda ✓',
+      state: 'success',
+      durationMs: 3600,
+    });
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -141,9 +328,77 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
             <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[11.5px] text-text-secondary">
               <span className="material-symbols-outlined text-[16px] text-medusa-primary shrink-0">verified</span>
               <span>
-                Incidência verificada pelo <strong className="text-text-primary">Raio X do ENEM (SAS Educação, 2009–2024)</strong> e <strong className="text-text-primary">Matriz/Cartilha Inep</strong>. Clique em qualquer aula para abrir vídeo + aula escrita + exercícios.
+                Incidência verificada pelo <strong className="text-text-primary">Raio X do ENEM (SAS Educação, 2009–2024)</strong> e <strong className="text-text-primary">Matriz/Cartilha Inep</strong>.
               </span>
             </div>
+
+            {/* ================= MAPA POR MATÉRIA: TOP 5 TÓPICOS QUE MAIS CAEM ================= */}
+            <section aria-label="Top 5 Tópicos por Matéria no ENEM" className="rounded-2xl border border-border/70 bg-surface p-4 sm:p-5 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-medusa-primary font-bold">
+                    Separado por Matéria · 9 Disciplinas
+                  </span>
+                  <h3 className="text-[15px] font-bold text-text-primary">
+                    Os 5 Principais Tópicos que Mais Caem em Cada Matéria
+                  </h3>
+                </div>
+                <span className="text-[10.5px] font-mono text-text-muted">{activeSubject.source}</span>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {ENEM_SUBJECTS_TOP5.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSubjectId(s.id);
+                      playFeedback('navigation');
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-[11.5px] font-medium border transition-colors flex items-center gap-1.5 ${
+                      selectedSubjectId === s.id
+                        ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary font-semibold'
+                        : 'bg-surface-secondary/60 text-text-secondary border-border/60 hover:text-text-primary'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[14px]">{s.icon}</span>
+                    <span>{s.subject}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {activeSubject.top5.map((topic, idx) => (
+                  <div
+                    key={topic}
+                    className="p-3 rounded-xl bg-surface-secondary/45 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 h-6 rounded-lg bg-medusa-primary/15 border border-medusa-primary/35 text-medusa-primary font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="text-[13px] font-medium text-text-primary">{topic}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleScheduleSubjectTopic(activeSubject, topic)}
+                        className="px-2.5 py-1 rounded-full bg-surface border border-border/70 text-[11px] text-text-secondary hover:text-text-primary whitespace-nowrap"
+                      >
+                        + Agenda
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onStartModule?.(activeSubject.moduleId)}
+                        className="px-3 py-1 rounded-full bg-medusa-primary text-[#1C2420] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
+                      >
+                        Abrir aula
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
 
             <TrackModuleList
               title={`Trilha de Alta Incidência · ${trackDef.name}`}

@@ -13,6 +13,7 @@ import { AnimatedIcon } from '@/components/ui/AnimatedIcon';
 import { LearningStorageService } from '@/foundation/persistence/learningStorage';
 import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { getRealModuleLesson } from './admRealLessons';
+import { syncEducationStateToCloud } from './studyDeadlines';
 
 interface RealYouTubeLesson {
   videoId: string;
@@ -73,6 +74,7 @@ export function StudyModeView({
   const [showFocusPicker, setShowFocusPicker] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
   const [tabSwitchNotice, setTabSwitchNotice] = useState<string | null>(null);
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const holdIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const isFocusLocked = focusLockRemaining > 0;
 
@@ -224,13 +226,31 @@ export function StudyModeView({
     if (!isFocusLocked || typeof document === 'undefined') return;
     const handleVisibility = () => {
       if (!document.hidden) {
-        setTabSwitchNotice('Você saiu da aba durante o bloco de foco — respire e volte para a aula.');
+        setTabSwitchCount((prev) => {
+          const nextCount = prev + 1;
+          try {
+            const raw = localStorage.getItem('medusa_focus_telemetry_v1');
+            const arr = raw ? JSON.parse(raw) : [];
+            const ev = {
+              type: 'tab_switch',
+              topic: lesson.topic,
+              discipline: lesson.discipline,
+              countInSession: nextCount,
+              at: new Date().toISOString(),
+            };
+            const merged = [ev, ...(Array.isArray(arr) ? arr : [])].slice(0, 40);
+            localStorage.setItem('medusa_focus_telemetry_v1', JSON.stringify(merged));
+            void syncEducationStateToCloud({ focus_telemetry: merged });
+          } catch {}
+          return nextCount;
+        });
+        setTabSwitchNotice('Saída de aba registrada no seu histórico de foco (disponível para as IAs) — volte para a aula.');
         setTimeout(() => setTabSwitchNotice(null), 5000);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [isFocusLocked]);
+  }, [isFocusLocked, lesson.discipline, lesson.topic]);
 
   useEffect(() => {
     return () => {
@@ -331,21 +351,21 @@ export function StudyModeView({
         isAulaFocusMode ? 'max-w-none px-0 sm:px-2' : 'max-w-7xl mx-auto'
       }`}
     >
-      {/* Topo Sticky da Sessão */}
-      <div className="sticky-study-header -mx-4 sm:-mx-6 px-4 sm:px-6 py-2.5 mb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-subtle rounded-b-xl">
-        <div className="space-y-0.5 min-w-0">
+      {/* Topo Sticky da Sessão — linha única alinhada sem quebra estranha */}
+      <div className="sticky-study-header px-4 py-3 mb-0.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-subtle rounded-2xl border border-border/60 bg-surface/85 backdrop-blur-md">
+        <div className="space-y-0.5 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${accent.solidBg} living-pulse`} />
             <span className={`text-[10px] font-mono font-semibold uppercase tracking-wider ${accent.text}`}>
               {trackDef.name} · Em estudo
             </span>
           </div>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-text-primary truncate">
+          <h1 className="text-[16px] sm:text-[18px] font-bold tracking-tight text-text-primary truncate">
             {lesson.discipline} · {lesson.topic}
           </h1>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
           {isFocusLocked ? (
             <button
               type="button"
@@ -355,17 +375,17 @@ export function StudyModeView({
               onPointerLeave={cancelHoldToUnlock}
               onPointerCancel={cancelHoldToUnlock}
               title="Trava de foco ativa: segure por 3 segundos para destravar e sair"
-              className="relative overflow-hidden bg-amber-500/15 border border-amber-500/50 text-amber-300 px-3.5 py-1.5 rounded-full text-[12px] font-semibold flex items-center gap-1.5 select-none"
+              className="relative overflow-hidden bg-amber-500/15 border border-amber-500/50 text-amber-300 px-3 py-1.5 rounded-full text-[11.5px] font-semibold flex items-center gap-1.5 select-none whitespace-nowrap shrink-0"
             >
               <span
                 className="absolute inset-y-0 left-0 bg-amber-500/35 transition-[width] duration-75 pointer-events-none"
                 style={{ width: `${holdProgress}%` }}
               />
-              <span className="material-symbols-outlined text-[15px] relative z-10">lock</span>
+              <span className="material-symbols-outlined text-[14px] relative z-10">lock</span>
               <span className="relative z-10 tabular-nums">
                 {holdProgress > 0
                   ? `Destravando (${Math.ceil((3000 - holdProgress * 30) / 1000)}s)...`
-                  : `Foco ${formatTime(focusLockRemaining)} · Segure 3s p/ sair`}
+                  : `Foco ${formatTime(focusLockRemaining)} · Segure 3s`}
               </span>
             </button>
           ) : (
@@ -377,24 +397,24 @@ export function StudyModeView({
                 setShowInterruptConfirm(true);
               }}
               title="Salvar progresso e sair da aula"
-              className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-medusa-alert px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-medusa-alert px-3 py-1.5 rounded-full text-[11.5px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
-              <AnimatedIcon name="logout" size={15} />
-              <span>Interromper aula</span>
+              <AnimatedIcon name="logout" size={14} />
+              <span>Sair</span>
             </button>
           )}
 
           {/* Seletor da Trava de Foco (disponível em Aula, Aula+Resumo e Resumo) */}
           {!isFocusLocked && (
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
                 id="btn-focus-lock-picker"
                 onClick={() => setShowFocusPicker((v) => !v)}
                 title="Ativar Trava de Foco: tela cheia, silencia alertas do site e trava saída acidental"
-                className="btn-interactive bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+                className="btn-interactive bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[11.5px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
               >
-                <span className="material-symbols-outlined text-[15px] text-medusa-primary">lock_clock</span>
+                <span className="material-symbols-outlined text-[14px] text-medusa-primary">lock_clock</span>
                 <span>Trava de Foco</span>
               </button>
               {showFocusPicker && (
@@ -404,7 +424,7 @@ export function StudyModeView({
                       Trava de Foco no Navegador
                     </span>
                     <p className="text-[11px] text-text-secondary leading-snug">
-                      Entra em tela cheia, silencia alertas do Medusa e exige segurar 3s para sair antes do fim.
+                      Entra em tela cheia, silencia alertas do Medusa, registra saídas de aba para as IAs e exige segurar 3s para sair.
                     </p>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -429,9 +449,9 @@ export function StudyModeView({
               type="button"
               id="btn-open-cronograma-from-study-mode"
               onClick={openCronogramaOverlay}
-              className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[11.5px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
-              <AnimatedIcon name="calendar" size={15} className="text-[#8A6D00] dark:text-medusa-accent" />
+              <AnimatedIcon name="calendar" size={14} className="text-[#8A6D00] dark:text-medusa-accent" />
               <span>Cronograma</span>
             </button>
           )}
@@ -440,9 +460,9 @@ export function StudyModeView({
             type="button"
             id="btn-trigger-tutor"
             onClick={() => onOpenTutor(elapsedSeconds)}
-            className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+            className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[11.5px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
           >
-            <span className="material-symbols-outlined text-[15px] text-medusa-primary">auto_awesome</span>
+            <span className="material-symbols-outlined text-[14px] text-medusa-primary">auto_awesome</span>
             <span>Medusa IA</span>
           </button>
 
@@ -453,10 +473,10 @@ export function StudyModeView({
               LearningStorageService.completeFocusSession();
               onCompleteLesson();
             }}
-            className="btn-interactive group bg-medusa-primary hover:opacity-95 text-[#1C2420] px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition-opacity shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+            className="btn-interactive group bg-medusa-primary hover:opacity-95 text-[#1C2420] px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold transition-opacity shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
           >
             <span>Concluir Aula</span>
-            <AnimatedIcon name="arrow_forward" size={15} />
+            <AnimatedIcon name="arrow_forward" size={14} />
           </button>
         </div>
       </div>
@@ -470,9 +490,9 @@ export function StudyModeView({
           >
             {(
               [
-                { id: 'aula', label: 'Aula', icon: 'fullscreen', title: 'Vídeo em foco total' },
-                { id: 'aula-resumo', label: 'Aula + Resumo', icon: 'view_sidebar', title: 'Vídeo com resumo ao lado' },
-                { id: 'resumo', label: 'Resumo', icon: 'subject', title: 'Resumo escrito e laboratório interativo' },
+                { id: 'aula', label: 'Vídeo', icon: 'fullscreen', title: 'Vídeo em foco total' },
+                { id: 'aula-resumo', label: 'Vídeo + Aula', icon: 'view_sidebar', title: 'Vídeo com resumo e analogia ao lado' },
+                { id: 'resumo', label: 'Aula Escrita', icon: 'subject', title: 'Aula escrita completa e laboratório interativo' },
               ] as const
             ).map((m) => (
               <button
@@ -774,6 +794,15 @@ export function StudyModeView({
 
                 {activeTab === 'summary' && (
                   <div className="p-4 flex-1 flex flex-col gap-3 overflow-y-auto">
+                    {realModule?.simpleAnalogy && (
+                      <div className="p-3 rounded-xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col gap-1">
+                        <span className="text-[10px] font-mono uppercase font-bold text-medusa-primary flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">lightbulb</span>
+                          <span>Resumo em 15s (na prática)</span>
+                        </span>
+                        <p className="text-[12px] text-text-primary leading-relaxed">{realModule.simpleAnalogy}</p>
+                      </div>
+                    )}
                     {summaryPoints.map((point) => (
                       <div
                         key={point.id}
@@ -790,6 +819,19 @@ export function StudyModeView({
                         </p>
                       </div>
                     ))}
+                    {realModule?.examTip && (
+                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 flex flex-col gap-1">
+                        <span className="text-[10px] font-mono uppercase font-bold text-amber-400">
+                          Dica de Prova
+                        </span>
+                        <p className="text-[11.5px] text-text-secondary leading-relaxed">{realModule.examTip}</p>
+                      </div>
+                    )}
+                    {tabSwitchCount > 0 && (
+                      <div className="text-[10.5px] font-mono text-text-muted px-1">
+                        Telemetria de foco: {tabSwitchCount} saída{tabSwitchCount > 1 ? 's' : ''} de aba registrada{tabSwitchCount > 1 ? 's' : ''}.
+                      </div>
+                    )}
                   </div>
                 )}
 

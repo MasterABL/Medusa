@@ -138,7 +138,7 @@ export function InteractiveEnglishTimelineGrammar() {
           id="btn-listen-english-cadence"
           onClick={handlePlayRhythm}
           disabled={isPlayingRhythm}
-          className="btn-interactive group px-3.5 py-1.5 rounded-full text-[12px] font-semibold bg-surface-secondary border border-border/70 text-text-primary hover:border-medusa-primary flex items-center gap-1.5 shadow-subtle self-start sm:self-auto"
+          className="btn-interactive group px-3.5 py-1.5 rounded-full text-[12px] font-semibold bg-surface-secondary border border-border/70 text-text-primary hover:border-medusa-primary flex items-center gap-1.5 shadow-subtle self-start sm:self-auto whitespace-nowrap shrink-0"
         >
           <AnimatedIcon name="volume" size={15} state={isPlayingRhythm ? 'active' : 'idle'} />
           <span>{isPlayingRhythm ? 'Ouvindo Ritmo...' : 'Ouvir Ritmo da Frase'}</span>

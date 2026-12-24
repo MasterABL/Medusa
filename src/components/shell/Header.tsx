@@ -73,9 +73,9 @@ export function Header() {
       style={geometry.headerStyle}
       className="fixed top-0 h-14 bg-background/90 backdrop-blur-md border-b border-border/70 dark:border-border/50 z-30 panel-transition"
     >
-      <div className="w-full h-full px-4 sm:px-6 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center">
+      <div className="relative w-full h-full px-4 sm:px-6 flex items-center justify-between gap-3">
         {/* ================= ZONA 1 (ESQUERDA): Breadcrumb & Drawer ================= */}
-        <div className="flex items-center gap-2.5 justify-self-start overflow-hidden min-w-0">
+        <div className="flex items-center gap-2.5 overflow-hidden min-w-0 z-10">
           {(mode === 'foco' || breakpoint !== 'desktop') && (
             <button
               type="button"
@@ -95,13 +95,13 @@ export function Header() {
           </nav>
         </div>
 
-        {/* ================= ZONA 2 (CENTRAL): DYNAMIC ISLAND ================= */}
-        <div className="justify-self-center hidden md:flex">
+        {/* ================= ZONA 2 (CENTRAL): DYNAMIC ISLAND MATHEMATICALLY CENTERED ================= */}
+        <div className="hidden md:flex items-center justify-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-auto">
           <DynamicIsland />
         </div>
 
         {/* ================= ZONA 3 (DIREITA): Limpa com barra recolhível ================= */}
-        <div className="flex items-center gap-1.5 justify-self-end">
+        <div className="flex items-center gap-1.5 shrink-0 z-10">
           {/* Quick Command ⌘K */}
           <button
             type="button"
