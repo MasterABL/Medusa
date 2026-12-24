@@ -16,6 +16,7 @@ import {
 import { CopoAguaAnimado } from './CopoAguaAnimado';
 import { MapaTrajetoHojeCard } from '@/components/hoje/MapaTrajetoHojeCard';
 import { Modulos360Panel, useModulosSnapshot360 } from './Modulos360Panel';
+import { IaHubV2LivePanel } from './IaHubV2LivePanel';
 import { getSmartActionsForNow } from '@/lib/medusaIntelligence';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 
@@ -1305,10 +1306,17 @@ export function ConselhoHubContainer({
           </div>
         )}
 
-        {/* ================= ABA 2: SALA DO CONSELHO ================= */}
+        {/* ================= ABA 2: SALA DO CONSELHO (IA-HUB 2.1 AO VIVO) ================= */}
         {activeTab === 'conselho' && (
           <div className="flex flex-col gap-5">
-            <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
+            <IaHubV2LivePanel />
+
+            <details className="bg-surface rounded-2xl border border-border/70 shadow-calm overflow-hidden">
+              <summary className="px-5 py-3.5 cursor-pointer text-[13px] font-semibold text-text-secondary hover:text-text-primary flex items-center justify-between">
+                <span>Mascotes & Debate Rápido Local</span>
+                <span className="text-[11px] font-mono text-text-muted">expandir</span>
+              </summary>
+              <div className="p-5 pt-2 flex flex-col gap-4 border-t border-border/50">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h2 className="text-[15px] font-semibold text-text-primary">
                   Conselho de IAs
@@ -1449,7 +1457,6 @@ export function ConselhoHubContainer({
                   ))}
                 </div>
               )}
-            </div>
 
             {thinkingAgent && (
               <div className="summary-item-rise p-4 rounded-2xl bg-medusa-primary/12 border border-medusa-primary/40 flex items-center gap-3">
@@ -1496,6 +1503,8 @@ export function ConselhoHubContainer({
                 );
               })}
             </div>
+              </div>
+            </details>
           </div>
         )}
 
