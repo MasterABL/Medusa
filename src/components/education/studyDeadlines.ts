@@ -28,6 +28,71 @@ function offsetIsoDate(daysOffset: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+const FIXED_HOLIDAYS_MM_DD = new Set(['12-25', '01-01']);
+
+export function computeSafeStudyDate(daysAhead: number, skipHolidays: boolean): string {
+  const d = new Date();
+  d.setDate(d.getDate() + Math.max(0, daysAhead));
+  if (skipHolidays) {
+    let guard = 0;
+    while (guard < 5) {
+      const mmdd = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (!FIXED_HOLIDAYS_MM_DD.has(mmdd)) break;
+      d.setDate(d.getDate() + 1);
+      guard += 1;
+    }
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+export interface StudyPaceConfig {
+  mode: StudyPaceMode;
+  label: string;
+  maxVisibleQueue: number;
+  agendaDurationMinutes: number;
+  defaultStartTime: string;
+  defaultEndTime: string;
+  skipHolidays: boolean;
+  summaryText: string;
+}
+
+export function getStudyPaceConfig(mode: StudyPaceMode): StudyPaceConfig {
+  if (mode === 'ferias') {
+    return {
+      mode: 'ferias',
+      label: 'Férias · leve',
+      maxVisibleQueue: 1,
+      agendaDurationMinutes: 25,
+      defaultStartTime: '14:30',
+      defaultEndTime: '14:55',
+      skipHolidays: true,
+      summaryText: '1 sessão curta/dia (25 min) · meta 3x/sem · pula 25/12 e 01/01',
+    };
+  }
+  if (mode === 'normal') {
+    return {
+      mode: 'normal',
+      label: 'Normal',
+      maxVisibleQueue: 3,
+      agendaDurationMinutes: 45,
+      defaultStartTime: '14:00',
+      defaultEndTime: '14:45',
+      skipHolidays: false,
+      summaryText: 'Até 3 frentes/dia (45 min) · prazos oficiais priorizados na Agenda',
+    };
+  }
+  return {
+    mode: 'pausa',
+    label: 'Pausa',
+    maxVisibleQueue: 0,
+    agendaDurationMinutes: 0,
+    defaultStartTime: '14:30',
+    defaultEndTime: '14:55',
+    skipHolidays: true,
+    summaryText: 'Descanso ativo · fila oculta e alertas de estudo silenciados',
+  };
+}
+
 function buildDefaultDeadlines(): StudyDeadlineItem[] {
   return [
     {
@@ -208,9 +273,13 @@ export function skipStudyDeadline(id: string): StudyDeadlineItem[] {
  * Regra Zapia (revisão sem culpa): recalcula a próxima data SEMPRE a partir de hoje,
  * sem empilhar revisões retroativas em cascata.
  */
-export function rescheduleDeadlineFromToday(id: string, daysAhead = 2): StudyDeadlineItem[] {
+export function rescheduleDeadlineFromToday(
+  id: string,
+  daysAhead = 2,
+  skipHolidays = loadStudyPaceMode() === 'ferias',
+): StudyDeadlineItem[] {
   const items = loadStudyDeadlines();
-  const targetDate = offsetIsoDate(Math.max(0, daysAhead));
+  const targetDate = computeSafeStudyDate(Math.max(0, daysAhead), skipHolidays);
   const next = items.map((it) =>
     it.id === id ? { ...it, dueDate: targetDate, skippedAt: undefined } : it,
   );

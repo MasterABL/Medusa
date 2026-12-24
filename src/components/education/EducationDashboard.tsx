@@ -5,6 +5,8 @@ import { StudyTrack, LessonViewMode } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
 import {
   computeDeadlineMeta,
+  computeSafeStudyDate,
+  getStudyPaceConfig,
   loadStudyDeadlines,
   loadStudyPaceMode,
   markDeadlineDoneById,
@@ -189,19 +191,41 @@ export function EducationDashboard({
     selectedFaculdadeDiscipline?.content.find((m) => m.status === 'in_progress')?.id ??
     selectedFaculdadeDiscipline?.content[0]?.id;
 
-  const activeDeadlines = deadlines.filter((d) => !d.completedAt && !d.skippedAt);
+  const paceConfig = getStudyPaceConfig(paceMode);
+
+  const activeDeadlines = React.useMemo(() => {
+    const open = deadlines.filter((d) => !d.completedAt && !d.skippedAt);
+    if (paceMode === 'normal') {
+      return [...open].sort((a, b) => {
+        const aOff = a.origin === 'prazo_oficial' ? 0 : 1;
+        const bOff = b.origin === 'prazo_oficial' ? 0 : 1;
+        if (aOff !== bOff) return aOff - bOff;
+        return a.dueDate.localeCompare(b.dueDate);
+      });
+    }
+    return open;
+  }, [deadlines, paceMode]);
+
+  const visibleDeadlines = activeDeadlines.slice(0, paceConfig.maxVisibleQueue);
 
   const handleChangePaceMode = (next: StudyPaceMode) => {
+    const cfg = getStudyPaceConfig(next);
     setPaceMode(next);
     saveStudyPaceMode(next);
     playFeedback('navigation');
+    triggerIslandNotification({
+      title: `Ritmo: ${cfg.label}`,
+      desc: cfg.summaryText,
+      badge: next === 'pausa' ? 'Off' : `${cfg.agendaDurationMinutes}m`,
+      state: 'idle',
+      durationMs: 3600,
+    });
   };
 
   const handleRescheduleGentle = (item: StudyDeadlineItem, daysAhead = 2) => {
-    const nextDate = new Date();
-    nextDate.setDate(nextDate.getDate() + daysAhead);
-    const isoDate = nextDate.toISOString().slice(0, 10);
-    rescheduleDeadlineFromToday(item.id, daysAhead);
+    const isoDate = computeSafeStudyDate(daysAhead, paceConfig.skipHolidays);
+    const duration = paceConfig.agendaDurationMinutes > 0 ? paceConfig.agendaDurationMinutes : 25;
+    rescheduleDeadlineFromToday(item.id, daysAhead, paceConfig.skipHolidays);
     addExternalItem({
       id: `edu-plan-${item.id}-${isoDate}`,
       title: `${item.kind === 'revisao' ? 'Revisão' : 'Aula'}: ${item.title}`,
@@ -210,22 +234,23 @@ export function EducationDashboard({
       categoryId: 'cat-education',
       colorId: 'violet',
       date: isoDate,
-      startTime: '14:30',
-      endTime: '15:00',
-      durationMinutes: 30,
-      source: { sourceType: 'review', sourceId: item.moduleId, sourceLabel: 'Educação Medusa' },
+      startTime: paceConfig.defaultStartTime,
+      endTime: paceConfig.defaultEndTime,
+      durationMinutes: duration,
+      source: { sourceType: 'review', sourceId: item.moduleId, sourceLabel: `Educação · ${paceConfig.label}` },
       status: 'scheduled',
-      description: `Reagendado a partir de hoje (sem acúmulo retroativo). ${item.consequence}`,
+      description: `Agendado no ritmo ${paceConfig.label} (${duration} min, sem acúmulo retroativo). ${item.consequence}`,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
     playFeedback('success');
+    const [, mm, dd] = isoDate.split('-');
     triggerIslandNotification({
-      title: daysAhead === 0 ? 'Reagendado para hoje' : `Reagendado (+${daysAhead} dias)`,
-      desc: `${item.discipline} · sem acúmulo`,
-      badge: 'Agenda',
+      title: `Agendado para ${dd}/${mm} (${duration} min)`,
+      desc: `${item.discipline} · sincronizado na Agenda`,
+      badge: 'Agenda ✓',
       state: 'success',
-      durationMs: 3500,
+      durationMs: 3800,
     });
   };
 
@@ -576,62 +601,67 @@ export function EducationDashboard({
             </div>
           </div>
         </div>
-        {/* ================= 2B. FILA CURTA DE REVISÕES SEM CULPA (ZAPIA + CHATGPT LOTE A) ================= */}
-        {currentTrack === 'faculdade' && paceMode === 'pausa' && (
+        {/* ================= 2B. FILA DE REVISÕES ADAPTADA AO RITMO & SINCRONIZADA COM A AGENDA ================= */}
+        {paceMode === 'pausa' && (
           <div className="rounded-2xl px-4 py-3 border border-border/60 bg-surface-secondary/40 flex items-center justify-between gap-3 flex-wrap text-[12px] text-text-secondary">
-            <span>Modo Pausa ativo — descanso válido, sem cobrança nem acúmulo de revisões.</span>
+            <span>Modo Pausa ativo — descanso válido, fila oculta e sem acúmulo na Agenda.</span>
             <button
               type="button"
               onClick={() => handleChangePaceMode('ferias')}
               className="text-[11.5px] font-semibold text-medusa-primary hover:underline"
             >
-              Voltar ao modo leve
+              Voltar ao modo Férias · leve
             </button>
           </div>
         )}
 
-        {activeDeadlines.length > 0 && currentTrack === 'faculdade' && paceMode !== 'pausa' && (
+        {visibleDeadlines.length > 0 && currentTrack === 'faculdade' && paceMode !== 'pausa' && (
           <section
             aria-label="Sugestões de Revisão e Prazos"
-            className="rounded-2xl p-4 border border-border/70 bg-surface flex flex-col gap-3"
+            className={`rounded-2xl p-4 border bg-surface flex flex-col gap-3 transition-colors ${
+              paceMode === 'ferias' ? 'border-medusa-primary/35' : 'border-border/70'
+            }`}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="material-symbols-outlined text-[18px] text-medusa-primary">
-                  event_upcoming
+                  {paceMode === 'ferias' ? 'beach_access' : 'event_upcoming'}
                 </span>
                 <span className="text-[12.5px] font-bold text-text-primary">
                   {paceMode === 'ferias'
-                    ? 'Próxima sessão leve (opcional · 20–30 min)'
-                    : 'Próximas Revisões e Prazos'}
+                    ? 'Sugestão única de férias (25 min · sem pressão)'
+                    : 'Fila completa · Revisões e Prazos (45 min)'}
                 </span>
               </div>
               <span className="text-[10.5px] font-mono text-text-muted">
-                {Math.min(activeDeadlines.length, 3)} sugestão{Math.min(activeDeadlines.length, 3) > 1 ? 'ões' : ''}
+                {paceConfig.summaryText}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {activeDeadlines.slice(0, 3).map((item) => {
+            <div className={`grid grid-cols-1 ${paceMode === 'ferias' ? '' : 'md:grid-cols-3'} gap-2.5`}>
+              {visibleDeadlines.map((item) => {
                 const meta = computeDeadlineMeta(item);
                 const isOfficial = item.origin === 'prazo_oficial';
                 return (
                   <div
                     key={item.id}
                     className={`p-3.5 rounded-xl border bg-surface-secondary/35 flex flex-col justify-between gap-2.5 ${
-                      isOfficial ? 'border-amber-500/45' : 'border-border/60'
+                      isOfficial && paceMode === 'normal' ? 'border-amber-500/45' : 'border-border/60'
                     }`}
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-1.5 flex-wrap">
                         <span
                           className={`text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded-full border ${
-                            isOfficial
+                            isOfficial && paceMode === 'normal'
                               ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
                               : 'bg-medusa-primary/12 text-medusa-primary border-medusa-primary/30'
                           }`}
                         >
-                          {isOfficial ? 'Prazo oficial' : 'Sugestão'} · {meta.dueLabel}
+                          {isOfficial ? 'Prazo oficial' : paceMode === 'ferias' ? 'Férias · opcional' : 'Revisão'} · {meta.dueLabel}
+                        </span>
+                        <span className="text-[10px] font-mono text-text-muted">
+                          {paceConfig.agendaDurationMinutes} min na Agenda
                         </span>
                       </div>
                       <div className="text-[13px] font-semibold text-text-primary leading-snug">
@@ -663,10 +693,10 @@ export function EducationDashboard({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleRescheduleGentle(item, 2)}
+                        onClick={() => handleRescheduleGentle(item, paceMode === 'ferias' ? 2 : 1)}
                         className="px-2.5 py-1 rounded-full bg-surface border border-border/70 text-[11px] font-medium text-text-secondary hover:text-text-primary"
                       >
-                        Reagendar
+                        Enviar p/ Agenda ({paceConfig.agendaDurationMinutes}m)
                       </button>
                       <button
                         type="button"
@@ -699,13 +729,16 @@ export function EducationDashboard({
         acadêmica (disciplinas→conteúdo). Nenhuma trilha reaproveita a IA das outras.
       */}
       <div key={`${currentTrack}-body`} className={`${trackContentMotionClass} ${eduSection !== 'trilhas' ? 'hidden' : ''}`}>
-        {currentTrack === 'ingles' && <EnglishHub trackDef={trackDef} trackItems={trackItems} />}
+        {currentTrack === 'ingles' && (
+          <EnglishHub trackDef={trackDef} trackItems={trackItems} onStartModule={onStartModule} />
+        )}
         {currentTrack === 'vestibular' && (
           <div className="flex flex-col gap-8">
             <EnemHub
               trackDef={trackDef}
               trackItems={trackItems}
               onStartStudy={() => onStartStudy(qaSimulateFailure)}
+              onStartModule={onStartModule}
             />
             <EnemStrategyHub onStartStudy={() => onStartStudy(qaSimulateFailure)} />
           </div>

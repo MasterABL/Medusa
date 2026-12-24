@@ -95,7 +95,7 @@ export function TrackModuleList({
 
               <div className="flex items-center gap-2.5 sm:justify-end text-[11px] font-mono text-text-muted shrink-0">
                 <span>{item.duration}</span>
-                {isItemCompleted && onReviewModule && (
+                {onReviewModule && (
                   <button
                     type="button"
                     onClick={(e) => {

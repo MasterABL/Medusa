@@ -197,6 +197,11 @@ export function LessonReviewModal() {
             <h1 className="text-[16px] sm:text-[18px] font-bold text-text-primary tracking-tight truncate">
               {reviewModalItem.title}
             </h1>
+            {realModule?.sourceVerification && (
+              <p className="text-[10.5px] font-mono text-text-muted truncate">
+                ✓ {realModule.sourceVerification}
+              </p>
+            )}
           </div>
         </div>
 

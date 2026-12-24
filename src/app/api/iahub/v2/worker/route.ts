@@ -207,7 +207,7 @@ async function callGeminiApi(systemPrompt: string, userPrompt: string): Promise<
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
   let lastErr = 'Gemini falhou';
   for (const model of models) {
     try {
@@ -261,7 +261,14 @@ async function callOpenRouterFree(systemPrompt: string, userPrompt: string): Pro
 async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, userPrompt: string): Promise<LlmResult> {
   const errors: string[] = [];
 
-  // 1. Prioritize proven working free OpenRouter first (zero cost, ~3-6s)
+  // 1. Try Gemini 2.5 Flash free tier first (~1-2s latency, generous quota)
+  const gem = await callGeminiApi(systemPrompt, userPrompt);
+  if (gem.ok && gem.text) {
+    return { ok: true, text: gem.text, provider: 'gemini_api', model: gem.model || 'gemini-2.5-flash', errors };
+  }
+  if (gem.error) errors.push(gem.error);
+
+  // 2. Zero-cost OpenRouter Free fallback
   const orRes = await callOpenRouterFree(systemPrompt, userPrompt);
   if (orRes.ok && orRes.text) {
     return {
@@ -274,32 +281,14 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
   }
   if (orRes.error) errors.push(orRes.error);
 
-  // 2. Secondary paid/direct APIs (OpenAI Responses API / Gemini API / Groq-xAI) if funded
+  // 3. OpenAI Responses API if funded
   if (agentId === 'chatgpt') {
     const oai = await callOpenAiResponses(systemPrompt, userPrompt);
     if (oai.ok && oai.text) {
       return { ok: true, text: oai.text, provider: 'openai_responses', model: oai.model || 'gpt-4o-mini', errors };
     }
     if (oai.error) errors.push(oai.error);
-  } else if (agentId === 'gemini') {
-    const gem = await callGeminiApi(systemPrompt, userPrompt);
-    if (gem.ok && gem.text) {
-      return { ok: true, text: gem.text, provider: 'gemini_api', model: gem.model || 'gemini-2.5-flash', errors };
-    }
-    if (gem.error) errors.push(gem.error);
   }
-
-  const groqRes = await callGroqOrXai(systemPrompt, userPrompt);
-  if (groqRes.ok && groqRes.text) {
-    return {
-      ok: true,
-      text: groqRes.text,
-      provider: groqRes.provider || 'groq_free',
-      model: groqRes.model || 'llama-3.3-70b-versatile',
-      errors,
-    };
-  }
-  if (groqRes.error) errors.push(groqRes.error);
 
   return { ok: false, text: '', provider: 'none', model: 'none', errors };
 }

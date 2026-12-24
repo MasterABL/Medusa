@@ -16,6 +16,7 @@ interface EnemHubProps {
   trackDef: TrackDefinition;
   trackItems: TrackModuleItem[];
   onStartStudy?: (simulateError?: boolean) => void;
+  onStartModule?: (moduleId: string) => void;
 }
 
 const SIMULADO_STATUS_STYLE: Record<string, string> = {
@@ -34,7 +35,7 @@ const SIMULADO_STATUS_LABEL: Record<string, string> = {
  * habilidade, os simulados (como atividade real e visível, não escondida dentro do Cronograma)
  * e o que já foi concluído; "Cronograma" é a subexperiência própria de planejamento temporal.
  */
-export function EnemHub({ trackDef, trackItems, onStartStudy }: EnemHubProps) {
+export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: EnemHubProps) {
   const accent = getTrackAccent(trackDef.id);
   const {
     enemView: view,
@@ -43,6 +44,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy }: EnemHubProps) {
     cronogramaPlan,
     setCronogramaPlan,
     markCronogramaOnboardingSeen,
+    openReviewModal,
   } = useEducationPanel();
   const { reconcileEducationBlocks, items: agendaItems } = useAgenda();
   const cronograma = trackDef.cronograma ?? [];
@@ -136,11 +138,27 @@ export function EnemHub({ trackDef, trackItems, onStartStudy }: EnemHubProps) {
               </section>
             )}
 
+            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[11.5px] text-text-secondary">
+              <span className="material-symbols-outlined text-[16px] text-medusa-primary shrink-0">verified</span>
+              <span>
+                Incidência verificada pelo <strong className="text-text-primary">Raio X do ENEM (SAS Educação, 2009–2024)</strong> e <strong className="text-text-primary">Matriz/Cartilha Inep</strong>. Clique em qualquer aula para abrir vídeo + aula escrita + exercícios.
+              </span>
+            </div>
+
             <TrackModuleList
-              title={`Conteúdos por Habilidade · ${trackDef.name}`}
+              title={`Trilha de Alta Incidência · ${trackDef.name}`}
               domainLabel={trackDef.domainLabel}
               items={trackItems}
               accent={accent}
+              onSelectModule={(item) => onStartModule?.(item.id)}
+              onReviewModule={(item) =>
+                openReviewModal({
+                  id: item.id,
+                  title: item.title,
+                  subtitle: item.code,
+                  completedAt: item.date,
+                })
+              }
             />
 
             <CompletedActivityList

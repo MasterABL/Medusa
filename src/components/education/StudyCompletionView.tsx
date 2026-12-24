@@ -5,6 +5,7 @@ import { SessionResult, TrackDefinition } from './types';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useAgenda } from '@/context/AgendaContext';
 import { useMedusaChat } from '@/context/MedusaChatContext';
+import { computeSafeStudyDate, getStudyPaceConfig, loadStudyPaceMode } from './studyDeadlines';
 
 interface StudyCompletionViewProps {
   result: SessionResult;
@@ -24,19 +25,59 @@ export function StudyCompletionView({
   const [topicBookmarks, setTopicBookmarks] = useState<string[]>([]);
   const [scheduledInAgenda, setScheduledInAgenda] = useState(false);
 
-  // Calcula intervalo real de revisão espaçada com base no aproveitamento
+  const paceMode = useMemo(() => loadStudyPaceMode(), []);
+  const paceConfig = useMemo(() => getStudyPaceConfig(paceMode), [paceMode]);
+
+  // Calcula intervalo real de revisão espaçada com base no aproveitamento e ritmo (pula 25/12 e 01/01 em Férias!)
   const reviewDaysAhead = result.scorePercentage < 70 ? 1 : result.scorePercentage < 90 ? 2 : 4;
 
   const reviewTarget = useMemo(() => {
-    const dt = new Date();
-    dt.setDate(dt.getDate() + reviewDaysAhead);
-    const iso = dt.toISOString().slice(0, 10);
-    const label =
-      reviewDaysAhead === 1
-        ? 'Amanhã · 10:00'
-        : `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')} · 10:00`;
+    const iso = computeSafeStudyDate(reviewDaysAhead, paceConfig.skipHolidays);
+    const [, mm, dd] = iso.split('-');
+    const tomorrowIso = computeSafeStudyDate(1, false);
+    const timeStart = paceConfig.defaultStartTime;
+    const label = iso === tomorrowIso ? `Amanhã · ${timeStart}` : `${dd}/${mm} · ${timeStart}`;
     return { iso, label };
-  }, [reviewDaysAhead]);
+  }, [paceConfig.defaultStartTime, paceConfig.skipHolidays, reviewDaysAhead]);
+
+  const scheduleReviewInAgenda = React.useCallback(
+    (computedMin: number, marks: string[]) => {
+      const duration = paceConfig.agendaDurationMinutes > 0 ? paceConfig.agendaDurationMinutes : 25;
+      addExternalItem({
+        id: `rev-${trackDef.id}-${lesson.topic.slice(0, 24).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${reviewTarget.iso}`,
+        title: `Revisão: ${lesson.discipline} · ${lesson.topic}`,
+        kind: 'time_block',
+        domain: 'education',
+        categoryId: 'cat-education',
+        colorId: 'violet',
+        date: reviewTarget.iso,
+        startTime: paceConfig.defaultStartTime,
+        endTime: paceConfig.defaultEndTime,
+        durationMinutes: duration,
+        source: { sourceType: 'review', sourceId: trackDef.id, sourceLabel: `Revisão Espaçada (${paceConfig.label})` },
+        status: 'scheduled',
+        description: `Aproveitamento anterior: ${result.scorePercentage}% (${computedMin} min reais). Ritmo: ${paceConfig.label}. Reforçar: ${result.pointToReinforce}.${
+          marks.length > 0 ? ` Pontos marcados na aula: ${marks.join(' | ')}` : ''
+        }`,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      setScheduledInAgenda(true);
+    },
+    [
+      addExternalItem,
+      lesson.discipline,
+      lesson.topic,
+      paceConfig.agendaDurationMinutes,
+      paceConfig.defaultEndTime,
+      paceConfig.defaultStartTime,
+      paceConfig.label,
+      result.pointToReinforce,
+      result.scorePercentage,
+      reviewTarget.iso,
+      trackDef.id,
+    ],
+  );
 
   useEffect(() => {
     playFeedback('completion');
@@ -85,28 +126,11 @@ export function StudyCompletionView({
       localStorage.setItem('medusa_completed_lessons_v1', JSON.stringify([record, ...(Array.isArray(hist) ? hist : [])].slice(0, 40)));
     } catch {}
 
-    // 4. Agenda a revisão automaticamente na Agenda do Medusa com os erros + pontos marcados
-    addExternalItem({
-      id: `rev-${trackDef.id}-${reviewTarget.iso}`,
-      title: `Revisão: ${lesson.discipline} · ${lesson.topic}`,
-      kind: 'time_block',
-      domain: 'education',
-      categoryId: 'cat-education',
-      colorId: 'violet',
-      date: reviewTarget.iso,
-      startTime: '10:00',
-      endTime: '10:25',
-      durationMinutes: 25,
-      source: { sourceType: 'review', sourceId: trackDef.id, sourceLabel: 'Revisão Espaçada Medusa' },
-      status: 'scheduled',
-      description: `Aproveitamento anterior: ${result.scorePercentage}% (${computedMin} min reais). Reforçar: ${result.pointToReinforce}.${
-        marks.length > 0 ? ` Pontos marcados na aula: ${marks.join(' | ')}` : ''
-      }`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    setScheduledInAgenda(true);
-  }, [addExternalItem, lesson.discipline, lesson.topic, result.pointToReinforce, result.scorePercentage, reviewTarget.iso, trackDef.id, trackDef.name]);
+    // 4. Agenda a revisão automaticamente na Agenda do Medusa (idempotente) quando não está em Pausa
+    if (paceMode !== 'pausa') {
+      scheduleReviewInAgenda(computedMin, marks);
+    }
+  }, [lesson.discipline, lesson.topic, paceMode, result.pointToReinforce, result.scorePercentage, reviewTarget.iso, scheduleReviewInAgenda, trackDef.id, trackDef.name]);
 
   return (
     <div
@@ -158,14 +182,27 @@ export function StudyCompletionView({
 
           <div className="p-4 rounded-xl bg-surface-secondary/70 border border-medusa-support/45 flex flex-col items-center text-center gap-1">
             <span className="text-[10px] font-mono uppercase text-text-muted">
-              Próxima Revisão
+              Próxima Revisão ({paceConfig.label})
             </span>
             <span className="text-xl font-bold text-text-primary font-mono tabular-nums">
               {reviewTarget.label}
             </span>
-            <span className="text-[11px] text-[#1B502C] dark:text-medusa-support font-semibold">
-              {scheduledInAgenda ? 'Agendada na Agenda ✓' : 'Agendando...'}
-            </span>
+            {scheduledInAgenda ? (
+              <span className="text-[11px] text-[#1B502C] dark:text-medusa-support font-semibold">
+                Na Agenda ({paceConfig.agendaDurationMinutes || 25} min) ✓
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  scheduleReviewInAgenda(realMinutes ?? 15, topicBookmarks);
+                  playFeedback('success');
+                }}
+                className="text-[11px] font-semibold text-medusa-primary hover:underline"
+              >
+                + Agendar na Agenda
+              </button>
+            )}
           </div>
         </div>
 

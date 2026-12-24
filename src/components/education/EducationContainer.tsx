@@ -152,7 +152,7 @@ export function EducationContainer() {
     setSessionResultMirror(sessionResult);
   }, [sessionResult, setSessionResultMirror]);
 
-  // Definição da trilha ativa + injeção do módulo real selecionado (todas as aulas/disciplinas clicáveis!)
+  // Definição da trilha ativa + injeção do módulo real selecionado (Faculdade, ENEM e Inglês!)
   const baseTrackDef = TRACK_DEFINITIONS[currentTrack];
   const resolvedModuleId = React.useMemo(() => {
     if (activeModuleId && ADM_REAL_LESSONS[activeModuleId]) return activeModuleId;
@@ -163,13 +163,16 @@ export function EducationContainer() {
       if (inProg && ADM_REAL_LESSONS[inProg.id]) return inProg.id;
       return 'fac-mod-3';
     }
+    const firstTrackMod =
+      baseTrackDef.modules.find((m) => m.status === 'in_progress') ?? baseTrackDef.modules[0];
+    if (firstTrackMod && ADM_REAL_LESSONS[firstTrackMod.id]) return firstTrackMod.id;
     return null;
-  }, [activeModuleId, baseTrackDef.disciplines, currentTrack, faculdadeDisciplineCode, facultyExtraDisciplines]);
+  }, [activeModuleId, baseTrackDef.disciplines, baseTrackDef.modules, currentTrack, faculdadeDisciplineCode, facultyExtraDisciplines]);
 
   const activeRealLesson = getRealModuleLesson(resolvedModuleId);
 
   const trackDef = React.useMemo(() => {
-    if (!activeRealLesson || currentTrack !== 'faculdade') return baseTrackDef;
+    if (!activeRealLesson) return baseTrackDef;
     return {
       ...baseTrackDef,
       lesson: {
@@ -183,7 +186,7 @@ export function EducationContainer() {
       writtenLesson: activeRealLesson.writtenLesson,
       exerciseQuestions: activeRealLesson.exercises,
     };
-  }, [activeRealLesson, baseTrackDef, currentTrack]);
+  }, [activeRealLesson, baseTrackDef]);
 
   // Alternância de Trilha sem reload de página. O Island participa da troca com um pulso do
   // próprio catálogo canônico (processing -> active) — sem inventar um 11º estado — e o
@@ -465,6 +468,28 @@ export function EducationContainer() {
     });
   }, []);
 
+  const handleUpdateNote = useCallback((id: string, newText: string) => {
+    setNotes((prev) => {
+      const next = prev.map((n) => (n.id === id ? { ...n, text: newText } : n));
+      try {
+        localStorage.setItem('medusa_edu_notes_v2', JSON.stringify(next));
+      } catch {}
+      void syncEducationStateToCloud({ notes: next });
+      return next;
+    });
+  }, []);
+
+  const handleDeleteNote = useCallback((id: string) => {
+    setNotes((prev) => {
+      const next = prev.filter((n) => n.id !== id);
+      try {
+        localStorage.setItem('medusa_edu_notes_v2', JSON.stringify(next));
+      } catch {}
+      void syncEducationStateToCloud({ notes: next });
+      return next;
+    });
+  }, []);
+
   // Garantia de Focus Mode nos estados de estudo ativos
   useEffect(() => {
     const isStudyActive = [
@@ -560,6 +585,8 @@ export function EducationContainer() {
             onOpenTutor={handleOpenTutorFromVideo}
             notes={notes}
             onSaveNote={handleSaveNote}
+            onUpdateNote={handleUpdateNote}
+            onDeleteNote={handleDeleteNote}
             onInterruptLesson={handleInterruptLesson}
             initialTimeSeconds={activeResumeTimeSeconds ?? undefined}
             initialViewMode={activeResumeViewMode ?? undefined}

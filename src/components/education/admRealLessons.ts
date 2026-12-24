@@ -4,6 +4,8 @@ import { ADM_DEMANDA_LESSONS } from './lessons/admDemandaLessons';
 import { ADM_PSICOLOGIA_LESSONS } from './lessons/admPsicologiaLessons';
 import { ADM_FINANCAS_LESSONS } from './lessons/admFinancasLessons';
 import { ADM_TRANSVERSAIS_LESSONS } from './lessons/admTransversaisLessons';
+import { ENEM_REAL_LESSONS } from './lessons/enemRealLessons';
+import { ENGLISH_REAL_LESSONS } from './lessons/englishRealLessons';
 
 export interface RichModuleLesson {
   moduleId: string;
@@ -12,10 +14,12 @@ export interface RichModuleLesson {
   topic: string;
   estimatedDuration: string;
   youtubeQuery: string;
+  /** Fonte oficial verificada (ex.: PDF Cruzeiro do Sul, Raio X SAS/Inep, Cambridge EGP CEFR) */
+  sourceVerification?: string;
   sessionObjective: string;
   /** Analogia simples do dia a dia para fixar a ideia central em 15 segundos */
   simpleAnalogy: string;
-  /** Dica prática de prova A1/A2 da Cruzeiro do Sul */
+  /** Dica prática de prova (A1/A2, ENEM ou Cambridge CEFR) */
   examTip: string;
   summaryPoints: LiveSummaryPoint[];
   writtenLesson: WrittenLesson;
@@ -25,13 +29,10 @@ export interface RichModuleLesson {
 }
 
 /**
- * Catálogo completo com TODAS as 28 unidades reais extraídas dos PDFs oficiais
- * do semestre 2026/2 de Administração (Cruzeiro do Sul Virtual):
- * - Administração da Produção e Operações (Unidades I–VI)
- * - Gestão da Demanda e dos Estoques (Unidades I–VI)
- * - Psicologia do Trabalho (Unidades I–VI)
- * - Estrutura das Demonstrações Financeiras (Unidades I–VI)
- * - Temas Transversais (Unidades I–IV)
+ * Catálogo unificado com 40 unidades reais e verificadas:
+ * - 28 unidades de Administração 2026/2 (PDFs oficiais Cruzeiro do Sul Virtual)
+ * - 6 unidades ENEM de alta incidência (Raio X SAS Educação 2009–2024 + Matriz/Cartilha Inep)
+ * - 6 unidades Inglês A2→B2 (Cambridge English Grammar Profile + Council of Europe CEFR)
  */
 export const ADM_REAL_LESSONS: Record<string, RichModuleLesson> = {
   ...ADM_PRODUCAO_LESSONS,
@@ -39,6 +40,8 @@ export const ADM_REAL_LESSONS: Record<string, RichModuleLesson> = {
   ...ADM_PSICOLOGIA_LESSONS,
   ...ADM_FINANCAS_LESSONS,
   ...ADM_TRANSVERSAIS_LESSONS,
+  ...ENEM_REAL_LESSONS,
+  ...ENGLISH_REAL_LESSONS,
 };
 
 export function getRealModuleLesson(moduleId: string | null | undefined): RichModuleLesson | null {

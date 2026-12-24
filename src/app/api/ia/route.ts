@@ -147,7 +147,7 @@ async function callGemini(
   prompt: string,
   attachments?: IaAttachment[],
 ): Promise<{ text: string; model: string }> {
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
   let lastErr = 'Gemini erro';
   for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -211,13 +211,13 @@ async function callOpenAICompatible(
         Authorization: `Bearer ${apiKey}`,
         ...(extraHeaders || {}),
       },
-      body: JSON.stringify({ model, messages, temperature: 0.55, max_tokens: 1800 }),
-      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ model, messages, temperature: 0.55, max_tokens: 2200 }),
+      signal: AbortSignal.timeout(16000),
     });
     if (res.ok) {
       const data = await res.json();
       const text = data?.choices?.[0]?.message?.content;
-      if (text) return { text: String(text).trim(), model };
+      if (text && String(text).trim()) return { text: String(text).trim(), model };
     } else {
       lastErr = `${model} HTTP ${res.status}`;
     }
@@ -290,7 +290,8 @@ export async function POST(req: NextRequest) {
 
     const history = Array.isArray(body.messages) ? body.messages : [];
     const keys = getKeys();
-    const defaultOrder: ProviderId[] = ['openrouter', 'gemini', 'groq', 'openai'];
+    // Gemini gratuito (Google AI Studio) em 1º (~1-2s, 1.500 req/dia), OpenRouter grátis em 2º, Groq/xAI em 3º
+    const defaultOrder: ProviderId[] = ['gemini', 'openrouter', 'groq', 'openai'];
 
     const order: ProviderId[] =
       body.provider && body.provider !== 'auto'
@@ -331,7 +332,7 @@ export async function POST(req: NextRequest) {
             : 'https://api.groq.com/openai/v1/chat/completions';
           const models = isXai
             ? ['grok-3-mini', 'grok-2-latest']
-            : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'];
+            : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
           const out = await callOpenAICompatible(endpoint, keys.groqOrGrok, models, system, history, prompt);
           return NextResponse.json({ ok: true, provider: isXai ? 'xai' : 'groq', model: out.model, text: out.text });
         }

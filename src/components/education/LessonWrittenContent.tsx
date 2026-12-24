@@ -63,6 +63,13 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {trackDef.lesson.topic}
           </h1>
 
+          {realModule?.sourceVerification && (
+            <div className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-full bg-surface-secondary/80 border border-border/70 text-[11px] font-mono text-text-secondary">
+              <span className="material-symbols-outlined text-[14px] text-medusa-primary">verified</span>
+              <span>{realModule.sourceVerification}</span>
+            </div>
+          )}
+
           <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
             {writtenLesson.intro}
           </p>
@@ -196,12 +203,18 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             </section>
           ))}
 
-        {/* 7. Dica de Prova A1/A2 */}
+        {/* 7. Dica de Prova / Verificação */}
         {realModule?.examTip && (
           <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 flex flex-col gap-1.5">
             <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">
               <span className="material-symbols-outlined text-[15px]">school</span>
-              <span>O que costuma cair na Prova A1 / A2</span>
+              <span>
+                {isVestibular
+                  ? 'Pegadinha e padrão real de cobrança no ENEM'
+                  : isIngles
+                    ? 'Ponto crítico de avaliação (Cambridge EGP / CEFR)'
+                    : 'O que costuma cair na Prova A1 / A2'}
+              </span>
             </div>
             <p className="text-[13px] text-text-primary leading-relaxed">{realModule.examTip}</p>
           </div>

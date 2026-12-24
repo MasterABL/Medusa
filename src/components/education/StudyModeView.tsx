@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { TrackDefinition, LiveSummaryPoint, StudyNote, LessonViewMode } from './types';
 import { LessonWrittenContent } from './LessonWrittenContent';
 import { useEducationPanel } from '@/context/EducationPanelContext';
+import { useShell } from '@/context/ShellContext';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { getTrackAccent } from './trackAccent';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -19,6 +20,9 @@ interface RealYouTubeLesson {
   channelTitle: string;
   publishedAt: string;
   url: string;
+  durationFormatted?: string;
+  viewCount?: number;
+  qualityScore?: number;
 }
 
 interface StudyModeViewProps {
@@ -28,6 +32,8 @@ interface StudyModeViewProps {
   onOpenTutor: (timestamp: number) => void;
   notes: StudyNote[];
   onSaveNote: (note: StudyNote) => void;
+  onUpdateNote?: (id: string, newText: string) => void;
+  onDeleteNote?: (id: string) => void;
   onInterruptLesson: (currentTimeSeconds: number, viewMode: LessonViewMode) => void;
   initialTimeSeconds?: number;
   initialViewMode?: LessonViewMode;
@@ -40,6 +46,8 @@ export function StudyModeView({
   onOpenTutor,
   notes,
   onSaveNote,
+  onUpdateNote,
+  onDeleteNote,
   onInterruptLesson,
   initialTimeSeconds = 0,
   initialViewMode = 'aula-resumo',
@@ -49,6 +57,7 @@ export function StudyModeView({
   const isIngles = trackDef.id === 'ingles';
   const accent = getTrackAccent(trackDef.id);
   const { openCronogramaOverlay } = useEducationPanel();
+  const { toggleQuiet, setIslandActivity, triggerIslandNotification } = useShell();
 
   // Cronômetro real de foco — começa PAUSADO em 00:00 (nunca dispara sozinho antes do usuário iniciar!)
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -57,7 +66,22 @@ export function StudyModeView({
   const [ytVideos, setYtVideos] = useState<RealYouTubeLesson[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
   const [ytLoading, setYtLoading] = useState(true);
+  const [ytCached, setYtCached] = useState(false);
+
+  // Trava de Foco opcional (Fullscreen + silencia notificações do site + exige segurar 3s para sair)
+  const [focusLockRemaining, setFocusLockRemaining] = useState<number>(0);
+  const [showFocusPicker, setShowFocusPicker] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const [tabSwitchNotice, setTabSwitchNotice] = useState<string | null>(null);
+  const holdIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const isFocusLocked = focusLockRemaining > 0;
+
+  // Edição inline de notas
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
+
   useEscapeKey(showInterruptConfirm, () => setShowInterruptConfirm(false));
+  useEscapeKey(showFocusPicker, () => setShowFocusPicker(false));
 
   // Busca automática e inteligente de videoaula recente no YouTube para o tema atual
   useEffect(() => {
@@ -75,6 +99,7 @@ export function StudyModeView({
         if (!alive) return;
         const list: RealYouTubeLesson[] = Array.isArray(d?.items) ? d.items : [];
         setYtVideos(list);
+        setYtCached(Boolean(d?.cached));
         if (list[0]?.videoId) {
           setSelectedVideoId(list[0].videoId);
         }
@@ -131,6 +156,116 @@ export function StudyModeView({
     }, 1000);
     return () => clearInterval(interval);
   }, [isTimerRunning]);
+
+  // Trava de Foco: contagem regressiva + silenciamento do Island + detector suave de troca de aba
+  const releaseFocusLock = React.useCallback(
+    (completed = false) => {
+      setFocusLockRemaining(0);
+      setHoldProgress(0);
+      toggleQuiet(false);
+      setIslandActivity(null);
+      if (typeof document !== 'undefined' && document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      if (completed) {
+        playFeedback('completion');
+        triggerIslandNotification({
+          title: 'Bloco de foco concluído!',
+          desc: `${lesson.discipline} · ${lesson.topic}`,
+          badge: 'Foco ✓',
+          state: 'success',
+          durationMs: 5500,
+        });
+      }
+    },
+    [lesson.discipline, lesson.topic, setIslandActivity, toggleQuiet, triggerIslandNotification],
+  );
+
+  const activateFocusLock = (minutes: number) => {
+    const secs = minutes * 60;
+    setShowFocusPicker(false);
+    setFocusLockRemaining(secs);
+    setIsTimerRunning(true);
+    setTabSwitchNotice(null);
+    toggleQuiet(true);
+    if (typeof document !== 'undefined' && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+    playFeedback('success');
+  };
+
+  useEffect(() => {
+    if (!isFocusLocked) return;
+    const interval = setInterval(() => {
+      setFocusLockRemaining((prev) => {
+        if (prev <= 1) {
+          setTimeout(() => releaseFocusLock(true), 0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isFocusLocked, releaseFocusLock]);
+
+  useEffect(() => {
+    if (!isFocusLocked) return;
+    const mins = Math.floor(focusLockRemaining / 60);
+    const secs = focusLockRemaining % 60;
+    setIslandActivity({
+      title: 'Trava de Foco ativa',
+      desc: lesson.topic,
+      badge: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
+      state: 'active',
+    });
+  }, [isFocusLocked, focusLockRemaining, lesson.topic, setIslandActivity]);
+
+  useEffect(() => {
+    if (!isFocusLocked || typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        setTabSwitchNotice('Você saiu da aba durante o bloco de foco — respire e volte para a aula.');
+        setTimeout(() => setTabSwitchNotice(null), 5000);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isFocusLocked]);
+
+  useEffect(() => {
+    return () => {
+      if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
+      toggleQuiet(false);
+      setIslandActivity(null);
+      if (typeof document !== 'undefined' && document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    };
+  }, [setIslandActivity, toggleQuiet]);
+
+  const startHoldToUnlock = () => {
+    if (!isFocusLocked) return;
+    if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
+    const startedAt = Date.now();
+    holdIntervalRef.current = setInterval(() => {
+      const pct = Math.min(100, Math.round(((Date.now() - startedAt) / 3000) * 100));
+      setHoldProgress(pct);
+      if (pct >= 100) {
+        if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
+        holdIntervalRef.current = null;
+        releaseFocusLock(false);
+        setShowInterruptConfirm(true);
+      }
+    }, 50);
+  };
+
+  const cancelHoldToUnlock = () => {
+    if (holdIntervalRef.current) {
+      clearInterval(holdIntervalRef.current);
+      holdIntervalRef.current = null;
+    }
+    setHoldProgress(0);
+  };
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
@@ -211,19 +346,83 @@ export function StudyModeView({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            id="btn-interrupt-lesson"
-            onClick={() => {
-              playFeedback('open');
-              setShowInterruptConfirm(true);
-            }}
-            title="Salvar progresso e sair da aula"
-            className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-medusa-alert px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
-          >
-            <AnimatedIcon name="logout" size={15} />
-            <span>Interromper aula</span>
-          </button>
+          {isFocusLocked ? (
+            <button
+              type="button"
+              id="btn-unlock-focus-hold"
+              onPointerDown={startHoldToUnlock}
+              onPointerUp={cancelHoldToUnlock}
+              onPointerLeave={cancelHoldToUnlock}
+              onPointerCancel={cancelHoldToUnlock}
+              title="Trava de foco ativa: segure por 3 segundos para destravar e sair"
+              className="relative overflow-hidden bg-amber-500/15 border border-amber-500/50 text-amber-300 px-3.5 py-1.5 rounded-full text-[12px] font-semibold flex items-center gap-1.5 select-none"
+            >
+              <span
+                className="absolute inset-y-0 left-0 bg-amber-500/35 transition-[width] duration-75 pointer-events-none"
+                style={{ width: `${holdProgress}%` }}
+              />
+              <span className="material-symbols-outlined text-[15px] relative z-10">lock</span>
+              <span className="relative z-10 tabular-nums">
+                {holdProgress > 0
+                  ? `Destravando (${Math.ceil((3000 - holdProgress * 30) / 1000)}s)...`
+                  : `Foco ${formatTime(focusLockRemaining)} · Segure 3s p/ sair`}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              id="btn-interrupt-lesson"
+              onClick={() => {
+                playFeedback('open');
+                setShowInterruptConfirm(true);
+              }}
+              title="Salvar progresso e sair da aula"
+              className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-medusa-alert px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+            >
+              <AnimatedIcon name="logout" size={15} />
+              <span>Interromper aula</span>
+            </button>
+          )}
+
+          {/* Seletor da Trava de Foco (disponível em Aula, Aula+Resumo e Resumo) */}
+          {!isFocusLocked && (
+            <div className="relative">
+              <button
+                type="button"
+                id="btn-focus-lock-picker"
+                onClick={() => setShowFocusPicker((v) => !v)}
+                title="Ativar Trava de Foco: tela cheia, silencia alertas do site e trava saída acidental"
+                className="btn-interactive bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              >
+                <span className="material-symbols-outlined text-[15px] text-medusa-primary">lock_clock</span>
+                <span>Trava de Foco</span>
+              </button>
+              {showFocusPicker && (
+                <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-surface border border-border/80 shadow-island p-3 z-50 flex flex-col gap-2.5 animate-fadeRise">
+                  <div className="space-y-0.5">
+                    <span className="text-[11px] font-mono font-bold uppercase text-medusa-primary">
+                      Trava de Foco no Navegador
+                    </span>
+                    <p className="text-[11px] text-text-secondary leading-snug">
+                      Entra em tela cheia, silencia alertas do Medusa e exige segurar 3s para sair antes do fim.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[15, 20, 25, 45].map((min) => (
+                      <button
+                        key={min}
+                        type="button"
+                        onClick={() => activateFocusLock(min)}
+                        className="py-1.5 rounded-xl bg-surface-secondary hover:bg-medusa-primary hover:text-[#1C2420] text-text-primary text-[11.5px] font-mono font-semibold border border-border/60 transition-colors"
+                      >
+                        {min}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {trackDef.id === 'vestibular' && (
             <button
@@ -335,6 +534,14 @@ export function StudyModeView({
           )}
         </div>
 
+        {/* Aviso gentil se saiu da aba durante a Trava de Foco */}
+        {tabSwitchNotice && (
+          <div className="self-center bg-amber-500/15 text-amber-200 px-4 py-1.5 rounded-full border border-amber-500/40 shadow-calm text-[11.5px] flex items-center gap-1.5 animate-fadeRise">
+            <span className="material-symbols-outlined text-[14px]">center_focus_strong</span>
+            <span>{tabSwitchNotice}</span>
+          </div>
+        )}
+
         {/* Feedback temporário de Nota / Ponto salvo */}
         {noteSavedFeedback && (
           <div className="self-center bg-surface text-text-primary px-4 py-1.5 rounded-full border border-medusa-primary/50 shadow-calm text-[11.5px] font-mono flex items-center gap-1.5 animate-fadeRise">
@@ -384,7 +591,7 @@ export function StudyModeView({
                     allowFullScreen
                     className="w-full flex-1 min-h-[320px] border-0"
                   />
-                  {/* Barra única limpa abaixo do YouTube — troca de aula + Quiz IA */}
+                  {/* Barra única limpa abaixo do YouTube — troca de aula com duração real + Quiz IA */}
                   <div className="bg-[#0E1311] border-t border-white/10 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                       {ytVideos.map((v, idx) => (
@@ -392,16 +599,35 @@ export function StudyModeView({
                           key={v.videoId}
                           type="button"
                           onClick={() => setSelectedVideoId(v.videoId)}
-                          title={`${v.title} — ${v.channelTitle}`}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors truncate max-w-[175px] ${
+                          title={`${v.title} — ${v.channelTitle}${v.durationFormatted ? ` (${v.durationFormatted})` : ''}`}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1.5 max-w-[215px] ${
                             selectedVideoId === v.videoId
                               ? 'bg-medusa-primary text-[#1C2420] font-semibold'
                               : 'bg-white/10 text-white/80 hover:bg-white/20'
                           }`}
                         >
-                          Aula {idx + 1}: {v.channelTitle}
+                          <span className="truncate">
+                            Aula {idx + 1}: {v.channelTitle}
+                          </span>
+                          {v.durationFormatted && (
+                            <span
+                              className={`text-[10px] font-mono shrink-0 px-1 rounded ${
+                                selectedVideoId === v.videoId ? 'bg-black/15' : 'bg-white/10 text-white/70'
+                              }`}
+                            >
+                              {v.durationFormatted}
+                            </span>
+                          )}
                         </button>
                       ))}
+                      {ytCached && (
+                        <span
+                          title="Curadoria inteligente carregada do cache (zero gasto de cota YouTube)"
+                          className="text-[10px] font-mono text-white/45 px-1.5 hidden xl:inline"
+                        >
+                          cache ✓
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -605,20 +831,93 @@ export function StudyModeView({
                           Nenhuma nota registrada nesta sessão ainda.
                         </p>
                       ) : (
-                        notes.map((n) => (
-                          <div
-                            key={n.id}
-                            className="p-2.5 rounded-xl bg-surface-secondary/50 border border-border/50 flex flex-col gap-1 text-[12px]"
-                          >
-                            <div className="flex items-center justify-between font-mono text-[10px] text-text-muted">
-                              <span className="font-semibold text-text-primary">
-                                {n.timestamp > 0 ? `Foco: ${n.formattedTime}` : 'Anotação'}
-                              </span>
-                              <span>{n.createdAt}</span>
+                        notes.map((n) => {
+                          const isEditing = editingNoteId === n.id;
+                          return (
+                            <div
+                              key={n.id}
+                              className="p-2.5 rounded-xl bg-surface-secondary/50 border border-border/50 flex flex-col gap-1.5 text-[12px]"
+                            >
+                              <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-text-muted">
+                                <span className="font-semibold text-text-primary">
+                                  {n.timestamp > 0 ? `Foco: ${n.formattedTime}` : 'Anotação'}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <span>{n.createdAt}</span>
+                                  {onUpdateNote && !isEditing && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingNoteId(n.id);
+                                        setEditingNoteText(n.text);
+                                      }}
+                                      title="Editar anotação"
+                                      className="p-0.5 rounded hover:bg-surface text-text-muted hover:text-text-primary transition-colors"
+                                    >
+                                      <span className="material-symbols-outlined text-[13px]">edit</span>
+                                    </button>
+                                  )}
+                                  {onDeleteNote && !isEditing && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onDeleteNote(n.id);
+                                        playFeedback('close');
+                                        setNoteSavedFeedback('Anotação excluída');
+                                        setTimeout(() => setNoteSavedFeedback(null), 1800);
+                                      }}
+                                      title="Excluir anotação"
+                                      className="p-0.5 rounded hover:bg-surface text-text-muted hover:text-medusa-alert transition-colors"
+                                    >
+                                      <span className="material-symbols-outlined text-[13px]">delete</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              {isEditing ? (
+                                <div className="flex flex-col gap-1.5">
+                                  <textarea
+                                    value={editingNoteText}
+                                    onChange={(e) => setEditingNoteText(e.target.value)}
+                                    rows={2}
+                                    className="w-full p-2 rounded-lg bg-surface border border-medusa-primary/60 text-[12px] text-text-primary focus:outline-none resize-none"
+                                  />
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingNoteId(null);
+                                        setEditingNoteText('');
+                                      }}
+                                      className="px-2 py-0.5 rounded text-[11px] text-text-muted hover:text-text-primary"
+                                    >
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={!editingNoteText.trim()}
+                                      onClick={() => {
+                                        if (editingNoteText.trim() && onUpdateNote) {
+                                          onUpdateNote(n.id, editingNoteText.trim());
+                                          playFeedback('success');
+                                          setNoteSavedFeedback('Anotação atualizada');
+                                          setTimeout(() => setNoteSavedFeedback(null), 1800);
+                                        }
+                                        setEditingNoteId(null);
+                                        setEditingNoteText('');
+                                      }}
+                                      className="px-2.5 py-0.5 rounded bg-medusa-primary text-[#1C2420] text-[11px] font-semibold disabled:opacity-40"
+                                    >
+                                      Salvar
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <p className="text-text-secondary whitespace-pre-wrap">{n.text}</p>
+                              )}
                             </div>
-                            <p className="text-text-secondary">{n.text}</p>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>
