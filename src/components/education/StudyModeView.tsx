@@ -88,31 +88,32 @@ export function StudyModeView({
     };
   }, [lesson.discipline, lesson.topic, isIngles, realModule?.youtubeQuery]);
 
-  // Registro real da sessão de foco
-  const wasRunningRef = React.useRef(isTimerRunning);
+  // Registro real da sessão de foco — ciclo limpo (Lote A P0):
+  // NÃO inicia sessão nem conta tempo só por abrir a tela; só inicia no clique explícito de Play.
+  const wasRunningRef = React.useRef(false);
+  const sessionStartedRef = React.useRef(false);
 
   React.useEffect(() => {
-    try {
-      localStorage.setItem('medusa_active_lesson_start_ms', String(Date.now()));
-    } catch {}
-    LearningStorageService.startFocusSession({
-      track: trackDef.id,
-      topic: lesson.topic,
-      discipline: lesson.discipline,
-      targetDurationSeconds: lesson.actualDurationSeconds,
-    });
-  }, [trackDef.id, lesson.topic, lesson.discipline, lesson.actualDurationSeconds]);
-
-  React.useEffect(() => {
-    if (wasRunningRef.current !== isTimerRunning) {
+    if (isTimerRunning && !sessionStartedRef.current) {
+      sessionStartedRef.current = true;
+      try {
+        localStorage.setItem('medusa_active_lesson_start_ms', String(Date.now()));
+      } catch {}
+      LearningStorageService.startFocusSession({
+        track: trackDef.id,
+        topic: lesson.topic,
+        discipline: lesson.discipline,
+        targetDurationSeconds: lesson.actualDurationSeconds,
+      });
+    } else if (sessionStartedRef.current && wasRunningRef.current !== isTimerRunning) {
       if (!isTimerRunning) {
         LearningStorageService.pauseFocusSession();
       } else {
         LearningStorageService.resumeFocusSession();
       }
-      wasRunningRef.current = isTimerRunning;
     }
-  }, [isTimerRunning]);
+    wasRunningRef.current = isTimerRunning;
+  }, [isTimerRunning, trackDef.id, lesson.topic, lesson.discipline, lesson.actualDurationSeconds]);
 
   const [activeTab, setActiveTab] = useState<'summary' | 'notes' | 'vocabulary'>('summary');
   const [lessonViewMode, setLessonViewMode] = useState<LessonViewMode>(initialViewMode);

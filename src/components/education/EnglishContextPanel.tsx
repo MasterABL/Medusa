@@ -1,15 +1,13 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React from 'react';
 import { TRACK_DEFINITIONS } from './educationFixtures';
 import { ContextPanelSection } from '@/components/shell/ContextPanelSection';
 import { useShell } from '@/context/ShellContext';
 import { useEducationPanel } from '@/context/EducationPanelContext';
+import { useMedusaChat } from '@/context/MedusaChatContext';
 import { MasteryBars } from './MasteryBars';
-import { TutorDrawer } from './TutorDrawer';
 import { getTrackAccent } from './trackAccent';
-import { useEscapeKey } from '@/lib/useEscapeKey';
-import { useClickOutside } from '@/lib/useClickOutside';
 
 const accent = getTrackAccent('ingles');
 
@@ -23,16 +21,9 @@ const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2'] as const;
  */
 export function EnglishContextPanel() {
   const trackDef = TRACK_DEFINITIONS.ingles;
-  const { isVoiceActive, setVoiceActive } = useShell();
+  const { isVoiceActive } = useShell();
   const { openReviewModal, isSessionCompleted, sessionResultMirror, requestStartStudy } = useEducationPanel();
-  const [isTeacherOpen, setIsTeacherOpen] = useState(false);
-  const teacherPanelRef = useRef<HTMLDivElement>(null);
-  // Round 5 §8: o Tutor precisa ocupar 100% do painel lateral (não coexistir com Contexto/
-  // Domínio/Revisões), fechar ao clicar fora e responder a Esc — nenhum dos três existia antes
-  // (era um acordeão de altura fixa embutido entre as outras seções, ver `justCompletedReview`
-  // abaixo e o restante das seções, que continuam intocadas quando o professor está fechado).
-  useClickOutside(teacherPanelRef, () => setIsTeacherOpen(false), isTeacherOpen);
-  useEscapeKey(isTeacherOpen, () => setIsTeacherOpen(false));
+  const { openChat } = useMedusaChat();
 
   const modulesWithLessons = trackDef.modules.filter((m) => m.lessons && m.lessons.length > 0);
   const allLessons = modulesWithLessons.flatMap((m) => m.lessons ?? []);
@@ -78,26 +69,6 @@ export function EnglishContextPanel() {
     .filter((m) => levelOf(m.title) === currentLevel)
     .flatMap((m) => m.lessons ?? [])
     .filter((l) => l.status !== 'completed').length;
-
-  // Round 6 §24/§25: o Tutor SUBSTITUI todo o corpo do painel (Contexto, Próxima Ação, Domínio,
-  // Revisões) — e agora é dono do ÚNICO cabeçalho da experiência (achado real: havia um cabeçalho
-  // duplicado aqui — "Professor de Inglês (IA)" — por cima do próprio cabeçalho do
-  // `TutorDrawer` ("Tutor & Conversação B1"), com uma borda extra em volta de outra borda. O
-  // `TutorDrawer` (variant="inline") já carrega sua própria animação de entrada
-  // (`study-summary-enter`) e seta ← Voltar/× — não precisa de wrapper nenhum aqui.
-  if (isTeacherOpen) {
-    return (
-      <div ref={teacherPanelRef} id="context-panel-track-ingles" className="min-h-[65vh] flex flex-col">
-        <TutorDrawer
-          isOpen
-          onClose={() => setIsTeacherOpen(false)}
-          trackDef={trackDef}
-          variant="inline"
-          onVoiceActiveChange={setVoiceActive}
-        />
-      </div>
-    );
-  }
 
   return (
     <div id="context-panel-track-ingles" className="flex flex-col gap-6">
@@ -269,14 +240,15 @@ export function EnglishContextPanel() {
         </p>
       </ContextPanelSection>
 
-      {/* PROFESSOR IA — embutido de verdade no painel, não um redirecionamento. Abrir troca o
-          corpo INTEIRO do painel pelo Tutor (ver bloco `if (isTeacherOpen)` acima, Round 5 §8) —
-          não expande mais um acordeão coexistindo com o resto das seções. */}
       <ContextPanelSection label="Professor de Inglês (IA)" noBorder>
         <button
           type="button"
           id="btn-toggle-english-teacher"
-          onClick={() => setIsTeacherOpen(true)}
+          onClick={() =>
+            openChat({
+              extraContext: `Prática guiada de Inglês (nível atual ${currentLevel} → meta B2). Responda em inglês simples com correção gentil em português quando necessário.`,
+            })
+          }
           className="btn-interactive w-full flex items-center justify-between gap-2 p-3 rounded-xl bg-surface-secondary/70 border border-border/60 hover:border-medusa-primary/50 transition-all focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
         >
           <span className="flex items-center gap-2 text-[12px] font-semibold text-text-primary">

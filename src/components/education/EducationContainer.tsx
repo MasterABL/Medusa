@@ -14,7 +14,14 @@ import {
 } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
 import { ADM_REAL_LESSONS, getRealModuleLesson } from './admRealLessons';
-import { markModuleDeadlineDone } from './studyDeadlines';
+import {
+  fetchEducationStateFromCloud,
+  markModuleDeadlineDone,
+  saveStudyDeadlines,
+  syncEducationStateToCloud,
+  type StudyDeadlineItem,
+  type StudyPaceMode,
+} from './studyDeadlines';
 import { EducationDashboard } from './EducationDashboard';
 import { StudyLoadingState } from './StudyLoadingState';
 import { StudyReadyState } from './StudyReadyState';
@@ -61,27 +68,77 @@ export function EducationContainer() {
   const [isSimulateFailureActive, setIsSimulateFailureActive] = useState(false);
   const [previousShellMode, setPreviousShellMode] = useState(mode);
 
-  // Estados mantidos estritamente em memória React (escopo da sessão atual / Local State).
-  // AUDITORIA: NÃO sobrevivem a reload de página (F5) nem sincronizam com backend nesta fase.
-  const [notes, setNotes] = useState<StudyNote[]>([]);
+  // Persistência real (Lote A P0): rascunho instantâneo em localStorage + espelho no Supabase
+  // (/api/educacao/state) para nunca perder notas, aula interrompida ou progresso ao dar F5.
+  const [notes, setNotes] = useState<StudyNote[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('medusa_edu_notes_v2');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [isSessionCompleted, setIsSessionCompleted] = useState(false);
   const [sessionResult, setSessionResult] = useState<SessionResult | null>(null);
+  const [completedModules, setCompletedModules] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('medusa_edu_completed_modules_v2');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
 
-  // Aula interrompida (ver seção "Interromper aula" do Study Mode) — guarda o instante em segundos
-  // E o modo de composição em que o usuário estava, para o hero do dashboard oferecer "Continuar
-  // aula". Estado local em memória (mesmo nível de auditoria de `notes`/`isSessionCompleted`):
-  // some ao recarregar a página (F5).
-  //
-  // BUG REAL corrigido (Round 7 §14): antes só `currentTimeSeconds` era guardado — retomar sempre
-  // reabria em "Aula + Resumo" (o valor inicial de `lessonViewMode` em StudyModeView), mesmo que a
-  // interrupção tivesse sido em "Resumo". `viewMode` agora viaja junto e é restaurado abaixo.
-  const [interruptedSession, setInterruptedSession] = useState<{ track: StudyTrack; currentTimeSeconds: number; viewMode: LessonViewMode } | null>(null);
-  // Instante e modo a retomar na sessão ATIVA (só populados ao clicar "Continuar aula") —
-  // desacoplados de `interruptedSession` para que StudyModeView receba os valores certos mesmo
-  // depois que o marcador do dashboard já foi limpo ao entrar em loading/ready.
+  const [interruptedSession, setInterruptedSession] = useState<{
+    track: StudyTrack;
+    moduleId?: string | null;
+    currentTimeSeconds: number;
+    viewMode: LessonViewMode;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem('medusa_edu_interrupted_v2');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [activeResumeTimeSeconds, setActiveResumeTimeSeconds] = useState<number | null>(null);
   const [activeResumeViewMode, setActiveResumeViewMode] = useState<LessonViewMode | null>(null);
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
+
+  // Hidratação silenciosa do Supabase ao montar (espelha PC + celular sem sobrescrever rascunho vazio)
+  useEffect(() => {
+    let alive = true;
+    void fetchEducationStateFromCloud().then((cloud) => {
+      if (!alive || !cloud) return;
+      if (Array.isArray(cloud.notes) && cloud.notes.length > 0) {
+        setNotes((prev) => (prev.length >= (cloud.notes as StudyNote[]).length ? prev : (cloud.notes as StudyNote[])));
+      }
+      if (Array.isArray(cloud.completed_modules) && cloud.completed_modules.length > 0) {
+        setCompletedModules((prev) => Array.from(new Set([...prev, ...(cloud.completed_modules as string[])])));
+      }
+      if (cloud.interrupted_session && typeof cloud.interrupted_session === 'object') {
+        setInterruptedSession((prev) => prev ?? (cloud.interrupted_session as typeof prev));
+      }
+      if (Array.isArray(cloud.deadlines) && cloud.deadlines.length > 0) {
+        saveStudyDeadlines(cloud.deadlines as StudyDeadlineItem[], false);
+      }
+      if (cloud.study_mode === 'ferias' || cloud.study_mode === 'normal' || cloud.study_mode === 'pausa') {
+        try {
+          localStorage.setItem('medusa_study_pace_mode_v1', cloud.study_mode as StudyPaceMode);
+          window.dispatchEvent(new Event('medusa:study-pace-updated'));
+        } catch {}
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Espelha trilha ativa + sessão concluída para o Context Panel do Shell — ele não tem acesso
   // direto ao estado local deste container (ver EducationPanelContext.tsx).
@@ -261,7 +318,24 @@ export function EducationContainer() {
       setSessionResult(result);
       if (resolvedModuleId) {
         markModuleDeadlineDone(resolvedModuleId);
+        setCompletedModules((prev) => {
+          const next = Array.from(new Set([...prev, resolvedModuleId]));
+          try {
+            localStorage.setItem('medusa_edu_completed_modules_v2', JSON.stringify(next));
+          } catch {}
+          void syncEducationStateToCloud({
+            completed_modules: next,
+            interrupted_session: null,
+            active_track: currentTrack,
+            active_module_id: resolvedModuleId,
+          });
+          return next;
+        });
       }
+      try {
+        localStorage.removeItem('medusa_edu_interrupted_v2');
+      } catch {}
+      setInterruptedSession(null);
 
       if (currentTrack === 'ingles') {
         advanceStudyFlow('flashcards', 'transitioning_to_flashcards');
@@ -313,28 +387,44 @@ export function EducationContainer() {
     setMode(previousShellMode || 'amplo');
   }, [previousShellMode, setIslandState, setMode]);
 
-  // Interromper aula: study -> dashboard, reaproveitando EXATAMENTE a mesma transição de saída
-  // de `handleReturnToDashboard` (sem inventar um segundo caminho de "sair"), só que guardando
-  // antes o instante da trilha para permitir "Continuar aula" no hero do dashboard.
   const handleInterruptLesson = useCallback(
     (currentTimeSeconds: number, viewMode: LessonViewMode) => {
-      setInterruptedSession({ track: currentTrack, currentTimeSeconds, viewMode });
+      const snap = { track: currentTrack, moduleId: resolvedModuleId, currentTimeSeconds, viewMode };
+      setInterruptedSession(snap);
+      try {
+        localStorage.setItem('medusa_edu_interrupted_v2', JSON.stringify(snap));
+      } catch {}
+      void syncEducationStateToCloud({ interrupted_session: snap, active_track: currentTrack, active_module_id: resolvedModuleId });
       setSessionState('dashboard');
       setIslandState('idle');
       setMode(previousShellMode || 'amplo');
     },
-    [currentTrack, previousShellMode, setIslandState, setMode]
+    [currentTrack, resolvedModuleId, previousShellMode, setIslandState, setMode]
   );
 
-  // Retomar a aula interrompida: entra pelo MESMO fluxo de início de sessão (loading -> ready ->
-  // study) que qualquer outra sessão nova — StudyModeView recebe o instante E o modo de composição
-  // salvos (`initialTimeSeconds`/`initialViewMode`) para retomar exatamente de onde parou, em vez
-  // de reiniciar do zero e sempre cair em "Aula + Resumo" (Round 7 §14).
+  const handleDiscardInterruptedSession = useCallback(() => {
+    setInterruptedSession(null);
+    setActiveResumeTimeSeconds(null);
+    setActiveResumeViewMode(null);
+    try {
+      localStorage.removeItem('medusa_edu_interrupted_v2');
+    } catch {}
+    void syncEducationStateToCloud({ interrupted_session: null });
+    playFeedback('navigation');
+  }, []);
+
   const handleResumeInterruptedSession = useCallback(() => {
     if (interruptedSession && interruptedSession.track === currentTrack) {
       setActiveResumeTimeSeconds(interruptedSession.currentTimeSeconds);
       setActiveResumeViewMode(interruptedSession.viewMode);
+      const resumeMod = interruptedSession.moduleId ?? undefined;
       setInterruptedSession(null);
+      try {
+        localStorage.removeItem('medusa_edu_interrupted_v2');
+      } catch {}
+      void syncEducationStateToCloud({ interrupted_session: null });
+      handleStartStudy(false, resumeMod);
+      return;
     }
     handleStartStudy(false);
   }, [interruptedSession, currentTrack, handleStartStudy]);
@@ -365,7 +455,14 @@ export function EducationContainer() {
   );
 
   const handleSaveNote = useCallback((note: StudyNote) => {
-    setNotes((prev) => [note, ...prev]);
+    setNotes((prev) => {
+      const next = [note, ...prev].slice(0, 60);
+      try {
+        localStorage.setItem('medusa_edu_notes_v2', JSON.stringify(next));
+      } catch {}
+      void syncEducationStateToCloud({ notes: next });
+      return next;
+    });
   }, []);
 
   // Garantia de Focus Mode nos estados de estudo ativos
@@ -418,6 +515,8 @@ export function EducationContainer() {
           completedScore={sessionResult?.scorePercentage ?? 80}
           interruptedSession={interruptedSession}
           onResumeInterruptedSession={handleResumeInterruptedSession}
+          onDiscardInterruptedSession={handleDiscardInterruptedSession}
+          completedModules={completedModules}
         />
       )}
 

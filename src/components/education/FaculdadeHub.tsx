@@ -151,7 +151,7 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
                 required
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Ex.: Cálculo III"
+                placeholder="Ex.: Contabilidade Gerencial"
                 className="px-3 py-2 rounded-lg bg-surface-secondary/60 border border-border/60 text-[13px] text-text-primary placeholder:text-text-muted focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
               />
             </label>
@@ -160,7 +160,7 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
               <input
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value)}
-                placeholder="CAL-303"
+                placeholder="ADM-CONTAB"
                 className="px-3 py-2 rounded-lg bg-surface-secondary/60 border border-border/60 text-[13px] text-text-primary placeholder:text-text-muted focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
               />
             </label>

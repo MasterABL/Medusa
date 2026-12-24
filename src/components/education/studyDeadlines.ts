@@ -1,7 +1,9 @@
 'use client';
 
 export type StudyDeadlineKind = 'revisao' | 'aula';
+export type StudyDeadlineOrigin = 'revisao_sugerida' | 'prazo_oficial';
 export type StudyDeadlineStatus = 'atrasada' | 'pendente_hoje' | 'em_dia' | 'concluida';
+export type StudyPaceMode = 'ferias' | 'normal' | 'pausa';
 
 export interface StudyDeadlineItem {
   id: string;
@@ -9,13 +11,16 @@ export interface StudyDeadlineItem {
   discipline: string;
   title: string;
   kind: StudyDeadlineKind;
+  origin?: StudyDeadlineOrigin;
   /** YYYY-MM-DD */
   dueDate: string;
   completedAt?: string;
+  skippedAt?: string;
   consequence: string;
 }
 
 const STORAGE_KEY = 'medusa_study_deadlines_v1';
+const PACE_KEY = 'medusa_study_pace_mode_v1';
 
 function offsetIsoDate(daysOffset: number): string {
   const d = new Date();
@@ -31,9 +36,9 @@ function buildDefaultDeadlines(): StudyDeadlineItem[] {
       discipline: 'Administração da Produção',
       title: 'Unidade I · Evolução da Produção (Massa vs. Enxuta)',
       kind: 'revisao',
-      dueDate: offsetIsoDate(-2),
-      consequence:
-        'Sem revisar nos primeiros dias, a curva de esquecimento derruba a retenção para ~58% e acumula com os Layouts da Unidade III.',
+      origin: 'revisao_sugerida',
+      dueDate: offsetIsoDate(0),
+      consequence: 'Revisão curta de 20 min para fixar Produção em Massa vs. Enxuta (TPS/Lean).',
     },
     {
       id: 'dl-aula-u3',
@@ -41,9 +46,9 @@ function buildDefaultDeadlines(): StudyDeadlineItem[] {
       discipline: 'Administração da Produção',
       title: 'Unidade III · Projetos Produtivos, Layouts e Localização',
       kind: 'aula',
-      dueDate: offsetIsoDate(0),
-      consequence:
-        'Adiar esta aula empurra o estudo de PPCP e cálculo do MRP (Unidade IV) para mais perto da volta do semestre.',
+      origin: 'revisao_sugerida',
+      dueDate: offsetIsoDate(1),
+      consequence: 'Prepara a base para PPCP e cálculo do MRP (Unidade IV) sem acumular na volta às aulas.',
     },
     {
       id: 'dl-rev-fin',
@@ -51,11 +56,54 @@ function buildDefaultDeadlines(): StudyDeadlineItem[] {
       discipline: 'Demonstrações Financeiras',
       title: 'DRE, DMPL e DVA — Leitura Prática',
       kind: 'revisao',
-      dueDate: offsetIsoDate(2),
-      consequence:
-        'Revisar no prazo mantém a diferenciação entre Regime de Competência (DRE) e Caixa (DFC) fresca para trabalho e prova.',
+      origin: 'revisao_sugerida',
+      dueDate: offsetIsoDate(3),
+      consequence: 'Mantém fresca a diferença entre Regime de Competência (DRE) e Caixa (DFC).',
     },
   ];
+}
+
+export async function syncEducationStateToCloud(partial: Record<string, unknown>): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    await fetch('/api/educacao/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(partial),
+    });
+  } catch {
+    // Offline draft já salvo no localStorage; sincroniza na próxima sessão
+  }
+}
+
+export async function fetchEducationStateFromCloud(): Promise<Record<string, unknown> | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const res = await fetch('/api/educacao/state', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; state?: Record<string, unknown> | null };
+    return data?.ok && data.state ? data.state : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadStudyPaceMode(): StudyPaceMode {
+  if (typeof window === 'undefined') return 'ferias';
+  try {
+    const raw = localStorage.getItem(PACE_KEY);
+    if (raw === 'ferias' || raw === 'normal' || raw === 'pausa') return raw;
+  } catch {}
+  return 'ferias';
+}
+
+export function saveStudyPaceMode(mode: StudyPaceMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(PACE_KEY, mode);
+    window.dispatchEvent(new Event('medusa:study-pace-updated'));
+  } catch {}
+  void syncEducationStateToCloud({ study_mode: mode });
 }
 
 export function loadStudyDeadlines(): StudyDeadlineItem[] {
@@ -74,12 +122,15 @@ export function loadStudyDeadlines(): StudyDeadlineItem[] {
   return defaults;
 }
 
-export function saveStudyDeadlines(items: StudyDeadlineItem[]): void {
+export function saveStudyDeadlines(items: StudyDeadlineItem[], syncCloud = true): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     window.dispatchEvent(new Event('medusa:study-deadlines-updated'));
   } catch {}
+  if (syncCloud) {
+    void syncEducationStateToCloud({ deadlines: items });
+  }
 }
 
 export function computeDeadlineMeta(item: StudyDeadlineItem): {
@@ -102,20 +153,20 @@ export function computeDeadlineMeta(item: StudyDeadlineItem): {
   const diffDays = Math.round((todayMs - dueMs) / 86400000);
 
   if (diffDays > 0) {
-    const retentionPct = Math.max(35, 82 - diffDays * 12);
+    const retentionPct = Math.max(45, 82 - diffDays * 8);
     return {
       status: 'atrasada',
       daysOverdue: diffDays,
       retentionPct,
-      dueLabel: diffDays === 1 ? 'Atrasada há 1 dia' : `Atrasada há ${diffDays} dias`,
+      dueLabel: diffDays === 1 ? 'Pendente (1 dia)' : `Pendente (${diffDays} dias)`,
     };
   }
   if (diffDays === 0) {
     return {
       status: 'pendente_hoje',
       daysOverdue: 0,
-      retentionPct: 82,
-      dueLabel: 'Vence hoje',
+      retentionPct: 84,
+      dueLabel: 'Sugerida para hoje',
     };
   }
   const daysLeft = Math.abs(diffDays);
@@ -123,7 +174,7 @@ export function computeDeadlineMeta(item: StudyDeadlineItem): {
     status: 'em_dia',
     daysOverdue: 0,
     retentionPct: 90,
-    dueLabel: daysLeft === 1 ? 'Vence amanhã' : `Em ${daysLeft} dias`,
+    dueLabel: daysLeft === 1 ? 'Amanhã' : `Em ${daysLeft} dias`,
   };
 }
 
@@ -131,16 +182,42 @@ export function markModuleDeadlineDone(moduleId: string): StudyDeadlineItem[] {
   const items = loadStudyDeadlines();
   const nowIso = new Date().toISOString();
   const next = items.map((it) =>
-    it.moduleId === moduleId && !it.completedAt ? { ...it, completedAt: nowIso } : it,
+    it.moduleId === moduleId && !it.completedAt ? { ...it, completedAt: nowIso, skippedAt: undefined } : it,
+  );
+  saveStudyDeadlines(next);
+  return next;
+}
+
+export function markDeadlineDoneById(id: string): StudyDeadlineItem[] {
+  const items = loadStudyDeadlines();
+  const nowIso = new Date().toISOString();
+  const next = items.map((it) => (it.id === id ? { ...it, completedAt: nowIso, skippedAt: undefined } : it));
+  saveStudyDeadlines(next);
+  return next;
+}
+
+export function skipStudyDeadline(id: string): StudyDeadlineItem[] {
+  const items = loadStudyDeadlines();
+  const nowIso = new Date().toISOString();
+  const next = items.map((it) => (it.id === id ? { ...it, skippedAt: nowIso } : it));
+  saveStudyDeadlines(next);
+  return next;
+}
+
+/**
+ * Regra Zapia (revisão sem culpa): recalcula a próxima data SEMPRE a partir de hoje,
+ * sem empilhar revisões retroativas em cascata.
+ */
+export function rescheduleDeadlineFromToday(id: string, daysAhead = 2): StudyDeadlineItem[] {
+  const items = loadStudyDeadlines();
+  const targetDate = offsetIsoDate(Math.max(0, daysAhead));
+  const next = items.map((it) =>
+    it.id === id ? { ...it, dueDate: targetDate, skippedAt: undefined } : it,
   );
   saveStudyDeadlines(next);
   return next;
 }
 
 export function rescheduleDeadlineToToday(id: string): StudyDeadlineItem[] {
-  const items = loadStudyDeadlines();
-  const today = new Date().toISOString().slice(0, 10);
-  const next = items.map((it) => (it.id === id ? { ...it, dueDate: today } : it));
-  saveStudyDeadlines(next);
-  return next;
+  return rescheduleDeadlineFromToday(id, 0);
 }
