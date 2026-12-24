@@ -184,7 +184,9 @@ async function callGemini(
       const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (text) return { text: String(text).trim(), model };
     } else {
-      lastErr = `Gemini ${model} HTTP ${res.status}`;
+      const errBody = await res.text().catch(() => '');
+      const msgMatch = errBody.match(/"message"\s*:\s*"([^"]{1,140})"/);
+      lastErr = `Gemini ${model} HTTP ${res.status}${msgMatch ? ` (${msgMatch[1]})` : ''}`;
     }
   }
   throw new Error(lastErr);
@@ -319,7 +321,13 @@ export async function POST(req: NextRequest) {
             { 'HTTP-Referer': 'https://medusa-livid-iota.vercel.app', 'X-Title': 'Medusa Life OS' },
             body.attachments,
           );
-          return NextResponse.json({ ok: true, provider: 'openrouter', model: out.model, text: out.text });
+          return NextResponse.json({
+            ok: true,
+            provider: 'openrouter',
+            model: out.model,
+            text: out.text,
+            ...(errors.length > 0 ? { fallbackNotes: errors } : {}),
+          });
         }
         if (provider === 'gemini' && keys.gemini) {
           const out = await callGemini(keys.gemini, system, history, prompt, body.attachments);
