@@ -147,8 +147,8 @@ async function callGemini(
   prompt: string,
   attachments?: IaAttachment[],
 ): Promise<{ text: string; model: string }> {
-  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-  let lastErr = 'Gemini erro';
+  const models = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+  const errs: string[] = [];
   for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = history
@@ -183,13 +183,14 @@ async function callGemini(
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (text) return { text: String(text).trim(), model };
+      errs.push(`${model}: vazio`);
     } else {
       const errBody = await res.text().catch(() => '');
-      const msgMatch = errBody.match(/"message"\s*:\s*"([^"]{1,140})"/);
-      lastErr = `Gemini ${model} HTTP ${res.status}${msgMatch ? ` (${msgMatch[1]})` : ''}`;
+      const msgMatch = errBody.match(/"message"\s*:\s*"([^"]{1,100})"/);
+      errs.push(`${model} HTTP ${res.status}${msgMatch ? ` (${msgMatch[1]})` : ''}`);
     }
   }
-  throw new Error(lastErr);
+  throw new Error(errs.join(' | ') || 'Gemini erro');
 }
 
 async function callOpenAICompatible(

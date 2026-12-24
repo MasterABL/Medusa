@@ -207,7 +207,7 @@ async function callGeminiApi(systemPrompt: string, userPrompt: string): Promise<
   const apiKey = (process.env.GEMIENI_API_KEY || process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
-  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  const models = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
   let lastErr = 'Gemini falhou';
   for (const model of models) {
     try {
