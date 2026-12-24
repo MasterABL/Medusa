@@ -56,10 +56,9 @@ const PERSONAS: Record<string, string> = {
 
 const OPENROUTER_FREE_MODELS = [
   'nvidia/nemotron-3.5-lightning:free',
+  'openrouter/free',
   'google/gemma-3-27b-it:free',
   'meta-llama/llama-3.3-70b-instruct:free',
-  'google/gemma-4-26b-a4b-it:free',
-  'openrouter/free',
 ];
 
 async function callSingleOpenRouterModel(
@@ -83,9 +82,9 @@ async function callSingleOpenRouterModel(
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.4,
-      max_tokens: 2200,
+      max_tokens: 1800,
     }),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(22000),
   });
   if (!res.ok) {
     throw new Error(`OpenRouter ${model} HTTP ${res.status}`);
@@ -246,28 +245,36 @@ async function callOpenRouterFree(systemPrompt: string, userPrompt: string): Pro
   const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
   if (!apiKey) return { ok: false, error: 'OPENROUTER_API_KEY não configurada' };
 
-  // Race the 3 fastest free models in parallel (first valid answer wins in ~3-6s)
-  try {
-    const winner = await Promise.any(
-      OPENROUTER_FREE_MODELS.slice(0, 3).map((m) =>
-        callSingleOpenRouterModel(apiKey, m, systemPrompt, userPrompt),
-      ),
-    );
-    return { ok: true, text: winner.text, model: winner.model };
-  } catch {
-    // Last-resort fallback: openrouter/free router
+  // Sequential to avoid tripping OpenRouter free per-second concurrency rate limits
+  let lastErr = 'OpenRouter falhou';
+  for (const model of OPENROUTER_FREE_MODELS) {
     try {
-      const last = await callSingleOpenRouterModel(apiKey, 'openrouter/free', systemPrompt, userPrompt);
-      return { ok: true, text: last.text, model: last.model };
+      const winner = await callSingleOpenRouterModel(apiKey, model, systemPrompt, userPrompt);
+      return { ok: true, text: winner.text, model: winner.model };
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'OpenRouter fallback falhou' };
+      lastErr = err instanceof Error ? err.message : lastErr;
     }
   }
+  return { ok: false, error: lastErr };
 }
 
 async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, userPrompt: string): Promise<LlmResult> {
   const errors: string[] = [];
 
+  // 1. Prioritize proven working free OpenRouter first (zero cost, ~3-6s)
+  const orRes = await callOpenRouterFree(systemPrompt, userPrompt);
+  if (orRes.ok && orRes.text) {
+    return {
+      ok: true,
+      text: orRes.text,
+      provider: 'openrouter_free',
+      model: orRes.model || 'nvidia/nemotron-3.5-lightning:free',
+      errors,
+    };
+  }
+  if (orRes.error) errors.push(orRes.error);
+
+  // 2. Secondary paid/direct APIs (OpenAI Responses API / Gemini API / Groq-xAI) if funded
   if (agentId === 'chatgpt') {
     const oai = await callOpenAiResponses(systemPrompt, userPrompt);
     if (oai.ok && oai.text) {
@@ -282,7 +289,6 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
     if (gem.error) errors.push(gem.error);
   }
 
-  // Fast free Groq / xAI fallback (~1-2s latency!)
   const groqRes = await callGroqOrXai(systemPrompt, userPrompt);
   if (groqRes.ok && groqRes.text) {
     return {
@@ -294,28 +300,6 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
     };
   }
   if (groqRes.error) errors.push(groqRes.error);
-
-  // Parallel zero-cost fallback via OpenRouter Free (fastest wins in ~3-6s)
-  const orRes = await callOpenRouterFree(systemPrompt, userPrompt);
-  if (orRes.ok && orRes.text) {
-    return {
-      ok: true,
-      text: orRes.text,
-      provider: 'openrouter_free_fallback',
-      model: orRes.model || 'openrouter/free',
-      errors,
-    };
-  }
-  if (orRes.error) errors.push(orRes.error);
-
-  // Secondary fallback to OpenAI Responses API if OpenRouter is temporarily rate-limited
-  if (agentId !== 'chatgpt') {
-    const oai2 = await callOpenAiResponses(systemPrompt, userPrompt);
-    if (oai2.ok && oai2.text) {
-      return { ok: true, text: oai2.text, provider: 'openai_responses_fallback', model: oai2.model || 'gpt-4o-mini', errors };
-    }
-    if (oai2.error) errors.push(oai2.error);
-  }
 
   return { ok: false, text: '', provider: 'none', model: 'none', errors };
 }
@@ -423,10 +407,10 @@ export async function POST(req: NextRequest) {
 
   const threadMessages = (Array.isArray(inboxRes.messages) ? inboxRes.messages : []) as MessageRow[];
   const contextText = threadMessages
-    .slice(0, 4)
-    .map((m) => `[${m.sender_ai.toUpperCase()} · ${m.msg_type}] ${m.subject}\n${m.body.slice(0, 1200)}`)
+    .slice(0, 3)
+    .map((m) => `[${m.sender_ai.toUpperCase()} · ${m.msg_type}] ${m.subject}\n${m.body.slice(0, 900)}`)
     .join('\n\n---\n\n')
-    .slice(0, 4600);
+    .slice(0, 2500);
 
   const decisionsText = (Array.isArray(decRes.decisions) ? decRes.decisions : [])
     .slice(0, 5)
