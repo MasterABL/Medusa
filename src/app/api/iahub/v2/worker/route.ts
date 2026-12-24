@@ -241,7 +241,7 @@ export async function POST(req: NextRequest) {
   if (!caller) {
     return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: CORS_HEADERS });
   }
-  if (!callerHasScope(caller, 'sync')) {
+  if (!callerHasScope(caller, 'sync_gmail_message')) {
     return NextResponse.json(
       { ok: false, error: `Escopo insuficiente para '${caller.agentId}' disparar workers.` },
       { status: 403, headers: CORS_HEADERS },
