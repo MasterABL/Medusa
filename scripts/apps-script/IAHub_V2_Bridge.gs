@@ -218,6 +218,9 @@ function sincronizarGmailParaIAHubV2() {
 
     // Verifica se há alertas críticos imediatos (padrão Zapia anti-ruído)
     verificarAlertasCriticosIAHub_(cfg);
+
+    // Aciona Worker Autônomo 24/7 se houver tarefa aberta elegível (máx. 1 por minuto)
+    dispararWorkerAutonomo_(cfg);
   } catch (err) {
     try {
       callIaHubV2_(cfg, 'post', {
@@ -302,6 +305,32 @@ function verificarAlertasCriticosIAHub_(cfg) {
         ].join('\n')
       );
     }
+  }
+}
+
+/**
+ * 2b) Dispara o Worker Autônomo 24/7 (/api/iahub/v2/worker) para processar até 1 tarefa aberta
+ */
+function dispararWorkerAutonomo_(cfg) {
+  try {
+    var workerUrl = cfg.url.replace(/\/$/, '') + '/worker';
+    var resp = UrlFetchApp.fetch(workerUrl, {
+      method: 'post',
+      headers: {
+        Authorization: 'Bearer ' + cfg.token,
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+      payload: JSON.stringify({}),
+      muteHttpExceptions: true,
+    });
+    if (resp.getResponseCode() === 200) {
+      var parsed = JSON.parse(resp.getContentText('UTF-8'));
+      if (parsed && parsed.processed) {
+        Logger.log('Worker concluiu ' + parsed.task_code + ' (' + parsed.agent + ' via ' + parsed.provider + ')');
+      }
+    }
+  } catch (e) {
+    Logger.log('Aviso dispararWorkerAutonomo_: ' + e);
   }
 }
 

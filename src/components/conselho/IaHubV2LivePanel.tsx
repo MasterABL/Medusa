@@ -172,6 +172,7 @@ export function IaHubV2LivePanel() {
   const [auditEvents, setAuditEvents] = useState<HubAuditRow[]>([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [runningWorker, setRunningWorker] = useState(false);
 
   const prevPendingCountRef = useRef<number>(0);
 
@@ -354,6 +355,55 @@ export function IaHubV2LivePanel() {
     }
   };
 
+  const handleRunWorker = async () => {
+    setRunningWorker(true);
+    setError(null);
+    triggerIslandNotification({
+      title: 'Worker IA-Hub executando...',
+      tag: 'AUTÔNOMO',
+      desc: 'Buscando próxima tarefa aberta na fila',
+      state: 'processing',
+      durationMs: 4000,
+    });
+    try {
+      const res = await fetch('/api/iahub/v2/worker', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        processed?: boolean;
+        task_code?: string;
+        agent?: string;
+        provider?: string;
+        reason?: string;
+        error?: string;
+      };
+      if (!data.ok) {
+        setError(data.error || 'Worker não conseguiu processar a tarefa');
+        playFeedback('error');
+        return;
+      }
+      playFeedback('success');
+      triggerIslandNotification({
+        title: data.processed
+          ? `${(data.agent || 'Worker').toUpperCase()} concluiu ${data.task_code}`
+          : 'Fila sem tarefas elegíveis',
+        tag: 'WORKER 24/7',
+        desc: data.processed ? `Via ${data.provider}` : data.reason || 'Tudo em dia',
+        state: 'success',
+        durationMs: 5000,
+      });
+      await loadOverview(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao acionar worker');
+      playFeedback('error');
+    } finally {
+      setRunningWorker(false);
+    }
+  };
+
   const handleInspectAudit = async (code: string) => {
     if (auditCode === code) {
       setAuditCode(null);
@@ -406,6 +456,17 @@ export function IaHubV2LivePanel() {
                 Limpar filtro ({selectedAgent})
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => void handleRunWorker()}
+              disabled={runningWorker}
+              className="btn-interactive px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <span className={`material-symbols-outlined text-[15px] ${runningWorker ? 'animate-spin' : ''}`}>
+                smart_toy
+              </span>
+              <span>{runningWorker ? 'Rodando...' : 'Rodar Worker'}</span>
+            </button>
             <button
               type="button"
               onClick={() => {
