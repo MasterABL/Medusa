@@ -70,7 +70,7 @@ REGRAS CRÍTICAS:
     });
   }
 
-  for (const model of ['gemini-flash-latest', 'gemini-2.5-flash']) {
+  for (const model of ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -83,10 +83,9 @@ REGRAS CRÍTICAS:
               temperature: 0.1,
               maxOutputTokens: 1200,
               responseMimeType: 'application/json',
-              thinkingConfig: { thinkingBudget: 0 },
             },
           }),
-          signal: AbortSignal.timeout(22000),
+          signal: AbortSignal.timeout(12000),
         },
       );
       if (!res.ok) continue;

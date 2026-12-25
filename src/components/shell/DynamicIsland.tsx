@@ -21,6 +21,7 @@ export function DynamicIsland() {
     isQuiet,
     setIslandState,
     breakpoint,
+    geometry,
     isVoiceActive,
     setVoiceActive,
     islandNotification,
@@ -166,21 +167,24 @@ export function DynamicIsland() {
   const showBadge = Boolean(fixture.timerBadge && !isFocusMode && !isCollapsed);
   const showAction = Boolean(!isMobile && !isFocusMode && !isCollapsed && fixture.realAction);
   const showTitle = !isCollapsed;
+  // Quando ambos os painéis estão abertos em 1280px (~700px de cabeçalho útil),
+  // oculta a descrição longa até 2xl para a Island nunca encostar nos ícones de busca/tema.
+  const descVisibilityClass = geometry.isContextVisible ? 'hidden 2xl:flex' : 'hidden xl:flex';
 
   return (
-    <div className="justify-self-center z-10 max-w-full" id="island-wrapper">
+    <div className="justify-self-center z-10 max-w-full min-w-0" id="island-wrapper">
       <div
         id="island-capsule"
         role="status"
         aria-live="polite"
         aria-label={isVoiceActive ? 'Modo de voz ativo — clique para encerrar' : `Island: ${fixture.tag}`}
         title={isVoiceActive ? 'Encerrar modo de voz' : fixture.desc || fixture.tag}
-        className={`island-fluid-capsule flex items-center bg-surface/95 dark:bg-[#11161C]/95 backdrop-blur-md border border-border/70 dark:border-white/[0.1] rounded-full shadow-island dark:shadow-island-dark hover:border-[#34D399]/45 cursor-pointer select-none max-w-[92vw] overflow-hidden ${
+        className={`island-fluid-capsule flex items-center bg-surface/95 dark:bg-[#11161C]/95 backdrop-blur-md border border-border/70 dark:border-white/[0.1] rounded-full shadow-island dark:shadow-island-dark hover:border-[#34D399]/45 cursor-pointer select-none max-w-full overflow-hidden ${
           isVoiceActive
             ? 'w-11 h-11 min-w-[44px] justify-center p-0 gap-0 bg-medusa-primary/95 border-medusa-primary'
             : isCollapsed
               ? 'w-[34px] h-[34px] min-w-[34px] justify-center p-0 gap-0'
-              : 'px-3.5 py-1.5 gap-2 min-w-[140px]'
+              : 'px-3 py-1.5 gap-1.5 sm:gap-2 min-w-[120px]'
         } ${isQuiet ? 'island-quiet' : ''} ${isVoiceActive ? 'island-voice-active' : getStateAnimationClass()}`}
         onClick={() => {
           if (isVoiceActive) {
@@ -225,11 +229,11 @@ export function DynamicIsland() {
 
               <div
                 className={`island-collapsible items-center overflow-hidden whitespace-nowrap ${
-                  showDesc ? 'hidden lg:flex island-item-in max-w-[240px]' : 'hidden max-w-0 pointer-events-none'
+                  showDesc ? `${descVisibilityClass} island-item-in max-w-[220px]` : 'hidden max-w-0 pointer-events-none'
                 }`}
               >
                 <span className="text-text-muted mx-1" aria-hidden="true">·</span>
-                <span className="text-text-secondary text-[11.5px] truncate max-w-[225px]" id="island-desc-text">
+                <span className="text-text-secondary text-[11.5px] truncate max-w-[205px]" id="island-desc-text">
                   {fixture.desc}
                 </span>
               </div>

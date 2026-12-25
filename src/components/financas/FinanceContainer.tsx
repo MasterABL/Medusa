@@ -512,8 +512,8 @@ export function FinanceContainer() {
           </div>
         </div>
 
-        {/* MINI-LEDGER BENTO ESTRUTURADO (SUBSTITUI AS BOLINHAS REDONDAS POR CARDS TÉCNICOS CLICÁVEIS) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        {/* MINI-LEDGER BENTO ESTRUTURADO (2x3 em 1280px c/ painéis abertos -> 0 dígitos cortados; 1x6 em ultrawide) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-2.5">
           {/* 1. Virada Isolada */}
           <motion.button
             type="button"
