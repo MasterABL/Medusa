@@ -65,4 +65,30 @@ object MedusaPrefs {
             .getString("active_place", "Casa")
             .orEmpty()
     }
+
+    fun bindWifiToPlace(context: Context, ssid: String, place: String) {
+        val clean = ssid.trim()
+        if (clean.isBlank()) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("wifi_place_$clean", place)
+            .apply()
+    }
+
+    fun getPlaceForWifi(context: Context, ssid: String): String? {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("wifi_place_${ssid.trim()}", null)
+    }
+
+    fun setBiometricLockEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("biometric_lock_enabled", enabled)
+            .apply()
+    }
+
+    fun isBiometricLockEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("biometric_lock_enabled", false)
+    }
 }

@@ -4,10 +4,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const ANDROID_LATEST_RELEASE = {
-  versionCode: 3,
-  versionName: '1.2.0',
+  versionCode: 4,
+  versionName: '1.3.0',
   downloadUrl: 'https://github.com/MasterABL/Medusa/releases/download/android-latest/medusa-android.apk',
-  notes: 'Botão de Foco na cortina do celular, Widget na tela inicial, Compartilhar faturas/Pix direto pro Medusa, Captura por voz em 3s, Lugares (Casa/TOPPAN/Faculdade) e Bloqueador de distrações.',
+  notes: 'Guardião "Quanto Me Sobra" em tempo real (com botões no celular e relógio), Modo Ônibus no Fone Bluetooth, Localização exata pro Maps, Cofre com Digital e Ritual da Tomada/Wi-Fi.',
 };
 
 export async function GET() {

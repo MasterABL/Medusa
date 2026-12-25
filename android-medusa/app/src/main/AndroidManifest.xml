@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- Permissões oficiais Android Health Connect (leitura apenas) -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -74,6 +78,21 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/medusa_widget_info" />
+        </receiver>
+
+        <!-- Botões de 1 toque nas notificações (Confirmar/Ignorar gasto no celular e relógio) -->
+        <receiver
+            android:name=".finance.ExpenseActionReceiver"
+            android:exported="false" />
+
+        <!-- Ritual da Tomada à noite e Fone Bluetooth (Modo Ônibus) -->
+        <receiver
+            android:name=".commute.BluetoothAndPowerReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
         </receiver>
 
         <!-- Tela de explicação de privacidade exigida pelo Health Connect (Android <= 13) -->

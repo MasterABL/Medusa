@@ -4,6 +4,8 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.medusa.personalos.data.MedusaPrefs
+import com.medusa.personalos.finance.BankNotificationParser
+import com.medusa.personalos.finance.ExpenseActionReceiver
 import com.medusa.personalos.network.MedusaApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +48,27 @@ class MedusaNotificationListenerService : NotificationListenerService() {
 
         val postedIso = Instant.ofEpochMilli(sbn.postTime).toString()
         val ctx = applicationContext
+        val parsedPurchase = BankNotificationParser.parse(pkg, title, text)
+
         scope.launch {
+            if (parsedPurchase != null) {
+                // Guardião "Quanto Me Sobra" em Tempo Real (v1.3): pergunta ao servidor quanto sobra e mostra notificação com [Confirmar ✓] e [Ignorar]
+                val detected = MedusaApiClient.detectExpense(
+                    context = ctx,
+                    bankName = parsedPurchase.bankName,
+                    merchant = parsedPurchase.merchant,
+                    amount = parsedPurchase.amount,
+                )
+                if (detected != null && detected.first.isNotBlank()) {
+                    ExpenseActionReceiver.showQuantoSobraNotification(
+                        context = ctx,
+                        pendingId = detected.first,
+                        title = detected.second,
+                        body = detected.third,
+                    )
+                }
+            }
+
             MedusaApiClient.postNotification(
                 context = ctx,
                 packageName = pkg,

@@ -72,6 +72,93 @@ object MedusaApiClient {
         }
     }
 
+    fun detectExpense(
+        context: Context,
+        bankName: String,
+        merchant: String,
+        amount: Double,
+    ): Triple<String, String, String>? {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return null
+        val body = JSONObject().apply {
+            put("bankName", bankName)
+            put("merchant", merchant)
+            put("amount", amount)
+        }
+        val req = Request.Builder()
+            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/expense-detect")
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody(jsonType))
+            .build()
+        return try {
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return null
+                val obj = JSONObject(res.body?.string().orEmpty())
+                if (!obj.optBoolean("ok", false)) return null
+                Triple(
+                    obj.optString("pendingId"),
+                    obj.optString("notificationTitle"),
+                    obj.optString("notificationBody"),
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun confirmPendingExpense(context: Context, pendingId: String, action: String): Boolean {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return false
+        val body = JSONObject().apply {
+            put("pendingId", pendingId)
+            put("action", action)
+        }
+        return executePost("${MedusaPrefs.getBaseUrl(context)}/api/android/expense-confirm", token, body)
+    }
+
+    fun postLocation(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        accuracyMeters: Float,
+        placeLabel: String?,
+        wifiSsid: String?,
+        batteryPct: Int,
+        isCharging: Boolean,
+    ): Boolean {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return false
+        val body = JSONObject().apply {
+            put("latitude", latitude)
+            put("longitude", longitude)
+            put("accuracyMeters", accuracyMeters.toDouble())
+            if (!placeLabel.isNullOrBlank()) put("placeLabel", placeLabel)
+            if (!wifiSsid.isNullOrBlank()) put("wifiSsid", wifiSsid)
+            put("batteryPct", batteryPct)
+            put("isCharging", isCharging)
+        }
+        return executePost("${MedusaPrefs.getBaseUrl(context)}/api/android/location", token, body)
+    }
+
+    fun fetchVoiceBriefing(context: Context): String? {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return null
+        val req = Request.Builder()
+            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/briefing")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        return try {
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return null
+                val obj = JSONObject(res.body?.string().orEmpty())
+                obj.optString("speechText").takeIf { it.isNotBlank() }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun postNotification(
         context: Context,
         packageName: String,

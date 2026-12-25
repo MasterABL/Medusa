@@ -12,8 +12,8 @@ android {
         applicationId = "com.medusa.personalos"
         minSdk = 28
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
 
     buildTypes {
@@ -61,4 +61,8 @@ dependencies {
     // HTTP client + Coroutines
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Cofre com Impressão Digital / Biometria oficial do Android
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.6")
 }

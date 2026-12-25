@@ -46,7 +46,11 @@ function isMachineAuthenticatedApi(pathname: string): boolean {
     pathname === '/api/android/focus' ||
     pathname === '/api/android/ping' ||
     pathname === '/api/android/version' ||
-    pathname === '/api/android/capture'
+    pathname === '/api/android/capture' ||
+    pathname === '/api/android/expense-detect' ||
+    pathname === '/api/android/expense-confirm' ||
+    pathname === '/api/android/location' ||
+    pathname === '/api/android/briefing'
   );
 }
 

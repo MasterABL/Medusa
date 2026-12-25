@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.focus.FocusDndController
+import com.medusa.personalos.location.MedusaLocationHelper
 import com.medusa.personalos.network.MedusaApiClient
 import com.medusa.personalos.update.AppUpdateManager
 import com.medusa.personalos.widget.MedusaWidgetProvider
@@ -43,7 +44,12 @@ class HealthConnectSyncWorker(
         // 2. Lê dados reais do Health Connect (se disponível e autorizado)
         syncHealthNow(applicationContext)
 
-        // 3. Verifica se saiu uma versão nova do Medusa OS e avisa por notificação
+        // 3. Atualiza localização exata (GPS) e contexto de Wi-Fi se autorizado
+        if (MedusaLocationHelper.hasLocationPermission(applicationContext)) {
+            MedusaLocationHelper.syncLocationAndWifiContext(applicationContext)
+        }
+
+        // 4. Verifica se saiu uma versão nova do Medusa OS e avisa por notificação
         val update = AppUpdateManager.checkForUpdate(applicationContext)
         if (update != null) {
             AppUpdateManager.notifyUpdateAvailable(applicationContext, update)

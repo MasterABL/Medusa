@@ -34,6 +34,26 @@ export function MapaTrajetoHojeCard() {
   const [metric, setMetric] = useState<RouteMetric | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(true);
+  const [phoneLoc, setPhoneLoc] = useState<{
+    latitude: number;
+    longitude: number;
+    place_label?: string | null;
+    updated_at?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/android/location', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!alive || !data?.ok || !data.location) return;
+        setPhoneLoc(data.location);
+      })
+      .catch(() => null);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const cacheKey = `${mode}:${origin.trim().toLowerCase()}->${destination.trim().toLowerCase()}`;
 
@@ -52,14 +72,32 @@ export function MapaTrajetoHojeCard() {
     setMetric(null);
   }, [cacheKey]);
 
-  const useCurrentLocation = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setError('Geolocalização não suportada neste navegador.');
-      return;
-    }
+  const useCurrentLocation = async () => {
     setLocating(true);
     setError(null);
     playFeedback('action');
+
+    // 1. Tenta primeiro o GPS exato do celular Xiaomi (muito mais preciso do que navegador de desktop!)
+    try {
+      const res = await fetch('/api/android/location', { cache: 'no-store' });
+      const data = res.ok ? await res.json() : null;
+      if (data?.ok && data.location && Number.isFinite(data.location.latitude)) {
+        const coords = `${Number(data.location.latitude).toFixed(6)}, ${Number(data.location.longitude).toFixed(6)}`;
+        setPhoneLoc(data.location);
+        setOrigin(coords);
+        setLocating(false);
+        playFeedback('success');
+        return;
+      }
+    } catch {
+      // Fallback para GPS do navegador
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setError('Ative a localização no app Medusa do celular ou no navegador.');
+      setLocating(false);
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const coords = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
@@ -68,7 +106,7 @@ export function MapaTrajetoHojeCard() {
         playFeedback('success');
       },
       () => {
-        setError('Permita acesso à localização no navegador para usar seu GPS atual.');
+        setError('Permita acesso à localização no celular ou navegador para usar seu GPS exato.');
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000 },
@@ -147,6 +185,11 @@ export function MapaTrajetoHojeCard() {
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-[20px] text-medusa-primary">map</span>
           <h2 className="text-[15px] font-semibold text-text-primary">Trajeto & Mapa</h2>
+          {phoneLoc && (
+            <span className="px-2 py-0.5 rounded-full bg-[#9ACBF5]/20 text-[#3B74A6] dark:text-[#9ACBF5] text-[11px] font-medium">
+              Celular: {phoneLoc.place_label || 'GPS ativo'}
+            </span>
+          )}
           {metric && (
             <span className="px-2.5 py-0.5 rounded-full bg-medusa-primary/15 text-[#2A7A73] dark:text-medusa-primary text-[12px] font-mono font-semibold">
               {metric.durationText} · {metric.distanceText}

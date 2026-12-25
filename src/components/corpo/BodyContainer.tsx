@@ -80,8 +80,30 @@ export function BodyContainer() {
   const [note, setNote] = useState('');
   const [savedLogs, setSavedLogs] = useState<DailyWellbeingLog[]>([]);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [watchHealth, setWatchHealth] = useState<{
+    snapshot_date: string;
+    steps_count: number;
+    sleep_minutes: number;
+    avg_heart_rate: number | null;
+    active_calories: number;
+    exercise_minutes: number;
+  } | null>(null);
 
   const todayIso = new Date().toISOString().slice(0, 10);
+
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/android/health', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!alive || !data?.ok || !Array.isArray(data.snapshots) || data.snapshots.length === 0) return;
+        setWatchHealth(data.snapshots[0]);
+      })
+      .catch(() => null);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     const syncLocal = () => {
@@ -171,6 +193,53 @@ export function BodyContainer() {
           Acorda 06:20 · 3 exames acompanhados
         </span>
       </header>
+
+      {/* Dados reais do Relógio / Xiaomi Health Connect */}
+      {watchHealth && (
+        <section className="bg-surface rounded-2xl p-5 border border-[#94DFC8]/35 shadow-calm flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[19px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
+              <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde (ao vivo)</h2>
+            </div>
+            <span className="text-[11px] font-mono text-text-muted">
+              {watchHealth.snapshot_date.split('-').reverse().join('/')}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+              <div className="text-[11px] text-text-muted">Passos</div>
+              <div className="text-xl font-bold font-mono text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
+                {watchHealth.steps_count.toLocaleString('pt-BR')}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+              <div className="text-[11px] text-text-muted">Calorias ativas</div>
+              <div className="text-xl font-bold font-mono text-[#9E6F32] dark:text-[#F2CFA0] tabular-nums">
+                {watchHealth.active_calories} kcal
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+              <div className="text-[11px] text-text-muted">Sono</div>
+              <div className="text-xl font-bold font-mono text-[#8B7AC9] dark:text-[#C6B7F5] tabular-nums">
+                {watchHealth.sleep_minutes > 0
+                  ? `${Math.floor(watchHealth.sleep_minutes / 60)}h${String(watchHealth.sleep_minutes % 60).padStart(2, '0')}m`
+                  : '—'}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+              <div className="text-[11px] text-text-muted">Batimentos / Treino</div>
+              <div className="text-xl font-bold font-mono text-[#3B74A6] dark:text-[#9ACBF5] tabular-nums">
+                {watchHealth.avg_heart_rate
+                  ? `${watchHealth.avg_heart_rate} bpm`
+                  : watchHealth.exercise_minutes > 0
+                    ? `${watchHealth.exercise_minutes} min`
+                    : '—'}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* 1. Hidratação real (sincronizada com Hoje e Agenda) */}
