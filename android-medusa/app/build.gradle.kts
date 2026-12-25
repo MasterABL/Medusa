@@ -22,9 +22,12 @@ android {
             val ksPass = System.getenv("MEDUSA_KEYSTORE_PASS")
             if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank()) {
                 storeFile = file(ksPath)
+                storeType = "PKCS12"
                 storePassword = ksPass
                 keyAlias = "medusa"
                 keyPassword = ksPass
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }

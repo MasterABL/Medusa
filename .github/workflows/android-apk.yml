@@ -51,7 +51,12 @@ jobs:
         run: |
           gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/medusa-android.apk
-          keytool -printcert -jarfile app/build/outputs/apk/debug/medusa-android.apk | grep -E "Owner:|SHA256:"
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/medusa-android.apk
+          else
+            keytool -printcert -jarfile app/build/outputs/apk/debug/medusa-android.apk | grep -E "Owner:|SHA256:" || true
+          fi
 
       - name: Upload Medusa Android APK Artifact
         uses: actions/upload-artifact@v4
