@@ -3,9 +3,11 @@ import {
   buildDueRadar,
   buildUploadDiffPreview,
   computeInvoiceCycleProgress,
+  computeMonthlyCashflowIntelligence,
   computePlan2027Projection,
   computeRealEquation,
   extractFinancialCandidateFromText,
+  parseBrazilianBankCsv,
   parseBrazilianMoney,
 } from '../engine';
 import {
@@ -23,6 +25,10 @@ function makeSampleBundle(): FinanceBundle {
       owner_key: 'abimael',
       current_balance: 282.76,
       include_current_balance_in_equation: true,
+      balance_anchor_month: '2027-01',
+      va_amount: 230,
+      va_pass_through_mother: true,
+      monthly_premium_amount: 0,
       salary_day_15: 759,
       salary_day_30: 759,
       payday_1: 15,
@@ -127,6 +133,72 @@ describe('Finance OS — P0 Equação Viva, Radar, Ciclo e Plano 2027', () => {
     expect(eqAfterPay.faturas).toBe(547.86);
     expect(eqAfterPay.saldoReal).toBe(489.14);
     expect(eqAfterPay.isNegative).toBe(false);
+
+    // ISOLAMENTO ESTRITO DE MÊS: saldo de virada (282.76) e bônus de Jan/27 (200) NÃO podem vazar para Fev/27!
+    bundle.settings.include_current_balance_in_equation = true;
+    bundle.settings.monthly_premium_amount = 150;
+    const eqFeb = computeRealEquation(bundle, '2027-02');
+    expect(eqFeb.balanceAppliedThisMonth).toBe(false);
+    expect(eqFeb.saldoInicial).toBe(0);
+    expect(eqFeb.entradasExtras).toBe(0);
+    expect(eqFeb.monthlyPremium).toBe(150);
+    expect(eqFeb.vaPassThroughMother).toBe(true);
+    // Fev/27 entradas = 1518 (salário) + 150 (prêmio) = 1668 (VA R$ 230 repassado à mãe é neutro)
+    expect(eqFeb.entradas).toBe(1668);
+  });
+
+  it('interpreta CSV de faturas brasileiras (Nubank e Inter) ignorando pagamentos recebidos', () => {
+    const nubankCsv = [
+      'date,title,amount',
+      '2027-01-05,Ifd*Lanchonete,45.50',
+      '2027-01-10,Uber Trip,29.90',
+      '2027-01-12,Pagamento recebido,-500.00',
+    ].join('\n');
+    const parsedNu = parseBrazilianBankCsv(nubankCsv, 'Nubank_2027-01-20.csv');
+    expect(parsedNu.matchedCardSlug).toBe('nubank');
+    expect(parsedNu.amount).toBe(75.4);
+    expect(parsedNu.referenceMonth).toBe('2027-01');
+    expect(parsedNu.lineItems).toHaveLength(2);
+
+    const interCsv = [
+      'Data;Lançamento;Valor',
+      '08/01/2027;Mercado Extra;R$ 120,30',
+      '10/01/2027;Pagamento de fatura;R$ 800,00',
+      '11/01/2027;Farmacia;R$ 49,70',
+    ].join('\n');
+    const parsedInter = parseBrazilianBankCsv(interCsv, 'fatura_inter_2027-01.csv');
+    expect(parsedInter.matchedCardSlug).toBe('inter');
+    expect(parsedInter.amount).toBe(170);
+    expect(parsedInter.lineItems).toHaveLength(2);
+  });
+
+  it('gera inteligência cronológica d1->d30 com alerta de PicPay d25->d30 e isolamento da virada', () => {
+    const bundle = makeSampleBundle();
+    bundle.creditCards.push({
+      id: 'c-picpay',
+      slug: 'picpay',
+      name: 'PicPay',
+      brand_color: '#11C76F',
+      closing_day: 18,
+      due_day: 25,
+      planned_pay_day: 30,
+      credit_limit: 800,
+      is_active: true,
+    });
+    bundle.invoices.push({
+      id: 'i-pp',
+      card_id: 'c-picpay',
+      reference_month: '2027-01',
+      amount: 309,
+      closing_date: '2027-01-18',
+      due_date: '2027-01-25',
+      status: 'aberta',
+      notes: '',
+    });
+    const flow = computeMonthlyCashflowIntelligence(bundle, '2027-01');
+    expect(flow.events.length).toBeGreaterThan(4);
+    expect(flow.insights.some((i) => i.id === 'ins-picpay-d30')).toBe(true);
+    expect(flow.insights.some((i) => i.id === 'ins-virada')).toBe(true);
   });
 
   it('categoriza automaticamente gastos do Open Finance excluindo transferências internas e detectando juros', () => {

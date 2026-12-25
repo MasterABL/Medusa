@@ -6,6 +6,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { useAgenda } from '@/context/AgendaContext';
 import {
   buildDueRadar,
+  computeMonthlyCashflowIntelligence,
   computePlan2027Projection,
   computeRealEquation,
 } from '@/lib/finance/engine';
@@ -16,6 +17,7 @@ import {
 import type {
   DueRadarItem,
   FinanceBundle,
+  MonthlyCashflowIntelligence,
   Plan2027Projection,
   RealEquationResult,
 } from '@/lib/finance/types';
@@ -39,6 +41,7 @@ interface FinanceContextValue {
   selectedMonth: string; // YYYY-MM
   setSelectedMonth: (ym: string) => void;
   equation: RealEquationResult | null;
+  cashflow: MonthlyCashflowIntelligence | null;
   radar: DueRadarItem[];
   projection2027: Plan2027Projection | null;
   intelligence: SpendingIntelligenceReport | null;
@@ -269,6 +272,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [bundle, selectedMonth],
   );
 
+  const cashflow = useMemo(
+    () => (bundle ? computeMonthlyCashflowIntelligence(bundle, selectedMonth) : null),
+    [bundle, selectedMonth],
+  );
+
   const radar = useMemo(
     () => (bundle ? buildDueRadar(bundle, todayIso, 15) : []),
     [bundle, todayIso],
@@ -335,6 +343,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         selectedMonth,
         setSelectedMonth,
         equation,
+        cashflow,
         radar,
         projection2027,
         intelligence,

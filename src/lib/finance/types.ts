@@ -15,6 +15,11 @@ export interface FinanceSettings {
   payday_1: number;
   payday_2: number;
   include_current_balance_in_equation?: boolean;
+  balance_anchor_month?: string; // YYYY-MM (único mês onde current_balance entra)
+  balance_purpose?: string;
+  va_amount?: number;
+  va_pass_through_mother?: boolean;
+  monthly_premium_amount?: number;
   plan_2027_monthly_commitment: number;
   plan_2027_start_month: string; // YYYY-MM
   smartfit_status: string;
@@ -72,6 +77,7 @@ export interface FinanceCreditCard {
   brand_color: string;
   closing_day: number;
   due_day: number;
+  planned_pay_day?: number | null;
   credit_limit: number;
   is_active: boolean;
 }
@@ -171,6 +177,11 @@ export interface FinanceBundle {
 export interface RealEquationResult {
   referenceMonth: string;
   saldoInicial: number;
+  balanceAppliedThisMonth: boolean;
+  balanceAnchorMonth: string;
+  monthlyPremium: number;
+  vaAmount: number;
+  vaPassThroughMother: boolean;
   entradasExtras: number;
   entradas: number;
   salaryDay15: number;
@@ -182,6 +193,31 @@ export interface RealEquationResult {
   totalSaidas: number;
   saldoReal: number;
   isNegative: boolean;
+}
+
+export interface CashflowDayEvent {
+  id: string;
+  day: number;
+  label: string;
+  kind: 'in' | 'out' | 'info';
+  category: 'virada' | 'salario' | 'premio' | 'extra' | 'fixo' | 'variavel' | 'fatura' | 'divida' | 'va';
+  amount: number;
+  runningBalance: number;
+  note?: string;
+}
+
+export interface MonthlyCashflowIntelligence {
+  referenceMonth: string;
+  events: CashflowDayEvent[];
+  lowestBalance: number;
+  tightestDay: number | null;
+  openFinanceLiquidTotal: number;
+  insights: Array<{
+    id: string;
+    tone: 'info' | 'warning' | 'good';
+    title: string;
+    detail: string;
+  }>;
 }
 
 export interface DueRadarItem {

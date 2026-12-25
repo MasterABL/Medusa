@@ -175,7 +175,7 @@ export function FinanceUploadPanel() {
             Upload Inteligente · Fatura ou Comprovante
           </h2>
           <p className="text-[12px] text-text-muted mt-0.5">
-            Storage privado → leitura IA (PDF nativo/escaneado ou foto) → prévia com diff → sua confirmação obrigatória.
+            Storage privado → leitura automática (CSV de banco, PDF nativo/escaneado ou foto) → prévia com diff → sua confirmação obrigatória.
           </p>
         </div>
 
@@ -234,11 +234,11 @@ export function FinanceUploadPanel() {
               Arraste uma fatura, boleto ou comprovante aqui — ou clique para escolher
             </span>
             <span className="text-[11.5px] text-text-muted">
-              PDF (nativo ou escaneado), JPG, PNG ou WEBP · até 5 MB · nunca grava sem você revisar
+              CSV (Nubank, Inter, PicPay), PDF (nativo ou escaneado), JPG, PNG ou WEBP · até 5 MB · nunca grava sem você revisar
             </span>
             <input
               type="file"
-              accept="application/pdf,image/jpeg,image/png,image/webp"
+              accept=".csv,text/csv,application/vnd.ms-excel,application/pdf,image/jpeg,image/png,image/webp"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void processFile(f);

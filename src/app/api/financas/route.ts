@@ -317,6 +317,19 @@ export async function PATCH(req: NextRequest) {
       if (typeof data.include_current_balance_in_equation === 'boolean') {
         patch.include_current_balance_in_equation = data.include_current_balance_in_equation;
       }
+      if (typeof data.balance_anchor_month === 'string' && /^\d{4}-\d{2}$/.test(data.balance_anchor_month)) {
+        patch.balance_anchor_month = data.balance_anchor_month;
+      }
+      if (typeof data.balance_purpose === 'string') {
+        patch.balance_purpose = safeStr(data.balance_purpose, 120);
+      }
+      if (data.va_amount !== undefined) patch.va_amount = safeMoney(data.va_amount, 0);
+      if (typeof data.va_pass_through_mother === 'boolean') {
+        patch.va_pass_through_mother = data.va_pass_through_mother;
+      }
+      if (data.monthly_premium_amount !== undefined) {
+        patch.monthly_premium_amount = safeMoney(data.monthly_premium_amount, 0);
+      }
       if (data.plan_2027_monthly_commitment !== undefined) {
         patch.plan_2027_monthly_commitment = safeMoney(data.plan_2027_monthly_commitment, 0);
       }

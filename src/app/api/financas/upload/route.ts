@@ -6,6 +6,7 @@ import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest, sbStorageUpload } from '@
 import {
   buildUploadDiffPreview,
   extractFinancialCandidateFromText,
+  parseBrazilianBankCsv,
   parseBrazilianMoney,
 } from '@/lib/finance/engine';
 import type { ExtractedFinanceDocument } from '@/lib/finance/types';
@@ -16,7 +17,16 @@ export const maxDuration = 45;
 
 const NO_STORE = { 'Cache-Control': 'no-store, no-cache, must-revalidate, private' };
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
-const ALLOWED_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_MIMES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'text/csv',
+  'application/csv',
+  'application/vnd.ms-excel',
+  'text/plain',
+]);
 
 async function extractWithGeminiVisionOrText(params: {
   fileName: string;
@@ -166,13 +176,19 @@ export async function POST(req: NextRequest) {
     const form = await req.formData();
     const file = form.get('file');
     if (!(file instanceof File)) {
-      return NextResponse.json({ ok: false, error: 'Envie um arquivo PDF ou imagem (JPG/PNG/WEBP).' }, { status: 400, headers: NO_STORE });
+      return NextResponse.json({ ok: false, error: 'Envie um arquivo CSV, PDF ou imagem (JPG/PNG/WEBP).' }, { status: 400, headers: NO_STORE });
     }
 
-    const mimeType = (file.type || '').toLowerCase() || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : '');
-    if (!ALLOWED_MIMES.has(mimeType)) {
+    const lowerName = file.name.toLowerCase();
+    const isCsvFile = lowerName.endsWith('.csv') || file.type.toLowerCase().includes('csv');
+    const rawMime = (file.type || '').toLowerCase();
+    const mimeType = isCsvFile
+      ? 'text/csv'
+      : rawMime || (lowerName.endsWith('.pdf') ? 'application/pdf' : '');
+
+    if (!ALLOWED_MIMES.has(mimeType) && !isCsvFile) {
       return NextResponse.json(
-        { ok: false, error: 'Formato não suportado. Envie PDF, JPG, PNG ou WEBP.' },
+        { ok: false, error: 'Formato não suportado. Envie CSV, PDF, JPG, PNG ou WEBP.' },
         { status: 400, headers: NO_STORE },
       );
     }
@@ -207,9 +223,19 @@ export async function POST(req: NextRequest) {
     });
     const uploadId = inserted?.[0]?.id;
 
-    // 3. Extract native text if PDF (handles multi-page PDFs)
+    // 3. Extract native text if PDF or parse deterministically if CSV
     let pdfText = '';
-    if (mimeType === 'application/pdf') {
+    let extracted: ExtractedFinanceDocument | null = null;
+
+    if (isCsvFile) {
+      const csvUtf8 = buffer.toString('utf-8');
+      const csvCandidate = parseBrazilianBankCsv(csvUtf8, safeFileName);
+      if (csvCandidate.amount !== null && csvCandidate.lineItems.length > 0) {
+        extracted = csvCandidate;
+      } else {
+        pdfText = csvUtf8.slice(0, 14000);
+      }
+    } else if (mimeType === 'application/pdf') {
       try {
         const { extractText } = await import('unpdf');
         const res = await extractText(new Uint8Array(buffer), { mergePages: true });
@@ -219,16 +245,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 4. Structured extraction via Gemini Vision/Text + deterministic BR fallback
-    const aiExtracted = await extractWithGeminiVisionOrText({
-      fileName: safeFileName,
-      mimeType,
-      base64: buffer.toString('base64'),
-      pdfText,
-    });
+    // 4. Structured extraction via Gemini Vision/Text + deterministic BR fallback (skipped when CSV already parsed accurately)
+    if (!extracted) {
+      const aiExtracted = await extractWithGeminiVisionOrText({
+        fileName: safeFileName,
+        mimeType: isCsvFile ? 'text/plain' : mimeType,
+        base64: buffer.toString('base64'),
+        pdfText,
+      });
 
-    const extracted: ExtractedFinanceDocument =
-      aiExtracted || extractFinancialCandidateFromText(pdfText || safeFileName, safeFileName);
+      extracted =
+        aiExtracted || extractFinancialCandidateFromText(pdfText || safeFileName, safeFileName);
+    }
 
     // 5. Build real DIFF preview against current Supabase state (NEVER writes to financial tables yet!)
     const bundle = await loadFinanceBundle();

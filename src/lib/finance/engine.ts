@@ -1,7 +1,9 @@
 import type {
+  CashflowDayEvent,
   DueRadarItem,
   ExtractedFinanceDocument,
   FinanceBundle,
+  MonthlyCashflowIntelligence,
   Plan2027Projection,
   RealEquationResult,
   UploadDiffPreview,
@@ -60,16 +62,26 @@ export function formatYmLabel(ym: string): string {
  * Metas (óculos / reserva) e Plano 2027 ficam FORA da subtração.
  */
 export function computeRealEquation(bundle: FinanceBundle, referenceMonth: string): RealEquationResult {
+  const balanceAnchorMonth = bundle.settings.balance_anchor_month || '2027-01';
   const includeInitial = bundle.settings.include_current_balance_in_equation !== false;
-  const saldoInicial = includeInitial ? round2(bundle.settings.current_balance) : 0;
+  // Saldo inicial / virada entra SOMENTE no mês âncora (nunca vaza para meses futuros)
+  const balanceAppliedThisMonth = includeInitial && referenceMonth === balanceAnchorMonth;
+  const saldoInicial = balanceAppliedThisMonth ? round2(bundle.settings.current_balance) : 0;
+
   const salaryDay15 = round2(bundle.settings.salary_day_15);
   const salaryDay30 = round2(bundle.settings.salary_day_30);
+  const monthlyPremium = round2(bundle.settings.monthly_premium_amount ?? 0);
+  const vaAmount = round2(bundle.settings.va_amount ?? 0);
+  const vaPassThroughMother = bundle.settings.va_pass_through_mother !== false;
+  const vaFreeCash = vaPassThroughMother ? 0 : vaAmount;
+
+  // Isolamento estrito de mês: bônus/extra pertence EXCLUSIVAMENTE ao seu reference_month
   const entradasExtras = round2(
     (bundle.extraIncomes || [])
-      .filter((e) => e.reference_month === referenceMonth || e.received_date.startsWith(referenceMonth))
+      .filter((e) => (e.reference_month || e.received_date.slice(0, 7)) === referenceMonth)
       .reduce((acc, e) => acc + (Number(e.amount) || 0), 0),
   );
-  const entradas = round2(saldoInicial + salaryDay15 + salaryDay30 + entradasExtras);
+  const entradas = round2(saldoInicial + salaryDay15 + salaryDay30 + monthlyPremium + vaFreeCash + entradasExtras);
 
   const fixos = round2(
     bundle.fixedBills
@@ -77,9 +89,10 @@ export function computeRealEquation(bundle: FinanceBundle, referenceMonth: strin
       .reduce((acc, b) => acc + (Number(b.amount) || 0), 0),
   );
 
+  // Isolamento estrito de mês para gastos variáveis
   const variaveis = round2(
     bundle.variableExpenses
-      .filter((v) => v.reference_month === referenceMonth || v.committed_date.startsWith(referenceMonth))
+      .filter((v) => (v.reference_month || v.committed_date.slice(0, 7)) === referenceMonth)
       .reduce((acc, v) => acc + (Number(v.amount) || 0), 0),
   );
 
@@ -105,6 +118,11 @@ export function computeRealEquation(bundle: FinanceBundle, referenceMonth: strin
   return {
     referenceMonth,
     saldoInicial,
+    balanceAppliedThisMonth,
+    balanceAnchorMonth,
+    monthlyPremium,
+    vaAmount,
+    vaPassThroughMother,
     entradasExtras,
     entradas,
     salaryDay15,
@@ -116,6 +134,249 @@ export function computeRealEquation(bundle: FinanceBundle, referenceMonth: strin
     totalSaidas,
     saldoReal,
     isNegative: saldoReal < 0,
+  };
+}
+
+/**
+ * Inteligência Cronológica do Mês (d01 -> d30):
+ * Lê TODAS as entidades da guia (Virada isolada, Salário d15/d30, Prêmio, VA, Extras, Fixos, Variáveis,
+ * Faturas com dia planejado de pagamento, Dívidas e Open Finance) para mostrar o saldo dia a dia,
+ * o momento de maior aperto e alertas objetivos.
+ */
+export function computeMonthlyCashflowIntelligence(
+  bundle: FinanceBundle,
+  referenceMonth: string,
+): MonthlyCashflowIntelligence {
+  const eq = computeRealEquation(bundle, referenceMonth);
+  const rawEvents: Array<Omit<CashflowDayEvent, 'runningBalance'>> = [];
+  const cardById = new Map(bundle.creditCards.map((c) => [c.id, c]));
+
+  if (eq.saldoInicial > 0) {
+    rawEvents.push({
+      id: 'virada-saldo',
+      day: 1,
+      label: `Virada de ${formatYmLabel(referenceMonth)}`,
+      kind: 'in',
+      category: 'virada',
+      amount: eq.saldoInicial,
+      note: bundle.settings.balance_purpose || 'Faculdade, Mãe e Pai',
+    });
+  }
+
+  if (eq.salaryDay15 > 0) {
+    rawEvents.push({
+      id: 'sal-1',
+      day: bundle.settings.payday_1 || 15,
+      label: '1ª parcela salário',
+      kind: 'in',
+      category: 'salario',
+      amount: eq.salaryDay15,
+    });
+  }
+
+  if (eq.monthlyPremium > 0) {
+    rawEvents.push({
+      id: 'premio-mensal',
+      day: bundle.settings.payday_1 || 15,
+      label: 'Prêmio mensal',
+      kind: 'in',
+      category: 'premio',
+      amount: eq.monthlyPremium,
+    });
+  }
+
+  if (eq.vaAmount > 0) {
+    rawEvents.push({
+      id: 'va-beneficio',
+      day: bundle.settings.payday_1 || 15,
+      label: eq.vaPassThroughMother ? 'VA (repasse integral → Mãe)' : 'Vale Alimentação',
+      kind: eq.vaPassThroughMother ? 'info' : 'in',
+      category: 'va',
+      amount: eq.vaAmount,
+      note: eq.vaPassThroughMother ? 'Neutro no caixa livre' : 'Soma no caixa livre',
+    });
+  }
+
+  if (eq.salaryDay30 > 0) {
+    rawEvents.push({
+      id: 'sal-2',
+      day: bundle.settings.payday_2 || 30,
+      label: '2ª parcela salário',
+      kind: 'in',
+      category: 'salario',
+      amount: eq.salaryDay30,
+    });
+  }
+
+  for (const ex of bundle.extraIncomes || []) {
+    if ((ex.reference_month || ex.received_date.slice(0, 7)) !== referenceMonth || ex.amount <= 0) continue;
+    const day = parseIsoDateParts(ex.received_date).day;
+    rawEvents.push({
+      id: `ex-${ex.id}`,
+      day,
+      label: ex.name,
+      kind: 'in',
+      category: 'extra',
+      amount: round2(ex.amount),
+      note: 'Entrada só deste mês',
+    });
+  }
+
+  for (const b of bundle.fixedBills) {
+    if (!b.is_active || b.amount <= 0) continue;
+    rawEvents.push({
+      id: `fix-${b.id}`,
+      day: b.due_day,
+      label: b.name,
+      kind: 'out',
+      category: 'fixo',
+      amount: round2(b.amount),
+    });
+  }
+
+  for (const v of bundle.variableExpenses) {
+    if ((v.reference_month || v.committed_date.slice(0, 7)) !== referenceMonth || v.amount <= 0) continue;
+    rawEvents.push({
+      id: `var-${v.id}`,
+      day: parseIsoDateParts(v.committed_date).day,
+      label: v.name,
+      kind: 'out',
+      category: 'variavel',
+      amount: round2(v.amount),
+    });
+  }
+
+  for (const inv of bundle.invoices) {
+    if (inv.reference_month !== referenceMonth || inv.status === 'paga' || inv.amount <= 0) continue;
+    const card = cardById.get(inv.card_id);
+    const officialDay = inv.due_date ? parseIsoDateParts(inv.due_date).day : card?.due_day || 25;
+    const payDay = card?.planned_pay_day || officialDay;
+    rawEvents.push({
+      id: `inv-${inv.id}`,
+      day: payDay,
+      label: `Fatura ${card?.name || 'Cartão'}`,
+      kind: 'out',
+      category: 'fatura',
+      amount: round2(inv.amount),
+      note:
+        card?.planned_pay_day && card.planned_pay_day !== officialDay
+          ? `Vence d${officialDay} · pago d${card.planned_pay_day}`
+          : `Vence d${officialDay}`,
+    });
+  }
+
+  for (const d of bundle.debts) {
+    if (d.is_paid_off || d.monthly_installment <= 0 || d.paid_installments >= d.total_installments) continue;
+    rawEvents.push({
+      id: `debt-${d.id}`,
+      day: d.due_day || 30,
+      label: `${d.name} (${d.paid_installments + 1}/${d.total_installments})`,
+      kind: 'out',
+      category: 'divida',
+      amount: round2(d.monthly_installment),
+    });
+  }
+
+  // Entradas do mesmo dia caem antes das saídas do mesmo dia
+  const kindRank = (k: 'in' | 'out' | 'info') => (k === 'in' ? 0 : k === 'info' ? 1 : 2);
+  rawEvents.sort((a, b) => a.day - b.day || kindRank(a.kind) - kindRank(b.kind) || b.amount - a.amount);
+
+  let running = 0;
+  let lowestBalance = Number.POSITIVE_INFINITY;
+  let tightestDay: number | null = null;
+  const events: CashflowDayEvent[] = rawEvents.map((ev) => {
+    if (ev.kind === 'in') running = round2(running + ev.amount);
+    else if (ev.kind === 'out') running = round2(running - ev.amount);
+    if (ev.kind !== 'info' && running < lowestBalance) {
+      lowestBalance = running;
+      tightestDay = ev.day;
+    }
+    return { ...ev, runningBalance: running };
+  });
+
+  if (!Number.isFinite(lowestBalance)) lowestBalance = eq.saldoReal;
+
+  const openFinanceLiquidTotal = round2(
+    bundle.pluggyAccounts
+      .filter((a) => a.account_type !== 'CREDIT')
+      .reduce((acc, a) => acc + (Number(a.balance) || 0), 0),
+  );
+
+  const insights: MonthlyCashflowIntelligence['insights'] = [];
+
+  // 1. Alocação inteligente da Virada (R$ 736,60 -> Faculdade + Pai + Mãe)
+  if (eq.balanceAppliedThisMonth && eq.saldoInicial > 0) {
+    const faculdade = bundle.fixedBills.find((b) => b.is_active && /facul/i.test(b.name))?.amount ?? 0;
+    const aluguelMae = bundle.fixedBills.find((b) => b.is_active && /aluguel|m[aã]e/i.test(b.name))?.amount ?? 0;
+    const pai = eq.parcelaDivida;
+    const priorityCore = round2(faculdade + aluguelMae + pai);
+    const leftover = round2(eq.saldoInicial - priorityCore);
+    insights.push({
+      id: 'ins-virada',
+      tone: leftover >= 0 ? 'good' : 'warning',
+      title: `Virada isolada em ${formatYmLabel(referenceMonth)} (não vaza p/ outros meses)`,
+      detail:
+        leftover >= 0
+          ? `Os R$ ${eq.saldoInicial.toFixed(2).replace('.', ',')} cobrem Faculdade + Aluguel/Mãe + Pai (R$ ${priorityCore.toFixed(2).replace('.', ',')}) e deixam R$ ${leftover.toFixed(2).replace('.', ',')} de folga para as faturas.`
+          : `Os R$ ${eq.saldoInicial.toFixed(2).replace('.', ',')} cobrem quase tudo de Faculdade + Mãe + Pai (faltam R$ ${Math.abs(leftover).toFixed(2).replace('.', ',')}).`,
+    });
+  } else if (bundle.settings.current_balance > 0) {
+    insights.push({
+      id: 'ins-isolamento',
+      tone: 'info',
+      title: `Mês limpo: saldo de virada ficou só em ${formatYmLabel(eq.balanceAnchorMonth)}`,
+      detail: `Aqui entram apenas Salário (R$ ${(eq.salaryDay15 + eq.salaryDay30).toFixed(2).replace('.', ',')}) + Prêmio (R$ ${eq.monthlyPremium.toFixed(2).replace('.', ',')}) + extras específicos de ${formatYmLabel(referenceMonth)}.`,
+    });
+  }
+
+  // 2. PicPay d25 -> pagamento planejado d30 (risco de 5 dias de multa/juros)
+  const picpayCard = bundle.creditCards.find((c) => c.slug === 'picpay');
+  const picpayInv = picpayCard
+    ? bundle.invoices.find((i) => i.card_id === picpayCard.id && i.reference_month === referenceMonth && i.status !== 'paga')
+    : null;
+  if (picpayCard && picpayInv && picpayCard.planned_pay_day && picpayCard.planned_pay_day > picpayCard.due_day) {
+    const gapDays = picpayCard.planned_pay_day - picpayCard.due_day;
+    insights.push({
+      id: 'ins-picpay-d30',
+      tone: 'warning',
+      title: `PicPay: vence d${picpayCard.due_day}, pagamento planejado d${picpayCard.planned_pay_day} (+${gapDays}d)`,
+      detail: `Pagar ${gapDays} dias após o vencimento gera multa/juros (você já perdeu dinheiro com encargos no cartão). Vale mudar a data de vencimento no app PicPay para dia 01 ou 05.`,
+    });
+  }
+
+  // 3. Dia de maior aperto do caixa no mês
+  if (tightestDay !== null && lowestBalance < 0) {
+    insights.push({
+      id: 'ins-vale',
+      tone: 'warning',
+      title: `Maior aperto do mês acontece no dia ${String(tightestDay).padStart(2, '0')} (${lowestBalance < 0 ? '-' : ''}R$ ${Math.abs(lowestBalance).toFixed(2).replace('.', ',')})`,
+      detail: `Antes da 2ª parcela do salário (dia ${bundle.settings.payday_2 || 30}), o caixa fica descoberto. Segure gastos variáveis até o dia 30.`,
+    });
+  }
+
+  // 4. Cruzamento com Open Finance ao vivo
+  if (bundle.pluggyAccounts.length > 0 && eq.balanceAppliedThisMonth) {
+    const diff = round2(eq.saldoInicial - openFinanceLiquidTotal);
+    if (Math.abs(diff) >= 20) {
+      insights.push({
+        id: 'ins-openfinance-delta',
+        tone: 'info',
+        title: `Open Finance hoje: R$ ${openFinanceLiquidTotal.toFixed(2).replace('.', ',')} vs. Virada planejada R$ ${eq.saldoInicial.toFixed(2).replace('.', ',')}`,
+        detail:
+          diff > 0
+            ? `Faltam entrar R$ ${diff.toFixed(2).replace('.', ',')} na conta bancária para bater com sua virada planejada.`
+            : `Você já tem R$ ${Math.abs(diff).toFixed(2).replace('.', ',')} a mais no banco do que o planejado.`,
+      });
+    }
+  }
+
+  return {
+    referenceMonth,
+    events,
+    lowestBalance,
+    tightestDay,
+    openFinanceLiquidTotal,
+    insights,
   };
 }
 
@@ -565,5 +826,181 @@ export function buildUploadDiffPreview(
     needsReviewFields: extracted.needsReviewFields,
     summary: extracted.summary,
     lineItems: extracted.lineItems,
+  };
+}
+
+function splitCsvLine(line: string, delimiter: string): string[] {
+  const cols: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+function parseFlexibleDate(raw: string): string | null {
+  const s = raw.trim();
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  return null;
+}
+
+/**
+ * Parser determinístico de faturas e extratos bancários brasileiros em CSV
+ * (suporta Nubank `,`, Inter/PicPay `;`, BOM UTF-8, valores BR e US, e ignora linhas de pagamento recebido).
+ */
+export function parseBrazilianBankCsv(csvText: string, fileName: string): ExtractedFinanceDocument {
+  const cleanText = csvText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const lines = cleanText
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const lowerAll = `${fileName} ${lines.slice(0, 10).join(' ')}`.toLowerCase();
+  const matchedCardSlug = lowerAll.includes('nubank')
+    ? 'nubank'
+    : lowerAll.includes('inter')
+      ? 'inter'
+      : lowerAll.includes('picpay') || lowerAll.includes('pic pay')
+        ? 'picpay'
+        : null;
+
+  const issuerName =
+    matchedCardSlug === 'nubank'
+      ? 'Nubank'
+      : matchedCardSlug === 'inter'
+        ? 'Banco Inter'
+        : matchedCardSlug === 'picpay'
+          ? 'PicPay'
+          : fileName.replace(/\.csv$/i, '').slice(0, 60) || 'Fatura CSV';
+
+  if (lines.length < 2) {
+    return {
+      documentType: matchedCardSlug ? 'fatura_cartao' : 'gasto_variavel',
+      issuerName,
+      matchedCardSlug,
+      amount: null,
+      dueDate: null,
+      referenceMonth: null,
+      confidence: 0.3,
+      needsReviewFields: ['amount', 'dueDate'],
+      summary: 'Arquivo CSV sem linhas suficientes para leitura automática.',
+      lineItems: [],
+    };
+  }
+
+  // Detect delimiter from header/data lines
+  const sampleLine = lines.find((l) => l.includes(';') || l.includes(',')) || lines[0];
+  const semiCount = (sampleLine.match(/;/g) || []).length;
+  const commaCount = (sampleLine.match(/,/g) || []).length;
+  const delimiter = semiCount >= commaCount && semiCount > 0 ? ';' : ',';
+
+  // Find header row (banks like Inter often put metadata lines before the actual CSV table header)
+  let headerIdx = 0;
+  for (let i = 0; i < Math.min(12, lines.length); i += 1) {
+    const low = lines[i].toLowerCase();
+    if (
+      (low.includes('data') || low.includes('date')) &&
+      (low.includes('valor') || low.includes('amount') || low.includes('title') || low.includes('lançamento') || low.includes('descri'))
+    ) {
+      headerIdx = i;
+      break;
+    }
+  }
+
+  const headers = splitCsvLine(lines[headerIdx], delimiter).map((h) => h.toLowerCase());
+  const dateCol = headers.findIndex((h) => /data|date/.test(h));
+  const valCol = headers.findIndex((h) => /valor|amount|pre[çc]o|total/.test(h));
+  const descCol = headers.findIndex((h) => /title|descri|lan[çc]amento|hist[oó]rico|estabelecimento|memo/.test(h));
+
+  const parsedItems: Array<{ description: string; amount: number; date?: string }> = [];
+  const IGNORE_RE = /pagamento\s+(recebido|de\s+fatura|efetuado)|cr[eé]dito\s+de\s+fatura|estorno/i;
+  let totalCharges = 0;
+  let latestDate: string | null = null;
+  let skippedPayments = 0;
+
+  for (let i = headerIdx + 1; i < lines.length; i += 1) {
+    const cols = splitCsvLine(lines[i], delimiter);
+    if (cols.length < 2) continue;
+
+    const rawDate = dateCol >= 0 ? cols[dateCol] || '' : cols[0] || '';
+    const dateIso = parseFlexibleDate(rawDate);
+    const rawDesc =
+      descCol >= 0
+        ? cols[descCol] || ''
+        : cols.find((c, idx) => idx !== dateCol && idx !== valCol && c.length > 1) || 'Lançamento CSV';
+
+    const rawVal = valCol >= 0 ? cols[valCol] || '' : cols[cols.length - 1] || '';
+    const isExplicitNegative = rawVal.trim().startsWith('-') || rawVal.includes('-R$');
+    const numericVal = parseBrazilianMoney(rawVal);
+
+    if (numericVal === null || numericVal <= 0) continue;
+    if (IGNORE_RE.test(rawDesc)) {
+      skippedPayments += 1;
+      continue;
+    }
+    // Em CSV de fatura do Nubank, pagamentos/estornos vêm com sinal negativo enquanto compras são positivas
+    if (matchedCardSlug === 'nubank' && isExplicitNegative) {
+      skippedPayments += 1;
+      continue;
+    }
+
+    totalCharges = round2(totalCharges + numericVal);
+    if (dateIso && (!latestDate || dateIso > latestDate)) {
+      latestDate = dateIso;
+    }
+    parsedItems.push({
+      description: rawDesc.slice(0, 90),
+      amount: round2(numericVal),
+      date: dateIso || undefined,
+    });
+  }
+
+  // Detect month from filename (e.g., Nubank_2027-01-20.csv) or latest transaction date
+  const fileMonthMatch = fileName.match(/(20\d{2})[-_](\d{2})/);
+  const referenceMonth = fileMonthMatch
+    ? `${fileMonthMatch[1]}-${fileMonthMatch[2]}`
+    : latestDate
+      ? latestDate.slice(0, 7)
+      : null;
+
+  const fileDateMatch = fileName.match(/(20\d{2})[-_](\d{2})[-_](\d{2})/);
+  const dueDate = fileDateMatch ? `${fileDateMatch[1]}-${fileDateMatch[2]}-${fileDateMatch[3]}` : latestDate;
+
+  const needsReviewFields: string[] = [];
+  if (totalCharges <= 0) needsReviewFields.push('amount');
+  if (!dueDate) needsReviewFields.push('dueDate');
+
+  return {
+    documentType: matchedCardSlug || parsedItems.length >= 3 ? 'fatura_cartao' : 'gasto_variavel',
+    issuerName,
+    matchedCardSlug,
+    amount: totalCharges > 0 ? totalCharges : null,
+    dueDate,
+    referenceMonth,
+    confidence: totalCharges > 0 ? 0.92 : 0.35,
+    needsReviewFields,
+    summary:
+      totalCharges > 0
+        ? `CSV ${issuerName} lido com precisão: ${parsedItems.length} lançamento(s) somando R$ ${totalCharges.toFixed(2).replace('.', ',')}${skippedPayments > 0 ? ` (${skippedPayments} pagamento(s)/estorno(s) ignorado(s))` : ''}.`
+        : 'Não foi possível localizar coluna de valores no CSV.',
+    lineItems: parsedItems.sort((a, b) => b.amount - a.amount).slice(0, 8),
   };
 }

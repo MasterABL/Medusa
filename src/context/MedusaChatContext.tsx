@@ -54,6 +54,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
   const {
     bundle: financeBundle,
     equation: financeEquation,
+    cashflow: financeCashflow,
     selectedMonth: financeMonth,
     projection2027,
     intelligence: financeIntel,
@@ -210,16 +211,22 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
             : '';
           const totalSalary = financeBundle.settings.salary_day_15 + financeBundle.settings.salary_day_30;
 
+          const cashflowNotes = financeCashflow
+            ? financeCashflow.insights.map((i) => `${i.title}: ${i.detail}`).join(' | ')
+            : '';
+
           financeSummary = [
             `[FINANÇAS REAIS SUPABASE · mês selecionado ${financeMonth}]`,
-            `Em conta agora: R$ ${financeBundle.settings.current_balance.toFixed(2)} (${financeBundle.settings.include_current_balance_in_equation !== false ? 'incluído na equação' : 'fora da equação'}).`,
+            `Virada/Em conta: R$ ${financeBundle.settings.current_balance.toFixed(2)} (isolada somente em ${financeEquation.balanceAnchorMonth} para ${financeBundle.settings.balance_purpose || 'Faculdade, Mãe e Pai'} · neste mês entra R$ ${financeEquation.saldoInicial.toFixed(2)}).`,
             `Salário líquido mensal: R$ ${totalSalary.toFixed(2)} (dia ${financeBundle.settings.payday_1}: R$ ${financeBundle.settings.salary_day_15.toFixed(2)} + dia ${financeBundle.settings.payday_2}: R$ ${financeBundle.settings.salary_day_30.toFixed(2)}).`,
-            `Entradas extras no mês: R$ ${financeEquation.entradasExtras.toFixed(2)}.`,
+            `Prêmio mensal: R$ ${financeEquation.monthlyPremium.toFixed(2)}. Vale Alimentação: R$ ${financeEquation.vaAmount.toFixed(2)} (${financeEquation.vaPassThroughMother ? 'vai 100% para a mãe — neutro no caixa livre' : 'entra no caixa livre'}).`,
+            `Entradas extras só de ${financeMonth}: R$ ${financeEquation.entradasExtras.toFixed(2)}.`,
             `Equação ${financeMonth}: Entradas R$ ${financeEquation.entradas.toFixed(2)} - (Fixos R$ ${financeEquation.fixos.toFixed(2)} + Variáveis R$ ${financeEquation.variaveis.toFixed(2)} + Faturas do mês R$ ${financeEquation.faturas.toFixed(2)} + Parcela dívida R$ ${financeEquation.parcelaDivida.toFixed(2)}) = Saldo Real R$ ${financeEquation.saldoReal.toFixed(2)}.`,
             `Contas fixas ativas: ${activeFixedList || 'nenhuma'}.`,
-            `Faturas em aberto (todos os meses): ${openInvoicesList || 'nenhuma'}.`,
+            `Faturas em aberto (todos os meses; PicPay só consegue pagar dia 30): ${openInvoicesList || 'nenhuma'}.`,
             `Dívidas ativas: ${activeDebtsList || 'nenhuma'}.`,
             `Metas: ${goalsList || 'nenhuma'}.`,
+            cashflowNotes ? `Inteligência de Caixa d1→d30: ${cashflowNotes}.` : '',
             projection2027
               ? `Plano 2027: faturas em aberto R$ ${projection2027.totalOpenInvoices.toFixed(2)} + dívidas R$ ${projection2027.totalRemainingDebts.toFixed(2)} = total R$ ${projection2027.totalDebtLoad.toFixed(2)} (aporte configurado R$ ${projection2027.monthlyCommitment.toFixed(2)}/mês).`
               : '',
@@ -334,7 +341,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
         setLoading(false);
       }
     },
-    [activeRoute, financeBundle, financeEquation, financeIntel, financeMonth, metaAguaMl, profile, projection2027, reactToText, setContextOpen, setIslandActivity, triggerIslandNotification],
+    [activeRoute, financeBundle, financeCashflow, financeEquation, financeIntel, financeMonth, metaAguaMl, profile, projection2027, reactToText, setContextOpen, setIslandActivity, triggerIslandNotification],
   );
 
   const openChat = useCallback(

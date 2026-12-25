@@ -57,6 +57,7 @@ export function FinanceContainer() {
     selectedMonth,
     setSelectedMonth,
     equation,
+    cashflow,
     radar,
     projection2027,
     agendaSyncedCount,
@@ -76,8 +77,12 @@ export function FinanceContainer() {
   // Inline editors state
   const [editingIncome, setEditingIncome] = useState(false);
   const [balanceDraft, setBalanceDraft] = useState('');
+  const [balanceAnchorDraft, setBalanceAnchorDraft] = useState('2027-01');
   const [sal15Draft, setSal15Draft] = useState('');
   const [sal30Draft, setSal30Draft] = useState('');
+  const [premiumDraft, setPremiumDraft] = useState('150,00');
+  const [vaDraft, setVaDraft] = useState('230,00');
+  const [vaMotherDraft, setVaMotherDraft] = useState(true);
   const [payday1Draft, setPayday1Draft] = useState('15');
   const [payday2Draft, setPayday2Draft] = useState('30');
 
@@ -210,11 +215,12 @@ export function FinanceContainer() {
     );
   }
 
+  // Isolamento estrito por mês (nunca vaza bônus/variável para outro mês)
   const monthVariables = bundle.variableExpenses.filter(
-    (v) => v.reference_month === selectedMonth || v.committed_date.startsWith(selectedMonth),
+    (v) => (v.reference_month || v.committed_date.slice(0, 7)) === selectedMonth,
   );
   const monthExtras = (bundle.extraIncomes || []).filter(
-    (e) => e.reference_month === selectedMonth || e.received_date.startsWith(selectedMonth),
+    (e) => (e.reference_month || e.received_date.slice(0, 7)) === selectedMonth,
   );
   const includeInitialBalance = bundle.settings.include_current_balance_in_equation !== false;
 
@@ -257,8 +263,12 @@ export function FinanceContainer() {
 
   const openEditIncome = () => {
     setBalanceDraft(String(bundle.settings.current_balance).replace('.', ','));
+    setBalanceAnchorDraft(bundle.settings.balance_anchor_month || '2027-01');
     setSal15Draft(String(bundle.settings.salary_day_15).replace('.', ','));
     setSal30Draft(String(bundle.settings.salary_day_30).replace('.', ','));
+    setPremiumDraft(String(bundle.settings.monthly_premium_amount ?? 150).replace('.', ','));
+    setVaDraft(String(bundle.settings.va_amount ?? 230).replace('.', ','));
+    setVaMotherDraft(bundle.settings.va_pass_through_mother !== false);
     setPayday1Draft(String(bundle.settings.payday_1));
     setPayday2Draft(String(bundle.settings.payday_2));
     setEditingIncome((v) => !v);
@@ -426,6 +436,24 @@ export function FinanceContainer() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {equation.vaAmount > 0 && (
+              <div
+                title={
+                  equation.vaPassThroughMother
+                    ? 'Vale Alimentação registrado como repasse integral para sua mãe (não infla o saldo das faturas)'
+                    : 'Vale Alimentação somado nas entradas livres'
+                }
+                className="px-3 py-1.5 rounded-xl bg-surface-secondary/70 border border-border/60 text-left"
+              >
+                <div className="text-[9.5px] font-mono text-text-muted uppercase">
+                  VA {equation.vaPassThroughMother ? '→ Mãe (repasse)' : '· livre'}
+                </div>
+                <div className="text-[13px] font-bold font-mono text-text-primary">
+                  {formatBrl(equation.vaAmount)}
+                </div>
+              </div>
+            )}
+
             <motion.button
               type="button"
               whileTap={tapScale}
@@ -434,17 +462,21 @@ export function FinanceContainer() {
                   include_current_balance_in_equation: !includeInitialBalance,
                 })
               }
-              title="Alternar se o saldo inicial em conta entra na soma da Equação Viva"
+              title={`Saldo de virada isolado apenas em ${formatYmLabel(equation.balanceAnchorMonth)} (não entra nos outros meses)`}
               className={`px-3 py-1.5 rounded-xl border text-left transition-colors ${
-                includeInitialBalance
+                equation.balanceAppliedThisMonth
                   ? 'bg-emerald-500/10 border-emerald-500/40'
                   : 'bg-surface-secondary/70 border-border/60 opacity-75'
               }`}
             >
               <div className="text-[9.5px] font-mono text-text-muted uppercase flex items-center gap-1">
-                <span>Em conta agora</span>
-                <span className={includeInitialBalance ? 'text-emerald-500' : 'text-text-muted'}>
-                  {includeInitialBalance ? '· na soma ✓' : '· fora'}
+                <span>Virada {formatYmLabel(equation.balanceAnchorMonth)}</span>
+                <span className={equation.balanceAppliedThisMonth ? 'text-emerald-500' : 'text-text-muted'}>
+                  {equation.balanceAppliedThisMonth
+                    ? '· ativa aqui ✓'
+                    : includeInitialBalance
+                      ? '· só lá'
+                      : '· fora'}
                 </span>
               </div>
               <div className="text-[14px] font-bold font-mono text-text-primary">
@@ -458,7 +490,7 @@ export function FinanceContainer() {
               onClick={openEditIncome}
               className="px-3.5 py-2 rounded-xl bg-surface border border-border/70 hover:border-medusa-primary text-[12px] font-semibold text-text-primary shadow-subtle"
             >
-              {editingIncome ? 'Fechar edição' : 'Editar renda'}
+              {editingIncome ? 'Fechar edição' : 'Editar renda & benefícios'}
             </motion.button>
           </div>
         </div>
@@ -478,8 +510,9 @@ export function FinanceContainer() {
               <AnimatedMoney value={equation.entradas} />
             </div>
             <div className="text-[10px] text-text-muted truncate">
-              {includeInitialBalance ? `Ini ${formatBrl(equation.saldoInicial)} + ` : ''}
+              {equation.balanceAppliedThisMonth ? `Virada ${formatBrl(equation.saldoInicial)} + ` : ''}
               Sal {formatBrl(equation.salaryDay15 + equation.salaryDay30)}
+              {equation.monthlyPremium > 0 ? ` + Prêm ${formatBrl(equation.monthlyPremium)}` : ''}
               {equation.entradasExtras > 0 ? ` + Ext ${formatBrl(equation.entradasExtras)}` : ''}
             </div>
           </motion.button>
@@ -563,8 +596,12 @@ export function FinanceContainer() {
                 e.preventDefault();
                 const ok = await updateSettings({
                   current_balance: parseInputNum(balanceDraft),
+                  balance_anchor_month: balanceAnchorDraft,
                   salary_day_15: parseInputNum(sal15Draft),
                   salary_day_30: parseInputNum(sal30Draft),
+                  monthly_premium_amount: parseInputNum(premiumDraft),
+                  va_amount: parseInputNum(vaDraft),
+                  va_pass_through_mother: vaMotherDraft,
                   payday_1: Number(payday1Draft) || 15,
                   payday_2: Number(payday2Draft) || 30,
                 });
@@ -572,9 +609,9 @@ export function FinanceContainer() {
               }}
               className="overflow-hidden pt-2 border-t border-border/60"
             >
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                  <span>Em conta agora (R$)</span>
+                  <span>Virada / Em conta (R$)</span>
                   <input
                     type="text"
                     value={balanceDraft}
@@ -583,7 +620,16 @@ export function FinanceContainer() {
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                  <span>1ª parcela salário (R$)</span>
+                  <span>Mês exclusivo da virada</span>
+                  <input
+                    type="month"
+                    value={balanceAnchorDraft}
+                    onChange={(e) => setBalanceAnchorDraft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+                  <span>1ª parcela salário d{payday1Draft} (R$)</span>
                   <input
                     type="text"
                     value={sal15Draft}
@@ -592,18 +638,7 @@ export function FinanceContainer() {
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                  <span>Dia 1º pagto</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={31}
-                    value={payday1Draft}
-                    onChange={(e) => setPayday1Draft(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                  <span>2ª parcela salário (R$)</span>
+                  <span>2ª parcela salário d{payday2Draft} (R$)</span>
                   <input
                     type="text"
                     value={sal30Draft}
@@ -612,15 +647,31 @@ export function FinanceContainer() {
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                  <span>Dia 2º pagto</span>
+                  <span>Prêmio mensal (R$)</span>
                   <input
-                    type="number"
-                    min={1}
-                    max={31}
-                    value={payday2Draft}
-                    onChange={(e) => setPayday2Draft(e.target.value)}
+                    type="text"
+                    value={premiumDraft}
+                    onChange={(e) => setPremiumDraft(e.target.value)}
                     className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
                   />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+                  <span>Vale Alimentação (R$)</span>
+                  <input
+                    type="text"
+                    value={vaDraft}
+                    onChange={(e) => setVaDraft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                  />
+                </label>
+                <label className="col-span-2 flex items-center gap-2 pt-4 text-[11.5px] text-text-secondary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={vaMotherDraft}
+                    onChange={(e) => setVaMotherDraft(e.target.checked)}
+                    className="rounded border-border text-medusa-primary"
+                  />
+                  <span>VA vai 100% para minha mãe (neutro no caixa das faturas)</span>
                 </label>
               </div>
               <div className="flex items-center justify-between gap-2 pt-3 flex-wrap">
@@ -716,6 +767,98 @@ export function FinanceContainer() {
             transition={transition}
             className="flex flex-col gap-5"
           >
+            {/* INTELIGÊNCIA INTEGRADA DO MÊS (CRUZA TODOS OS BLOCOS: D01 -> D30) */}
+            {cashflow && (
+              <section
+                id="financas-inteligencia-fluxo"
+                aria-label="Inteligência do mês e fluxo de caixa dia a dia"
+                className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px] text-medusa-primary">timeline</span>
+                      Inteligência do Fluxo · {formatYmLabel(selectedMonth)} (dia 01 → dia 30)
+                    </h2>
+                    <p className="text-[11.5px] text-text-muted">
+                      Cruza virada isolada, salários d15/d30, prêmio, VA, fixos, variáveis, faturas (PicPay d30) e saldo real do Open Finance.
+                    </p>
+                  </div>
+                  {cashflow.tightestDay !== null && (
+                    <span
+                      className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full border ${
+                        cashflow.lowestBalance < 0
+                          ? 'bg-rose-500/10 border-rose-500/35 text-rose-500'
+                          : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-500'
+                      }`}
+                    >
+                      Ponto crítico: dia {String(cashflow.tightestDay).padStart(2, '0')} ({formatBrl(cashflow.lowestBalance, true)})
+                    </span>
+                  )}
+                </div>
+
+                {cashflow.insights.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {cashflow.insights.map((ins) => (
+                      <div
+                        key={ins.id}
+                        className={`p-3 rounded-xl border text-[12px] space-y-0.5 ${
+                          ins.tone === 'warning'
+                            ? 'bg-amber-500/[0.07] border-amber-500/35'
+                            : ins.tone === 'good'
+                              ? 'bg-emerald-500/[0.07] border-emerald-500/35'
+                              : 'bg-surface-secondary/50 border-border/60'
+                        }`}
+                      >
+                        <div className="font-semibold text-text-primary">{ins.title}</div>
+                        <p className="text-[11.5px] text-text-secondary leading-snug">{ins.detail}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                  {cashflow.events.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-secondary/40 border border-border/50 text-[12px]"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-9 text-center py-0.5 rounded-lg bg-surface border border-border/60 font-mono text-[10.5px] text-text-muted shrink-0">
+                          d{String(ev.day).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-text-primary">{ev.label}</div>
+                          {ev.note && <div className="text-[10.5px] text-text-muted truncate">{ev.note}</div>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0 font-mono">
+                        <span
+                          className={`font-semibold ${
+                            ev.kind === 'in'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : ev.kind === 'info'
+                                ? 'text-text-muted'
+                                : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {ev.kind === 'in' ? '+' : ev.kind === 'out' ? '−' : ''}
+                          {formatBrl(ev.amount)}
+                        </span>
+                        <span
+                          className={`text-[11px] min-w-[76px] text-right ${
+                            ev.runningBalance < 0 ? 'text-rose-500 font-semibold' : 'text-text-muted'
+                          }`}
+                        >
+                          {formatBrl(ev.runningBalance, true)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* RADAR DE VENCIMENTOS (15 DIAS · SINCRONIZADO COM A AGENDA) */}
             <section
               id="financas-radar"
