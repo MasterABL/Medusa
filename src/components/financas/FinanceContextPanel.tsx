@@ -6,7 +6,7 @@ import { formatYmLabel } from '@/lib/finance/engine';
 import { AnimatedMoney, formatBrl } from './AnimatedMoney';
 
 export function FinanceContextPanel() {
-  const { bundle, loading, equation, radar, projection2027, selectedMonth } = useFinance();
+  const { bundle, loading, equation, radar, projection2027, selectedMonth, agendaSyncedCount, intelligence } = useFinance();
 
   if (loading || !bundle || !equation) {
     return (
@@ -38,6 +38,21 @@ export function FinanceContextPanel() {
         <div className="text-[11px] text-text-muted">
           Em conta: <strong className="font-mono text-text-primary">{formatBrl(bundle.settings.current_balance)}</strong> · Entradas {formatBrl(equation.entradas)}
         </div>
+        {equation.entradasExtras > 0 && (
+          <div className="text-[10.5px] font-mono text-emerald-600 dark:text-emerald-400">
+            + Extras no mês: {formatBrl(equation.entradasExtras)}
+          </div>
+        )}
+        {agendaSyncedCount > 0 && (
+          <div className="text-[10.5px] font-mono text-medusa-primary">
+            ✓ {agendaSyncedCount} vencimento(s) sincronizados na Agenda
+          </div>
+        )}
+        {intelligence && intelligence.interestAndFeesTotal >= 15 && (
+          <div className="text-[10.5px] font-mono text-rose-500">
+            ⚠ Juros/multas detectados: {formatBrl(intelligence.interestAndFeesTotal)}
+          </div>
+        )}
       </div>
 
       <div className="space-y-1.5 pb-3 border-b border-border/60 text-[12px]">

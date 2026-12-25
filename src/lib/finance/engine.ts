@@ -60,9 +60,16 @@ export function formatYmLabel(ym: string): string {
  * Metas (óculos / reserva) e Plano 2027 ficam FORA da subtração.
  */
 export function computeRealEquation(bundle: FinanceBundle, referenceMonth: string): RealEquationResult {
+  const includeInitial = bundle.settings.include_current_balance_in_equation !== false;
+  const saldoInicial = includeInitial ? round2(bundle.settings.current_balance) : 0;
   const salaryDay15 = round2(bundle.settings.salary_day_15);
   const salaryDay30 = round2(bundle.settings.salary_day_30);
-  const entradas = round2(salaryDay15 + salaryDay30);
+  const entradasExtras = round2(
+    (bundle.extraIncomes || [])
+      .filter((e) => e.reference_month === referenceMonth || e.received_date.startsWith(referenceMonth))
+      .reduce((acc, e) => acc + (Number(e.amount) || 0), 0),
+  );
+  const entradas = round2(saldoInicial + salaryDay15 + salaryDay30 + entradasExtras);
 
   const fixos = round2(
     bundle.fixedBills
@@ -97,6 +104,8 @@ export function computeRealEquation(bundle: FinanceBundle, referenceMonth: strin
 
   return {
     referenceMonth,
+    saldoInicial,
+    entradasExtras,
     entradas,
     salaryDay15,
     salaryDay30,

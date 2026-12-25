@@ -293,8 +293,9 @@ export function FinanceRealDecisionsPanel() {
 
           <div className="flex items-center gap-2 flex-wrap">
             {connections.length > 0 && (
-              <button
+              <motion.button
                 type="button"
+                whileTap={reduced ? undefined : { scale: 0.96 }}
                 disabled={syncingAll}
                 onClick={() => void handleSyncItem(undefined, false)}
                 className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-semibold text-text-primary disabled:opacity-50 flex items-center gap-1.5"
@@ -303,32 +304,35 @@ export function FinanceRealDecisionsPanel() {
                   sync
                 </span>
                 {syncingAll ? 'Atualizando...' : 'Atualizar'}
-              </button>
+              </motion.button>
             )}
-            <button
+            <motion.button
               type="button"
+              whileTap={reduced ? undefined : { scale: 0.96 }}
               onClick={() => setShowLinkById((v) => !v)}
               className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-medium text-text-secondary hover:text-text-primary"
             >
               {showLinkById ? 'Fechar link' : 'Vincular link Passport'}
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={reduced ? undefined : { scale: 0.96 }}
               disabled={pluggyLoading}
               onClick={() => void handleOpenConnect({ includeSandbox: true })}
               className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-50"
             >
               Testar Sandbox
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={reduced ? undefined : { scale: 0.96 }}
               disabled={pluggyLoading}
               onClick={() => void handleOpenConnect({ includeSandbox: false })}
               className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60 flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[15px]">add_link</span>
               {pluggyLoading ? 'Gerando token...' : 'Conectar Banco'}
-            </button>
+            </motion.button>
           </div>
         </div>
 
@@ -519,11 +523,23 @@ export function FinanceRealDecisionsPanel() {
                       className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] text-text-primary"
                     >
                       <option value="">Todas as contas sincronizadas</option>
-                      {accounts.map((a) => (
-                        <option key={a.account_id} value={a.account_id}>
-                          {a.name} ({formatBrl(a.balance)})
-                        </option>
-                      ))}
+                      {connections.map((conn) => {
+                        const grouped = accounts.filter(
+                          (a) =>
+                            a.item_id === conn.item_id &&
+                            !(a.subtype === 'SAVINGS_ACCOUNT' && Number(a.balance) === 0),
+                        );
+                        if (grouped.length === 0) return null;
+                        return (
+                          <optgroup key={conn.item_id} label={conn.connector_name}>
+                            {grouped.map((a) => (
+                              <option key={a.account_id} value={a.account_id}>
+                                {a.account_type === 'CREDIT' ? 'Cartão' : 'Conta'} · {a.name} ({formatBrl(a.balance)})
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      })}
                     </select>
                   </div>
                 )}

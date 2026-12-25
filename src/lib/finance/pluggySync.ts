@@ -3,13 +3,14 @@
 
 import {
   getPluggyAccounts,
+  getPluggyCreditCardBills,
   getPluggyItem,
   getPluggyTransactionsCursor,
   PLUGGY_CLIENT_USER_ID,
   triggerPluggyItemRefresh,
 } from './pluggyClient';
 import { FINANCE_OWNER_KEY, sbRest } from './supabaseRest';
-import type { FinancePluggyConnection } from './types';
+import type { FinanceCreditCard, FinanceInvoice, FinancePluggyConnection } from './types';
 
 export async function verifyOwnedPluggyItem(itemId: string): Promise<boolean> {
   const rows = await sbRest<Array<{ item_id: string }>>(
@@ -107,6 +108,93 @@ export async function syncPluggyItemToSupabase(
         updated_at: nowIso,
       })),
     });
+
+    // Sync official credit card bills (dueDate, billClosingDate, totalAmount) into finance_credit_cards & finance_invoices
+    const creditAccs = accounts.filter((a) => a.type === 'CREDIT');
+    if (creditAccs.length > 0) {
+      const connLow = String(item.connector?.name || '').toLowerCase();
+      const matchedSlug = connLow.includes('inter')
+        ? 'inter'
+        : connLow.includes('nubank') || connLow.includes('nu ')
+          ? 'nubank'
+          : connLow.includes('picpay')
+            ? 'picpay'
+            : null;
+
+      if (matchedSlug) {
+        try {
+          const cards = await sbRest<FinanceCreditCard[]>(
+            `finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&slug=eq.${matchedSlug}&limit=1`,
+          );
+          const card = cards?.[0];
+          const primaryCredit = creditAccs[0];
+          if (card && primaryCredit) {
+            const closeDay = primaryCredit.creditData?.balanceCloseDate
+              ? Number(String(primaryCredit.creditData.balanceCloseDate).slice(8, 10)) || card.closing_day
+              : card.closing_day;
+            const dueDay = primaryCredit.creditData?.balanceDueDate
+              ? Number(String(primaryCredit.creditData.balanceDueDate).slice(8, 10)) || card.due_day
+              : card.due_day;
+            const realLimit = Number(primaryCredit.creditData?.creditLimit) || card.credit_limit;
+
+            await sbRest(`finance_credit_cards?id=eq.${card.id}&owner_key=eq.${FINANCE_OWNER_KEY}`, {
+              method: 'PATCH',
+              prefer: 'return=minimal',
+              body: {
+                closing_day: Math.max(1, Math.min(31, closeDay)),
+                due_day: Math.max(1, Math.min(31, dueDay)),
+                credit_limit: realLimit,
+                updated_at: nowIso,
+              },
+            });
+
+            const bills = await getPluggyCreditCardBills(primaryCredit.id);
+            if (bills.length > 0) {
+              const existingInvs = await sbRest<Array<FinanceInvoice & { is_manual_override?: boolean }>>(
+                `finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&card_id=eq.${card.id}`,
+              );
+              const existingByYm = new Map((existingInvs || []).map((inv) => [inv.reference_month, inv]));
+
+              for (const bill of bills.slice(0, 6)) {
+                const dueDate = String(bill.dueDate || '').slice(0, 10);
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) continue;
+                const refMonth = dueDate.slice(0, 7);
+                const existing = existingByYm.get(refMonth);
+                // Respect manual user overrides
+                if (existing?.is_manual_override) continue;
+
+                const closingDate = bill.billClosingDate ? String(bill.billClosingDate).slice(0, 10) : null;
+                const totalPaid = Array.isArray(bill.payments)
+                  ? bill.payments.reduce((s, p) => s + (Number(p?.amount) || 0), 0)
+                  : 0;
+                const billAmt = Math.max(0, Number(bill.totalAmount) || 0);
+                const isPaid = billAmt > 0 && totalPaid >= billAmt * 0.98;
+                const isClosed = closingDate ? closingDate <= nowIso.slice(0, 10) : false;
+                const status = isPaid ? 'paga' : isClosed ? 'fechada' : 'aberta';
+
+                await sbRest('finance_invoices?on_conflict=card_id,reference_month', {
+                  method: 'POST',
+                  prefer: 'resolution=merge-duplicates,return=minimal',
+                  body: {
+                    owner_key: FINANCE_OWNER_KEY,
+                    card_id: card.id,
+                    reference_month: refMonth,
+                    amount: billAmt,
+                    closing_date: closingDate,
+                    due_date: dueDate,
+                    status,
+                    pluggy_bill_id: bill.id,
+                    updated_at: nowIso,
+                  },
+                });
+              }
+            }
+          }
+        } catch {
+          // Non-blocking: bills product may not be enabled for every connector
+        }
+      }
+    }
 
     // Fetch latest cursor-paginated transactions (last 60 days) via GET /v2/transactions
     const sixtyDaysAgo = new Date(Date.now() - 60 * 86400 * 1000).toISOString().slice(0, 10);

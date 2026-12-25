@@ -14,6 +14,7 @@ import {
   getPluggyTransactionsCursor,
   resetPluggyKeyCacheForTests,
 } from '../pluggyClient';
+import { buildSpendingIntelligence } from '../categorizer';
 import type { FinanceBundle } from '../types';
 
 function makeSampleBundle(): FinanceBundle {
@@ -21,6 +22,7 @@ function makeSampleBundle(): FinanceBundle {
     settings: {
       owner_key: 'abimael',
       current_balance: 282.76,
+      include_current_balance_in_equation: true,
       salary_day_15: 759,
       salary_day_30: 759,
       payday_1: 15,
@@ -32,6 +34,7 @@ function makeSampleBundle(): FinanceBundle {
       tim_notes: '',
       clt_confirmed: false,
     },
+    extraIncomes: [],
     fixedBills: [
       { id: 'f1', name: 'Faculdade', amount: 270, due_day: 10, category: 'essencial', is_active: true, notes: '' },
       { id: 'f2', name: 'Internet', amount: 70, due_day: 15, category: 'essencial', is_active: true, notes: '' },
@@ -92,25 +95,106 @@ function makeSampleBundle(): FinanceBundle {
 }
 
 describe('Finance OS — P0 Equação Viva, Radar, Ciclo e Plano 2027', () => {
-  it('calcula a equação exata excluindo fixos inativos, faturas pagas e metas/plano', () => {
+  it('calcula a equação exata com saldo inicial + extras, excluindo fixos inativos, faturas pagas e metas/plano', () => {
     const bundle = makeSampleBundle();
+    bundle.extraIncomes = [
+      { id: 'ex1', name: 'Freela', amount: 200, received_date: '2027-01-20', reference_month: '2027-01', category: 'extra', notes: '' },
+    ];
     const eq = computeRealEquation(bundle, '2027-01');
 
-    expect(eq.entradas).toBe(1518);
+    // 282.76 (em conta) + 1518 (salário) + 200 (extra) = 2000.76
+    expect(eq.saldoInicial).toBe(282.76);
+    expect(eq.entradasExtras).toBe(200);
+    expect(eq.entradas).toBe(2000.76);
     expect(eq.fixos).toBe(490); // 270 + 70 + 150 (Smart Fit inativa ignorada)
     expect(eq.variaveis).toBe(45);
     expect(eq.faturas).toBe(1298.66); // 750.80 + 547.86
     expect(eq.parcelaDivida).toBe(146);
     expect(eq.totalSaidas).toBe(1979.66);
-    expect(eq.saldoReal).toBe(-461.66);
-    expect(eq.isNegative).toBe(true);
+    expect(eq.saldoReal).toBe(21.1);
+    expect(eq.isNegative).toBe(false);
+
+    // Desligando saldo inicial da equação -> 1518 + 200 - 1979.66 = -261.66
+    bundle.settings.include_current_balance_in_equation = false;
+    const eqWithoutInitial = computeRealEquation(bundle, '2027-01');
+    expect(eqWithoutInitial.saldoInicial).toBe(0);
+    expect(eqWithoutInitial.saldoReal).toBe(-261.66);
+    expect(eqWithoutInitial.isNegative).toBe(true);
 
     // Marcar fatura Inter como paga reduz imediatamente a saída e atualiza o saldo real
     bundle.invoices[0].status = 'paga';
     const eqAfterPay = computeRealEquation(bundle, '2027-01');
     expect(eqAfterPay.faturas).toBe(547.86);
-    expect(eqAfterPay.saldoReal).toBe(289.14);
+    expect(eqAfterPay.saldoReal).toBe(489.14);
     expect(eqAfterPay.isNegative).toBe(false);
+  });
+
+  it('categoriza automaticamente gastos do Open Finance excluindo transferências internas e detectando juros', () => {
+    const bundle = makeSampleBundle();
+    bundle.pluggyTransactions = [
+      {
+        transaction_id: 't1',
+        account_id: 'a1',
+        item_id: 'i1',
+        description: 'Transferência enviada - Abimael Balbino',
+        amount: 500,
+        currency_code: 'BRL',
+        tx_date: '2026-12-20',
+        category: 'Transfer',
+        tx_type: 'DEBIT',
+      },
+      {
+        transaction_id: 't2',
+        account_id: 'a1',
+        item_id: 'i1',
+        description: 'Interests charged',
+        amount: 77.47,
+        currency_code: 'BRL',
+        tx_date: '2026-12-18',
+        category: 'Interests charged',
+        tx_type: 'DEBIT',
+      },
+      {
+        transaction_id: 't3',
+        account_id: 'a1',
+        item_id: 'i1',
+        description: 'Ifd*Lanchonete',
+        amount: 52.5,
+        currency_code: 'BRL',
+        tx_date: '2026-12-19',
+        category: 'Eating out',
+        tx_type: 'DEBIT',
+      },
+      {
+        transaction_id: 't4',
+        account_id: 'a1',
+        item_id: 'i1',
+        description: 'Amazon Prime 12/12',
+        amount: 13.9,
+        currency_code: 'BRL',
+        tx_date: '2026-12-12',
+        category: 'Digital services',
+        tx_type: 'DEBIT',
+      },
+      {
+        transaction_id: 't5',
+        account_id: 'a1',
+        item_id: 'i1',
+        description: 'Amazon Prime 11/12',
+        amount: 13.9,
+        currency_code: 'BRL',
+        tx_date: '2026-11-12',
+        category: 'Digital services',
+        tx_type: 'DEBIT',
+      },
+    ];
+    const intel = buildSpendingIntelligence(bundle);
+
+    expect(intel.excludedInternalCount).toBe(1);
+    expect(intel.interestAndFeesTotal).toBe(77.47);
+    expect(intel.subscriptions.length).toBeGreaterThanOrEqual(1);
+    expect(intel.advices.some((a) => a.id.includes('juros'))).toBe(true);
+    expect(intel.categories.some((c) => c.id === 'alimentacao')).toBe(true);
   });
 
   it('monta o radar dos próximos 15 dias marcando isUrgent somente para <= 5 dias', () => {

@@ -86,6 +86,35 @@ export async function POST(req: NextRequest) {
 
   try {
     switch (entity) {
+      case 'extra_income': {
+        const name = safeStr(data.name, 120);
+        const amount = safeMoney(data.amount, -1);
+        if (!name || amount < 0) {
+          return NextResponse.json({ ok: false, error: 'Nome e valor válido obrigatórios.' }, { status: 400, headers: NO_STORE });
+        }
+        const receivedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.received_date || ''))
+          ? String(data.received_date)
+          : new Date().toISOString().slice(0, 10);
+        const refMonth = /^\d{4}-\d{2}$/.test(String(data.reference_month || ''))
+          ? String(data.reference_month)
+          : receivedDate.slice(0, 7);
+
+        await sbRest('finance_extra_incomes', {
+          method: 'POST',
+          prefer: 'return=minimal',
+          body: {
+            owner_key: FINANCE_OWNER_KEY,
+            name,
+            amount,
+            received_date: receivedDate,
+            reference_month: refMonth,
+            category: safeStr(data.category || 'extra', 32) || 'extra',
+            notes: safeStr(data.notes, 240),
+          },
+        });
+        break;
+      }
+
       case 'fixed': {
         const name = safeStr(data.name, 100);
         if (!name) return NextResponse.json({ ok: false, error: 'Nome obrigatório.' }, { status: 400, headers: NO_STORE });
@@ -182,6 +211,7 @@ export async function POST(req: NextRequest) {
             due_date: /^\d{4}-\d{2}-\d{2}$/.test(String(data.due_date || '')) ? String(data.due_date) : null,
             status,
             paid_at: status === 'paga' ? new Date().toISOString() : null,
+            is_manual_override: true,
             notes: safeStr(data.notes, 240),
             updated_at: new Date().toISOString(),
           },
@@ -284,6 +314,9 @@ export async function PATCH(req: NextRequest) {
       if (data.salary_day_30 !== undefined) patch.salary_day_30 = safeMoney(data.salary_day_30, 0);
       if (data.payday_1 !== undefined) patch.payday_1 = safeDay(data.payday_1, 15);
       if (data.payday_2 !== undefined) patch.payday_2 = safeDay(data.payday_2, 30);
+      if (typeof data.include_current_balance_in_equation === 'boolean') {
+        patch.include_current_balance_in_equation = data.include_current_balance_in_equation;
+      }
       if (data.plan_2027_monthly_commitment !== undefined) {
         patch.plan_2027_monthly_commitment = safeMoney(data.plan_2027_monthly_commitment, 0);
       }
@@ -306,7 +339,17 @@ export async function PATCH(req: NextRequest) {
       }
       const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
 
-      if (entity === 'fixed') {
+      if (entity === 'extra_income') {
+        if (data.name !== undefined) patch.name = safeStr(data.name, 120);
+        if (data.amount !== undefined) patch.amount = safeMoney(data.amount, 0);
+        if (typeof data.received_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.received_date)) {
+          patch.received_date = data.received_date;
+          patch.reference_month = data.received_date.slice(0, 7);
+        }
+        if (data.category !== undefined) patch.category = safeStr(data.category, 32);
+        if (data.notes !== undefined) patch.notes = safeStr(data.notes, 240);
+        await sbRest(`finance_extra_incomes?id=eq.${id}&${qOwner}`, { method: 'PATCH', prefer: 'return=minimal', body: patch });
+      } else if (entity === 'fixed') {
         if (data.name !== undefined) patch.name = safeStr(data.name, 100);
         if (data.amount !== undefined) patch.amount = safeMoney(data.amount, 0);
         if (data.due_day !== undefined) patch.due_day = safeDay(data.due_day, 10);
@@ -418,6 +461,7 @@ export async function DELETE(req: NextRequest) {
   const qOwner = `owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}`;
 
   const tableMap: Record<string, string> = {
+    extra_income: 'finance_extra_incomes',
     fixed: 'finance_fixed_bills',
     variable: 'finance_variable_expenses',
     card: 'finance_credit_cards',

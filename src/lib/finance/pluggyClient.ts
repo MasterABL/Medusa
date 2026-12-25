@@ -173,7 +173,30 @@ export interface PluggyAccountRaw {
   creditData?: {
     creditLimit?: number;
     availableCreditLimit?: number;
+    balanceCloseDate?: string | null;
+    balanceDueDate?: string | null;
   } | null;
+}
+
+export interface PluggyBillRaw {
+  id: string;
+  dueDate: string;
+  billClosingDate?: string | null;
+  totalAmount: number;
+  totalAmountCurrencyCode?: string;
+  minimumPaymentAmount?: number | null;
+  payments?: Array<{ amount?: number; paymentDate?: string; valueType?: string }>;
+}
+
+export async function getPluggyCreditCardBills(accountId: string): Promise<PluggyBillRaw[]> {
+  try {
+    const data = await pluggyFetch<{ results?: PluggyBillRaw[] }>(
+      `/bills?accountId=${encodeURIComponent(accountId)}`,
+    );
+    return Array.isArray(data?.results) ? data.results : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function getPluggyAccounts(itemId: string): Promise<PluggyAccountRaw[]> {

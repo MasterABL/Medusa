@@ -14,12 +14,26 @@ export interface FinanceSettings {
   salary_day_30: number;
   payday_1: number;
   payday_2: number;
+  include_current_balance_in_equation?: boolean;
   plan_2027_monthly_commitment: number;
   plan_2027_start_month: string; // YYYY-MM
   smartfit_status: string;
   tim_status: string;
   tim_notes: string;
   clt_confirmed: boolean;
+  updated_at?: string;
+}
+
+export interface FinanceExtraIncome {
+  id: string;
+  owner_key?: string;
+  name: string;
+  amount: number;
+  received_date: string; // YYYY-MM-DD
+  reference_month: string; // YYYY-MM
+  category: string;
+  notes: string;
+  created_at?: string;
   updated_at?: string;
 }
 
@@ -142,6 +156,7 @@ export interface FinancePluggyTransaction {
 
 export interface FinanceBundle {
   settings: FinanceSettings;
+  extraIncomes?: FinanceExtraIncome[];
   fixedBills: FinanceFixedBill[];
   variableExpenses: FinanceVariableExpense[];
   creditCards: FinanceCreditCard[];
@@ -155,6 +170,8 @@ export interface FinanceBundle {
 
 export interface RealEquationResult {
   referenceMonth: string;
+  saldoInicial: number;
+  entradasExtras: number;
   entradas: number;
   salaryDay15: number;
   salaryDay30: number;

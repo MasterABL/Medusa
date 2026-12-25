@@ -5,6 +5,7 @@ import type {
   FinanceBundle,
   FinanceCreditCard,
   FinanceDebt,
+  FinanceExtraIncome,
   FinanceFixedBill,
   FinanceGoal,
   FinanceInvoice,
@@ -98,6 +99,7 @@ export async function loadFinanceBundle(): Promise<FinanceBundle> {
 
   const [
     settingsRows,
+    extraIncomeRows,
     fixedRows,
     varRows,
     cardRows,
@@ -109,6 +111,7 @@ export async function loadFinanceBundle(): Promise<FinanceBundle> {
     txRows,
   ] = await Promise.all([
     sbRest<FinanceSettings[]>(`finance_settings?${qOwner}&limit=1`),
+    sbRest<FinanceExtraIncome[]>(`finance_extra_incomes?${qOwner}&order=received_date.desc&limit=100`).catch(() => []),
     sbRest<FinanceFixedBill[]>(`finance_fixed_bills?${qOwner}&order=due_day.asc,name.asc`),
     sbRest<FinanceVariableExpense[]>(`finance_variable_expenses?${qOwner}&order=committed_date.desc,created_at.desc&limit=200`),
     sbRest<FinanceCreditCard[]>(`finance_credit_cards?${qOwner}&order=name.asc`),
@@ -117,7 +120,7 @@ export async function loadFinanceBundle(): Promise<FinanceBundle> {
     sbRest<FinanceGoal[]>(`finance_goals?${qOwner}&order=created_at.asc`),
     sbRest<FinancePluggyConnection[]>(`finance_pluggy_connections?${qOwner}&order=created_at.desc`),
     sbRest<FinancePluggyAccount[]>(`finance_pluggy_accounts?${qOwner}&order=name.asc`),
-    sbRest<FinancePluggyTransaction[]>(`finance_pluggy_transactions?${qOwner}&order=tx_date.desc&limit=40`),
+    sbRest<FinancePluggyTransaction[]>(`finance_pluggy_transactions?${qOwner}&order=tx_date.desc&limit=120`),
   ]);
 
   let settings = settingsRows[0];
@@ -138,8 +141,10 @@ export async function loadFinanceBundle(): Promise<FinanceBundle> {
       salary_day_30: num(settings.salary_day_30),
       payday_1: num(settings.payday_1, 15),
       payday_2: num(settings.payday_2, 30),
+      include_current_balance_in_equation: settings.include_current_balance_in_equation !== false,
       plan_2027_monthly_commitment: num(settings.plan_2027_monthly_commitment, 400),
     },
+    extraIncomes: (extraIncomeRows || []).map((r) => ({ ...r, amount: num(r.amount) })),
     fixedBills: (fixedRows || []).map((r) => ({ ...r, amount: num(r.amount), due_day: num(r.due_day, 10) })),
     variableExpenses: (varRows || []).map((r) => ({ ...r, amount: num(r.amount) })),
     creditCards: (cardRows || []).map((r) => ({
