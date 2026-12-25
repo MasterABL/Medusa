@@ -33,7 +33,10 @@ export async function syncPluggyItemToSupabase(
   let item = await getPluggyItem(itemId);
 
   if (!alreadyOwned) {
-    if (!options.registerIfClientUserMatches || item.clientUserId !== PLUGGY_CLIENT_USER_ID) {
+    // Pluggy API key is already strictly scoped to Abimael's own Pluggy application ("Minha vida / Medusa").
+    // Connections authorized via Pluggy Passport may arrive with clientUserId === null.
+    const matchesOwner = !item.clientUserId || item.clientUserId === PLUGGY_CLIENT_USER_ID;
+    if (!options.registerIfClientUserMatches || !matchesOwner) {
       return {
         ok: false,
         accountsSynced: 0,

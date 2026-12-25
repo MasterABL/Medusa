@@ -92,6 +92,9 @@ export function FinanceRealDecisionsPanel() {
   const [syncingAll, setSyncingAll] = useState(false);
   const [pluggyConnectUrl, setPluggyConnectUrl] = useState<string | null>(null);
   const [pluggyFeedback, setPluggyFeedback] = useState<string | null>(null);
+  const [showLinkById, setShowLinkById] = useState(false);
+  const [manualItemInput, setManualItemInput] = useState('');
+  const [autoSyncedInitial, setAutoSyncedInitial] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [liveTxs, setLiveTxs] = useState<FinancePluggyTransaction[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -215,6 +218,28 @@ export function FinanceRealDecisionsPanel() {
     }
   };
 
+  // Auto-sync once when connections exist in Supabase without an initial sync yet
+  useEffect(() => {
+    if (autoSyncedInitial || syncingAll || connections.length === 0) return;
+    if (connections.some((c) => !c.last_synced_at)) {
+      setAutoSyncedInitial(true);
+      void handleSyncItem(undefined, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connections, autoSyncedInitial, syncingAll]);
+
+  const handleLinkManualPassportId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = manualItemInput.trim();
+    if (!raw) return;
+    // Accepts either a raw UUID or a full passport.pluggy.ai/connections/<uuid> link
+    const uuidMatch = raw.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    const extractedId = uuidMatch ? uuidMatch[0] : raw;
+    setManualItemInput('');
+    setShowLinkById(false);
+    await handleSyncItem(extractedId, true);
+  };
+
   // Listen to Pluggy Connect Widget postMessage events and persist itemId straight to Supabase (NEVER localStorage)
   useEffect(() => {
     const onMsg = (ev: MessageEvent) => {
@@ -277,6 +302,13 @@ export function FinanceRealDecisionsPanel() {
             )}
             <button
               type="button"
+              onClick={() => setShowLinkById((v) => !v)}
+              className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-medium text-text-secondary hover:text-text-primary"
+            >
+              {showLinkById ? 'Fechar link' : 'Vincular link Passport'}
+            </button>
+            <button
+              type="button"
               disabled={pluggyLoading}
               onClick={() => void handleOpenConnect({ includeSandbox: true })}
               className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-50"
@@ -294,6 +326,28 @@ export function FinanceRealDecisionsPanel() {
             </button>
           </div>
         </div>
+
+        {showLinkById && (
+          <form
+            onSubmit={handleLinkManualPassportId}
+            className="flex items-center gap-2 flex-wrap p-3 rounded-xl bg-surface-secondary/50 border border-border/60"
+          >
+            <input
+              type="text"
+              value={manualItemInput}
+              onChange={(e) => setManualItemInput(e.target.value)}
+              placeholder="Cole o link do Pluggy Passport (ex.: passport.pluggy.ai/connections/...) ou ID"
+              className="flex-1 min-w-[220px] px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary"
+            />
+            <button
+              type="submit"
+              disabled={syncingAll || !manualItemInput.trim()}
+              className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-50"
+            >
+              Sincronizar conexão
+            </button>
+          </form>
+        )}
 
         {pluggyFeedback && (
           <div className="rounded-xl bg-surface-secondary/60 border border-border/60 px-3.5 py-2.5 text-[12px] text-text-secondary">
