@@ -8,17 +8,24 @@ import { MedusaLiveProfileProvider } from '@/context/MedusaLiveProfileContext';
 import { FinanceProvider } from '@/context/FinanceContext';
 import { MedusaChatProvider } from '@/context/MedusaChatContext';
 import { ShellLayout } from '@/components/shell/ShellLayout';
+import { PwaRegister } from '@/components/shell/PwaRegister';
 
 export const metadata: Metadata = {
-  title: 'Medusa Shell · Arquitetura Definitiva V2',
-  description: 'Medusa Life OS: Agenda, Hoje, Educação, Corpo, Finanças, Espiritual e Guardian, com Dynamic Island, 3 modos e temas claro/escuro.',
+  title: 'Medusa · Personal OS',
+  description: 'Medusa Personal OS: Hoje, Agenda, Educação, Corpo, Finanças, Espiritual e Guardian — instalável e offline-first.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Medusa',
+  },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1.0,
   viewportFit: 'cover',
-  themeColor: '#71DBD2',
+  themeColor: '#94DFC8',
 };
 
 export default function RootLayout({
@@ -41,6 +48,7 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased selection:bg-medusa-primary selection:text-[#1C2420]">
+        <PwaRegister />
         <ShellProvider>
           <AgendaProvider>
             <PersonalOSProvider>

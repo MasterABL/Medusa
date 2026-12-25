@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@rive-app/react-canvas": "^4.45.0",
+    "dexie": "^4.4.7",
     "diff": "^10.0.1",
     "framer-motion": "^15.0.3",
     "mammoth": "^1.13.1",

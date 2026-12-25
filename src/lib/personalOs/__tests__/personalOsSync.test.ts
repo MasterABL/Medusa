@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import {
+  evaluateSyncOperation,
+  type OutboxMutationOp,
+  type PersonalOsItemRecord,
+} from '../syncContract';
+
+function makeOp(overrides: Partial<OutboxMutationOp> = {}): OutboxMutationOp {
+  return {
+    idempotencyKey: 'op-uuid-1',
+    entityId: 'task-1',
+    entityType: 'task',
+    action: 'upsert',
+    baseVersion: 0,
+    title: 'Estudar Administração da Produção',
+    status: 'open',
+    domain: 'educacao',
+    payload: { priority: 'high' },
+    clientUpdatedAt: '2026-12-25T16:00:00Z',
+    ...overrides,
+  };
+}
+
+function makeServerItem(version: number): PersonalOsItemRecord {
+  return {
+    id: 'task-1',
+    entity_type: 'task',
+    title: 'Versão já salva no servidor',
+    status: 'open',
+    domain: 'educacao',
+    payload: {},
+    version,
+    deleted_at: null,
+    client_updated_at: '2026-12-25T15:50:00Z',
+    updated_at: '2026-12-25T15:50:00Z',
+  };
+}
+
+describe('Personal OS Offline-First Sync Contract (Sprint 1)', () => {
+  it('aplica nova criação offline com version = 1', () => {
+    const res = evaluateSyncOperation(makeOp({ baseVersion: 0 }), null, false);
+    expect(res).toEqual({ outcome: 'apply', nextVersion: 1 });
+  });
+
+  it('garante idempotência: retry da mesma idempotencyKey nunca duplica nem incrementa versão', () => {
+    const server = makeServerItem(1);
+    const res = evaluateSyncOperation(makeOp({ baseVersion: 0 }), server, true);
+    expect(res).toEqual({ outcome: 'duplicate', nextVersion: 1 });
+  });
+
+  it('detecta conflito explícito quando dois dispositivos editam o mesmo item offline (zero sobrescrita silenciosa)', () => {
+    const server = makeServerItem(3);
+    const staleMobileEdit = makeOp({ idempotencyKey: 'op-uuid-2', baseVersion: 2 });
+    const res = evaluateSyncOperation(staleMobileEdit, server, false);
+    expect(res).toEqual({ outcome: 'conflict', nextVersion: 3 });
+  });
+
+  it('incrementa versão monotonicamente quando baseVersion bate com servidor', () => {
+    const server = makeServerItem(3);
+    const validUpdate = makeOp({ idempotencyKey: 'op-uuid-3', baseVersion: 3 });
+    const res = evaluateSyncOperation(validUpdate, server, false);
+    expect(res).toEqual({ outcome: 'apply', nextVersion: 4 });
+  });
+});

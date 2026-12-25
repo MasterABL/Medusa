@@ -14,7 +14,7 @@
  * Nada aqui decide regra de negócio nem desenha tela.
  */
 
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPersonalOS } from '@/foundation/runtime/personalOS';
 import type { PersonalOS } from '@/foundation/runtime/personalOS';
 import { createLocalStorageAdapter } from '@/foundation/persistence/storage';
@@ -25,6 +25,14 @@ import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
 import { readDemoMode } from '@/lib/dataMode';
 import { exampleEmails } from '@/fixtures/emailFixtures';
 import { withoutAgendaExamples } from '@/lib/agendaExamples';
+import {
+  listLocalPersonalOsItems,
+  queuePersonalOsMutation,
+  readLocalSyncSummary,
+  runPersonalOsSync,
+  type PersonalOsSyncSummary,
+} from '@/lib/personalOs/syncEngine';
+import type { PersonalOsEntityType, PersonalOsItemRecord } from '@/lib/personalOs/syncContract';
 
 interface PersonalOSContextValue {
   os: PersonalOS;
@@ -34,6 +42,19 @@ interface PersonalOSContextValue {
   version: number;
   storage: StorageAvailability;
   saveError?: string;
+  /** Sprint 1 (Fases 1+2): estado do sync Offline-First (Dexie + Outbox <-> Supabase) */
+  syncState: PersonalOsSyncSummary;
+  syncedItems: PersonalOsItemRecord[];
+  syncNow: () => Promise<void>;
+  queueSyncItem: (input: {
+    entityId: string;
+    entityType: PersonalOsEntityType;
+    action: 'upsert' | 'delete';
+    title: string;
+    status?: string;
+    domain?: string;
+    payload?: Record<string, unknown>;
+  }) => Promise<void>;
 }
 
 const PersonalOSContext = createContext<PersonalOSContextValue | undefined>(undefined);
@@ -44,8 +65,71 @@ export function PersonalOSProvider({ children }: { children: React.ReactNode }) 
   const [os] = useState(() => createPersonalOS({ storage: createLocalStorageAdapter() }));
   const [ready, setReady] = useState(false);
   const [version, setVersion] = useState(0);
+  const [syncedItems, setSyncedItems] = useState<PersonalOsItemRecord[]>([]);
+  const [syncState, setSyncState] = useState<PersonalOsSyncSummary>({
+    online: true,
+    syncing: false,
+    pendingCount: 0,
+    conflictCount: 0,
+    lastSyncedAt: null,
+    lastError: null,
+  });
   const itemsRef = useRef(items);
   itemsRef.current = items;
+
+  const syncNow = useCallback(async () => {
+    setSyncState((prev) => ({ ...prev, syncing: true }));
+    const res = await runPersonalOsSync();
+    setSyncedItems(res.items);
+    setSyncState(res.summary);
+  }, []);
+
+  const queueSyncItem = useCallback(
+    async (input: {
+      entityId: string;
+      entityType: PersonalOsEntityType;
+      action: 'upsert' | 'delete';
+      title: string;
+      status?: string;
+      domain?: string;
+      payload?: Record<string, unknown>;
+    }) => {
+      await queuePersonalOsMutation(input);
+      const localItems = await listLocalPersonalOsItems();
+      setSyncedItems(localItems);
+      setSyncState(await readLocalSyncSummary(false, null));
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await syncNow();
+      }
+    },
+    [syncNow],
+  );
+
+  // Sprint 1: hidrata Dexie imediatamente (funciona offline) e sincroniza com Supabase ao abrir/reconectar
+  useEffect(() => {
+    let alive = true;
+    void listLocalPersonalOsItems().then((cached) => {
+      if (alive && cached.length > 0) setSyncedItems(cached);
+    });
+    void syncNow();
+
+    const handleOnline = () => {
+      void syncNow();
+    };
+    const handleOffline = () => {
+      void readLocalSyncSummary(false, null).then((s) => {
+        if (alive) setSyncState({ ...s, online: false });
+      });
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      alive = false;
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [syncNow]);
 
   // carregar o que foi salvo + assinar mudanças
   useEffect(() => {
@@ -111,9 +195,19 @@ export function PersonalOSProvider({ children }: { children: React.ReactNode }) 
   }, [os, ready]);
 
   const value = useMemo<PersonalOSContextValue>(
-    () => ({ os, ready, version, storage: os.storageAvailability(), saveError: os.lastFlushError() }),
+    () => ({
+      os,
+      ready,
+      version,
+      storage: os.storageAvailability(),
+      saveError: os.lastFlushError(),
+      syncState,
+      syncedItems,
+      syncNow,
+      queueSyncItem,
+    }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [os, ready, version]
+    [os, ready, version, syncState, syncedItems, syncNow, queueSyncItem]
   );
 
   return <PersonalOSContext.Provider value={value}>{children}</PersonalOSContext.Provider>;
