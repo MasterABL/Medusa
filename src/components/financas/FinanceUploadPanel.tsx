@@ -44,8 +44,15 @@ export function FinanceUploadPanel() {
 
   const processFile = async (file: File) => {
     setErrorMsg(null);
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+      setErrorMsg('Planilhas Excel (.xlsx/.xls) ainda não são suportadas diretamente — converta/salve para CSV e envie aqui.');
+      setMachine('erro');
+      playFeedback('error');
+      return;
+    }
     if (file.size > 5 * 1024 * 1024) {
-      setErrorMsg('Arquivo maior que 5 MB. Envie um PDF ou imagem menor.');
+      setErrorMsg('Arquivo maior que 5 MB. Envie um CSV, PDF ou imagem menor.');
       setMachine('erro');
       playFeedback('error');
       return;

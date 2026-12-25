@@ -148,12 +148,15 @@ async function callGroqOrXai(
 }
 
 function detectTargetAgent(task: TaskRow, allowClaudeFallback: boolean): IaHubAgentId | null {
+  const assigned = String(task.assigned_to || '').trim().toLowerCase();
+  if (assigned === 'gemini' || assigned === 'chatgpt' || assigned === 'zapia') return assigned;
+  if (assigned === 'claude') return allowClaudeFallback ? 'claude' : null;
+
   const hay = `${task.title} ${task.description}`.toLowerCase();
   if (/\[gemini\]/.test(hay)) return 'gemini';
   if (/\[chatgpt\]/.test(hay)) return 'chatgpt';
   if (/\[zapia\]/.test(hay)) return 'zapia';
   if (/\[claude\]/.test(hay)) return allowClaudeFallback ? 'claude' : null;
-  // Unassigned generic task -> Gemini worker handles research/analysis by default
   return 'gemini';
 }
 
@@ -203,11 +206,17 @@ async function callOpenAiResponses(systemPrompt: string, userPrompt: string): Pr
   }
 }
 
-async function callGeminiApi(systemPrompt: string, userPrompt: string): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
+async function callGeminiApi(
+  systemPrompt: string,
+  userPrompt: string,
+  preferredModel?: string,
+): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
   const apiKey = (process.env.GEMIENI_API_KEY || process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
-  const models = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+  const models = Array.from(
+    new Set([preferredModel, 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'].filter(Boolean) as string[]),
+  );
   let lastErr = 'Gemini falhou';
   for (const model of models) {
     try {
@@ -241,13 +250,16 @@ async function callGeminiApi(systemPrompt: string, userPrompt: string): Promise<
   return { ok: false, error: lastErr };
 }
 
-async function callOpenRouterFree(systemPrompt: string, userPrompt: string): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
+async function callOpenRouterForModels(
+  models: string[],
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
   const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
   if (!apiKey) return { ok: false, error: 'OPENROUTER_API_KEY não configurada' };
 
-  // Sequential to avoid tripping OpenRouter free per-second concurrency rate limits
   let lastErr = 'OpenRouter falhou';
-  for (const model of OPENROUTER_FREE_MODELS) {
+  for (const model of models) {
     try {
       const winner = await callSingleOpenRouterModel(apiKey, model, systemPrompt, userPrompt);
       return { ok: true, text: winner.text, model: winner.model };
@@ -258,37 +270,91 @@ async function callOpenRouterFree(systemPrompt: string, userPrompt: string): Pro
   return { ok: false, error: lastErr };
 }
 
+/**
+ * Roteamento Multi-Modelo Real (T5): combina Google AI Studio + OpenRouter
+ * dando a CADA agente uma família de modelo distinta (configurável por env IAHUB_MODEL_*):
+ * - gemini  -> Google AI Studio (gemini-2.5-flash) -> fallback OpenRouter Gemma
+ * - chatgpt -> OpenRouter (IAHUB_MODEL_CHATGPT ou Llama 3.3 70B / Nemotron) -> OpenAI -> Gemini
+ * - zapia   -> OpenRouter (IAHUB_MODEL_ZAPIA ou Nemotron / Gemma 3 27B) -> Groq/xAI -> Gemini
+ * - claude  -> OpenRouter (IAHUB_MODEL_CLAUDE ou DeepSeek / Kimi / Llama) -> Gemini
+ */
 async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, userPrompt: string): Promise<LlmResult> {
   const errors: string[] = [];
 
-  // 1. Try Gemini 2.5 Flash free tier first (~1-2s latency, generous quota)
-  const gem = await callGeminiApi(systemPrompt, userPrompt);
-  if (gem.ok && gem.text) {
-    return { ok: true, text: gem.text, provider: 'gemini_api', model: gem.model || 'gemini-2.5-flash', errors };
-  }
-  if (gem.error) errors.push(gem.error);
+  if (agentId === 'gemini') {
+    const gemModel = (process.env.IAHUB_MODEL_GEMINI || '').trim() || undefined;
+    const gem = await callGeminiApi(systemPrompt, userPrompt, gemModel);
+    if (gem.ok && gem.text) {
+      return { ok: true, text: gem.text, provider: 'google_ai_studio', model: gem.model || 'gemini-2.5-flash', errors };
+    }
+    if (gem.error) errors.push(gem.error);
 
-  // 2. Zero-cost OpenRouter Free fallback
-  const orRes = await callOpenRouterFree(systemPrompt, userPrompt);
-  if (orRes.ok && orRes.text) {
-    return {
-      ok: true,
-      text: orRes.text,
-      provider: 'openrouter_free',
-      model: orRes.model || 'nvidia/nemotron-3.5-lightning:free',
-      errors,
-    };
+    const orRes = await callOpenRouterForModels(
+      ['google/gemma-3-27b-it:free', ...OPENROUTER_FREE_MODELS],
+      systemPrompt,
+      userPrompt,
+    );
+    if (orRes.ok && orRes.text) {
+      return { ok: true, text: orRes.text, provider: 'openrouter', model: orRes.model || 'openrouter/free', errors };
+    }
+    if (orRes.error) errors.push(orRes.error);
+    return { ok: false, text: '', provider: 'none', model: 'none', errors };
   }
-  if (orRes.error) errors.push(orRes.error);
 
-  // 3. OpenAI Responses API if funded
   if (agentId === 'chatgpt') {
+    const envModel = (process.env.IAHUB_MODEL_CHATGPT || '').trim();
+    const orModels = Array.from(
+      new Set([envModel, 'meta-llama/llama-3.3-70b-instruct:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'].filter(Boolean)),
+    );
+    const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
+    if (orRes.ok && orRes.text) {
+      return { ok: true, text: orRes.text, provider: 'openrouter', model: orRes.model || orModels[0], errors };
+    }
+    if (orRes.error) errors.push(orRes.error);
+
     const oai = await callOpenAiResponses(systemPrompt, userPrompt);
     if (oai.ok && oai.text) {
       return { ok: true, text: oai.text, provider: 'openai_responses', model: oai.model || 'gpt-4o-mini', errors };
     }
     if (oai.error) errors.push(oai.error);
   }
+
+  if (agentId === 'zapia') {
+    const envModel = (process.env.IAHUB_MODEL_ZAPIA || '').trim();
+    const orModels = Array.from(
+      new Set([envModel, 'nvidia/nemotron-3.5-lightning:free', 'google/gemma-3-27b-it:free', 'openrouter/free'].filter(Boolean)),
+    );
+    const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
+    if (orRes.ok && orRes.text) {
+      return { ok: true, text: orRes.text, provider: 'openrouter', model: orRes.model || orModels[0], errors };
+    }
+    if (orRes.error) errors.push(orRes.error);
+
+    const gx = await callGroqOrXai(systemPrompt, userPrompt);
+    if (gx.ok && gx.text) {
+      return { ok: true, text: gx.text, provider: gx.provider || 'groq', model: gx.model || 'llama', errors };
+    }
+    if (gx.error) errors.push(gx.error);
+  }
+
+  if (agentId === 'claude') {
+    const envModel = (process.env.IAHUB_MODEL_CLAUDE || '').trim();
+    const orModels = Array.from(
+      new Set([envModel, 'deepseek/deepseek-r1:free', 'meta-llama/llama-3.3-70b-instruct:free', 'openrouter/free'].filter(Boolean)),
+    );
+    const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
+    if (orRes.ok && orRes.text) {
+      return { ok: true, text: orRes.text, provider: 'openrouter', model: orRes.model || orModels[0], errors };
+    }
+    if (orRes.error) errors.push(orRes.error);
+  }
+
+  // Fallback final seguro: Google AI Studio (sempre honesto no rodapé do modelo usado)
+  const gem = await callGeminiApi(systemPrompt, userPrompt);
+  if (gem.ok && gem.text) {
+    return { ok: true, text: gem.text, provider: 'google_ai_studio_fallback', model: gem.model || 'gemini-2.5-flash', errors };
+  }
+  if (gem.error) errors.push(gem.error);
 
   return { ok: false, text: '', provider: 'none', model: 'none', errors };
 }
@@ -297,24 +363,49 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
+/**
+ * GET protegido por CRON_SECRET para Vercel Cron (e Google Apps Script 15min):
+ * Faz early-return barato se não houver tarefa aberta (zero gasto de LLM).
+ */
+export async function GET(req: NextRequest) {
+  const cronSecret = (process.env.CRON_SECRET || '').trim();
+  const authHeader = (req.headers.get('authorization') || '').trim();
+  const isCronAuthorized = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+
+  if (!isCronAuthorized) {
+    const caller = await authenticateIaHubCaller(req, { allowSameOriginUi: false });
+    if (!caller || !callerHasScope(caller, 'sync_gmail_message')) {
+      return NextResponse.json({ ok: false, error: 'CRON_SECRET ou token autorizado obrigatório.' }, { status: 401, headers: CORS_HEADERS });
+    }
+  }
+
+  return runWorkerCycle({});
+}
+
 export async function POST(req: NextRequest) {
-  const caller = await authenticateIaHubCaller(req, { allowSameOriginUi: true });
-  if (!caller) {
-    return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: CORS_HEADERS });
-  }
-  const canTriggerWorker =
-    caller.agentId === 'guardian' ||
-    caller.agentId === 'orchestrator' ||
-    caller.agentId === 'antigravity' ||
-    callerHasScope(caller, 'sync_gmail_message');
-  if (!canTriggerWorker) {
-    return NextResponse.json(
-      { ok: false, error: `Escopo insuficiente para '${caller.agentId}' disparar workers.` },
-      { status: 403, headers: CORS_HEADERS },
-    );
-  }
-  if (!checkIaHubRateLimit(`worker:${caller.agentId}`)) {
-    return NextResponse.json({ ok: false, error: 'Rate limit de worker atingido.' }, { status: 429, headers: CORS_HEADERS });
+  const cronSecret = (process.env.CRON_SECRET || '').trim();
+  const authHeader = (req.headers.get('authorization') || '').trim();
+  const isCronAuthorized = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+
+  if (!isCronAuthorized) {
+    const caller = await authenticateIaHubCaller(req, { allowSameOriginUi: true });
+    if (!caller) {
+      return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: CORS_HEADERS });
+    }
+    const canTriggerWorker =
+      caller.agentId === 'guardian' ||
+      caller.agentId === 'orchestrator' ||
+      caller.agentId === 'antigravity' ||
+      callerHasScope(caller, 'sync_gmail_message');
+    if (!canTriggerWorker) {
+      return NextResponse.json(
+        { ok: false, error: `Escopo insuficiente para '${caller.agentId}' disparar workers.` },
+        { status: 403, headers: CORS_HEADERS },
+      );
+    }
+    if (!checkIaHubRateLimit(`worker:${caller.agentId}`)) {
+      return NextResponse.json({ ok: false, error: 'Rate limit de worker atingido.' }, { status: 429, headers: CORS_HEADERS });
+    }
   }
 
   let body: Record<string, unknown> = {};
@@ -324,6 +415,11 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: 'JSON inválido.' }, { status: 400, headers: CORS_HEADERS });
   }
+
+  return runWorkerCycle(body);
+}
+
+async function runWorkerCycle(body: Record<string, unknown>) {
 
   const requestedTaskCode = typeof body.task_code === 'string' ? body.task_code.trim().toUpperCase() : '';
   const requestedAgent = typeof body.agent === 'string' ? body.agent.trim().toLowerCase() : '';

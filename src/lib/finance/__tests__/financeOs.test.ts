@@ -17,6 +17,8 @@ import {
   resetPluggyKeyCacheForTests,
 } from '../pluggyClient';
 import { buildSpendingIntelligence } from '../categorizer';
+import { routeIslandDefault } from '@/lib/islandDefaults';
+import { ISLAND_FIXTURES } from '@/fixtures/islandFixtures';
 import type { FinanceBundle } from '../types';
 
 function makeSampleBundle(): FinanceBundle {
@@ -199,6 +201,22 @@ describe('Finance OS — P0 Equação Viva, Radar, Ciclo e Plano 2027', () => {
     expect(flow.events.length).toBeGreaterThan(4);
     expect(flow.insights.some((i) => i.id === 'ins-picpay-d30')).toBe(true);
     expect(flow.insights.some((i) => i.id === 'ins-virada')).toBe(true);
+
+    // Testa também a Island T4 em Finanças (sem botão falso "Concluir", mostra fatura descoberta real)
+    const eq = computeRealEquation(bundle, '2027-01');
+    const island = routeIslandDefault(ISLAND_FIXTURES.active, 'financas', {} as never, {
+      finance: {
+        bundle,
+        equation: eq,
+        cashflow: flow,
+        radar: [],
+        loading: false,
+        selectedMonth: '2027-01',
+      },
+    });
+    expect(island.primaryAction).toBeUndefined();
+    expect(island.timerBadge).toBe('SEM CAIXA');
+    expect(island.desc).toContain('Saldo');
   });
 
   it('categoriza automaticamente gastos do Open Finance excluindo transferências internas e detectando juros', () => {

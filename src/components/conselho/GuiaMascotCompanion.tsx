@@ -316,8 +316,8 @@ export function GuiaMascotCompanion() {
     speech.sourceInstanceId === CORNER_INSTANCE_ID && speech.speakingAgentId === contextNote.agentId;
 
   const rightOffsetPx =
-    breakpoint !== 'mobile' && (geometry.isContextVisible || isChatOpen)
-      ? Math.max(360, geometry.effectiveContextWidth || 360) + 16
+    breakpoint !== 'mobile' && geometry.isContextVisible
+      ? geometry.effectiveContextWidth + 16
       : 16;
 
   // Quando o Painel Lateral já está visível no desktop (exceto na Agenda, que não tem o botão

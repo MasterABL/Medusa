@@ -455,7 +455,7 @@ export function FinanceContainer() {
       <section
         id="financas-equacao"
         aria-label="Equação do saldo real"
-        className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 border shadow-calm space-y-5 transition-colors ${
+        className={`relative overflow-hidden rounded-3xl p-4 sm:p-5 border shadow-calm space-y-3.5 transition-colors ${
           equation.isNegative
             ? 'bg-gradient-to-br from-rose-500/[0.07] via-surface to-surface dark:from-[#1A1014] dark:via-[#0D1116] dark:to-[#0A0D11] border-rose-500/35'
             : 'bg-gradient-to-br from-[#34D399]/[0.08] via-surface to-surface dark:from-[#0E1A17] dark:via-[#0D1116] dark:to-[#0A0D11] border-[#34D399]/35 dark:border-[#34D399]/25'
@@ -816,7 +816,238 @@ export function FinanceContainer() {
             transition={transition}
             className="flex flex-col gap-5"
           >
-            {/* BENTO ROW 1: CARTÕES & FATURAS (ESQ) + RAIO-X DE GASTOS DONUT (DIR) */}
+            {/* T1 PRIORIDADE 2 (ACIMA DA DOBRA): RADAR DE VENCIMENTOS 15 DIAS */}
+            <section
+              id="financas-radar"
+              aria-label="Radar de vencimentos dos próximos 15 dias"
+              className={`${bentoCardClass} p-4 sm:p-5 space-y-3`}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h2 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[17px] text-amber-400">schedule</span>
+                    Radar de vencimentos · próximos 15 dias
+                  </h2>
+                  <p className="text-[11px] text-text-muted">
+                    Sincronizado com a Agenda · só faturas abertas sem caixa pulsam
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono text-text-muted">{radar.length} item(ns) no radar</span>
+              </div>
+
+              {radar.length === 0 ? (
+                <p className="text-[12.5px] text-text-muted py-2">
+                  Nenhum compromisso vencendo nos próximos 15 dias.
+                </p>
+              ) : (
+                <div className="flex gap-2.5 overflow-x-auto pb-1">
+                  {radar.map((item) => {
+                    const isUncoveredInvoice =
+                      item.kind === 'invoice' && uncoveredInvoiceIds.has(item.id.replace(/^inv-/, ''));
+                    return (
+                      <motion.button
+                        key={item.id}
+                        type="button"
+                        whileTap={tapScale}
+                        onClick={() =>
+                          switchTab(
+                            item.targetSection === 'cartoes'
+                              ? 'cartoes'
+                              : item.targetSection === 'fixos' || item.targetSection === 'variaveis'
+                                ? 'fluxo'
+                                : 'visao',
+                          )
+                        }
+                        className={`min-w-[180px] p-3 rounded-xl bg-surface-secondary/50 dark:bg-[#141A21] border text-left flex flex-col justify-between gap-1.5 shrink-0 ${
+                          isUncoveredInvoice
+                            ? 'finance-due-soon'
+                            : 'border-border/60 dark:border-white/[0.07] hover:border-[#34D399]/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[9.5px] font-mono font-semibold ${
+                              item.isUrgent
+                                ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300'
+                                : 'bg-surface dark:bg-[#0B0E11] text-text-muted'
+                            }`}
+                          >
+                            {item.daysUntilDue === 0
+                              ? 'HOJE'
+                              : item.daysUntilDue === 1
+                                ? 'AMANHÃ'
+                                : `EM ${item.daysUntilDue}D`}
+                          </span>
+                          <span className="text-[10px] font-mono text-text-muted">
+                            {item.dueDate.slice(8, 10)}/{item.dueDate.slice(5, 7)}
+                          </span>
+                        </div>
+                        <div className="text-[12.5px] font-semibold text-text-primary truncate">{item.title}</div>
+                        <div className="text-[13px] font-bold font-mono tabular-nums text-text-primary">
+                          {formatBrl(item.amount)}
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* T1 PRIORIDADE 3 (ACIMA DA DOBRA): LINHA DO CAIXA d01 -> d30 COM MARCADOR DO PONTO CRÍTICO */}
+            {cashflow && (
+              <section
+                id="financas-inteligencia-fluxo"
+                aria-label="Linha do caixa dia 1 ao dia 30"
+                className={`${bentoCardClass} p-4 sm:p-5 flex flex-col justify-between gap-4`}
+              >
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-text-primary">
+                      Linha do Caixa d01 → d30 · {formatYmLabel(selectedMonth)}
+                    </h2>
+                    <p className="text-[11.5px] text-text-muted">
+                      Fluxo cronológico cruzando virada, salários d15/d30, prêmio, fixos, variáveis e faturas (PicPay d30)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {cashflow.tightestDay !== null && (
+                      <span
+                        className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold border ${
+                          cashflow.lowestBalance < 0
+                            ? 'bg-rose-500/15 border-rose-500/40 text-rose-500 dark:text-rose-300'
+                            : 'bg-[#34D399]/10 border-[#34D399]/35 text-emerald-700 dark:text-[#34D399]'
+                        }`}
+                      >
+                        Ponto crítico: Dia {String(cashflow.tightestDay).padStart(2, '0')} ({formatBrl(cashflow.lowestBalance, true)})
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowFullTimeline((v) => !v)}
+                      className="px-2.5 py-1 rounded-lg bg-[#34D399]/10 border border-[#34D399]/30 text-[11px] font-mono text-emerald-700 dark:text-[#34D399]"
+                    >
+                      {showFullTimeline ? 'Resumo visual' : `Ver ${cashflow.events.length} eventos`}
+                    </button>
+                  </div>
+                </div>
+
+                {!showFullTimeline ? (
+                  <div className="relative pt-3 pb-1 overflow-x-auto">
+                    <div className="hidden sm:block absolute left-6 right-6 top-[23px] h-[1px] bg-border/80 dark:bg-white/10" />
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 relative z-10">
+                      {keyMilestones.map((m) => {
+                        const isPositive = m.net >= 0;
+                        const isCriticalDay = cashflow.tightestDay === m.day && cashflow.lowestBalance < 0;
+                        return (
+                          <div
+                            key={m.day}
+                            className={`flex flex-col items-center text-center gap-1.5 rounded-xl p-1.5 transition-colors ${
+                              isCriticalDay ? 'bg-rose-500/[0.08] border border-rose-500/35' : ''
+                            }`}
+                          >
+                            <span
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center bg-surface dark:bg-[#101419] ${
+                                isCriticalDay
+                                  ? 'border-rose-500 ring-4 ring-rose-500/20'
+                                  : isPositive
+                                    ? 'border-[#34D399]'
+                                    : 'border-rose-400'
+                              }`}
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full ${
+                                  isCriticalDay ? 'bg-rose-500' : isPositive ? 'bg-[#34D399]' : 'bg-rose-400'
+                                }`}
+                              />
+                            </span>
+                            <div className={`text-[10.5px] font-mono ${isCriticalDay ? 'text-rose-500 dark:text-rose-300 font-bold' : 'text-text-muted'}`}>
+                              {isCriticalDay ? `★ Dia ${String(m.day).padStart(2, '0')}` : `Dia ${String(m.day).padStart(2, '0')}`}
+                            </div>
+                            <div className="text-[11px] font-semibold text-text-primary truncate max-w-full">
+                              {m.label}
+                            </div>
+                            <div
+                              className={`text-[11px] font-mono font-semibold tabular-nums ${
+                                isPositive
+                                  ? 'text-emerald-600 dark:text-[#34D399]'
+                                  : 'text-rose-500 dark:text-rose-300'
+                              }`}
+                            >
+                              {formatBrl(m.net, true)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                    {cashflow.events.map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-secondary/40 dark:bg-[#141A21] border border-border/50 dark:border-white/[0.06] text-[12px]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-9 text-center py-0.5 rounded-lg bg-surface dark:bg-[#0B0E11] border border-border/60 font-mono text-[10.5px] text-text-muted shrink-0">
+                            d{String(ev.day).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium text-text-primary">{ev.label}</div>
+                            {ev.note && <div className="text-[10.5px] text-text-muted truncate">{ev.note}</div>}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0 font-mono">
+                          <span
+                            className={`font-semibold ${
+                              ev.kind === 'in'
+                                ? 'text-emerald-600 dark:text-[#34D399]'
+                                : ev.kind === 'info'
+                                  ? 'text-text-muted'
+                                  : 'text-rose-500 dark:text-rose-300'
+                            }`}
+                          >
+                            {ev.kind === 'in' ? '+' : ev.kind === 'out' ? '−' : ''}
+                            {formatBrl(ev.amount)}
+                          </span>
+                          <span
+                            className={`text-[11px] min-w-[74px] text-right ${
+                              ev.runningBalance < 0 ? 'text-rose-500 font-semibold' : 'text-text-muted'
+                            }`}
+                          >
+                            {formatBrl(ev.runningBalance, true)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {cashflow.insights.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-border/50 dark:border-white/[0.06]">
+                    {cashflow.insights.slice(0, 2).map((ins) => (
+                      <div
+                        key={ins.id}
+                        className={`p-2.5 rounded-xl border text-[11.5px] space-y-0.5 ${
+                          ins.tone === 'warning'
+                            ? 'bg-amber-500/[0.06] border-amber-500/30'
+                            : ins.tone === 'good'
+                              ? 'bg-[#34D399]/[0.06] border-[#34D399]/30'
+                              : 'bg-surface-secondary/45 dark:bg-[#141A21] border-border/50 dark:border-white/[0.06]'
+                        }`}
+                      >
+                        <div className="font-semibold text-text-primary leading-snug">{ins.title}</div>
+                        <p className="text-[11px] text-text-secondary leading-snug">{ins.detail}</p>
+                        {ins.because && (
+                          <p className="text-[9.5px] font-mono text-text-muted pt-0.5">Por quê: {ins.because}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* T1 PRIORIDADE 4 — BENTO: CARTÕES & FATURAS (ESQ) + RAIO-X DE GASTOS DONUT (DIR) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Cartões & Faturas (estilo Obsidian Bento) */}
               <section className={`${bentoCardClass} p-5 lg:col-span-5 flex flex-col justify-between gap-4`}>
@@ -1025,149 +1256,8 @@ export function FinanceContainer() {
               </section>
             </div>
 
-            {/* BENTO ROW 2: LINHA DO CAIXA d01 -> d30 (ESQ) + IMPORTAR CSV/PDF (DIR) */}
+            {/* T1 PRIORIDADE 4B: LANÇAMENTO RÁPIDO (ESQ) + IMPORTAR CSV/PDF/FOTO (DIR) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {cashflow && (
-                <section
-                  id="financas-inteligencia-fluxo"
-                  aria-label="Linha do caixa dia 1 ao dia 30"
-                  className={`${bentoCardClass} p-5 lg:col-span-7 flex flex-col justify-between gap-4`}
-                >
-                  <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <div>
-                      <h2 className="text-[15px] font-semibold text-text-primary">
-                        Linha do Caixa d01 → d30 · {formatYmLabel(selectedMonth)}
-                      </h2>
-                      <p className="text-[11.5px] text-text-muted">
-                        Fluxo cronológico cruzando virada, salários, prêmio, fixos, variáveis e faturas
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowFullTimeline((v) => !v)}
-                      className="px-2.5 py-1 rounded-lg bg-[#34D399]/10 border border-[#34D399]/30 text-[11px] font-mono text-emerald-700 dark:text-[#34D399]"
-                    >
-                      {showFullTimeline ? 'Resumo visual' : `Ver ${cashflow.events.length} eventos`}
-                    </button>
-                  </div>
-
-                  {/* Visual Timeline Nodes (estilo Modelo 1 Obsidian) */}
-                  {!showFullTimeline ? (
-                    <div className="relative pt-3 pb-1 overflow-x-auto">
-                      <div className="hidden sm:block absolute left-6 right-6 top-[23px] h-[1px] bg-border/80 dark:bg-white/10" />
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 relative z-10">
-                        {keyMilestones.map((m) => {
-                          const isPositive = m.net >= 0;
-                          return (
-                            <div key={m.day} className="flex flex-col items-center text-center gap-1.5">
-                              <span
-                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center bg-surface dark:bg-[#101419] ${
-                                  isPositive ? 'border-[#34D399]' : 'border-rose-400'
-                                }`}
-                              >
-                                <span
-                                  className={`w-2 h-2 rounded-full ${
-                                    isPositive ? 'bg-[#34D399]' : 'bg-rose-400'
-                                  }`}
-                                />
-                              </span>
-                              <div className="text-[10.5px] font-mono text-text-muted">
-                                Dia {String(m.day).padStart(2, '0')}
-                              </div>
-                              <div className="text-[11px] font-semibold text-text-primary truncate max-w-full">
-                                {m.label}
-                              </div>
-                              <div
-                                className={`text-[11px] font-mono font-semibold tabular-nums ${
-                                  isPositive
-                                    ? 'text-emerald-600 dark:text-[#34D399]'
-                                    : 'text-rose-500 dark:text-rose-300'
-                                }`}
-                              >
-                                {formatBrl(m.net, true)}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                      {cashflow.events.map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-secondary/40 dark:bg-[#141A21] border border-border/50 dark:border-white/[0.06] text-[12px]"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-9 text-center py-0.5 rounded-lg bg-surface dark:bg-[#0B0E11] border border-border/60 font-mono text-[10.5px] text-text-muted shrink-0">
-                              d{String(ev.day).padStart(2, '0')}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="truncate font-medium text-text-primary">{ev.label}</div>
-                              {ev.note && <div className="text-[10.5px] text-text-muted truncate">{ev.note}</div>}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-3 shrink-0 font-mono">
-                            <span
-                              className={`font-semibold ${
-                                ev.kind === 'in'
-                                  ? 'text-emerald-600 dark:text-[#34D399]'
-                                  : ev.kind === 'info'
-                                    ? 'text-text-muted'
-                                    : 'text-rose-500 dark:text-rose-300'
-                              }`}
-                            >
-                              {ev.kind === 'in' ? '+' : ev.kind === 'out' ? '−' : ''}
-                              {formatBrl(ev.amount)}
-                            </span>
-                            <span
-                              className={`text-[11px] min-w-[74px] text-right ${
-                                ev.runningBalance < 0 ? 'text-rose-500 font-semibold' : 'text-text-muted'
-                              }`}
-                            >
-                              {formatBrl(ev.runningBalance, true)}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Interpretações determinísticas explicáveis (Kimi / ChatGPT / Gemini) */}
-                  {cashflow.insights.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-border/50 dark:border-white/[0.06]">
-                      {cashflow.insights.slice(0, 2).map((ins) => (
-                        <div
-                          key={ins.id}
-                          className={`p-2.5 rounded-xl border text-[11.5px] space-y-0.5 ${
-                            ins.tone === 'warning'
-                              ? 'bg-amber-500/[0.06] border-amber-500/30'
-                              : ins.tone === 'good'
-                                ? 'bg-[#34D399]/[0.06] border-[#34D399]/30'
-                                : 'bg-surface-secondary/45 dark:bg-[#141A21] border-border/50 dark:border-white/[0.06]'
-                          }`}
-                        >
-                          <div className="font-semibold text-text-primary leading-snug">{ins.title}</div>
-                          <p className="text-[11px] text-text-secondary leading-snug">{ins.detail}</p>
-                          {ins.because && (
-                            <p className="text-[9.5px] font-mono text-text-muted pt-0.5">Por quê: {ins.because}</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* Importar Lançamentos CSV / PDF / Foto (Bento Dir) */}
-              <div className="lg:col-span-5">
-                <FinanceUploadPanel />
-              </div>
-            </div>
-
-            {/* BENTO ROW 3: LANÇAMENTO RÁPIDO (VARIÁVEL / EXTRA) + RADAR DE VENCIMENTOS */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Lançamento Rápido sem sair da Visão Geral */}
               <section className={`${bentoCardClass} p-5 lg:col-span-5 space-y-3`}>
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -1271,82 +1361,9 @@ export function FinanceContainer() {
                 </div>
               </section>
 
-              {/* Radar de Vencimentos (15 dias) */}
-              <section
-                id="financas-radar"
-                aria-label="Radar de vencimentos dos próximos 15 dias"
-                className={`${bentoCardClass} p-5 lg:col-span-7 space-y-3`}
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h2 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[17px] text-amber-400">schedule</span>
-                      Radar de vencimentos · próximos 15 dias
-                    </h2>
-                    <p className="text-[11px] text-text-muted">
-                      Sincronizado com a Agenda · só faturas abertas sem caixa pulsam
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-mono text-text-muted">{radar.length} item(ns)</span>
-                </div>
-
-                {radar.length === 0 ? (
-                  <p className="text-[12.5px] text-text-muted py-3">
-                    Nenhum compromisso vencendo nos próximos 15 dias.
-                  </p>
-                ) : (
-                  <div className="flex gap-2.5 overflow-x-auto pb-1">
-                    {radar.map((item) => {
-                      const isUncoveredInvoice =
-                        item.kind === 'invoice' && uncoveredInvoiceIds.has(item.id.replace(/^inv-/, ''));
-                      return (
-                        <motion.button
-                          key={item.id}
-                          type="button"
-                          whileTap={tapScale}
-                          onClick={() =>
-                            switchTab(
-                              item.targetSection === 'cartoes'
-                                ? 'cartoes'
-                                : item.targetSection === 'fixos' || item.targetSection === 'variaveis'
-                                  ? 'fluxo'
-                                  : 'visao',
-                            )
-                          }
-                          className={`min-w-[175px] p-3 rounded-xl bg-surface-secondary/50 dark:bg-[#141A21] border text-left flex flex-col justify-between gap-1.5 shrink-0 ${
-                            isUncoveredInvoice
-                              ? 'finance-due-soon'
-                              : 'border-border/60 dark:border-white/[0.07] hover:border-[#34D399]/50'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`px-2 py-0.5 rounded text-[9.5px] font-mono font-semibold ${
-                                item.isUrgent
-                                  ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300'
-                                  : 'bg-surface dark:bg-[#0B0E11] text-text-muted'
-                              }`}
-                            >
-                              {item.daysUntilDue === 0
-                                ? 'HOJE'
-                                : item.daysUntilDue === 1
-                                  ? 'AMANHÃ'
-                                  : `EM ${item.daysUntilDue}D`}
-                            </span>
-                            <span className="text-[10px] font-mono text-text-muted">
-                              {item.dueDate.slice(8, 10)}/{item.dueDate.slice(5, 7)}
-                            </span>
-                          </div>
-                          <div className="text-[12.5px] font-semibold text-text-primary truncate">{item.title}</div>
-                          <div className="text-[13px] font-bold font-mono tabular-nums text-text-primary">
-                            {formatBrl(item.amount)}
-                          </div>
-                        </motion.button>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
+              <div className="lg:col-span-7">
+                <FinanceUploadPanel />
+              </div>
             </div>
 
             {/* BENTO ROW 4: DÍVIDA COM O PAI + META ÓCULOS + PLANO ZERAR DÍVIDAS 2027 */}

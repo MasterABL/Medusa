@@ -180,6 +180,17 @@ export async function POST(req: NextRequest) {
     }
 
     const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Planilhas Excel (.xlsx/.xls) ainda não são lidas diretamente — exporte ou salve como CSV no Excel/Google Planilhas e envie aqui.',
+        },
+        { status: 400, headers: NO_STORE },
+      );
+    }
+
     const isCsvFile = lowerName.endsWith('.csv') || file.type.toLowerCase().includes('csv');
     const rawMime = (file.type || '').toLowerCase();
     const mimeType = isCsvFile
@@ -188,7 +199,7 @@ export async function POST(req: NextRequest) {
 
     if (!ALLOWED_MIMES.has(mimeType) && !isCsvFile) {
       return NextResponse.json(
-        { ok: false, error: 'Formato não suportado. Envie CSV, PDF, JPG, PNG ou WEBP.' },
+        { ok: false, error: 'Formato não suportado. Envie CSV (Nubank/Inter/PicPay), PDF, JPG, PNG ou WEBP.' },
         { status: 400, headers: NO_STORE },
       );
     }
@@ -228,12 +239,16 @@ export async function POST(req: NextRequest) {
     let extracted: ExtractedFinanceDocument | null = null;
 
     if (isCsvFile) {
-      const csvUtf8 = buffer.toString('utf-8');
-      const csvCandidate = parseBrazilianBankCsv(csvUtf8, safeFileName);
+      // Bancos BR frequentemente exportam em UTF-8 ou ISO-8859-1 (latin1)
+      let csvText = buffer.toString('utf-8');
+      if (csvText.includes('\uFFFD')) {
+        csvText = buffer.toString('latin1');
+      }
+      const csvCandidate = parseBrazilianBankCsv(csvText, safeFileName);
       if (csvCandidate.amount !== null && csvCandidate.lineItems.length > 0) {
         extracted = csvCandidate;
       } else {
-        pdfText = csvUtf8.slice(0, 14000);
+        pdfText = csvText.slice(0, 14000);
       }
     } else if (mimeType === 'application/pdf') {
       try {

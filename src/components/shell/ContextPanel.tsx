@@ -149,8 +149,10 @@ export function ContextPanel() {
     );
   }
 
-  const isOpen = geometry.isContextVisible || isChatOpen;
-  const panelWidth = Math.max(360, geometry.effectiveContextWidth || 360);
+  // T2 Canônico: o painel direito SEMPRE usa exatamente geometry.contextWidth (mesma largura
+  // reservada em mainPaddingStyle.paddingRight e headerStyle.right — zero sobreposição em todas as guias).
+  const isOpen = geometry.isContextVisible;
+  const panelWidth = geometry.contextWidth;
 
   return (
     <>
@@ -162,7 +164,7 @@ export function ContextPanel() {
           width: `${panelWidth}px`,
           pointerEvents: isOpen ? 'auto' : 'none',
         }}
-        className={`fixed right-0 top-0 h-full bg-surface ${isChatOpen ? 'z-50 shadow-2xl' : 'z-30 shadow-sm'} flex flex-col pt-16 pb-6 overflow-y-auto panel-transition ${
+        className={`fixed right-0 top-0 h-full bg-surface z-30 shadow-sm flex flex-col pt-16 pb-6 overflow-y-auto panel-transition ${
           isOpen
             ? 'translate-x-0 border-l border-border opacity-100'
             : 'translate-x-full border-l-0 border-transparent opacity-0'
