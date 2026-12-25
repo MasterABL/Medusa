@@ -2,7 +2,9 @@ package com.medusa.personalos
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -12,24 +14,70 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,9 +90,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
@@ -55,6 +111,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.medusa.personalos.audio.MedusaSoundFx
 import com.medusa.personalos.capture.QuickCaptureActivity
 import com.medusa.personalos.commute.VoiceBriefingSpeaker
 import com.medusa.personalos.data.MedusaPrefs
@@ -63,11 +120,35 @@ import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.health.HealthConnectSyncWorker
 import com.medusa.personalos.location.MedusaLocationHelper
 import com.medusa.personalos.network.MedusaApiClient
+import com.medusa.personalos.network.PendingExpenseUi
 import com.medusa.personalos.update.AppUpdateInfo
 import com.medusa.personalos.update.AppUpdateManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.time.LocalTime
+import java.util.Locale
+
+// Paleta Pastel Oficial do Medusa (ABIMAEL_PREFERENCES.md)
+private val BgDeep = Color(0xFF0C1210)
+private val CardSurface = Color(0xFF141D1A)
+private val CardElevated = Color(0xFF1A2622)
+private val BorderSoft = Color(0xFF24342F)
+private val PastelMint = Color(0xFF94DFC8)
+private val PastelSky = Color(0xFF9ACBF5)
+private val PastelLavender = Color(0xFFC6B7F5)
+private val PastelPeach = Color(0xFFF2CFA0)
+private val PastelBlush = Color(0xFFF0A8B0)
+private val TextMain = Color(0xFFF0F6F3)
+private val TextMuted = Color(0xFF8EA199)
+private val InkDark = Color(0xFF101D19)
+
+private enum class MedusaTab(val label: String, val icon: ImageVector) {
+    HOME("Início", Icons.Rounded.Home),
+    RADAR("Radar", Icons.Rounded.ReceiptLong),
+    SETTINGS("Ajustes", Icons.Rounded.Settings),
+}
 
 class MainActivity : FragmentActivity() {
     private lateinit var speaker: VoiceBriefingSpeaker
@@ -78,8 +159,7 @@ class MainActivity : FragmentActivity() {
         speaker = VoiceBriefingSpeaker(applicationContext)
         HealthConnectSyncWorker.schedulePeriodic(applicationContext)
 
-        val biometricEnabled = MedusaPrefs.isBiometricLockEnabled(this)
-        if (biometricEnabled) {
+        if (MedusaPrefs.isBiometricLockEnabled(this)) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
             unlockedState.value = false
             promptBiometricUnlock()
@@ -92,10 +172,9 @@ class MainActivity : FragmentActivity() {
             if (!isUnlocked) {
                 BiometricLockScreen(onRetry = { promptBiometricUnlock() })
             } else {
-                MedusaAndroidHome(
+                MedusaAppShell(
+                    speaker = speaker,
                     autoSpeakBriefing = autoSpeak,
-                    onSpeakText = { text -> speaker.speak(text) },
-                    onStopSpeech = { speaker.stop() },
                     onBiometricToggle = { enabled ->
                         MedusaPrefs.setBiometricLockEnabled(this, enabled)
                         if (enabled) {
@@ -114,7 +193,6 @@ class MainActivity : FragmentActivity() {
                     onOpenDndAccess = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                     },
-                    onToggleDnd = { enabled -> FocusDndController.setDoNotDisturb(this, enabled) },
                 )
             }
         }
@@ -139,7 +217,7 @@ class MainActivity : FragmentActivity() {
         )
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Medusa OS · Cofre Pessoal")
-            .setSubtitle("Confirme sua digital para acessar seus dados.")
+            .setSubtitle("Confirme sua digital para acessar.")
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
             .build()
         prompt.authenticate(info)
@@ -156,134 +234,105 @@ private fun BiometricLockScreen(onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0F1412))
-            .padding(28.dp),
+            .background(BgDeep)
+            .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Medusa OS · Cofre Bloqueado", color = Color(0xFF94DFC8), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Surface(
+            color = CardElevated,
+            shape = CircleShape,
+            border = BorderStroke(1.dp, PastelMint.copy(alpha = 0.35f)),
+            modifier = Modifier.size(72.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = PastelMint, modifier = Modifier.size(36.dp))
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Medusa OS", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Use sua digital para proteger seus dados financeiros e pessoais.",
-            color = Color(0xFFA7B8B0),
+            "Cofre protegido pela sua digital",
+            color = TextMuted,
             fontSize = 13.sp,
-            modifier = Modifier.padding(vertical = 12.dp),
+            modifier = Modifier.padding(top = 6.dp, bottom = 24.dp),
         )
         Button(
             onClick = onRetry,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF94DFC8), contentColor = Color(0xFF14221E)),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = PastelMint, contentColor = InkDark),
         ) {
-            Text("Desbloquear com digital", fontWeight = FontWeight.SemiBold)
+            Text("Desbloquear agora", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }
     }
 }
 
 @Composable
-private fun StatusPill(active: Boolean, activeLabel: String = "Ativo", pendingLabel: String = "Pendente") {
-    val bg = if (active) Color(0xFF1F3B33) else Color(0xFF33262A)
-    val fg = if (active) Color(0xFF94DFC8) else Color(0xFFF0A8B0)
-    Surface(color = bg, shape = RoundedCornerShape(999.dp)) {
-        Text(
-            text = if (active) "$activeLabel ✓" else pendingLabel,
-            color = fg,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-    }
-}
-
-@Composable
-private fun MedusaAndroidHome(
+private fun MedusaAppShell(
+    speaker: VoiceBriefingSpeaker,
     autoSpeakBriefing: Boolean,
-    onSpeakText: (String) -> Unit,
-    onStopSpeech: () -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
     onOpenMedusaWeb: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onOpenDndAccess: () -> Unit,
-    onToggleDnd: (Boolean) -> Boolean,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
+    var activeTab by remember { mutableStateOf(MedusaTab.HOME) }
     var tokenInput by remember { mutableStateOf(MedusaPrefs.getToken(context)) }
     var connectionOk by remember { mutableStateOf(false) }
-    var connectionMessage by remember { mutableStateOf("Verificando conexão...") }
+    var connectionMessage by remember { mutableStateOf("Conectando...") }
     var savingKey by remember { mutableStateOf(false) }
 
-    var notifAllowed by remember { mutableStateOf(false) }
+    var postNotifAllowed by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var notifListenerAllowed by remember { mutableStateOf(false) }
     var dndAllowed by remember { mutableStateOf(false) }
+    var dndActive by remember { mutableStateOf(false) }
     var gpsAllowed by remember { mutableStateOf(false) }
     var healthGrantedCount by remember { mutableIntStateOf(0) }
-    var biometricEnabled by remember { mutableStateOf(MedusaPrefs.isBiometricLockEnabled(context)) }
 
-    var statusText by remember { mutableStateOf("Tudo pronto.") }
+    var biometricEnabled by remember { mutableStateOf(MedusaPrefs.isBiometricLockEnabled(context)) }
+    var soundsEnabled by remember { mutableStateOf(MedusaPrefs.isSoundsEnabled(context)) }
+
+    val initialHealth = remember { MedusaPrefs.getHealthNumbers(context) }
+    var stepsCount by remember { mutableIntStateOf(initialHealth.first) }
+    var kcalCount by remember { mutableIntStateOf(initialHealth.second) }
+    var sleepMinutes by remember { mutableIntStateOf(initialHealth.third) }
+
     var activePlace by remember { mutableStateOf(MedusaPrefs.getActivePlace(context)) }
     var currentWifi by remember { mutableStateOf<String?>(null) }
+    var isSpeaking by remember { mutableStateOf(false) }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
+
+    var pendingExpenses by remember { mutableStateOf<List<PendingExpenseUi>>(emptyList()) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var downloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
 
     val installedVersion = remember { AppUpdateManager.getInstalledVersionName(context) }
 
-    suspend fun refreshStatuses() {
-        val enabledListeners = NotificationManagerCompat.getEnabledListenerPackages(context)
-        notifAllowed = enabledListeners.contains(context.packageName)
-        dndAllowed = FocusDndController.hasPermission(context)
-        gpsAllowed = MedusaLocationHelper.hasLocationPermission(context)
-        currentWifi = MedusaLocationHelper.getCurrentWifiSsid(context)
-
-        healthGrantedCount = try {
-            if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE) {
-                HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions().size
-            } else {
-                0
-            }
-        } catch (_: Exception) {
-            0
-        }
-
-        if (MedusaPrefs.getToken(context).isNotBlank()) {
-            val (ok, msg) = withContext(Dispatchers.IO) { MedusaApiClient.pingConnection(context) }
-            connectionOk = ok
-            connectionMessage = msg
-        } else {
-            connectionOk = false
-            connectionMessage = "Cole sua chave do Medusa Web abaixo."
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshStatuses()
-        availableUpdate = withContext(Dispatchers.IO) { AppUpdateManager.checkForUpdate(context) }
-        if (autoSpeakBriefing) {
-            val text = withContext(Dispatchers.IO) { MedusaApiClient.fetchVoiceBriefing(context) }
-            if (!text.isNullOrBlank()) {
-                statusText = "Falando seu resumo do dia no fone..."
-                onSpeakText(text)
-            }
-        }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                scope.launch { refreshStatuses() }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    val postNotifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        postNotifAllowed = granted
+        statusBanner = if (granted) "Notificações na tela liberadas!" else "Sem permissão de notificação — alertas ficam só na aba Radar."
     }
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
         healthGrantedCount = granted.size
-        statusText = if (granted.isNotEmpty()) {
-            "Health Connect autorizado (${granted.size} dados liberados)!"
-        } else {
-            "Permissões do Health Connect não concedidas."
+        if (granted.isNotEmpty()) {
+            MedusaSoundFx.playConfirm(context)
+            statusBanner = "Relógio conectado (${granted.size} métricas)!"
         }
     }
 
@@ -295,29 +344,742 @@ private fun MedusaAndroidHome(
         gpsAllowed = ok
         if (ok) {
             scope.launch {
-                statusText = withContext(Dispatchers.IO) { MedusaLocationHelper.syncLocationAndWifiContext(context) }
+                statusBanner = "Enviando GPS exato pro Maps..."
+                statusBanner = withContext(Dispatchers.IO) { MedusaLocationHelper.syncLocationAndWifiContext(context) }
+                MedusaSoundFx.playConfirm(context)
             }
-        } else {
-            statusText = "Permissão de GPS recusada."
         }
     }
 
-    val bg = Color(0xFF0F1412)
-    val card = Color(0xFF17201C)
-    val mint = Color(0xFF94DFC8)
-    val sky = Color(0xFF9ACBF5)
-    val lavender = Color(0xFFC6B7F5)
-    val peach = Color(0xFFF2CFA0)
-    val ink = Color(0xFF14221E)
+    suspend fun refreshAll() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            postNotifAllowed = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        }
+        notifListenerAllowed = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        dndAllowed = FocusDndController.hasPermission(context)
+        dndActive = FocusDndController.isDoNotDisturbActive(context)
+        gpsAllowed = MedusaLocationHelper.hasLocationPermission(context)
+        currentWifi = MedusaLocationHelper.getCurrentWifiSsid(context)
+
+        val h = MedusaPrefs.getHealthNumbers(context)
+        stepsCount = h.first
+        kcalCount = h.second
+        sleepMinutes = h.third
+
+        healthGrantedCount = try {
+            if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE) {
+                HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions().size
+            } else 0
+        } catch (_: Exception) {
+            0
+        }
+
+        if (MedusaPrefs.getToken(context).isNotBlank()) {
+            val (ok, msg) = withContext(Dispatchers.IO) { MedusaApiClient.pingConnection(context) }
+            connectionOk = ok
+            connectionMessage = msg
+            if (ok) {
+                pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
+            }
+        } else {
+            connectionOk = false
+            connectionMessage = "Cole sua chave na aba Ajustes"
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !postNotifAllowed) {
+            postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        refreshAll()
+        availableUpdate = withContext(Dispatchers.IO) { AppUpdateManager.checkForUpdate(context) }
+        if (autoSpeakBriefing) {
+            speaker.playNeuralBriefing(scope) { playing, msg ->
+                isSpeaking = playing
+                statusBanner = msg
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch { refreshAll() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val pendingCount = pendingExpenses.count { it.status == "pending" }
+
+    Scaffold(
+        containerColor = BgDeep,
+        bottomBar = {
+            MedusaBottomBar(
+                activeTab = activeTab,
+                pendingBadge = pendingCount,
+                onSelect = { tab ->
+                    if (tab != activeTab) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        MedusaSoundFx.playTap(context)
+                        activeTab = tab
+                        if (tab == MedusaTab.RADAR) {
+                            scope.launch {
+                                pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
+                            }
+                        }
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(BgDeep)
+                .statusBarsPadding()
+                .padding(innerPadding),
+        ) {
+            // Cabeçalho vivo minimalista
+            MedusaTopHeader(
+                connectionOk = connectionOk,
+                dndActive = dndActive,
+                installedVersion = installedVersion,
+            )
+
+            // Toast suave animado
+            AnimatedVisibility(
+                visible = !statusBanner.isNullOrBlank(),
+                enter = fadeIn(tween(220)) + slideInVertically { -16 },
+                exit = fadeOut(tween(180)),
+            ) {
+                Surface(
+                    color = CardElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, PastelMint.copy(alpha = 0.30f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .clickable { statusBanner = null },
+                ) {
+                    Text(
+                        text = statusBanner.orEmpty(),
+                        color = PastelMint,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+
+            // Banner de atualização automática
+            AnimatedVisibility(visible = availableUpdate != null) {
+                availableUpdate?.let { upd ->
+                    Surface(
+                        color = Color(0xFF231F18),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, PastelPeach.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = PastelPeach, modifier = Modifier.size(18.dp))
+                                Text("Atualização v${upd.versionName} pronta", color = PastelPeach, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                            }
+                            Text(upd.notes, color = Color(0xFFD9DFDC), fontSize = 12.sp, lineHeight = 16.sp)
+                            if (downloadingUpdate) {
+                                LinearProgressIndicator(
+                                    progress = { downloadProgress / 100f },
+                                    modifier = Modifier.fillMaxWidth().clip(CircleShape),
+                                    color = PastelMint,
+                                    trackColor = BorderSoft,
+                                )
+                                Text("Baixando... $downloadProgress%", color = PastelMint, fontSize = 11.5.sp)
+                            } else {
+                                Button(
+                                    onClick = {
+                                        MedusaSoundFx.playTap(context)
+                                        downloadingUpdate = true
+                                        downloadProgress = 0
+                                        scope.launch {
+                                            val res = withContext(Dispatchers.IO) {
+                                                AppUpdateManager.downloadAndPromptInstall(context, upd.downloadUrl) { pct ->
+                                                    downloadProgress = pct
+                                                }
+                                            }
+                                            downloadingUpdate = false
+                                            statusBanner = if (res.isSuccess) "Toque em Atualizar na tela do Android!" else "Erro: ${res.exceptionOrNull()?.message}"
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = PastelPeach, contentColor = InkDark),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text("Atualizar agora", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Conteúdo das 3 abas com transição suave
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { 24 })
+                        .togetherWith(fadeOut(tween(150)))
+                },
+                label = "medusa_tabs",
+                modifier = Modifier.weight(1f),
+            ) { tab ->
+                when (tab) {
+                    MedusaTab.HOME -> HomeTabContent(
+                        steps = stepsCount,
+                        kcal = kcalCount,
+                        sleepMin = sleepMinutes,
+                        isSpeaking = isSpeaking,
+                        activePlace = activePlace,
+                        currentWifi = currentWifi,
+                        dndActive = dndActive,
+                        gpsAllowed = gpsAllowed,
+                        onOpenWeb = {
+                            MedusaSoundFx.playTap(context)
+                            onOpenMedusaWeb()
+                        },
+                        onQuickCapture = {
+                            MedusaSoundFx.playTap(context)
+                            context.startActivity(Intent(context, QuickCaptureActivity::class.java))
+                        },
+                        onToggleBriefing = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (isSpeaking) {
+                                speaker.stop()
+                                isSpeaking = false
+                                statusBanner = "Áudio pausado."
+                            } else {
+                                MedusaSoundFx.playTap(context)
+                                speaker.playNeuralBriefing(scope) { playing, msg ->
+                                    isSpeaking = playing
+                                    statusBanner = msg
+                                }
+                            }
+                        },
+                        onSelectPlace = { place ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            activePlace = place
+                            MedusaPrefs.saveActivePlace(context, place)
+                            currentWifi?.let { MedusaPrefs.bindWifiToPlace(context, it, place) }
+                            val focusOn = place == "TOPPAN" || place == "Faculdade"
+                            if (FocusDndController.setDoNotDisturb(context, focusOn)) {
+                                dndActive = focusOn
+                            }
+                            MedusaSoundFx.playFocusToggle(context, focusOn)
+                            statusBanner = "Modo $place ativo${if (!currentWifi.isNullOrBlank()) " · Wi-Fi salvo" else ""}"
+                        },
+                        onToggleDnd = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val next = !dndActive
+                            if (FocusDndController.setDoNotDisturb(context, next)) {
+                                dndActive = next
+                                MedusaSoundFx.playFocusToggle(context, next)
+                                statusBanner = if (next) "Modo Foco ligado (Não Perturbe)." else "Celular liberado."
+                            } else {
+                                statusBanner = "Libere Não Perturbe na aba Ajustes."
+                            }
+                        },
+                        onSendGps = {
+                            MedusaSoundFx.playTap(context)
+                            if (!gpsAllowed) {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                                )
+                            } else {
+                                scope.launch {
+                                    statusBanner = "Buscando GPS exato..."
+                                    statusBanner = withContext(Dispatchers.IO) { MedusaLocationHelper.syncLocationAndWifiContext(context) }
+                                    MedusaSoundFx.playConfirm(context)
+                                }
+                            }
+                        },
+                        onSyncHealth = {
+                            MedusaSoundFx.playTap(context)
+                            scope.launch {
+                                statusBanner = "Lendo dados do relógio..."
+                                val msg = withContext(Dispatchers.IO) { HealthConnectSyncWorker.syncHealthNow(context) }
+                                val h = MedusaPrefs.getHealthNumbers(context)
+                                stepsCount = h.first
+                                kcalCount = h.second
+                                sleepMinutes = h.third
+                                statusBanner = msg
+                                MedusaSoundFx.playConfirm(context)
+                            }
+                        },
+                        onTestPurchase = {
+                            MedusaSoundFx.playTap(context)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !postNotifAllowed) {
+                                postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            scope.launch {
+                                statusBanner = "Calculando Quanto Me Sobra..."
+                                val res = withContext(Dispatchers.IO) {
+                                    MedusaApiClient.detectExpense(context, "Nubank", "Teste Café", 15.0)
+                                }
+                                if (res != null && res.first.isNotBlank()) {
+                                    ExpenseActionReceiver.showQuantoSobraNotification(context, res.first, res.second, res.third)
+                                    pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
+                                    MedusaSoundFx.playConfirm(context)
+                                    statusBanner = "Notificação enviada! Veja na barra ou na aba Radar."
+                                } else {
+                                    statusBanner = "Salve sua chave na aba Ajustes primeiro."
+                                }
+                            }
+                        },
+                    )
+
+                    MedusaTab.RADAR -> RadarTabContent(
+                        items = pendingExpenses,
+                        onRefresh = {
+                            MedusaSoundFx.playTap(context)
+                            scope.launch {
+                                pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
+                                statusBanner = "Radar atualizado."
+                            }
+                        },
+                        onResolve = { item, action ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    MedusaApiClient.confirmPendingExpense(context, item.id, action)
+                                }
+                                if (ok) {
+                                    MedusaSoundFx.playConfirm(context)
+                                    pendingExpenses = pendingExpenses.map {
+                                        if (it.id == item.id) it.copy(status = if (action == "confirm") "confirmed" else "ignored") else it
+                                    }
+                                    statusBanner = if (action == "confirm") "Gasto confirmado em Finanças!" else "Compra ignorada."
+                                }
+                            }
+                        },
+                    )
+
+                    MedusaTab.SETTINGS -> SettingsTabContent(
+                        tokenInput = tokenInput,
+                        onTokenChange = { tokenInput = it },
+                        connectionOk = connectionOk,
+                        connectionMessage = connectionMessage,
+                        savingKey = savingKey,
+                        onSaveKey = {
+                            savingKey = true
+                            MedusaPrefs.saveToken(context, tokenInput)
+                            scope.launch {
+                                val (ok, msg) = withContext(Dispatchers.IO) { MedusaApiClient.pingConnection(context) }
+                                connectionOk = ok
+                                connectionMessage = msg
+                                savingKey = false
+                                if (ok) MedusaSoundFx.playConfirm(context)
+                                statusBanner = msg
+                            }
+                        },
+                        postNotifAllowed = postNotifAllowed,
+                        notifListenerAllowed = notifListenerAllowed,
+                        dndAllowed = dndAllowed,
+                        gpsAllowed = gpsAllowed,
+                        healthGrantedCount = healthGrantedCount,
+                        biometricEnabled = biometricEnabled,
+                        soundsEnabled = soundsEnabled,
+                        installedVersion = installedVersion,
+                        onRequestPostNotif = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        onOpenNotifListener = onOpenNotificationAccess,
+                        onOpenDnd = onOpenDndAccess,
+                        onRequestGps = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                            )
+                        },
+                        onRequestHealth = { healthPermissionLauncher.launch(HealthConnectSyncWorker.REQUIRED_PERMISSIONS) },
+                        onToggleBiometric = {
+                            biometricEnabled = it
+                            onBiometricToggle(it)
+                            MedusaSoundFx.playTap(context)
+                            statusBanner = if (it) "Cofre biométrico ativado!" else "Cofre biométrico desligado."
+                        },
+                        onToggleSounds = {
+                            soundsEnabled = it
+                            MedusaPrefs.setSoundsEnabled(context, it)
+                            if (it) MedusaSoundFx.playConfirm(context)
+                        },
+                        onCheckUpdate = {
+                            MedusaSoundFx.playTap(context)
+                            scope.launch {
+                                statusBanner = "Procurando versão nova..."
+                                val found = withContext(Dispatchers.IO) { AppUpdateManager.checkForUpdate(context) }
+                                availableUpdate = found
+                                statusBanner = if (found != null) "Atualização v${found.versionName} disponível lá no topo!" else "Você já está na última versão (v$installedVersion)."
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MedusaTopHeader(
+    connectionOk: Boolean,
+    dndActive: Boolean,
+    installedVersion: String,
+) {
+    val hour = remember { LocalTime.now().hour }
+    val greeting = when {
+        hour < 12 -> "Bom dia, Abimael"
+        hour < 18 -> "Boa tarde, Abimael"
+        else -> "Boa noite, Abimael"
+    }
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val dotAlpha by pulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
+        label = "dotAlpha",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(
+                painter = painterResource(id = R.mipmap.ic_launcher),
+                contentDescription = "Medusa",
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, BorderSoft, RoundedCornerShape(12.dp)),
+            )
+            Column {
+                Text(greeting, color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Medusa OS · v$installedVersion", color = TextMuted, fontSize = 11.5.sp)
+            }
+        }
+
+        val pillColor = if (dndActive) PastelLavender else if (connectionOk) PastelMint else PastelBlush
+        val pillLabel = if (dndActive) "Foco" else if (connectionOk) "Online" else "Offline"
+        Surface(
+            color = pillColor.copy(alpha = 0.14f),
+            shape = CircleShape,
+            border = BorderStroke(1.dp, pillColor.copy(alpha = 0.40f)),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .alpha(dotAlpha)
+                        .clip(CircleShape)
+                        .background(pillColor),
+                )
+                Text(pillLabel, color = pillColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTabContent(
+    steps: Int,
+    kcal: Int,
+    sleepMin: Int,
+    isSpeaking: Boolean,
+    activePlace: String,
+    currentWifi: String?,
+    dndActive: Boolean,
+    gpsAllowed: Boolean,
+    onOpenWeb: () -> Unit,
+    onQuickCapture: () -> Unit,
+    onToggleBriefing: () -> Unit,
+    onSelectPlace: (String) -> Unit,
+    onToggleDnd: () -> Unit,
+    onSendGps: () -> Unit,
+    onSyncHealth: () -> Unit,
+    onTestPurchase: () -> Unit,
+) {
+    val animSteps by animateIntAsState(targetValue = steps, animationSpec = tween(700), label = "steps")
+    val animKcal by animateIntAsState(targetValue = kcal, animationSpec = tween(700), label = "kcal")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(bg)
-            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 20.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Hero Card Bento Pastel (Relógio + Atalhos principais)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF152621), Color(0xFF152028)),
+                    ),
+                )
+                .border(1.dp, PastelMint.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                .padding(18.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Watch, contentDescription = null, tint = PastelMint, modifier = Modifier.size(16.dp))
+                        Text("Relógio hoje", color = PastelMint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(activePlace, color = TextMuted, fontSize = 11.5.sp)
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MetricCol(value = NumberFormat.getIntegerInstance(Locale("pt", "BR")).format(animSteps), label = "passos", accent = PastelMint)
+                    MetricCol(value = "$animKcal", label = "kcal", accent = PastelPeach)
+                    MetricCol(
+                        value = if (sleepMin > 0) "${sleepMin / 60}h${String.format("%02d", sleepMin % 60)}" else "—",
+                        label = "sono",
+                        accent = PastelLavender,
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onOpenWeb,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PastelMint, contentColor = InkDark),
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Abrir Medusa", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                    Button(
+                        onClick = onQuickCapture,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PastelLavender, contentColor = InkDark),
+                    ) {
+                        Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Falar / Anotar", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
+        // Player Modo Ônibus (Voz Masculina Brasileira Neural)
+        Surface(
+            color = CardSurface,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, if (isSpeaking) PastelSky.copy(alpha = 0.55f) else BorderSoft),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggleBriefing() },
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Surface(
+                    color = if (isSpeaking) PastelBlush else PastelSky,
+                    shape = CircleShape,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = InkDark,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Resumo falado · Modo Ônibus", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(
+                        if (isSpeaking) "Tocando em voz brasileira natural..." else "Agenda, faturas e passos em 25s no fone",
+                        color = if (isSpeaking) PastelSky else TextMuted,
+                        fontSize = 12.sp,
+                    )
+                }
+                AnimatedAudioBars(active = isSpeaking)
+            }
+        }
+
+        // Chips de Lugar (Wi-Fi como contexto)
+        Surface(
+            color = CardSurface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, BorderSoft),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (!currentWifi.isNullOrBlank()) "Contexto · Wi-Fi $currentWifi" else "Onde você está agora?",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Casa", "TOPPAN", "Faculdade").forEach { place ->
+                        val selected = activePlace == place
+                        val chipBg by animateColorAsState(if (selected) PastelMint else CardElevated, tween(220), label = "chipBg")
+                        val chipFg by animateColorAsState(if (selected) InkDark else TextMain, tween(220), label = "chipFg")
+                        Surface(
+                            color = chipBg,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clickable { onSelectPlace(place) },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(place, color = chipFg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Grade 2x2 de Ações Rápidas
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            QuickTileCard(
+                title = if (dndActive) "Foco Ligado" else "Modo Foco",
+                subtitle = if (dndActive) "Toque p/ liberar" else "Não Perturbe",
+                icon = Icons.Rounded.DoNotDisturbOn,
+                accent = if (dndActive) PastelBlush else PastelLavender,
+                onClick = onToggleDnd,
+                modifier = Modifier.weight(1f),
+            )
+            QuickTileCard(
+                title = if (gpsAllowed) "Enviar GPS" else "Ativar GPS",
+                subtitle = "Cruza com Maps",
+                icon = Icons.Rounded.LocationOn,
+                accent = PastelSky,
+                onClick = onSendGps,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            QuickTileCard(
+                title = "Sync Relógio",
+                subtitle = "Passos e sono",
+                icon = Icons.Rounded.Refresh,
+                accent = PastelMint,
+                onClick = onSyncHealth,
+                modifier = Modifier.weight(1f),
+            )
+            QuickTileCard(
+                title = "Testar Compra",
+                subtitle = "Quanto Me Sobra",
+                icon = Icons.Rounded.Bolt,
+                accent = PastelPeach,
+                onClick = onTestPurchase,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun MetricCol(value: String, label: String, accent: Color) {
+    Column {
+        Text(value, color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = TextMuted, fontSize = 11.5.sp)
+    }
+}
+
+@Composable
+private fun AnimatedAudioBars(active: Boolean) {
+    if (!active) {
+        Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = TextMuted.copy(alpha = 0.6f), modifier = Modifier.size(22.dp))
+        return
+    }
+    val inf = rememberInfiniteTransition(label = "bars")
+    val h1 by inf.animateFloat(6f, 22f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "h1")
+    val h2 by inf.animateFloat(18f, 6f, infiniteRepeatable(tween(340), RepeatMode.Reverse), label = "h2")
+    val h3 by inf.animateFloat(8f, 20f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "h3")
+
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(h1, h2, h3).forEach { h ->
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .height(h.dp)
+                    .clip(CircleShape)
+                    .background(PastelSky),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickTileCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = CardSurface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, BorderSoft),
+        modifier = modifier.clickable { onClick() },
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(color = accent.copy(alpha = 0.16f), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(36.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                }
+            }
+            Column {
+                Text(title, color = TextMain, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = TextMuted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadarTabContent(
+    items: List<PendingExpenseUi>,
+    onRefresh: () -> Unit,
+    onResolve: (PendingExpenseUi, String) -> Unit,
+) {
+    val brl = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -325,319 +1087,290 @@ private fun MedusaAndroidHome(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text("Medusa OS", color = mint, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Versão $installedVersion · Celular & Relógio", color = Color(0xFF9FB0A8), fontSize = 12.sp)
+                Text("Radar · Quanto Me Sobra", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Compras detectadas nos seus bancos", color = TextMuted, fontSize = 12.sp)
             }
-            StatusPill(active = connectionOk, activeLabel = "Conectado", pendingLabel = "Desconectado")
-        }
-
-        // Banner de atualização automática dentro do app
-        availableUpdate?.let { upd ->
-            Surface(color = Color(0xFF212C27), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Nova atualização: v${upd.versionName}", color = peach, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(text = upd.notes, color = Color(0xFFD5E0DA), fontSize = 12.sp)
-                    if (downloadingUpdate) {
-                        LinearProgressIndicator(progress = { downloadProgress / 100f }, modifier = Modifier.fillMaxWidth(), color = mint)
-                        Text("Baixando atualização... $downloadProgress%", color = mint, fontSize = 12.sp)
-                    } else {
-                        Button(
-                            onClick = {
-                                downloadingUpdate = true
-                                downloadProgress = 0
-                                scope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        AppUpdateManager.downloadAndPromptInstall(context, upd.downloadUrl) { pct ->
-                                            downloadProgress = pct
-                                        }
-                                    }
-                                    downloadingUpdate = false
-                                    statusText = if (res.isSuccess) "Instalador aberto — toque em Atualizar!" else "Erro: ${res.exceptionOrNull()?.message}"
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = peach, contentColor = ink),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text("Atualizar agora", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Atalhos principais
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = onOpenMedusaWeb,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink),
-                shape = RoundedCornerShape(14.dp),
+            Surface(
+                color = CardElevated,
+                shape = CircleShape,
+                modifier = Modifier.size(38.dp).clickable { onRefresh() },
             ) {
-                Text("Abrir Medusa", fontWeight = FontWeight.SemiBold)
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Atualizar", tint = PastelMint, modifier = Modifier.size(18.dp))
+                }
             }
-            Button(
-                onClick = { context.startActivity(Intent(context, QuickCaptureActivity::class.java)) },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = lavender, contentColor = ink),
-                shape = RoundedCornerShape(14.dp),
+        }
+
+        if (items.isEmpty()) {
+            Surface(
+                color = CardSurface,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, BorderSoft),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Falar / Anotar", fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        // Modo Ônibus (Resumo Falado) + GPS para Google Maps
-        Surface(color = card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Modo Ônibus & Localização (Maps)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                statusText = "Buscando resumo do seu dia..."
-                                val text = withContext(Dispatchers.IO) { MedusaApiClient.fetchVoiceBriefing(context) }
-                                if (!text.isNullOrBlank()) {
-                                    statusText = "Falando resumo no fone/áudio..."
-                                    onSpeakText(text)
-                                } else {
-                                    statusText = "Conecte sua chave para ouvir o resumo."
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = sky, contentColor = ink),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Ouvir dia", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Button(
-                        onClick = {
-                            if (!gpsAllowed) {
-                                locationPermissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                                    ),
-                                )
-                            } else {
-                                scope.launch {
-                                    statusText = "Enviando GPS pro Maps..."
-                                    statusText = withContext(Dispatchers.IO) {
-                                        MedusaLocationHelper.syncLocationAndWifiContext(context)
-                                    }
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(if (gpsAllowed) "Enviar GPS" else "Liberar GPS", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Button(
-                    onClick = { onStopSpeech(); statusText = "Áudio pausado." },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF24302B), contentColor = Color(0xFFD5E0DA)),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Text("Parar áudio", fontSize = 11.sp)
+                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = PastelMint, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Nenhuma compra pendente agora", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("Quando você passar Inter, Nubank ou PicPay, ela aparece aqui na hora.", color = TextMuted, fontSize = 12.sp)
                 }
             }
-        }
-
-        // Onde você está + Wi-Fi como contexto
-        Surface(color = card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Onde você está? ($activePlace${if (!currentWifi.isNullOrBlank()) " · Wi-Fi: $currentWifi" else ""})",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("Casa", "TOPPAN", "Faculdade").forEach { place ->
-                        val selected = activePlace == place
-                        Button(
-                            onClick = {
-                                activePlace = place
-                                MedusaPrefs.saveActivePlace(context, place)
-                                currentWifi?.let { MedusaPrefs.bindWifiToPlace(context, it, place) }
-                                val enableFocus = place == "TOPPAN" || place == "Faculdade"
-                                onToggleDnd(enableFocus)
-                                statusText = "Modo $place ativo${if (!currentWifi.isNullOrBlank()) " (salvo no Wi-Fi $currentWifi)" else ""}."
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (selected) mint else Color(0xFF24302B),
-                                contentColor = if (selected) ink else Color(0xFFD5E0DA),
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(place, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Cofre com Impressão Digital
-        Surface(color = card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Cofre com Impressão Digital", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Pede sua digital ao abrir e esconde a prévia do app.", color = Color(0xFF9FB0A8), fontSize = 11.sp)
-                }
-                Switch(
-                    checked = biometricEnabled,
-                    onCheckedChange = {
-                        biometricEnabled = it
-                        onBiometricToggle(it)
-                        statusText = if (it) "Cofre biométrico ativado!" else "Cofre biométrico desligado."
-                    },
-                )
-            }
-        }
-
-        // 1. Conexão
-        Surface(color = card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
+        } else {
+            items.forEach { item ->
+                val isPending = item.status == "pending"
+                Surface(
+                    color = CardSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, if (isPending) PastelPeach.copy(alpha = 0.45f) else BorderSoft),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("1. Conexão com o Medusa", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    StatusPill(active = connectionOk, activeLabel = "OK", pendingLabel = "Falta chave")
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${item.bankName} · ${item.merchant}", color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                                item.remainingFreeCash?.let { rem ->
+                                    Text(
+                                        if (rem >= 0) "Sobram ${brl.format(rem)} livres no mês" else "Passa ${brl.format(-rem)} do mês",
+                                        color = if (rem >= 0) PastelMint else PastelBlush,
+                                        fontSize = 11.5.sp,
+                                    )
+                                }
+                            }
+                            Text(brl.format(item.amount), color = PastelPeach, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+
+                        if (isPending) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = { onResolve(item, "confirm") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = PastelMint, contentColor = InkDark),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Confirmar ✓", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Button(
+                                    onClick = { onResolve(item, "ignore") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CardElevated, contentColor = TextMuted),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Ignorar", fontSize = 12.sp)
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = if (item.status == "confirmed") "Confirmado em Finanças ✓" else "Ignorado",
+                                color = if (item.status == "confirmed") PastelMint else TextMuted,
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                    }
                 }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun SettingsTabContent(
+    tokenInput: String,
+    onTokenChange: (String) -> Unit,
+    connectionOk: Boolean,
+    connectionMessage: String,
+    savingKey: Boolean,
+    onSaveKey: () -> Unit,
+    postNotifAllowed: Boolean,
+    notifListenerAllowed: Boolean,
+    dndAllowed: Boolean,
+    gpsAllowed: Boolean,
+    healthGrantedCount: Int,
+    biometricEnabled: Boolean,
+    soundsEnabled: Boolean,
+    installedVersion: String,
+    onRequestPostNotif: () -> Unit,
+    onOpenNotifListener: () -> Unit,
+    onOpenDnd: () -> Unit,
+    onRequestGps: () -> Unit,
+    onRequestHealth: () -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onToggleSounds: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Conexão
+        Surface(color = CardSurface, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, BorderSoft), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Conexão com o Medusa", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 OutlinedTextField(
                     value = tokenInput,
-                    onValueChange = { tokenInput = it },
-                    label = { Text("Cole a chave medusa_and_...") },
+                    onValueChange = onTokenChange,
+                    label = { Text("Chave medusa_and_...") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color(0xFFE0EAE5),
-                        focusedBorderColor = mint,
-                        unfocusedBorderColor = Color(0xFF33423C),
-                        focusedLabelColor = mint,
-                        unfocusedLabelColor = Color(0xFF8EA198),
+                        focusedTextColor = TextMain,
+                        unfocusedTextColor = TextMain,
+                        focusedBorderColor = PastelMint,
+                        unfocusedBorderColor = BorderSoft,
+                        focusedLabelColor = PastelMint,
+                        unfocusedLabelColor = TextMuted,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(text = connectionMessage, color = if (connectionOk) mint else Color(0xFFF0A8B0), fontSize = 12.sp)
+                Text(connectionMessage, color = if (connectionOk) PastelMint else PastelBlush, fontSize = 12.sp)
                 Button(
                     enabled = !savingKey,
-                    onClick = {
-                        savingKey = true
-                        MedusaPrefs.saveToken(context, tokenInput)
-                        scope.launch {
-                            val (ok, msg) = withContext(Dispatchers.IO) { MedusaApiClient.pingConnection(context) }
-                            connectionOk = ok
-                            connectionMessage = msg
-                            statusText = if (ok) "Chave validada e conectada!" else msg
-                            savingKey = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = lavender, contentColor = ink),
+                    onClick = onSaveKey,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PastelMint, contentColor = InkDark),
                 ) {
-                    Text(if (savingKey) "Testando..." else "Salvar e testar conexão")
+                    Text(if (savingKey) "Testando..." else "Salvar e testar conexão", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
-        // 2. Permissões
-        Surface(color = card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        // Permissões
+        Surface(color = CardSurface, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, BorderSoft), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("2. Permissões do Celular", color = Color.White, fontWeight = FontWeight.SemiBold)
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Notificações (Quanto Me Sobra)", color = Color(0xFFDDE7E2), fontSize = 13.sp)
-                    StatusPill(active = notifAllowed)
-                }
-                Button(onClick = onOpenNotificationAccess, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = sky, contentColor = ink)) {
-                    Text(if (notifAllowed) "Gerenciar notificações" else "Liberar acesso a notificações")
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Não Perturbe (Modo Foco)", color = Color(0xFFDDE7E2), fontSize = 13.sp)
-                    StatusPill(active = dndAllowed)
-                }
-                Button(onClick = onOpenDndAccess, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = sky, contentColor = ink)) {
-                    Text(if (dndAllowed) "Não Perturbe já liberado" else "Liberar Não Perturbe")
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Relógio / Saúde (Health Connect)", color = Color(0xFFDDE7E2), fontSize = 13.sp)
-                    StatusPill(active = healthGrantedCount > 0, activeLabel = "$healthGrantedCount dados")
-                }
-                Button(
-                    onClick = { healthPermissionLauncher.launch(HealthConnectSyncWorker.REQUIRED_PERMISSIONS) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink),
-                ) {
-                    Text(if (healthGrantedCount > 0) "Gerenciar Health Connect" else "Autorizar Health Connect")
-                }
+                Text("Permissões do Celular", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                PermissionRow("Notificações na tela", postNotifAllowed, onRequestPostNotif)
+                PermissionRow("Leitor de compras (bancos)", notifListenerAllowed, onOpenNotifListener)
+                PermissionRow("Não Perturbe (Modo Foco)", dndAllowed, onOpenDnd)
+                PermissionRow("Localização exata (GPS)", gpsAllowed, onRequestGps)
+                PermissionRow("Relógio / Saúde ($healthGrantedCount)", healthGrantedCount > 0, onRequestHealth)
             }
         }
 
-        // 3. Ações & Testes
-        Surface(color = card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("3. Ações & Testes", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                statusText = "Lendo passos, sono e calorias..."
-                                statusText = withContext(Dispatchers.IO) { HealthConnectSyncWorker.syncHealthNow(context) }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink),
+        // Preferências
+        Surface(color = CardSurface, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, BorderSoft), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Privacidade & Experiência", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                ToggleRow("Cofre com Impressão Digital", "Pede sua digital ao abrir o app", biometricEnabled, onToggleBiometric)
+                ToggleRow("Sons táteis suaves", "Micro-sons ao tocar e confirmar", soundsEnabled, onToggleSounds)
+            }
+        }
+
+        // Atualização
+        Button(
+            onClick = onCheckUpdate,
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = CardElevated, contentColor = PastelMint),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
+        ) {
+            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Procurar atualização (v$installedVersion)", fontWeight = FontWeight.SemiBold)
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun PermissionRow(label: String, granted: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CardElevated)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = TextMain, fontSize = 13.sp)
+        Text(
+            text = if (granted) "Ativo ✓" else "Liberar",
+            color = if (granted) PastelMint else PastelPeach,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = TextMuted, fontSize = 11.5.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = InkDark,
+                checkedTrackColor = PastelMint,
+                uncheckedThumbColor = TextMuted,
+                uncheckedTrackColor = CardElevated,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun MedusaBottomBar(
+    activeTab: MedusaTab,
+    pendingBadge: Int,
+    onSelect: (MedusaTab) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Surface(
+            color = CardElevated.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, BorderSoft),
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                MedusaTab.entries.forEach { tab ->
+                    val selected = tab == activeTab
+                    val bg by animateColorAsState(if (selected) PastelMint.copy(alpha = 0.18f) else Color.Transparent, tween(200), label = "navBg")
+                    val fg by animateColorAsState(if (selected) PastelMint else TextMuted, tween(200), label = "navFg")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(bg)
+                            .clickable { onSelect(tab) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        Text("Sync Saúde")
-                    }
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                statusText = "Simulando compra de R$ 15,00 (Nubank)..."
-                                val res = withContext(Dispatchers.IO) {
-                                    MedusaApiClient.detectExpense(context, "Nubank", "Teste Almoço", 15.0)
-                                }
-                                if (res != null && res.first.isNotBlank()) {
-                                    ExpenseActionReceiver.showQuantoSobraNotification(context, res.first, res.second, res.third)
-                                    statusText = "Notificação 'Quanto Me Sobra' disparada (olhe no celular e no relógio)!"
-                                } else {
-                                    statusText = "Não foi possível simular agora. Verifique sua chave."
-                                }
+                        Icon(tab.icon, contentDescription = tab.label, tint = fg, modifier = Modifier.size(20.dp))
+                        Text(tab.label, color = fg, fontSize = 12.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                        if (tab == MedusaTab.RADAR && pendingBadge > 0) {
+                            Surface(color = PastelPeach, shape = CircleShape) {
+                                Text(
+                                    text = "$pendingBadge",
+                                    color = InkDark,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = peach, contentColor = ink),
-                    ) {
-                        Text("Testar Compra")
-                    }
-                }
-                Button(
-                    onClick = {
-                        scope.launch {
-                            statusText = "Procurando atualizações..."
-                            val found = withContext(Dispatchers.IO) { AppUpdateManager.checkForUpdate(context) }
-                            availableUpdate = found
-                            statusText = if (found != null) "Atualização v${found.versionName} pronta lá no topo!" else "Você já está na última versão (v$installedVersion)."
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26332D), contentColor = mint),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Procurar atualização do app")
+                    }
                 }
             }
-        }
-
-        Surface(color = Color(0xFF13221D), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-            Text(text = statusText, color = mint, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
         }
     }
 }

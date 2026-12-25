@@ -2,11 +2,32 @@ import { NextRequest, NextResponse } from 'next/server';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
 import { computeRealEquation } from '@/lib/finance/engine';
 import { authenticateAndroidDevice } from '@/lib/android/androidBridge';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
+
+/**
+ * Lista compras recentes do Guardião "Quanto Me Sobra" para a aba Radar do app Android.
+ */
+export async function GET(req: NextRequest) {
+  const device = await authenticateAndroidDevice(req);
+  if (!device) {
+    const owner = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: true });
+    if (!owner.ok) {
+      return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
+    }
+  }
+
+  const ownerKey = device?.owner_key || FINANCE_OWNER_KEY;
+  const rows = await sbRest<Array<Record<string, unknown>>>(
+    `android_pending_expenses?owner_key=eq.${encodeURIComponent(ownerKey)}&order=detected_at.desc&limit=20`,
+  ).catch(() => []);
+
+  return NextResponse.json({ ok: true, items: Array.isArray(rows) ? rows : [] }, { headers: NO_STORE });
+}
 
 /**
  * Guardião "Quanto Me Sobra" em Tempo Real (Consenso das 4 IAs · v1.3):

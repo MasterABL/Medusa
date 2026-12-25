@@ -4,10 +4,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const ANDROID_LATEST_RELEASE = {
-  versionCode: 5,
-  versionName: '1.3.1',
+  versionCode: 6,
+  versionName: '1.4.0',
   downloadUrl: 'https://github.com/MasterABL/Medusa/releases/download/android-latest/medusa-android.apk',
-  notes: 'Assinatura permanente (nunca mais dá conflito de pacote!) + Guardião Quanto Me Sobra, Modo Ônibus no Fone Bluetooth, GPS pro Maps, Digital e Ritual da Tomada/Wi-Fi.',
+  notes: 'Visual completamente redesenhado (3 abas pastéis + animações + sons suaves), voz masculina brasileira neural natural, correção de permissão de notificações no HyperOS e GPS em tempo real.',
 };
 
 export async function GET() {

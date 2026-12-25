@@ -144,6 +144,7 @@ class HealthConnectSyncWorker(
 
             val summary = "$steps passos · ${activeKcal} kcal · ${sleepMin / 60}h${sleepMin % 60}m sono"
             MedusaPrefs.saveLastHealthSummary(context, summary)
+            MedusaPrefs.saveHealthNumbers(context, steps.toInt(), activeKcal.toInt(), sleepMin.toInt())
             MedusaWidgetProvider.updateAll(context)
 
             return if (sent) {

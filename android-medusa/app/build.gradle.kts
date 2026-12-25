@@ -12,8 +12,8 @@ android {
         applicationId = "com.medusa.personalos"
         minSdk = 28
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 6
+        versionName = "1.4.0"
     }
 
     signingConfigs {
@@ -74,6 +74,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
 
     // Chrome Custom Tabs / TWA para abrir o Medusa PWA em tela cheia sem duplicar UI
     implementation("androidx.browser:browser:1.8.0")

@@ -91,4 +91,30 @@ object MedusaPrefs {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean("biometric_lock_enabled", false)
     }
+
+    fun setSoundsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("sounds_enabled", enabled)
+            .apply()
+    }
+
+    fun isSoundsEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("sounds_enabled", true)
+    }
+
+    fun saveHealthNumbers(context: Context, steps: Int, kcal: Int, sleepMin: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt("h_steps", steps)
+            .putInt("h_kcal", kcal)
+            .putInt("h_sleep", sleepMin)
+            .apply()
+    }
+
+    fun getHealthNumbers(context: Context): Triple<Int, Int, Int> {
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return Triple(p.getInt("h_steps", 0), p.getInt("h_kcal", 0), p.getInt("h_sleep", 0))
+    }
 }

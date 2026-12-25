@@ -8,7 +8,17 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.TimeUnit
+
+data class PendingExpenseUi(
+    val id: String,
+    val bankName: String,
+    val merchant: String,
+    val amount: Double,
+    val remainingFreeCash: Double?,
+    val status: String,
+)
 
 object MedusaApiClient {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -138,6 +148,62 @@ object MedusaApiClient {
             put("isCharging", isCharging)
         }
         return executePost("${MedusaPrefs.getBaseUrl(context)}/api/android/location", token, body)
+    }
+
+    fun downloadVoiceBriefingMp3(context: Context, destFile: File): Boolean {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return false
+        val req = Request.Builder()
+            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/briefing?format=mp3")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        return try {
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return false
+                val bytes = res.body?.bytes() ?: return false
+                if (bytes.size < 500) return false
+                destFile.writeBytes(bytes)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun fetchPendingExpenses(context: Context): List<PendingExpenseUi> {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return emptyList()
+        val req = Request.Builder()
+            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/expense-detect")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        return try {
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return emptyList()
+                val obj = JSONObject(res.body?.string().orEmpty())
+                val arr = obj.optJSONArray("items") ?: return emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val it = arr.optJSONObject(i) ?: continue
+                        val rem = if (it.isNull("remaining_free_cash")) null else it.optDouble("remaining_free_cash")
+                        add(
+                            PendingExpenseUi(
+                                id = it.optString("id"),
+                                bankName = it.optString("bank_name", "Banco"),
+                                merchant = it.optString("merchant", "Compra"),
+                                amount = it.optDouble("amount", 0.0),
+                                remainingFreeCash = rem,
+                                status = it.optString("status", "pending"),
+                            ),
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     fun fetchVoiceBriefing(context: Context): String? {

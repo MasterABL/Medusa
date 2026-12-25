@@ -10,13 +10,18 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
+import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
 import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.network.MedusaApiClient
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Localização exata (GPS nativo) + Wi-Fi como Contexto + Nível de Bateria.
+ * Localização exata (GPS ativo no Android 11+ com fallback) + Wi-Fi como Contexto + Bateria.
  * Alimenta diretamente o Trajeto & Google Maps do site Medusa!
  */
 object MedusaLocationHelper {
@@ -30,9 +35,11 @@ object MedusaLocationHelper {
     }
 
     @SuppressLint("MissingPermission")
-    fun getBestLastKnownLocation(context: Context): Location? {
+    fun getBestFreshLocation(context: Context): Location? {
         if (!hasLocationPermission(context)) return null
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+
+        // 1. Tenta último GPS recente (< 2 minutos)
         val providers = listOf(
             LocationManager.GPS_PROVIDER,
             LocationManager.NETWORK_PROVIDER,
@@ -49,6 +56,36 @@ object MedusaLocationHelper {
                 best = loc
             }
         }
+        val twoMinAgo = System.currentTimeMillis() - 120_000L
+        if (best != null && best.time >= twoMinAgo) {
+            return best
+        }
+
+        // 2. No Android 11+ (API 30+), pede posição atual ativa (Network/GPS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val activeProvider = when {
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                else -> null
+            }
+            if (activeProvider != null) {
+                val latch = CountDownLatch(1)
+                val ref = AtomicReference<Location?>(null)
+                val cancel = CancellationSignal()
+                try {
+                    lm.getCurrentLocation(activeProvider, cancel, context.mainExecutor) { fresh ->
+                        ref.set(fresh)
+                        latch.countDown()
+                    }
+                    latch.await(7, TimeUnit.SECONDS)
+                    cancel.cancel()
+                    ref.get()?.let { return it }
+                } catch (_: Exception) {
+                    cancel.cancel()
+                }
+            }
+        }
+
         return best
     }
 
@@ -77,7 +114,6 @@ object MedusaLocationHelper {
         val ssid = getCurrentWifiSsid(context)
         var activePlace = MedusaPrefs.getActivePlace(context)
 
-        // Wi-Fi vira contexto automático (zero gasto de bateria!)
         if (!ssid.isNullOrBlank()) {
             val mappedPlace = MedusaPrefs.getPlaceForWifi(context, ssid)
             if (mappedPlace != null && mappedPlace != activePlace) {
@@ -87,8 +123,8 @@ object MedusaLocationHelper {
             }
         }
 
-        val loc = getBestLastKnownLocation(context)
-            ?: return "Libere a permissão de Localização (GPS) para cruzar com o Maps."
+        val loc = getBestFreshLocation(context)
+            ?: return "Ligue o GPS do celular (Localização) para enviar sua posição ao Maps."
         val (batteryPct, isCharging) = getBatteryInfo(context)
 
         val ok = MedusaApiClient.postLocation(
