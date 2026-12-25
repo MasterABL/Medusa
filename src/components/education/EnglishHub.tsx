@@ -3,6 +3,8 @@
 import React from 'react';
 import { TrackDefinition, TrackModuleItem } from './types';
 import { CompletedActivityList } from './CompletedActivityList';
+import { FsrsReviewDeck } from './FsrsReviewDeck';
+import { EnglishShadowingStudio } from './EnglishShadowingStudio';
 import { getTrackAccent } from './trackAccent';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 
@@ -207,6 +209,11 @@ export function EnglishHub({ trackDef, trackItems, onStartModule }: EnglishHubPr
           })}
         </div>
       </section>
+
+      {/* ================= ESTÚDIO SHADOWING + REVISÃO FSRS ================= */}
+      <EnglishShadowingStudio />
+
+      <FsrsReviewDeck domain="ingles" defaultSubject="Inglês A2/B1" />
 
       {/* ================= MINHAS AULAS — HISTÓRICO PARA REVISÃO ================= */}
       <CompletedActivityList

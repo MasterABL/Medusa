@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { TrackDefinition, TrackModuleItem } from './types';
 import { TrackModuleList } from './TrackModuleList';
 import { CompletedActivityList } from './CompletedActivityList';
+import { FsrsReviewDeck } from './FsrsReviewDeck';
+import { NDocStudyImporter } from './NDocStudyImporter';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { getTrackAccent } from './trackAccent';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -216,6 +218,10 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
             })
           }
         />
+
+        <FsrsReviewDeck domain="faculdade" defaultSubject={selected.title} />
+
+        <NDocStudyImporter domain="faculdade" subject={selected.title} />
 
         <CompletedActivityList
           sectionId="faculdade-completed-activities"

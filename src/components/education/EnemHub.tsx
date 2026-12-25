@@ -5,6 +5,8 @@ import { TrackDefinition, TrackModuleItem } from './types';
 import { TrackModuleList } from './TrackModuleList';
 import { EnemCronogramaView } from './EnemCronogramaView';
 import { CompletedActivityList } from './CompletedActivityList';
+import { FsrsReviewDeck } from './FsrsReviewDeck';
+import { EnemRealPracticePanel } from './EnemRealPracticePanel';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useAgenda } from '@/context/AgendaContext';
 import { useShell } from '@/context/ShellContext';
@@ -399,6 +401,10 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                 ))}
               </div>
             </section>
+
+            <EnemRealPracticePanel />
+
+            <FsrsReviewDeck domain="enem" defaultSubject={activeSubject.subject} />
 
             <TrackModuleList
               title={`Trilha de Alta Incidência · ${trackDef.name}`}
