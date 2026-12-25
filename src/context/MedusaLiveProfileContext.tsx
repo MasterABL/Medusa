@@ -206,6 +206,12 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
     hydratedRef.current = true;
 
     let alive = true;
+    if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+      cloudLoadedRef.current = true;
+      return () => {
+        alive = false;
+      };
+    }
     (async () => {
       try {
         const res = await fetch('/api/iahub', {
@@ -249,6 +255,7 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
       localStorage.setItem(STORAGE_KEY, JSON.stringify(pickNonFinancialProfile(profile)));
     } catch {}
     if (!cloudLoadedRef.current) return;
+    if (typeof window !== 'undefined' && window.location.pathname === '/login') return;
 
     const timer = setTimeout(() => {
       fetch('/api/iahub', {

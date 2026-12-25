@@ -17,6 +17,7 @@ const EXACT_PUBLIC_PATHS = new Set([
   '/api/auth/status',
   '/api/mcp',
   '/favicon.ico',
+  '/icon.svg',
   '/manifest.json',
   '/robots.txt',
 ]);
