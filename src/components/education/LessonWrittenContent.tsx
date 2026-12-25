@@ -1,21 +1,30 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { TrackDefinition } from './types';
 import { getTrackAccent } from './trackAccent';
 import { getRealModuleLesson } from './admRealLessons';
-import { AdmProducaoUnitLab } from './labs/AdmProducaoLabs';
-import { AdmDemandaUnitLab } from './labs/AdmDemandaLabs';
-import { AdmFinancasUnitLab } from './labs/AdmFinancasLabs';
-import { AdmPsicologiaUnitLab } from './labs/AdmPsicologiaLabs';
-import { InteractiveTransversaisLab } from './InteractiveTransversaisLab';
-import { InteractiveBiologyEcologyLab } from './InteractiveBiologyEcologyLab';
-import { InteractiveWaveBlock } from './InteractiveWaveBlock';
-import { InteractiveEnemElectromagneticSpectrum } from './InteractiveEnemElectromagneticSpectrum';
-import { InteractiveEnglishBlock } from './InteractiveEnglishBlock';
-import { InteractiveEnglishTimelineGrammar } from './InteractiveEnglishTimelineGrammar';
 import { AnimatedIcon } from '@/components/ui/AnimatedIcon';
 import { playFeedback } from '@/lib/audioFeedback';
+
+const LabSkeleton = () => (
+  <div className="w-full h-56 rounded-3xl bg-surface-secondary/50 border border-border/60 animate-pulse flex items-center justify-center text-[12px] font-mono text-text-muted">
+    Carregando simulador interativo...
+  </div>
+);
+
+// Lazy loading (code-splitting) de todos os laboratórios pesados — derruba o First Load JS!
+const AdmProducaoUnitLab = dynamic(() => import('./labs/AdmProducaoLabs').then((m) => m.AdmProducaoUnitLab), { ssr: false, loading: LabSkeleton });
+const AdmDemandaUnitLab = dynamic(() => import('./labs/AdmDemandaLabs').then((m) => m.AdmDemandaUnitLab), { ssr: false, loading: LabSkeleton });
+const AdmFinancasUnitLab = dynamic(() => import('./labs/AdmFinancasLabs').then((m) => m.AdmFinancasUnitLab), { ssr: false, loading: LabSkeleton });
+const AdmPsicologiaUnitLab = dynamic(() => import('./labs/AdmPsicologiaLabs').then((m) => m.AdmPsicologiaUnitLab), { ssr: false, loading: LabSkeleton });
+const InteractiveTransversaisLab = dynamic(() => import('./InteractiveTransversaisLab').then((m) => m.InteractiveTransversaisLab), { ssr: false, loading: LabSkeleton });
+const InteractiveBiologyEcologyLab = dynamic(() => import('./InteractiveBiologyEcologyLab').then((m) => m.InteractiveBiologyEcologyLab), { ssr: false, loading: LabSkeleton });
+const InteractiveWaveBlock = dynamic(() => import('./InteractiveWaveBlock').then((m) => m.InteractiveWaveBlock), { ssr: false, loading: LabSkeleton });
+const InteractiveEnemElectromagneticSpectrum = dynamic(() => import('./InteractiveEnemElectromagneticSpectrum').then((m) => m.InteractiveEnemElectromagneticSpectrum), { ssr: false, loading: LabSkeleton });
+const InteractiveEnglishBlock = dynamic(() => import('./InteractiveEnglishBlock').then((m) => m.InteractiveEnglishBlock), { ssr: false, loading: LabSkeleton });
+const InteractiveEnglishTimelineGrammar = dynamic(() => import('./InteractiveEnglishTimelineGrammar').then((m) => m.InteractiveEnglishTimelineGrammar), { ssr: false, loading: LabSkeleton });
 
 interface LessonWrittenContentProps {
   trackDef: TrackDefinition;
@@ -47,8 +56,29 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const [activeFormulaToken, setActiveFormulaToken] = useState<string | null>(null);
   const [flippedFlashcards, setFlippedFlashcards] = useState<Record<number, boolean>>({});
 
-  // Reset limpo ao trocar de módulo/aula
+  // Áudio-Resumo da Aula via /api/tts (ideal para ouvir no ônibus ou descansando a vista!)
+  const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [ttsChunkInfo, setTtsChunkInfo] = useState<string>('');
+  const ttsAbortRef = useRef<boolean>(false);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopAudioSummary = () => {
+    ttsAbortRef.current = true;
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.src = '';
+      audioElRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setTtsState('idle');
+    setTtsChunkInfo('');
+  };
+
+  // Reset limpo ao trocar de módulo/aula ou desmontar
   useEffect(() => {
+    stopAudioSummary();
     setReadProgress(0);
     setMasteredPointIds([]);
     setRecallMode(false);
@@ -57,7 +87,81 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
     setActiveFormulaToken(null);
     setFlippedFlashcards({});
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    return () => stopAudioSummary();
   }, [activeModuleId, trackDef.lesson.topic]);
+
+  const handleToggleAudioSummary = async () => {
+    if (ttsState !== 'idle') {
+      stopAudioSummary();
+      playFeedback('close');
+      return;
+    }
+    playFeedback('action');
+    ttsAbortRef.current = false;
+    setTtsState('loading');
+
+    const rawChunks: string[] = [
+      `${trackDef.lesson.discipline}. ${trackDef.lesson.topic}. ${realModule?.simpleAnalogy || writtenLesson?.intro || ''}`,
+      ...trackDef.summaryPoints.slice(0, 3).map((p) => `${p.title}. ${p.text}`),
+      ...(realModule?.examTip ? [`Dica de prova. ${realModule.examTip}`] : []),
+    ]
+      .map((s) => s.replace(/\s+/g, ' ').trim().slice(0, 285))
+      .filter((s) => s.length > 10);
+
+    for (let i = 0; i < rawChunks.length; i++) {
+      if (ttsAbortRef.current) break;
+      setTtsChunkInfo(`${i + 1}/${rawChunks.length}`);
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mascot: 'gemini', text: rawChunks[i] }),
+        });
+        if (!res.ok) throw new Error('TTS fallback');
+        const blob = await res.blob();
+        if (ttsAbortRef.current) break;
+        const url = URL.createObjectURL(blob);
+        setTtsState('playing');
+        await new Promise<void>((resolve) => {
+          const audio = new Audio(url);
+          audioElRef.current = audio;
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+          audio.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+          audio.play().catch(() => resolve());
+        });
+      } catch {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && !ttsAbortRef.current) {
+          setTtsState('playing');
+          await new Promise<void>((resolve) => {
+            const utter = new SpeechSynthesisUtterance(rawChunks[i]);
+            utter.lang = 'pt-BR';
+            utter.rate = 1.05;
+            utter.onend = () => resolve();
+            utter.onerror = () => resolve();
+            window.speechSynthesis.speak(utter);
+          });
+        }
+      }
+    }
+    if (!ttsAbortRef.current) {
+      setTtsState('idle');
+      setTtsChunkInfo('');
+    }
+  };
+
+  const jumpToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      playFeedback('navigation');
+    }
+  };
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -124,42 +228,79 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
   return (
     <div ref={scrollRef} onScroll={handleScroll} id="lesson-written-content" className="flex-1 overflow-y-auto w-full relative">
-      {/* Barra Viva de Progresso de Leitura (Sticky no topo da aula escrita) */}
-      <div className="sticky top-0 z-20 bg-surface/95 backdrop-blur-md border-b border-border/60 px-4 sm:px-8 py-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 flex-1 min-w-0">
+      {/* Barra Viva de Progresso + Salto Rápido + Áudio-Resumo TTS */}
+      <div className="sticky top-0 z-20 bg-surface/95 backdrop-blur-md border-b border-border/60 px-4 sm:px-8 py-2 flex items-center justify-between gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-1 min-w-[160px]">
           <span className="text-[10.5px] font-mono font-bold text-medusa-primary tabular-nums shrink-0">
             {readProgress}%
           </span>
-          <div className="h-1.5 flex-1 max-w-xs rounded-full bg-surface-secondary overflow-hidden">
+          <div className="h-1.5 flex-1 max-w-[140px] rounded-full bg-surface-secondary overflow-hidden">
             <div
               className="h-full rounded-full bg-medusa-primary transition-all duration-200"
               style={{ width: `${Math.max(4, readProgress)}%` }}
             />
           </div>
-          {totalPoints > 0 && (
-            <span className="text-[10.5px] font-mono text-text-muted hidden sm:inline whitespace-nowrap">
-              {masteredCount}/{totalPoints} conceitos dominados
-            </span>
-          )}
+          {/* Índice rápido de salto */}
+          <div className="hidden lg:flex items-center gap-1 text-[10.5px] font-mono">
+            {[
+              { id: 'sec-pontos', label: 'Conceitos' },
+              { id: 'sec-simulador', label: 'Simulador' },
+              { id: 'sec-checkpoint', label: 'Checkpoint' },
+              { id: 'sec-flashcards', label: 'Flashcards' },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => jumpToSection(s.id)}
+                className="px-2 py-0.5 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-secondary transition-colors"
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setRecallMode((v) => !v);
-            setRevealedCards({});
-            playFeedback('toggle');
-          }}
-          className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 ${
-            recallMode
-              ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary'
-              : 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
-          }`}
-          title="Oculta respostas das comparações para você testar sua memória antes de revelar"
-        >
-          <span className="material-symbols-outlined text-[13px]">{recallMode ? 'visibility' : 'psychology'}</span>
-          <span>{recallMode ? 'Modo Teste Ativo' : 'Testar Memória'}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleAudioSummary}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border transition-colors whitespace-nowrap flex items-center gap-1 ${
+              ttsState !== 'idle'
+                ? 'bg-amber-400 text-[#1C2420] border-amber-400'
+                : 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
+            }`}
+            title="Ouvir o resumo narrado desta aula (ideal para descansar a vista ou ouvir no ônibus)"
+          >
+            <span className="material-symbols-outlined text-[13px]">
+              {ttsState === 'idle' ? 'headphones' : ttsState === 'loading' ? 'hourglass_top' : 'stop_circle'}
+            </span>
+            <span>
+              {ttsState === 'idle'
+                ? 'Ouvir Resumo'
+                : ttsState === 'loading'
+                  ? `Gerando ${ttsChunkInfo}...`
+                  : `Parar (${ttsChunkInfo})`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRecallMode((v) => !v);
+              setRevealedCards({});
+              playFeedback('toggle');
+            }}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border transition-colors whitespace-nowrap flex items-center gap-1 ${
+              recallMode
+                ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary'
+                : 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
+            }`}
+            title="Oculta respostas das comparações para você testar sua memória antes de revelar"
+          >
+            <span className="material-symbols-outlined text-[13px]">{recallMode ? 'visibility' : 'psychology'}</span>
+            <span>{recallMode ? 'Modo Teste' : 'Testar Memória'}</span>
+          </button>
+        </div>
       </div>
 
       <article className="py-6 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col gap-7">
@@ -202,7 +343,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
         {/* 2. Mapa Interativo dos Pontos Principais (Clique para marcar "Entendi ✓") */}
         {trackDef.summaryPoints.length > 0 && (
-          <section className="flex flex-col gap-3">
+          <section id="sec-pontos" className="scroll-mt-14 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-text-muted">
                 Pontos Essenciais · Clique no card quando dominar
@@ -266,7 +407,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
         {/* 4. Laboratório Visual Interativo 60fps (Sob Medida por Disciplina!) */}
         {(isFaculdade || isVestibular || isIngles) && (
-          <section aria-label="Laboratório Visual Interativo" className="flex flex-col gap-5">
+          <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="scroll-mt-14 flex flex-col gap-5">
             {renderFaculdadeLab()}
             {isVestibular && (
               <>
@@ -404,7 +545,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
         {/* 6B. Micro-Checkpoint Relâmpago (10 segundos no meio da aula!) */}
         {checkpointQuestion && (
-          <section className="p-5 rounded-2xl bg-surface border border-medusa-primary/40 shadow-calm flex flex-col gap-3.5">
+          <section id="sec-checkpoint" className="scroll-mt-14 p-5 rounded-2xl bg-surface border border-medusa-primary/40 shadow-calm flex flex-col gap-3.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
                 <span className="material-symbols-outlined text-[16px]">bolt</span>
@@ -464,7 +605,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
         {/* 6C. Mini-Flashcards Viráveis na própria Aula Escrita */}
         {previewFlashcards.length > 0 && (
-          <section className="flex flex-col gap-3">
+          <section id="sec-flashcards" className="scroll-mt-14 flex flex-col gap-3">
             <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-text-muted">
               Flashcards Rápidos desta Unidade · Clique para virar
             </span>

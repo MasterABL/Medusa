@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import dynamic from 'next/dynamic';
+import { motion } from 'framer-motion';
 import { StudyTrack, LessonViewMode } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
 import {
@@ -16,19 +18,21 @@ import {
   StudyDeadlineItem,
   StudyPaceMode,
 } from './studyDeadlines';
-import { EnglishHub } from './EnglishHub';
-import { EnemHub } from './EnemHub';
 import { FaculdadeHub } from './FaculdadeHub';
-import { EnemStrategyHub } from './EnemStrategyHub';
-import { FaculdadeBlackboardView } from './FaculdadeBlackboardView';
-import { AacCalculatorView } from './AacCalculatorView';
-import { BolsasEstagiosView } from './BolsasEstagiosView';
-import { EducacaoFrentesPanel } from './EducacaoFrentesPanel';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useShell } from '@/context/ShellContext';
 import { useAgenda } from '@/context/AgendaContext';
 import { getTrackAccent } from './trackAccent';
 import { playFeedback } from '@/lib/audioFeedback';
+
+// Lazy loading das abas secundárias e trilhas — reduz fortemente o First Load JS!
+const EnglishHub = dynamic(() => import('./EnglishHub').then((m) => m.EnglishHub), { ssr: false });
+const EnemHub = dynamic(() => import('./EnemHub').then((m) => m.EnemHub), { ssr: false });
+const EnemStrategyHub = dynamic(() => import('./EnemStrategyHub').then((m) => m.EnemStrategyHub), { ssr: false });
+const FaculdadeBlackboardView = dynamic(() => import('./FaculdadeBlackboardView').then((m) => m.FaculdadeBlackboardView), { ssr: false });
+const AacCalculatorView = dynamic(() => import('./AacCalculatorView').then((m) => m.AacCalculatorView), { ssr: false });
+const BolsasEstagiosView = dynamic(() => import('./BolsasEstagiosView').then((m) => m.BolsasEstagiosView), { ssr: false });
+const EducacaoFrentesPanel = dynamic(() => import('./EducacaoFrentesPanel').then((m) => m.EducacaoFrentesPanel), { ssr: false });
 
 // Ordem espacial fixa das trilhas (DESIGN.md §5.1): ENEM(0) → Faculdade(1) → Inglês(2).
 // Controla a DIREÇÃO do carrossel — não é o mesmo índice usado como StudyTrack.
@@ -44,8 +48,8 @@ const TRACK_ENTER_MS = 260;
 interface EducationDashboardProps {
   currentTrack: StudyTrack;
   onSelectTrack: (track: StudyTrack) => void;
-  onStartStudy: (simulateError?: boolean, moduleId?: string) => void;
-  onStartModule?: (moduleId: string) => void;
+  onStartStudy: (simulateError?: boolean, moduleId?: string, preferredViewMode?: LessonViewMode) => void;
+  onStartModule?: (moduleId: string, preferredViewMode?: LessonViewMode) => void;
   isSessionCompleted: boolean;
   completedScore?: number;
   interruptedSession?: {
@@ -57,6 +61,14 @@ interface EducationDashboardProps {
   onResumeInterruptedSession?: () => void;
   onDiscardInterruptedSession?: () => void;
   completedModules?: string[];
+  lastOpenedLesson?: {
+    track: StudyTrack;
+    moduleId: string;
+    discipline: string;
+    topic: string;
+    viewMode: LessonViewMode;
+  } | null;
+  onResumeLastOpened?: () => void;
 }
 
 export function EducationDashboard({
@@ -70,6 +82,8 @@ export function EducationDashboard({
   onResumeInterruptedSession,
   onDiscardInterruptedSession,
   completedModules = [],
+  lastOpenedLesson,
+  onResumeLastOpened,
 }: EducationDashboardProps) {
   const [eduSection, setEduSection] = useState<'trilhas' | 'frentes' | 'aac' | 'bolsas'>('trilhas');
   const [qaSimulateFailure, setQaSimulateFailure] = useState(false);
@@ -417,8 +431,8 @@ export function EducationDashboard({
               </p>
             </div>
 
-            {/* Seletor Discreto e Elegante de Trilhas (Sem transformar em abas da sidebar) */}
-            <div className="flex items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle flex-shrink-0">
+            {/* Seletor Discreto e Elegante de Trilhas com pill deslizante Framer Motion */}
+            <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle flex-shrink-0">
               {tracks.map((t) => {
                 const isSelected = currentTrack === t.id;
                 return (
@@ -427,17 +441,20 @@ export function EducationDashboard({
                     type="button"
                     id={`track-selector-${t.id}`}
                     onClick={() => handleTrackClick(t.id)}
-                    className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
-                      isSelected
-                        ? 'bg-surface text-text-primary font-semibold shadow-subtle border border-border/60'
-                        : 'text-text-muted hover:text-text-primary'
+                    className={`relative px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                      isSelected ? 'text-text-primary font-semibold' : 'text-text-muted hover:text-text-primary'
                     }`}
                     aria-pressed={isSelected}
                   >
-                    <span className="material-symbols-outlined text-[15px]">
-                      {t.icon}
-                    </span>
-                    <span>{t.label}</span>
+                    {isSelected && (
+                      <motion.span
+                        layoutId="edu-track-active-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-xl bg-surface shadow-subtle border border-border/60"
+                      />
+                    )}
+                    <span className="material-symbols-outlined text-[15px] relative z-10">{t.icon}</span>
+                    <span className="relative z-10">{t.label}</span>
                   </button>
                 );
               })}
@@ -524,14 +541,14 @@ export function EducationDashboard({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-auto">
+            <div className="flex items-center gap-2 flex-wrap flex-shrink-0 self-end sm:self-auto">
               {interruptedSession?.track === currentTrack ? (
                 <>
                   <button
                     type="button"
                     id="btn-resume-interrupted-session"
                     onClick={onResumeInterruptedSession}
-                    className="btn-interactive bg-medusa-accent hover:opacity-95 text-[#4A3B00] px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+                    className="btn-interactive bg-medusa-accent hover:opacity-95 text-[#4A3B00] px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[16px]">play_circle</span>
                     <span>Continuar aula</span>
@@ -547,24 +564,42 @@ export function EducationDashboard({
                   )}
                 </>
               ) : (
-                <button
-                  type="button"
-                  id="btn-start-study-session"
-                  onClick={() => onStartStudy(qaSimulateFailure, selectedDisciplineFirstModuleId)}
-                  className={`btn-interactive ${accent.solidBg} hover:opacity-95 ${accent.solidText} px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none`}
-                >
-                  <span className="material-symbols-outlined text-[16px]">play_circle</span>
-                  <span>
-                    {isSessionCompleted ? `Nova Sessão de ${trackDef.name}` : 'Iniciar Sessão'}
-                  </span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    id="btn-post-work-quick-mode"
+                    onClick={() => onStartStudy(false, selectedDisciplineFirstModuleId, 'resumo')}
+                    title="Sem peso de vídeo: abre direto Aula Escrita + Simulador + Flashcards + Checkpoint (10 min)"
+                    className="btn-interactive bg-surface-secondary hover:bg-surface border border-border/70 hover:border-medusa-primary/50 text-text-primary px-3.5 py-2 rounded-full text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span className="material-symbols-outlined text-[15px] text-amber-400">bedtime</span>
+                    <span>Modo Pós-Trabalho (10m)</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-start-study-session"
+                    onClick={() =>
+                      lastOpenedLesson && lastOpenedLesson.track === currentTrack && onResumeLastOpened
+                        ? onResumeLastOpened()
+                        : onStartStudy(qaSimulateFailure, selectedDisciplineFirstModuleId)
+                    }
+                    className={`btn-interactive ${accent.solidBg} hover:opacity-95 ${accent.solidText} px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none whitespace-nowrap`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]">play_circle</span>
+                    <span>
+                      {lastOpenedLesson && lastOpenedLesson.track === currentTrack
+                        ? 'Continuar de onde parei'
+                        : isSessionCompleted
+                          ? `Nova Sessão de ${trackDef.name}`
+                          : 'Abrir Aula Agora'}
+                    </span>
+                  </button>
+                </>
               )}
             </div>
           </div>
 
-          {/* Métricas da Trilha — Progresso Real (Local State). "Tempo Nominal do Ciclo" foi
-              removido (Refinamento Visual §6.1): era "28h 00m" fixo, idêntico nas 3 trilhas,
-              não ajudava nenhuma decisão — puro ruído decorativo. */}
+          {/* Termômetro Semanal Gentil (Zapia — zero culpa) + Progresso Real */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-border/60">
             <div className="space-y-0.5">
               <span className="text-[9.5px] font-mono uppercase text-text-muted">
@@ -578,26 +613,40 @@ export function EducationDashboard({
               </p>
             </div>
 
-            <div className="space-y-0.5">
-              <span className="text-[10px] font-mono uppercase text-text-muted">
-                Status da Sessão
+            <div className="space-y-1">
+              <span className="text-[10px] font-mono uppercase text-text-muted block">
+                Termômetro Semanal ({paceMode === 'ferias' ? 'Meta leve: 3x' : 'Ritmo ativo'})
               </span>
-              <div className="text-base font-bold text-text-primary">
-                {isSessionCompleted ? 'Revisão Recomendada' : 'Pronto para Estudo'}
+              <div className="flex items-center gap-1.5">
+                {[0, 1, 2].map((dot) => {
+                  const filled = dot < Math.min(3, Math.max(isSessionCompleted ? 1 : 0, completedModules.length));
+                  return (
+                    <span
+                      key={dot}
+                      className={`w-3.5 h-3.5 rounded-full border transition-colors ${
+                        filled
+                          ? 'bg-medusa-primary border-medusa-primary'
+                          : 'bg-surface-secondary border-border/70'
+                      }`}
+                    />
+                  );
+                })}
+                <span className="text-[11px] font-mono text-text-secondary ml-1">
+                  {Math.min(3, Math.max(isSessionCompleted ? 1 : 0, completedModules.length))}/3 sessões · sem cobrança
+                </span>
               </div>
-              <p className="text-[11px] text-text-muted">
-                {isSessionCompleted ? 'Veja a próxima revisão ao lado' : 'Sessão imediata'}
-              </p>
             </div>
 
             <div className="space-y-0.5">
               <span className="text-[10px] font-mono uppercase text-text-muted">
-                Próxima Revisão
+                Último Estudo
               </span>
-              <div className="text-base font-bold text-text-primary">
-                {trackDef.nextReviewSuggestion}
+              <div className="text-[13px] font-bold text-text-primary truncate">
+                {lastOpenedLesson ? lastOpenedLesson.topic.split('·')[0].trim() : 'Pronto para começar'}
               </div>
-              <p className="text-[11px] text-text-muted">Sugestão de ciclo de revisão</p>
+              <p className="text-[11px] text-text-muted">
+                {lastOpenedLesson ? 'Retomada instantânea em 1 clique' : 'Abertura imediata (0s de espera)'}
+              </p>
             </div>
           </div>
         </div>

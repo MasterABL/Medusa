@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'framer-motion';
 import { TrackDefinition, LiveSummaryPoint, StudyNote, LessonViewMode } from './types';
 import { LessonWrittenContent } from './LessonWrittenContent';
 import { useEducationPanel } from '@/context/EducationPanelContext';
@@ -149,6 +150,30 @@ export function StudyModeView({
   const [newNoteText, setNewNoteText] = useState('');
   const [noteSavedFeedback, setNoteSavedFeedback] = useState<string | null>(null);
   const summaryPoints: LiveSummaryPoint[] = initialSummaryPoints;
+
+  // Atalhos rápidos de teclado (1=Vídeo, 2=Vídeo+Aula, 3=Aula Escrita, N=Notas) — ignorados ao digitar
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '1') {
+        setLessonViewMode('aula');
+        playFeedback('mode_switch');
+      } else if (e.key === '2') {
+        setLessonViewMode('aula-resumo');
+        playFeedback('mode_switch');
+      } else if (e.key === '3') {
+        setLessonViewMode('resumo');
+        playFeedback('mode_switch');
+      } else if (e.key.toLowerCase() === 'n') {
+        if (lessonViewMode === 'aula') setLessonViewMode('aula-resumo');
+        setActiveTab('notes');
+        setTimeout(() => document.getElementById('note-input-textarea')?.focus(), 80);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lessonViewMode]);
 
   // Só conta o tempo quando o usuário inicia o cronômetro de foco
   useEffect(() => {
@@ -490,32 +515,40 @@ export function StudyModeView({
           >
             {(
               [
-                { id: 'aula', label: 'Vídeo', icon: 'fullscreen', title: 'Vídeo em foco total' },
-                { id: 'aula-resumo', label: 'Vídeo + Aula', icon: 'view_sidebar', title: 'Vídeo com resumo e analogia ao lado' },
-                { id: 'resumo', label: 'Aula Escrita', icon: 'subject', title: 'Aula escrita completa e laboratório interativo' },
+                { id: 'aula', label: 'Vídeo', icon: 'fullscreen', title: 'Vídeo em foco total (tecla 1)' },
+                { id: 'aula-resumo', label: 'Vídeo + Aula', icon: 'view_sidebar', title: 'Vídeo com resumo e analogia ao lado (tecla 2)' },
+                { id: 'resumo', label: 'Aula Escrita', icon: 'subject', title: 'Aula escrita completa e simulador interativo (tecla 3)' },
               ] as const
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                id={`btn-lesson-mode-${m.id}`}
-                onClick={() => {
-                  setLessonViewMode(m.id);
-                  playFeedback('mode_switch');
-                }}
-                title={m.title}
-                aria-label={m.label}
-                className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors duration-150 flex items-center justify-center gap-1.5 border focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
-                  lessonViewMode === m.id
-                    ? `bg-surface text-text-primary shadow-subtle font-semibold ${accent.softBorder}`
-                    : 'border-transparent text-text-muted hover:text-text-primary'
-                }`}
-                aria-pressed={lessonViewMode === m.id}
-              >
-                <span className="material-symbols-outlined text-[15px]">{m.icon}</span>
-                <span className="hidden sm:inline">{m.label}</span>
-              </button>
-            ))}
+            ).map((m) => {
+              const active = lessonViewMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  id={`btn-lesson-mode-${m.id}`}
+                  onClick={() => {
+                    setLessonViewMode(m.id);
+                    playFeedback('mode_switch');
+                  }}
+                  title={m.title}
+                  aria-label={m.label}
+                  className={`relative px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors duration-150 flex items-center justify-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                    active ? 'text-text-primary font-semibold' : 'text-text-muted hover:text-text-primary'
+                  }`}
+                  aria-pressed={active}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="study-mode-switcher-pill"
+                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                      className={`absolute inset-0 rounded-lg bg-surface shadow-subtle border ${accent.softBorder}`}
+                    />
+                  )}
+                  <span className="material-symbols-outlined text-[15px] relative z-10">{m.icon}</span>
+                  <span className="hidden sm:inline relative z-10">{m.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Cronômetro e Marcar ponto só fazem sentido quando há vídeo visível (ocultos no modo escrito Resumo!) */}

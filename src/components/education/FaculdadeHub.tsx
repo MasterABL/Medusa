@@ -195,30 +195,11 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
         )}
       </section>
 
-      {/*
-        A troca de disciplina remonta esta região com `study-summary-enter` (crossfade +
-        deslocamento horizontal sutil, já usado no painel companheiro do Study Mode) — a
-        sensação é "mudei a disciplina que acompanho", não "fui para outra página".
-      */}
-      <div key={selectedCode} id="faculdade-discipline-content" className="study-summary-enter flex flex-col gap-6">
-        {/* Sessão em Foco da disciplina selecionada */}
-        <section
-          id="faculdade-focus-session"
-          aria-label="Sessão em Foco"
-          className="bg-surface rounded-2xl p-5 border border-border/70 shadow-subtle flex flex-col gap-3"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted flex items-center gap-1.5">
-              <span className={`w-1.5 h-1.5 rounded-full ${accent.solidBg} living-pulse`} />
-              Sessão em Foco · {selected.title}
-            </span>
-            <span className="text-[10px] font-mono text-text-muted bg-surface-secondary px-2 py-0.5 rounded border border-border/60">
-              {selected.focusDuration}
-            </span>
-          </div>
-          <h4 className="text-[15px] font-semibold text-text-primary">{selected.focusTopic}</h4>
-          <p className="text-[12.5px] text-text-secondary leading-relaxed">{selected.focusObjective}</p>
-        </section>
+      {/* Lista limpa de aulas da disciplina selecionada (card redundante "Sessão em Foco" removido!) */}
+      <div key={selectedCode} id="faculdade-discipline-content" className="study-summary-enter flex flex-col gap-5">
+        <p className="text-[12.5px] text-text-secondary leading-relaxed px-1">
+          <strong className="text-text-primary">{selected.title}:</strong> {selected.focusObjective}
+        </p>
 
         <TrackModuleList
           title={`Aulas & Conteúdos · ${selected.title}`}

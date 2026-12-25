@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useCallback, useEffect } from 'react';
+import dynamic from 'next/dynamic';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useShell } from '@/context/ShellContext';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useMedusaChat } from '@/context/MedusaChatContext';
@@ -23,18 +25,19 @@ import {
   type StudyPaceMode,
 } from './studyDeadlines';
 import { EducationDashboard } from './EducationDashboard';
-import { StudyLoadingState } from './StudyLoadingState';
-import { StudyReadyState } from './StudyReadyState';
-import { StudyErrorState } from './StudyErrorState';
-import { StudyModeView } from './StudyModeView';
-import { VoiceExerciseView } from './VoiceExerciseView';
-import { LiveImmersionView } from './LiveImmersionView';
-import { StudyExercisesView } from './StudyExercisesView';
-import { FlashcardsView } from './FlashcardsView';
-import { StudyCompletionView } from './StudyCompletionView';
-import { LessonReviewModal } from './LessonReviewModal';
-import { CronogramaOverlay } from './CronogramaOverlay';
 import { playFeedback } from '@/lib/audioFeedback';
+
+const StudyLoadingState = dynamic(() => import('./StudyLoadingState').then((m) => m.StudyLoadingState), { ssr: false });
+const StudyReadyState = dynamic(() => import('./StudyReadyState').then((m) => m.StudyReadyState), { ssr: false });
+const StudyErrorState = dynamic(() => import('./StudyErrorState').then((m) => m.StudyErrorState), { ssr: false });
+const StudyModeView = dynamic(() => import('./StudyModeView').then((m) => m.StudyModeView), { ssr: false });
+const VoiceExerciseView = dynamic(() => import('./VoiceExerciseView').then((m) => m.VoiceExerciseView), { ssr: false });
+const LiveImmersionView = dynamic(() => import('./LiveImmersionView').then((m) => m.LiveImmersionView), { ssr: false });
+const StudyExercisesView = dynamic(() => import('./StudyExercisesView').then((m) => m.StudyExercisesView), { ssr: false });
+const FlashcardsView = dynamic(() => import('./FlashcardsView').then((m) => m.FlashcardsView), { ssr: false });
+const StudyCompletionView = dynamic(() => import('./StudyCompletionView').then((m) => m.StudyCompletionView), { ssr: false });
+const LessonReviewModal = dynamic(() => import('./LessonReviewModal').then((m) => m.LessonReviewModal), { ssr: false });
+const CronogramaOverlay = dynamic(() => import('./CronogramaOverlay').then((m) => m.CronogramaOverlay), { ssr: false });
 
 const RECEDE_MS = 320;
 
@@ -110,6 +113,21 @@ export function EducationContainer() {
   const [activeResumeTimeSeconds, setActiveResumeTimeSeconds] = useState<number | null>(null);
   const [activeResumeViewMode, setActiveResumeViewMode] = useState<LessonViewMode | null>(null);
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
+  const [lastOpenedLesson, setLastOpenedLesson] = useState<{
+    track: StudyTrack;
+    moduleId: string;
+    discipline: string;
+    topic: string;
+    viewMode: LessonViewMode;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem('medusa_last_opened_lesson_v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Hidratação silenciosa do Supabase ao montar (espelha PC + celular sem sobrescrever rascunho vazio)
   useEffect(() => {
@@ -206,24 +224,67 @@ export function EducationContainer() {
     [currentTrack, sessionState, setIslandState]
   );
 
-  // 1. Iniciar fluxo de estudo: dashboard -> loading (aceita qualquer moduleId clicado!)
+  // 1. Entrada INSTANTÂNEA (< 150ms) na aula — elimina os 5,2s de espera artificial (Loading 3,4s + Ready 1,8s)!
+  // Mantém Loading/Error apenas quando `?qa=1` força `simulateError = true`.
   const handleStartStudy = useCallback(
-    (simulateError = false, moduleId?: string) => {
-      if (moduleId) setActiveModuleId(moduleId);
+    (simulateError = false, moduleId?: string, preferredViewMode?: LessonViewMode) => {
+      const targetModId = moduleId || resolvedModuleId || undefined;
+      if (targetModId) setActiveModuleId(targetModId);
+      if (preferredViewMode) {
+        setActiveResumeViewMode(preferredViewMode);
+      } else if (!interruptedSession) {
+        setActiveResumeViewMode(null);
+      }
       setIsSimulateFailureActive(simulateError);
       setPreviousShellMode(mode === 'foco' ? 'amplo' : mode);
-      setSessionState('loading');
-      setIslandState('processing');
+
+      // Registra "Continuar de onde parei" (< 10s na próxima visita)
+      if (targetModId) {
+        const meta = getRealModuleLesson(targetModId);
+        const snap = {
+          track: currentTrack,
+          moduleId: targetModId,
+          discipline: meta?.discipline || baseTrackDef.lesson.discipline,
+          topic: meta?.topic || baseTrackDef.lesson.topic,
+          viewMode: preferredViewMode || 'aula-resumo',
+        };
+        setLastOpenedLesson(snap);
+        try {
+          localStorage.setItem('medusa_last_opened_lesson_v1', JSON.stringify(snap));
+        } catch {}
+      }
+
+      if (simulateError) {
+        setSessionState('loading');
+        setIslandState('processing');
+        return;
+      }
+
+      playFeedback('open');
+      setSessionState('study');
+      setIslandState('active');
+      setMode('foco');
     },
-    [mode, setIslandState]
+    [baseTrackDef.lesson.discipline, baseTrackDef.lesson.topic, currentTrack, interruptedSession, mode, resolvedModuleId, setIslandState, setMode]
   );
 
   const handleStartModule = useCallback(
-    (moduleId: string) => {
-      handleStartStudy(false, moduleId);
+    (moduleId: string, preferredViewMode?: LessonViewMode) => {
+      handleStartStudy(false, moduleId, preferredViewMode);
     },
     [handleStartStudy]
   );
+
+  const handleResumeLastOpened = useCallback(() => {
+    if (!lastOpenedLesson) {
+      handleStartStudy(false);
+      return;
+    }
+    if (lastOpenedLesson.track !== currentTrack) {
+      setCurrentTrack(lastOpenedLesson.track);
+    }
+    handleStartStudy(false, lastOpenedLesson.moduleId, lastOpenedLesson.viewMode);
+  }, [currentTrack, handleStartStudy, lastOpenedLesson]);
 
   // Espelha handleStartStudy pro card "Próxima Ação" dos 3 Context Panels (Round 5 §9) — só
   // quando a Educação está no dashboard (mesma trava já usada por CronogramaOverlay logo
@@ -542,6 +603,8 @@ export function EducationContainer() {
           onResumeInterruptedSession={handleResumeInterruptedSession}
           onDiscardInterruptedSession={handleDiscardInterruptedSession}
           completedModules={completedModules}
+          lastOpenedLesson={lastOpenedLesson}
+          onResumeLastOpened={handleResumeLastOpened}
         />
       )}
 
@@ -572,27 +635,34 @@ export function EducationContainer() {
         />
       )}
 
-      {/* 5. Study Mode: Palco de Estudo + Coluna Companheira (Resumo/Vocabulário/Notas/Tutor) */}
-      {showStudyStage && (
-        <div
-          id="lesson-transition-wrapper"
-          className={sessionState === 'transitioning_to_voice_exercise' || (sessionState === 'transitioning_to_exercises' && currentTrack !== 'ingles') ? 'study-recede' : ''}
-        >
-          <StudyModeView
-            trackDef={trackDef}
-            activeModuleId={resolvedModuleId}
-            onCompleteLesson={handleCompleteLesson}
-            onOpenTutor={handleOpenTutorFromVideo}
-            notes={notes}
-            onSaveNote={handleSaveNote}
-            onUpdateNote={handleUpdateNote}
-            onDeleteNote={handleDeleteNote}
-            onInterruptLesson={handleInterruptLesson}
-            initialTimeSeconds={activeResumeTimeSeconds ?? undefined}
-            initialViewMode={activeResumeViewMode ?? undefined}
-          />
-        </div>
-      )}
+      {/* 5. Study Mode: Entrada suave Framer Motion (zero corte seco!) */}
+      <AnimatePresence mode="wait">
+        {showStudyStage && (
+          <motion.div
+            key="study-stage-active"
+            id="lesson-transition-wrapper"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className={sessionState === 'transitioning_to_voice_exercise' || (sessionState === 'transitioning_to_exercises' && currentTrack !== 'ingles') ? 'study-recede' : ''}
+          >
+            <StudyModeView
+              trackDef={trackDef}
+              activeModuleId={resolvedModuleId}
+              onCompleteLesson={handleCompleteLesson}
+              onOpenTutor={handleOpenTutorFromVideo}
+              notes={notes}
+              onSaveNote={handleSaveNote}
+              onUpdateNote={handleUpdateNote}
+              onDeleteNote={handleDeleteNote}
+              onInterruptLesson={handleInterruptLesson}
+              initialTimeSeconds={activeResumeTimeSeconds ?? undefined}
+              initialViewMode={activeResumeViewMode ?? undefined}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 5b. Somente Inglês: Exercício de Voz (Idle -> Listening -> Processing -> Resposta) */}
       {(sessionState === 'voice_exercise' || sessionState === 'transitioning_to_immersion') && trackDef.voicePrompts && (
