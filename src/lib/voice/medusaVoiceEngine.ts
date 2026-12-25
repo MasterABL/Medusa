@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
 export interface SynthesizedVoiceResult {
@@ -7,14 +8,17 @@ export interface SynthesizedVoiceResult {
 }
 
 export interface MedusaVoiceOptions {
-  /** Estilo extra opcional mantendo a mesma voz masculina brasileira natural (Enceladus). */
   styleHint?: string;
-  /** Timeout por tentativa na API Gemini (ms). */
   timeoutMs?: number;
 }
 
 const DEFAULT_BR_MALE_STYLE =
   'Charismatic, warm, relaxed Brazilian Portuguese male voice from São Paulo, mid-20s to early-30s, deep smooth timbre. Speaks like a trusted friend conversing naturally — fluid connected words, gentle breathing pauses, authentic Brazilian intonation and warm expression, never robotic or rushed.';
+
+// Memória de aquecimento + cache de 15 minutos para resposta quase instantânea!
+let cachedWorkingTier: 'g38' | 'g25' | null = null;
+const voiceBufferCache = new Map<string, { result: SynthesizedVoiceResult; expiresAt: number }>();
+const VOICE_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getGeminiApiKey(): string {
   return (
@@ -25,10 +29,6 @@ function getGeminiApiKey(): string {
   ).trim();
 }
 
-/**
- * Empacota PCM linear 16-bit mono (24 kHz) num cabeçalho RIFF WAV válido
- * para reprodução nativa no navegador (HTMLAudioElement) e Android (MediaPlayer).
- */
 export function wrapPcm16MonoAsWav(pcm: Buffer, sampleRate = 24000): Buffer {
   const numChannels = 1;
   const bitsPerSample = 16;
@@ -41,7 +41,7 @@ export function wrapPcm16MonoAsWav(pcm: Buffer, sampleRate = 24000): Buffer {
   header.write('WAVE', 8);
   header.write('fmt ', 12);
   header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(1, 20);
   header.writeUInt16LE(numChannels, 22);
   header.writeUInt32LE(sampleRate, 24);
   header.writeUInt32LE(byteRate, 28);
@@ -91,7 +91,7 @@ async function synthesizeWithGemini38(
   stylePrompt: string,
   timeoutMs: number,
 ): Promise<SynthesizedVoiceResult | null> {
-  const models = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+  const models = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
   for (const model of models) {
     try {
       const controller = new AbortController();
@@ -112,12 +112,7 @@ async function synthesizeWithGemini38(
                 {
                   type: 'text',
                   text: transcriptWithTags,
-                  annotations: [
-                    {
-                      type: 'speech_metadata',
-                      style: stylePrompt,
-                    },
-                  ],
+                  annotations: [{ type: 'speech_metadata', style: stylePrompt }],
                 },
               ],
             },
@@ -130,6 +125,7 @@ async function synthesizeWithGemini38(
       });
       clearTimeout(timer);
 
+      if (res.status === 404 || res.status === 400) return null; // evita desperdiçar tempo se endpoint 3.8 não estiver liberado na chave
       if (!res.ok) continue;
       const data = await res.json();
       const b64 = extractInteractionsAudioBase64(data);
@@ -138,13 +134,14 @@ async function synthesizeWithGemini38(
       if (rawBuf.length < 1000) continue;
 
       const isWav = rawBuf.subarray(0, 4).toString('ascii') === 'RIFF';
+      cachedWorkingTier = 'g38';
       return {
         buffer: isWav ? rawBuf : wrapPcm16MonoAsWav(rawBuf, 24000),
         contentType: 'audio/wav',
         engine: `${model}:Enceladus`,
       };
     } catch {
-      // tenta próximo modelo
+      // tenta próximo
     }
   }
   return null;
@@ -156,7 +153,7 @@ async function synthesizeWithGemini25(
   timeoutMs: number,
 ): Promise<SynthesizedVoiceResult | null> {
   const model = 'gemini-2.5-flash-preview-tts';
-  const prompt = `Fale em português brasileiro natural de São Paulo, com voz masculina grave, calorosa, envolvente e relaxada, como um parceiro próximo conversando de verdade — com pausas naturais, fluidez entre frases e variação humana de tom (sem soar robótico): ${plainText}`;
+  const prompt = `Fale em português brasileiro natural de São Paulo, com voz masculina grave, calorosa e relaxada, como um amigo próximo conversando com fluidez e pausas naturais: ${plainText}`;
 
   try {
     const controller = new AbortController();
@@ -198,6 +195,7 @@ async function synthesizeWithGemini25(
     const rawBuf = Buffer.from(inline.data, 'base64');
     if (rawBuf.length < 1000) return null;
     const isWav = rawBuf.subarray(0, 4).toString('ascii') === 'RIFF';
+    cachedWorkingTier = 'g25';
     return {
       buffer: isWav ? rawBuf : wrapPcm16MonoAsWav(rawBuf, 24000),
       contentType: 'audio/wav',
@@ -238,30 +236,44 @@ async function synthesizeWithEdgeFallback(plainText: string): Promise<Synthesize
   throw lastErr instanceof Error ? lastErr : new Error('Falha ao sintetizar voz brasileira');
 }
 
-/**
- * Motor único oficial de voz natural do Medusa (Web + Android):
- * 1) Gemini 3.8 Flash TTS / Lite TTS (voz masculina brasileira Enceladus, expressiva e natural)
- * 2) Gemini 2.5 Flash Preview TTS (mesma voz Enceladus via generateContent)
- * 3) Fallback Edge Neural (pt-BR-AntonioNeural) para nunca ficar mudo se a cota oscilar
- */
 export async function synthesizeMedusaVoice(
   transcriptWithTags: string,
   options?: MedusaVoiceOptions,
 ): Promise<SynthesizedVoiceResult> {
   const plainText = transcriptWithTags.replace(/<[^>]+>/g, '').replace(/\s{2,}/g, ' ').trim();
-  const apiKey = getGeminiApiKey();
   const stylePrompt = options?.styleHint
     ? `${DEFAULT_BR_MALE_STYLE} ${options.styleHint}`
     : DEFAULT_BR_MALE_STYLE;
-  const timeoutMs = options?.timeoutMs ?? 18_000;
 
-  if (apiKey) {
-    const g38 = await synthesizeWithGemini38(transcriptWithTags, apiKey, stylePrompt, timeoutMs);
-    if (g38) return g38;
-
-    const g25 = await synthesizeWithGemini25(plainText, apiKey, timeoutMs);
-    if (g25) return g25;
+  const cacheKey = crypto.createHash('sha256').update(`${plainText}|${stylePrompt}`).digest('hex');
+  const hit = voiceBufferCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    return hit.result;
   }
 
-  return synthesizeWithEdgeFallback(plainText);
+  const apiKey = getGeminiApiKey();
+  const timeoutMs = options?.timeoutMs ?? 11_000;
+
+  let result: SynthesizedVoiceResult | null = null;
+  if (apiKey) {
+    // Vai direto pro tier que já respondeu rápido antes — elimina 5-8s de tentativas vazias!
+    if (cachedWorkingTier === 'g25') {
+      result = await synthesizeWithGemini25(plainText, apiKey, timeoutMs);
+      if (!result) result = await synthesizeWithGemini38(transcriptWithTags, apiKey, stylePrompt, timeoutMs);
+    } else {
+      result = await synthesizeWithGemini38(transcriptWithTags, apiKey, stylePrompt, Math.min(timeoutMs, 7000));
+      if (!result) result = await synthesizeWithGemini25(plainText, apiKey, timeoutMs);
+    }
+  }
+
+  if (!result) {
+    result = await synthesizeWithEdgeFallback(plainText);
+  }
+
+  if (voiceBufferCache.size > 25) {
+    const oldest = voiceBufferCache.keys().next().value;
+    if (oldest) voiceBufferCache.delete(oldest);
+  }
+  voiceBufferCache.set(cacheKey, { result, expiresAt: Date.now() + VOICE_CACHE_TTL_MS });
+  return result;
 }

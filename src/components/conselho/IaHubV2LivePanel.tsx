@@ -151,8 +151,9 @@ export function IaHubV2LivePanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [overview, setOverview] = useState<HubOverviewResponse | null>(null);
-  const [section, setSection] = useState<SectionKey>('tarefas');
+  const [section, setSection] = useState<SectionKey>('mensagens');
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
+  const [showManualTaskForm, setShowManualTaskForm] = useState(false);
 
   // New task form
   const [taskTitle, setTaskTitle] = useState('');
@@ -753,127 +754,117 @@ export function IaHubV2LivePanel() {
         </div>
       )}
 
-      {/* SEÇÃO 2: TAREFAS */}
+      {/* SEÇÃO 2: TAREFAS (agrupadas em 1 card por pergunta + caixa manual oculta) */}
       {section === 'tarefas' && (
-        <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
-          <form onSubmit={handleCreateTask} className="flex items-center gap-2 flex-wrap">
-            <input
-              type="text"
-              value={taskTitle}
-              onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="Nova tarefa para o Conselho (fica visível no MCP para Claude, ChatGPT e Antigravity)..."
-              className="flex-1 min-w-[220px] px-3 py-2 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-medusa-primary"
-            />
-            <select
-              value={taskDomain}
-              onChange={(e) => setTaskDomain(e.target.value)}
-              aria-label="Domínio"
-              className="px-2.5 py-2 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12px] text-text-primary"
-            >
-              <option value="infra">infra</option>
-              <option value="educacao">educacao</option>
-              <option value="financas">financas</option>
-              <option value="agenda">agenda</option>
-              <option value="email">email</option>
-              <option value="corpo">corpo</option>
-              <option value="geral">geral</option>
-            </select>
-            <select
-              value={taskPriority}
-              onChange={(e) => setTaskPriority(e.target.value as 'critica' | 'alta' | 'media' | 'baixa')}
-              aria-label="Prioridade"
-              className="px-2.5 py-2 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12px] text-text-primary"
-            >
-              <option value="critica">crítica</option>
-              <option value="alta">alta</option>
-              <option value="media">média</option>
-              <option value="baixa">baixa</option>
-            </select>
+        <div className="bg-surface rounded-2xl p-4 border border-border/70 shadow-calm flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] text-text-muted">
+              Perguntas enviadas ao Conselho aparecem agrupadas (1 cartão por tema).
+            </span>
             <button
-              type="submit"
-              disabled={submittingTask || !taskTitle.trim()}
-              className="btn-interactive px-3.5 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-50"
+              type="button"
+              onClick={() => setShowManualTaskForm((v) => !v)}
+              className="px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/60 text-[11px] font-medium text-text-secondary hover:text-text-primary"
             >
-              {submittingTask ? 'Criando...' : '+ Criar tarefa'}
+              {showManualTaskForm ? 'Ocultar tarefa manual' : '+ Tarefa manual'}
             </button>
-          </form>
+          </div>
 
-          <div className="flex flex-col gap-2.5">
+          {showManualTaskForm && (
+            <form onSubmit={handleCreateTask} className="flex items-center gap-2 flex-wrap p-3 rounded-xl bg-surface-secondary/40 border border-border/50">
+              <input
+                type="text"
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                placeholder="Tarefa específica para a fila do Conselho..."
+                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
+              />
+              <select
+                value={taskDomain}
+                onChange={(e) => setTaskDomain(e.target.value)}
+                aria-label="Domínio"
+                className="px-2 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-primary"
+              >
+                <option value="infra">infra</option>
+                <option value="educacao">educacao</option>
+                <option value="financas">financas</option>
+                <option value="agenda">agenda</option>
+                <option value="email">email</option>
+                <option value="corpo">corpo</option>
+                <option value="geral">geral</option>
+              </select>
+              <select
+                value={taskPriority}
+                onChange={(e) => setTaskPriority(e.target.value as 'critica' | 'alta' | 'media' | 'baixa')}
+                aria-label="Prioridade"
+                className="px-2 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-primary"
+              >
+                <option value="critica">crítica</option>
+                <option value="alta">alta</option>
+                <option value="media">média</option>
+                <option value="baixa">baixa</option>
+              </select>
+              <button
+                type="submit"
+                disabled={submittingTask || !taskTitle.trim()}
+                className="btn-interactive px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-50"
+              >
+                {submittingTask ? 'Criando...' : 'Criar'}
+              </button>
+            </form>
+          )}
+
+          <div className="flex flex-col gap-2">
             {tasks.length === 0 ? (
-              <div className="py-5 text-center text-[13px] text-text-muted">Nenhuma tarefa aberta neste filtro.</div>
+              <div className="py-5 text-center text-[13px] text-text-muted">Nenhuma tarefa aberta agora.</div>
             ) : (
-              tasks.map((t) => (
+              Object.entries(
+                tasks.reduce<Record<string, HubTaskRow[]>>((acc, t) => {
+                  const baseTitle = t.title.replace(/^\[(CLAUDE|GEMINI|CHATGPT|ZAPIA)\]\s*/i, '').trim();
+                  if (!acc[baseTitle]) acc[baseTitle] = [];
+                  acc[baseTitle].push(t);
+                  return acc;
+                }, {}),
+              ).map(([groupTitle, groupTasks]) => (
                 <div
-                  key={t.id}
+                  key={groupTitle}
                   className="p-3.5 rounded-xl bg-surface-secondary/45 border border-border/60 flex flex-col gap-2"
                 >
                   <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[11px] font-mono font-semibold text-medusa-primary">{t.task_code}</span>
-                        <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border/60 text-text-secondary">
-                          {t.status}
-                        </span>
-                        <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border/60 text-text-muted">
-                          {t.domain} · {t.priority}
-                        </span>
-                        {t.assigned_to && (
-                          <span className="text-[10.5px] font-mono text-text-secondary">
-                            dono: <strong>{t.assigned_to}</strong> (v{t.version})
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-semibold text-text-primary">{groupTitle}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                        {groupTasks.map((t) => (
+                          <span
+                            key={t.id}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-surface border border-border/60 text-text-secondary"
+                          >
+                            <span className="font-semibold text-text-primary capitalize">{t.assigned_to || 'IA'}</span>
+                            <span className="text-text-muted">· {t.status}</span>
                           </span>
-                        )}
+                        ))}
                       </div>
-                      <div className="text-[13.5px] font-semibold text-text-primary">{t.title}</div>
-                      {t.description && <p className="text-[12px] text-text-secondary">{t.description}</p>}
                     </div>
-
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => void handleInspectAudit(t.task_code)}
-                        className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary hover:text-text-primary"
+                        onClick={() => void handleRunWorker()}
+                        disabled={runningWorker}
+                        className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[11px] font-semibold"
                       >
-                        {auditCode === t.task_code ? 'Ocultar histórico' : 'Histórico'}
+                        {runningWorker ? 'Rodando...' : 'Responder agora'}
                       </button>
-                      {t.assigned_to && (
-                        <button
-                          type="button"
-                          disabled={busyActionId === t.id}
-                          onClick={() => void handleTaskAction(t, 'release')}
-                          className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary hover:text-text-primary"
-                        >
-                          Liberar
-                        </button>
-                      )}
                       <button
                         type="button"
-                        disabled={busyActionId === t.id}
-                        onClick={() => void handleTaskAction(t, 'done')}
-                        className="px-2.5 py-1 rounded-lg bg-medusa-support/20 border border-medusa-support/50 text-[11px] font-semibold text-text-primary"
+                        onClick={() => {
+                          groupTasks.forEach((t) => void handleTaskAction(t, 'done'));
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary hover:text-text-primary"
                       >
                         Concluir
                       </button>
                     </div>
                   </div>
-
-                  {auditCode === t.task_code && (
-                    <div className="mt-1 pt-2 border-t border-border/50 text-[11.5px] space-y-1">
-                      {loadingAudit ? (
-                        <span className="text-text-muted">Carregando trilha de auditoria...</span>
-                      ) : auditEvents.length === 0 ? (
-                        <span className="text-text-muted">Sem eventos registrados para esta tarefa.</span>
-                      ) : (
-                        auditEvents.map((ev) => (
-                          <div key={ev.id} className="flex items-center justify-between gap-2 font-mono text-[11px] text-text-secondary">
-                            <span>
-                              <strong>{ev.event_type}</strong> · {ev.actor_agent}
-                            </span>
-                            <span className="text-text-muted">{formatBrtShort(ev.created_at, mounted)}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
                 </div>
               ))
             )}

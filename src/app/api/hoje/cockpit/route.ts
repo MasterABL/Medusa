@@ -20,9 +20,10 @@ interface GoogleEventRow {
 interface GoogleTaskRow {
   id: string;
   title: string;
+  notes: string | null;
   due_iso: string | null;
   status: string;
-  list_title: string | null;
+  tasklist_id: string | null;
 }
 
 interface HealthRow {
@@ -116,7 +117,7 @@ export async function GET(req: NextRequest) {
       `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lte.${todayIso}T23:59:59&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=10`,
     ).catch(() => []),
     sbRest<GoogleTaskRow[]>(
-      `google_synced_tasks?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.completed&order=due_iso.asc.nullslast&select=id,title,due_iso,status,list_title&limit=15`,
+      `google_synced_tasks?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.completed&order=due_iso.asc.nullslast&select=id,title,notes,due_iso,status,tasklist_id&limit=25`,
     ).catch(() => []),
     sbRest<HealthRow[]>(
       `android_health_snapshots?owner_key=eq.${encodeURIComponent(ownerKey)}&order=snapshot_date.desc&select=snapshot_date,steps_count,sleep_minutes,active_calories,avg_heart_rate,updated_at&limit=1`,
@@ -211,6 +212,7 @@ export async function GET(req: NextRequest) {
   const insights: Array<{
     id: string;
     tone: 'mint' | 'peach' | 'blush' | 'lavender' | 'sky';
+    urgent?: boolean;
     title: string;
     detail: string;
   }> = [];
@@ -233,6 +235,7 @@ export async function GET(req: NextRequest) {
     insights.push({
       id: 'caixa-faturas',
       tone: eq.saldoReal < 0 ? 'blush' : 'peach',
+      urgent: true,
       title:
         eq.saldoReal < 0
           ? `Atenção no mês: faltam R$ ${Math.abs(eq.saldoReal).toFixed(2).replace('.', ',')}`

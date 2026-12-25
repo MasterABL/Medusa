@@ -1,99 +1,232 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ContextPanelSection } from '@/components/shell/ContextPanelSection';
-import { TRACK_DEFINITIONS } from '@/components/education/educationFixtures';
-import { useAgenda } from '@/context/AgendaContext';
-import { withoutAgendaExamples } from '@/lib/agendaExamples';
-import { useDemoMode } from '@/lib/dataMode';
-import { usePersonalOS } from '@/context/PersonalOSContext';
-import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
-import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
+import { useShell } from '@/context/ShellContext';
+import { playFeedback } from '@/lib/audioFeedback';
+import { trackMedusaSignal } from '@/lib/learning/medusaLearner';
+
+interface PanelCockpit {
+  agenda: {
+    nextEvent: { id: string; title: string; timeLabel: string; location: string | null } | null;
+    todayEvents: Array<{ id: string; title: string; timeLabel: string }>;
+    openTasks: Array<{ id: string; title: string }>;
+  };
+  energy: {
+    waterMl: number;
+    waterGoalMl: number;
+    hasWatchData: boolean;
+    steps: number;
+  };
+  phone: {
+    connected: boolean;
+    placeLabel: string | null;
+    batteryPct: number | null;
+  };
+}
+
+interface LearnedProfile {
+  totalSignals: number;
+  topDomains: Array<{ domain: string; count: number }>;
+  peakHourBrt: number | null;
+}
+
+interface ContextualTip {
+  key: string;
+  title: string;
+  subtitle: string;
+  searchQuery: string;
+}
+
+const DOMAIN_NAMES: Record<string, string> = {
+  hoje: 'Hoje',
+  financas: 'Finanças',
+  educacao: 'Educação',
+  maps: 'Trajetos',
+  agenda: 'Agenda',
+  conselho: 'Conselho',
+};
 
 /**
- * Painel contextual do Hoje — só o que é verdade:
- *  - Sistema: aprovações pendentes no Guardian, onde os dados estão salvos e quais
- *    integrações estão bloqueadas (antes: "99.8% Estável · Sync ativo há 2m", inventado);
- *  - Próxima transição e marcos: Agenda real (sem fallback fixo);
- *  - Avisos da Faculdade: conteúdo de exemplo da Educação, marcado como tal.
+ * Painel lateral complementar da guia HOJE:
+ * 100% alimentado por dados reais (Google Agenda, Google Tasks, Aprendizado Vivo e Sugestão Contextual).
+ * Zero fixtures, zero dados falsos!
  */
 export function TodayContextPanel() {
-  const { items: agendaItems } = useAgenda();
-  const { os, version, storage, saveError, ready } = usePersonalOS();
-  const demo = useDemoMode();
-  const nowIso = os.now();
-  const todayStr = nowIso.slice(0, 10);
-  const nowHHMM = nowIso.slice(11, 16);
+  const { setActiveRoute, triggerIslandNotification } = useShell();
+  const [cockpit, setCockpit] = useState<PanelCockpit | null>(null);
+  const [learned, setLearned] = useState<LearnedProfile | null>(null);
+  const [tip, setTip] = useState<ContextualTip | null>(null);
+  const [tipClosed, setTipClosed] = useState(false);
 
-  const todayItems = useMemo(() => {
-    const d = new Date(`${todayStr}T00:00:00`);
-    return withoutAgendaExamples(expandRecurringItems(ready ? agendaItems : [], d, d), demo)
-      .filter((it) => it.date === todayStr && it.status !== 'cancelled')
-      .sort((a, b) => (a.startTime || '00:00').localeCompare(b.startTime || '00:00'));
-  }, [agendaItems, todayStr, demo, ready]);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      fetch('/api/hoje/cockpit', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/learning/signal', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/maps/places?mode=saved', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([c, l, m]) => {
+      if (!alive) return;
+      if (c?.ok) setCockpit(c);
+      if (l?.ok) setLearned(l);
+      if (m?.ok && m.contextualTip) setTip(m.contextualTip);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const pending = useMemo(() => os.actionViews(100).filter((a) => a.state === 'aguardando_aprovacao').length, [os, version]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const providers = useMemo(() => os.providerStates(), [os, version]);
-  const nextItem = todayItems.find((it) => (it.startTime ?? '00:00') >= nowHHMM) ?? undefined;
+  const handleQuickWater = async () => {
+    playFeedback('action');
+    trackMedusaSignal('click', 'hoje', 'panel_water_250');
+    const res = await fetch('/api/hoje/water', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ addMl: 250 }),
+    }).catch(() => null);
+    const json = res && res.ok ? await res.json().catch(() => null) : null;
+    if (json?.ok && typeof json.waterMl === 'number') {
+      setCockpit((prev) =>
+        prev ? { ...prev, energy: { ...prev.energy, waterMl: json.waterMl } } : prev,
+      );
+      triggerIslandNotification({
+        title: '+250 ml registrados',
+        desc: `Água hoje: ${(json.waterMl / 1000).toFixed(2).replace('.', ',')} L`,
+        state: 'success',
+        durationMs: 2500,
+      });
+    }
+  };
 
-  const avisos = (TRACK_DEFINITIONS.faculdade.disciplines ?? []).flatMap((d) =>
-    d.notices.map((notice, i) => ({ id: `${d.code}-${i}`, discipline: d.title, notice }))
-  );
+  const todayEvents = cockpit?.agenda.todayEvents ?? [];
+  const nextEvent = cockpit?.agenda.nextEvent;
+  const openTasksCount = cockpit?.agenda.openTasks.length ?? 0;
 
   return (
     <>
-      {/* Seção 1: Próxima Transição (Agenda real) */}
+      {/* 1. Cronograma real de hoje (complementa o card compacto do palco) */}
       <ContextPanelSection
-        label="Próxima Transição"
-        rightSlot={<span className="text-[10px] font-mono text-text-muted tabular-nums">{nextItem?.startTime ?? '—'}</span>}
+        label="Linha do Dia"
+        rightSlot={
+          <span className="text-[10.5px] text-text-muted">
+            {todayEvents.length > 0 ? `${todayEvents.length} hoje` : 'Livre'}
+          </span>
+        }
       >
-        {nextItem ? (
-          <>
-            <h4 className="text-[13px] font-semibold tracking-tight text-text-primary truncate">{nextItem.title}</h4>
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-text-secondary">{nextItem.durationMinutes ? `Bloco de ${nextItem.durationMinutes}m` : nextItem.endTime ? `Até ${nextItem.endTime}` : 'Compromisso'}</span>
-              <span className="text-text-muted font-mono tabular-nums">{nextItem.startTime ? `Às ${nextItem.startTime}` : 'Hoje'}</span>
-            </div>
-          </>
+        {todayEvents.length > 0 ? (
+          <div className="space-y-1.5">
+            {todayEvents.slice(0, 5).map((ev) => {
+              const isNext = nextEvent?.id === ev.id;
+              return (
+                <div
+                  key={ev.id}
+                  className={`px-2.5 py-1.5 rounded-xl text-[12px] flex items-center justify-between gap-2 ${
+                    isNext
+                      ? 'bg-[#9ACBF5]/18 border border-[#9ACBF5]/45 text-text-primary font-semibold'
+                      : 'text-text-secondary'
+                  }`}
+                >
+                  <span className="truncate">{ev.title}</span>
+                  <span className="text-[11px] text-text-muted shrink-0 tabular-nums">{ev.timeLabel}</span>
+                </div>
+              );
+            })}
+          </div>
         ) : (
-          <p className="text-[12px] text-text-muted">Nada mais agendado para hoje.</p>
+          <p className="text-[12px] text-text-muted">Nenhum compromisso fixo na sua Google Agenda hoje.</p>
         )}
       </ContextPanelSection>
 
-      {/* Seção 3: Marcos do dia (Agenda real) */}
-      <ContextPanelSection label="Marcos do Dia" rightSlot={<span className="text-[10px] font-mono text-text-muted">Hoje</span>}>
-        <div className="space-y-2 text-[12px]">
-          {todayItems.length > 0 ? (
-            todayItems.slice(0, 4).map((it) => (
-              <div key={it.id} className="flex items-baseline justify-between text-text-primary">
-                <span className="font-medium truncate pr-2">{it.title}</span>
-                <span className="text-text-muted font-mono text-[11px] tabular-nums flex-shrink-0">{it.startTime || 'Dia todo'}</span>
-              </div>
-            ))
-          ) : (
-            <p className="text-text-muted">Nenhum compromisso na Agenda hoje.</p>
+      {/* 2. Sugestão viva (aprende se você aceita ou dispensa!) */}
+      {tip && !tipClosed && (
+        <ContextPanelSection label="Sugestão pro Momento">
+          <div className="p-2.5 rounded-xl bg-[#F2CFA0]/18 border border-[#F2CFA0]/45 space-y-2">
+            <div className="text-[12px] font-semibold text-text-primary leading-snug">{tip.title}</div>
+            <p className="text-[11px] text-text-secondary leading-snug">{tip.subtitle}</p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  trackMedusaSignal('accept', 'maps', tip.key);
+                  window.dispatchEvent(new CustomEvent('medusa:open-route', { detail: { destination: tip.searchQuery } }));
+                  setTipClosed(true);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[11px] font-semibold"
+              >
+                Abrir trajeto
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  trackMedusaSignal('dismiss', 'maps', tip.key);
+                  setTipClosed(true);
+                }}
+                className="px-2 py-1 rounded-lg text-[11px] text-text-muted hover:text-text-primary"
+              >
+                Dispensar
+              </button>
+            </div>
+          </div>
+        </ContextPanelSection>
+      )}
+
+      {/* 3. Aprendizado Vivo do Medusa */}
+      <ContextPanelSection label="Aprendendo com você">
+        <div className="space-y-1.5 text-[11.5px] text-text-secondary">
+          <div className="flex items-center justify-between">
+            <span>Interações registradas</span>
+            <strong className="text-text-primary tabular-nums">{learned?.totalSignals ?? 0}</strong>
+          </div>
+          {learned?.topDomains && learned.topDomains.length > 0 && (
+            <div className="flex items-center justify-between gap-2">
+              <span>Mais usado</span>
+              <span className="px-2 py-0.5 rounded-md bg-[#C6B7F5]/20 text-text-primary font-medium">
+                {DOMAIN_NAMES[learned.topDomains[0].domain] || learned.topDomains[0].domain}
+              </span>
+            </div>
+          )}
+          {typeof learned?.peakHourBrt === 'number' && (
+            <div className="flex items-center justify-between">
+              <span>Horário mais ativo</span>
+              <strong className="text-text-primary">{String(learned.peakHourBrt).padStart(2, '0')}h</strong>
+            </div>
           )}
         </div>
       </ContextPanelSection>
 
-      {/* Seção 4: Avisos — conteúdo de exemplo da Faculdade (Educação) */}
-      {avisos.length > 0 && (
-        <ContextPanelSection label="Avisos da Faculdade" rightSlot={<ProvenanceBadge kind="fixture" />} noBorder>
-          <div id="context-panel-today-avisos" className="flex flex-col gap-2">
-            {avisos.map((a) => (
-              <div key={a.id} className="flex items-start gap-1.5 text-[12px]">
-                <span className="material-symbols-outlined text-[14px] text-medusa-primary mt-0.5">campaign</span>
-                <div>
-                  <span className="text-text-secondary">{a.notice}</span>
-                  <span className="block text-[10px] font-mono text-text-muted">{a.discipline}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </ContextPanelSection>
-      )}
+      {/* 4. Ações Rápidas Complementares */}
+      <ContextPanelSection label="Atalhos Rápidos" noBorder>
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={() => void handleQuickWater()}
+            className="w-full px-3 py-2 rounded-xl bg-[#9ACBF5]/15 hover:bg-[#9ACBF5]/25 border border-[#9ACBF5]/35 text-left text-[12px] font-medium text-text-primary flex items-center justify-between"
+          >
+            <span>Registrar +250 ml água</span>
+            <span className="text-[11px] text-text-muted tabular-nums">
+              {((cockpit?.energy.waterMl ?? 0) / 1000).toFixed(2).replace('.', ',')}L
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('medusa:open-route', { detail: {} }))}
+            className="w-full px-3 py-2 rounded-xl bg-surface-secondary/70 hover:bg-surface-secondary border border-border/60 text-left text-[12px] font-medium text-text-primary flex items-center justify-between"
+          >
+            <span>Trajeto & Mapa no palco</span>
+            <span className="material-symbols-outlined text-[15px] text-text-muted">near_me</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveRoute('agenda')}
+            className="w-full px-3 py-2 rounded-xl bg-surface-secondary/70 hover:bg-surface-secondary border border-border/60 text-left text-[12px] font-medium text-text-primary flex items-center justify-between"
+          >
+            <span>Tarefas abertas (Google)</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#94DFC8]/20 text-[#2E7D6A] dark:text-[#94DFC8] text-[11px] font-semibold">
+              {openTasksCount}
+            </span>
+          </button>
+        </div>
+      </ContextPanelSection>
     </>
   );
 }

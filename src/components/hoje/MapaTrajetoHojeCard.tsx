@@ -1,19 +1,44 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
-import { useReactiveHighlight } from '@/lib/aiPanelBus';
+import { useShell } from '@/context/ShellContext';
+import { trackMedusaSignal } from '@/lib/learning/medusaLearner';
+import { speakAsMascot } from '@/components/conselho/MascotesIA';
 
 const HOME_ADDRESS = 'Rua Pastor Luís Gonçalves Albano, Parque Residencial Jundiaí, Jundiaí - SP';
 
-const QUICK_PLACES = [
+const DEFAULT_PLACES = [
   { label: 'Casa', address: HOME_ADDRESS },
-  { label: 'Inapel (Trabalho)', address: 'Inapel Jundiaí, Jundiaí - SP' },
-  { label: 'Cruzeiro do Sul', address: 'Universidade Cruzeiro do Sul, Jundiaí - SP' },
-  { label: 'Centro / Exames', address: 'Centro, Jundiaí - SP' },
-] as const;
+  { label: 'TOPPAN', address: 'Inapel Jundiaí, Jundiaí - SP' },
+  { label: 'Faculdade', address: 'Universidade Cruzeiro do Sul, Jundiaí - SP' },
+  { label: 'Maxi Shopping', address: 'Maxi Shopping Jundiaí, Av. Antônio Frederico Ozanan, 6000, Jundiaí - SP' },
+];
 
 type TravelMode = 'TRANSIT' | 'DRIVE' | 'WALK';
+
+interface PlaceSuggestion {
+  label: string;
+  secondaryText: string;
+  address: string;
+  source: 'saved' | 'google_places' | 'photon';
+  visitCount?: number;
+}
+
+interface SavedPlace {
+  id: string;
+  label: string;
+  address: string;
+  visit_count: number;
+  is_favorite: boolean;
+}
+
+interface ContextualTip {
+  key: string;
+  title: string;
+  subtitle: string;
+  searchQuery: string;
+}
 
 interface RouteMetric {
   durationText: string;
@@ -21,25 +46,40 @@ interface RouteMetric {
   updatedAt: number;
 }
 
-const STORAGE_KEY = 'medusa_hoje_map_cache_v1';
+interface MapaTrajetoHojeCardProps {
+  weatherTemp?: number | null;
+  onClose?: () => void;
+  prominent?: boolean;
+}
 
-export function MapaTrajetoHojeCard() {
-  const highlight = useReactiveHighlight('hoje-maps');
+export function MapaTrajetoHojeCard({ weatherTemp, onClose, prominent = false }: MapaTrajetoHojeCardProps) {
+  const { setIslandActivity, triggerIslandNotification } = useShell();
 
   const [origin, setOrigin] = useState(HOME_ADDRESS);
-  const [destination, setDestination] = useState('Inapel Jundiaí, Jundiaí - SP');
+  const [destination, setDestination] = useState('');
+  const [destinationLabel, setDestinationLabel] = useState('');
   const [mode, setMode] = useState<TravelMode>('TRANSIT');
   const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [metric, setMetric] = useState<RouteMetric | null>(null);
+  const [routeActive, setRouteActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(true);
+
   const [phoneLoc, setPhoneLoc] = useState<{
     latitude: number;
     longitude: number;
     place_label?: string | null;
-    updated_at?: string;
   } | null>(null);
+
+  // Autocomplete inteligente (Google Places com bias no GPS em Jundiaí + lugares salvos!)
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
+  const [contextualTip, setContextualTip] = useState<ContextualTip | null>(null);
+  const [tipDismissed, setTipDismissed] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -48,36 +88,143 @@ export function MapaTrajetoHojeCard() {
       .then((data) => {
         if (!alive || !data?.ok || !data.location) return;
         setPhoneLoc(data.location);
+        if (Number.isFinite(data.location.latitude) && Number.isFinite(data.location.longitude)) {
+          setOrigin(`${Number(data.location.latitude).toFixed(6)}, ${Number(data.location.longitude).toFixed(6)}`);
+        }
       })
       .catch(() => null);
+
+    const tempQuery = typeof weatherTemp === 'number' ? `&temp=${Math.round(weatherTemp)}` : '';
+    fetch(`/api/maps/places?mode=saved${tempQuery}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!alive || !data?.ok) return;
+        if (Array.isArray(data.savedPlaces)) setSavedPlaces(data.savedPlaces);
+        if (data.contextualTip) setContextualTip(data.contextualTip);
+      })
+      .catch(() => null);
+
     return () => {
       alive = false;
     };
-  }, []);
+  }, [weatherTemp]);
 
-  const cacheKey = `${mode}:${origin.trim().toLowerCase()}->${destination.trim().toLowerCase()}`;
+  const handleDestinationChange = (val: string) => {
+    setDestination(val);
+    setDestinationLabel(val.split(',')[0]);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, RouteMetric>;
-        const hit = parsed?.[cacheKey];
-        if (hit && Date.now() - hit.updatedAt < 30 * 60 * 1000) {
-          setMetric(hit);
+    const trimmed = val.trim();
+    if (trimmed.length < 2) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+
+    debounceRef.current = setTimeout(async () => {
+      setSearchingPlaces(true);
+      try {
+        const latQ = phoneLoc?.latitude ? `&lat=${phoneLoc.latitude}&lng=${phoneLoc.longitude}` : '';
+        const res = await fetch(`/api/maps/places?q=${encodeURIComponent(trimmed)}${latQ}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok && data.ok && Array.isArray(data.suggestions)) {
+          setSuggestions(data.suggestions);
+          setShowSuggestions(data.suggestions.length > 0);
+        }
+      } catch {
+        setSuggestions([]);
+      } finally {
+        setSearchingPlaces(false);
+      }
+    }, 240);
+  };
+
+  const calculateRoute = useCallback(
+    async (overrideDest?: string, overrideLabel?: string, autoSpeakAndStart = false) => {
+      const targetDest = (overrideDest ?? destination).trim();
+      const targetLabel = (overrideLabel ?? destinationLabel) || targetDest.split(',')[0];
+      if (!origin.trim() || !targetDest) return;
+
+      setLoading(true);
+      setError(null);
+      setShowSuggestions(false);
+      playFeedback('action');
+
+      try {
+        const res = await fetch('/api/routes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            origin: origin.trim(),
+            destination: targetDest,
+            travelMode: mode,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          setError(data?.error || 'Não foi possível calcular o trajeto agora.');
           return;
         }
+
+        const entry: RouteMetric = {
+          durationText: String(data.durationText || '—'),
+          distanceText: String(data.distanceText || '—'),
+          updatedAt: Date.now(),
+        };
+        setMetric(entry);
+        playFeedback('success');
+
+        // Salva automaticamente o lugar visitado na memória do Medusa!
+        void fetch('/api/maps/places', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label: targetLabel, address: targetDest }),
+        }).catch(() => null);
+        trackMedusaSignal('place_visit', 'maps', targetLabel, { metadata: { address: targetDest, mode } });
+
+        if (autoSpeakAndStart) {
+          setRouteActive(true);
+          const modeLabel = mode === 'TRANSIT' ? 'ônibus' : mode === 'WALK' ? 'a pé' : 'carro';
+          setIslandActivity({
+            title: `Trajeto · ${targetLabel}`,
+            desc: `${entry.durationText} (${modeLabel}) · ${entry.distanceText}`,
+            badge: 'NO CAMINHO',
+            state: 'active',
+          });
+          triggerIslandNotification({
+            title: `Trajeto iniciado · ${targetLabel}`,
+            desc: `Tempo estimado: ${entry.durationText} (${modeLabel}).`,
+            badge: 'MAPS',
+            state: 'success',
+            durationMs: 4500,
+          });
+          speakAsMascot(
+            'gemini',
+            `Trajeto iniciado para ${targetLabel}. Tempo estimado de ${entry.durationText} de ${modeLabel}, com ${entry.distanceText}. Bom caminho, Abimael!`,
+            undefined,
+            'maps-route-voice',
+          );
+          trackMedusaSignal('route_start', 'maps', targetLabel, { metadata: { mode, duration: entry.durationText } });
+        }
+      } catch {
+        setError('Erro de conexão ao calcular a rota.');
+      } finally {
+        setLoading(false);
       }
-    } catch {}
-    setMetric(null);
-  }, [cacheKey]);
+    },
+    [destination, destinationLabel, mode, origin, setIslandActivity, triggerIslandNotification],
+  );
+
+  const handleStopRoute = () => {
+    setRouteActive(false);
+    setIslandActivity(null);
+    playFeedback('press');
+  };
 
   const useCurrentLocation = async () => {
     setLocating(true);
     setError(null);
     playFeedback('action');
-
-    // 1. Tenta primeiro o GPS exato do celular Xiaomi (muito mais preciso do que navegador de desktop!)
     try {
       const res = await fetch('/api/android/location', { cache: 'no-store' });
       const data = res.ok ? await res.json() : null;
@@ -89,115 +236,59 @@ export function MapaTrajetoHojeCard() {
         playFeedback('success');
         return;
       }
-    } catch {
-      // Fallback para GPS do navegador
-    }
+    } catch {}
 
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setError('Ative a localização no app Medusa do celular ou no navegador.');
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setOrigin(`${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`);
+          setLocating(false);
+          playFeedback('success');
+        },
+        () => {
+          setError('Ative a localização no celular ou no navegador.');
+          setLocating(false);
+        },
+        { enableHighAccuracy: true, timeout: 8000 },
+      );
+    } else {
       setLocating(false);
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
-        setOrigin(coords);
-        setLocating(false);
-        playFeedback('success');
-      },
-      () => {
-        setError('Permita acesso à localização no celular ou navegador para usar seu GPS exato.');
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
-  };
-
-  const calculateRoute = async () => {
-    if (!origin.trim() || !destination.trim()) return;
-    setLoading(true);
-    setError(null);
-    playFeedback('action');
-    try {
-      const res = await fetch('/api/routes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          origin: origin.trim(),
-          destination: destination.trim(),
-          travelMode: mode,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.ok) {
-        setError(data?.error || 'Não foi possível calcular o tempo agora.');
-      } else {
-        const entry: RouteMetric = {
-          durationText: String(data.durationText || '—'),
-          distanceText: String(data.distanceText || '—'),
-          updatedAt: Date.now(),
-        };
-        setMetric(entry);
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          const map = raw ? (JSON.parse(raw) as Record<string, RouteMetric>) : {};
-          map[cacheKey] = entry;
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
-        } catch {}
-        playFeedback('success');
-      }
-    } catch {
-      setError('Erro ao consultar /api/routes.');
-    } finally {
-      setLoading(false);
     }
   };
 
-  const parseMinutes = (txt: string): number | null => {
-    const hMatch = txt.match(/(\d+)\s*h/i);
-    const mMatch = txt.match(/(\d+)\s*min/i);
-    if (!hMatch && !mMatch) return null;
-    return (hMatch ? Number(hMatch[1]) * 60 : 0) + (mMatch ? Number(mMatch[1]) : 0);
-  };
+  const quickChips = savedPlaces.length > 0
+    ? savedPlaces.slice(0, 5).map((p) => ({ label: p.label, address: p.address, visits: p.visit_count }))
+    : DEFAULT_PLACES.map((p) => ({ label: p.label, address: p.address, visits: 0 }));
 
-  const suggestedDeparture = (() => {
-    if (!metric || !destination.toLowerCase().includes('inapel')) return null;
-    const mins = parseMinutes(metric.durationText);
-    if (!mins) return null;
-    const departMin = Math.max(300, 8 * 60 - mins - 10); // 10 min margem de segurança
-    const hh = String(Math.floor(departMin / 60)).padStart(2, '0');
-    const mm = String(departMin % 60).padStart(2, '0');
-    return `${hh}:${mm}`;
-  })();
-
+  const activeDest = destination.trim() || 'Maxi Shopping Jundiaí, Jundiaí - SP';
   const dirflg = mode === 'TRANSIT' ? 'r' : mode === 'WALK' ? 'w' : 'd';
-  const embedSrc = `https://maps.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(destination)}&dirflg=${dirflg}&output=embed`;
-  const externalMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=${mode === 'TRANSIT' ? 'transit' : mode === 'WALK' ? 'walking' : 'driving'}`;
+  const embedSrc = `https://maps.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(activeDest)}&dirflg=${dirflg}&output=embed`;
+  const externalMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(activeDest)}&travelmode=${mode === 'TRANSIT' ? 'transit' : mode === 'WALK' ? 'walking' : 'driving'}`;
 
   return (
     <section
-      aria-label="Mapa e trajeto"
-      className={`bg-surface rounded-2xl p-5 border shadow-calm flex flex-col gap-4 ${
-        highlight ? (highlight.tone === 'urgent' ? 'medusa-breathe-urgent' : 'medusa-breathe-focus') : 'border-border/70'
+      aria-label="Trajeto Inteligente"
+      className={`rounded-2xl p-4 border shadow-calm flex flex-col gap-3 transition-all ${
+        prominent
+          ? 'bg-surface border-[#9ACBF5]/55 ring-1 ring-[#9ACBF5]/20'
+          : 'bg-surface border-border/70'
       }`}
     >
+      {/* Cabeçalho compacto */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-[20px] text-medusa-primary">map</span>
-          <h2 className="text-[15px] font-semibold text-text-primary">Trajeto & Mapa</h2>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="w-7 h-7 rounded-xl bg-[#9ACBF5]/20 text-[#3B74A6] dark:text-[#9ACBF5] flex items-center justify-center">
+            <span className="material-symbols-outlined text-[17px]">near_me</span>
+          </span>
+          <h2 className="text-[14px] font-bold text-text-primary">Trajeto Inteligente</h2>
           {phoneLoc && (
-            <span className="px-2 py-0.5 rounded-full bg-[#9ACBF5]/20 text-[#3B74A6] dark:text-[#9ACBF5] text-[11px] font-medium">
-              Celular: {phoneLoc.place_label || 'GPS ativo'}
+            <span className="px-2 py-0.5 rounded-full bg-[#94DFC8]/20 text-[#2E7D6A] dark:text-[#94DFC8] text-[11px] font-medium">
+              GPS: {phoneLoc.place_label || 'Jundiaí'}
             </span>
           )}
           {metric && (
-            <span className="px-2.5 py-0.5 rounded-full bg-medusa-primary/15 text-[#2A7A73] dark:text-medusa-primary text-[12px] font-mono font-semibold">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#9ACBF5]/20 text-[#3B74A6] dark:text-[#9ACBF5] text-[11.5px] font-semibold">
               {metric.durationText} · {metric.distanceText}
-            </span>
-          )}
-          {suggestedDeparture && (
-            <span className="px-2.5 py-0.5 rounded-full bg-medusa-accent/20 text-text-primary text-[11.5px] font-mono font-semibold">
-              Sair até {suggestedDeparture} (chegar 08:00)
             </span>
           )}
         </div>
@@ -214,9 +305,9 @@ export function MapaTrajetoHojeCard() {
               key={m.id}
               type="button"
               onClick={() => setMode(m.id)}
-              className={`px-2.5 py-1 rounded-xl text-[11.5px] font-medium transition-colors ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                 mode === m.id
-                  ? 'bg-medusa-primary text-[#1C2420] font-semibold'
+                  ? 'bg-[#94DFC8] text-[#10201B] font-semibold'
                   : 'bg-surface-secondary border border-border/60 text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -226,76 +317,164 @@ export function MapaTrajetoHojeCard() {
           <button
             type="button"
             onClick={() => setShowMap((v) => !v)}
-            className="px-2.5 py-1 rounded-xl bg-surface-secondary border border-border/60 text-[11.5px] text-text-secondary hover:text-text-primary"
+            className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/60 text-[11px] text-text-secondary"
           >
-            {showMap ? 'Ocultar mapa' : 'Ver mapa'}
+            {showMap ? 'Ocultar' : 'Mapa'}
           </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              title="Recolher trajeto"
+              className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-secondary"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-2 items-center">
-        <div className="flex items-center gap-1.5">
+      {/* Sugestão contextual inteligente (clima + dia da semana + GPS) */}
+      {contextualTip && !tipDismissed && (
+        <div className="px-3 py-2 rounded-xl bg-[#F2CFA0]/18 dark:bg-[#F2CFA0]/12 border border-[#F2CFA0]/50 flex items-center justify-between gap-2 flex-wrap">
+          <div className="min-w-0">
+            <div className="text-[12px] font-semibold text-text-primary">{contextualTip.title}</div>
+            <div className="text-[11px] text-text-secondary truncate">{contextualTip.subtitle}</div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDestination(contextualTip.searchQuery);
+                setDestinationLabel(contextualTip.searchQuery.split(',')[0]);
+                trackMedusaSignal('accept', 'maps', contextualTip.key);
+                void calculateRoute(contextualTip.searchQuery, contextualTip.searchQuery.split(',')[0], true);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[11px] font-semibold"
+            >
+              Ir pra lá
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTipDismissed(true);
+                trackMedusaSignal('dismiss', 'maps', contextualTip.key);
+              }}
+              className="px-2 py-1 rounded-lg text-[11px] text-text-muted hover:text-text-primary"
+            >
+              Agora não
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inputs com Autocomplete inteligente em Jundiaí */}
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_1.3fr_auto] gap-2 items-start">
+        <div className="flex items-center gap-1">
           <input
             type="text"
             value={origin}
             onChange={(e) => setOrigin(e.target.value)}
-            placeholder="Origem"
-            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
+            placeholder="Origem (GPS atual)"
+            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-[#9ACBF5]"
           />
           <button
             type="button"
             onClick={useCurrentLocation}
             disabled={locating}
-            title="Usar minha localização atual (GPS)"
-            className="px-2.5 py-2 rounded-xl bg-surface-secondary border border-border/70 text-text-primary hover:border-medusa-primary text-[11.5px] font-medium flex items-center gap-1 shrink-0"
+            title="Usar minha localização exata"
+            className="p-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[#2E7D6A] dark:text-[#94DFC8] hover:border-[#94DFC8] shrink-0"
           >
-            <span className="material-symbols-outlined text-[16px] text-medusa-primary">my_location</span>
-            <span className="hidden sm:inline">{locating ? 'GPS...' : 'GPS'}</span>
+            <span className="material-symbols-outlined text-[16px]">my_location</span>
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const tmp = origin;
-            setOrigin(destination);
-            setDestination(tmp);
-          }}
-          title="Inverter origem e destino"
-          className="p-2 rounded-xl bg-surface-secondary border border-border/60 text-text-secondary hover:text-text-primary justify-self-center"
-        >
-          <span className="material-symbols-outlined text-[16px]">swap_horiz</span>
-        </button>
-
-        <div className="flex items-center gap-1.5">
+        <div className="relative">
           <input
             type="text"
             value={destination}
-            onChange={(e) => setDestination(e.target.value)}
-            placeholder="Destino"
-            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
+            onChange={(e) => handleDestinationChange(e.target.value)}
+            onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void calculateRoute();
+              }
+            }}
+            placeholder='Para onde vai? Ex.: "maxi", "sorveteria", "faculdade"...'
+            className="w-full px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-[#94DFC8]"
           />
-          <button
-            type="button"
-            onClick={calculateRoute}
-            disabled={loading}
-            className="px-3.5 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold shrink-0 disabled:opacity-60"
-          >
-            {loading ? '...' : 'Calcular'}
-          </button>
+          {searchingPlaces && (
+            <span className="absolute right-2.5 top-2 text-[10.5px] text-text-muted">buscando...</span>
+          )}
+          {showSuggestions && suggestions.length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-1 z-30 rounded-xl bg-surface border border-border shadow-xl overflow-hidden">
+              {suggestions.map((s, idx) => (
+                <button
+                  key={`${s.address}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setDestination(s.address);
+                    setDestinationLabel(s.label);
+                    setShowSuggestions(false);
+                    void calculateRoute(s.address, s.label, false);
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-surface-secondary/80 border-b border-border/40 last:border-b-0 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-semibold text-text-primary truncate">{s.label}</div>
+                    <div className="text-[10.5px] text-text-muted truncate">{s.secondaryText}</div>
+                  </div>
+                  {s.source === 'saved' && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#94DFC8]/20 text-[#2E7D6A] dark:text-[#94DFC8] shrink-0">
+                      Salvo
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {!routeActive ? (
+            <button
+              type="button"
+              disabled={loading || !destination.trim()}
+              onClick={() => void calculateRoute(undefined, undefined, true)}
+              className="btn-interactive px-3 py-1.5 rounded-xl bg-[#94DFC8] text-[#10201B] text-[12px] font-semibold flex items-center gap-1 disabled:opacity-50 shrink-0"
+            >
+              <span className="material-symbols-outlined text-[15px]">record_voice_over</span>
+              <span>{loading ? '...' : 'Iniciar com voz'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStopRoute}
+              className="btn-interactive px-3 py-1.5 rounded-xl bg-[#F0A8B0] text-[#1C1416] text-[12px] font-semibold shrink-0"
+            >
+              Encerrar
+            </button>
+          )}
         </div>
       </div>
 
+      {/* Lugares salvos / frequentes */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 flex-wrap">
-          {QUICK_PLACES.map((p) => (
+          {quickChips.map((p) => (
             <button
               key={p.label}
               type="button"
-              onClick={() => setDestination(p.address)}
-              className="px-2.5 py-1 rounded-full bg-surface-secondary/70 border border-border/60 hover:border-medusa-primary/60 text-[11px] text-text-secondary"
+              onClick={() => {
+                setDestination(p.address);
+                setDestinationLabel(p.label);
+                void calculateRoute(p.address, p.label, false);
+              }}
+              className="px-2.5 py-0.5 rounded-full bg-surface-secondary/75 border border-border/60 hover:border-[#94DFC8] text-[11px] text-text-secondary hover:text-text-primary"
             >
-              → {p.label}
+              {p.label}
+              {p.visits > 1 ? ` (${p.visits}x)` : ''}
             </button>
           ))}
         </div>
@@ -303,19 +482,19 @@ export function MapaTrajetoHojeCard() {
           href={externalMapsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[11.5px] text-medusa-primary hover:underline font-medium"
+          className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5] hover:underline font-medium"
         >
           Abrir no Google Maps ↗
         </a>
       </div>
 
-      {error && <p className="text-[11.5px] text-rose-500">{error}</p>}
+      {error && <p className="text-[11.5px] text-[#B95C68] dark:text-[#F0A8B0]">{error}</p>}
 
       {showMap && (
-        <div className="w-full h-[250px] sm:h-[290px] rounded-xl overflow-hidden border border-border/70 bg-surface-secondary">
+        <div className="w-full h-[220px] sm:h-[250px] rounded-xl overflow-hidden border border-border/70 bg-surface-secondary">
           <iframe
             src={embedSrc}
-            title="Mapa visual do trajeto"
+            title="Mapa do trajeto"
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
             className="w-full h-full border-0"

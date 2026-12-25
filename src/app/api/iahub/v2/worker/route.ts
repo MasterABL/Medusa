@@ -83,9 +83,9 @@ async function callSingleOpenRouterModel(
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.45,
-      max_tokens: 1800,
+      max_tokens: 900,
     }),
-    signal: AbortSignal.timeout(24000),
+    signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) {
     throw new Error(`OpenRouter ${model} HTTP ${res.status}`);
@@ -129,9 +129,9 @@ async function callGroqOrXai(
             { role: 'user', content: userPrompt },
           ],
           temperature: 0.45,
-          max_tokens: 1800,
+          max_tokens: 900,
         }),
-        signal: AbortSignal.timeout(16000),
+        signal: AbortSignal.timeout(9000),
       });
       if (!res.ok) {
         lastErr = `${isXai ? 'xAI' : 'Groq'} ${model} HTTP ${res.status}`;
@@ -229,9 +229,9 @@ async function callGeminiApi(
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-            generationConfig: { temperature: 0.45, maxOutputTokens: 1600 },
+            generationConfig: { temperature: 0.45, maxOutputTokens: 900 },
           }),
-          signal: AbortSignal.timeout(20000),
+          signal: AbortSignal.timeout(11000),
         },
       );
       if (!res.ok) {
@@ -305,25 +305,19 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
   if (agentId === 'chatgpt') {
     const envModel = (process.env.IAHUB_MODEL_CHATGPT || '').trim();
     const orModels = Array.from(
-      new Set([
-        envModel,
-        'meta-llama/llama-3.3-70b-instruct:free',
-        'qwen/qwen3-235b-a22b:free',
-        'nvidia/nemotron-3.5-lightning:free',
-        'openrouter/free',
-      ].filter(Boolean)),
-    );
+      new Set([envModel, 'openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free'].filter(Boolean)),
+    ).slice(0, 2);
     const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
     if (orRes.ok && orRes.text) {
       return { ok: true, text: orRes.text, provider: 'openrouter', model: orRes.model || orModels[0], errors };
     }
     if (orRes.error) errors.push(orRes.error);
 
-    const oai = await callOpenAiResponses(systemPrompt, userPrompt);
-    if (oai.ok && oai.text) {
-      return { ok: true, text: oai.text, provider: 'openai_responses', model: oai.model || 'gpt-4o-mini', errors };
+    const gx = await callGroqOrXai(systemPrompt, userPrompt);
+    if (gx.ok && gx.text) {
+      return { ok: true, text: gx.text, provider: gx.provider || 'groq', model: gx.model || 'llama', errors };
     }
-    if (oai.error) errors.push(oai.error);
+    if (gx.error) errors.push(gx.error);
   }
 
   if (agentId === 'zapia') {
@@ -334,9 +328,7 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
     if (gx.error) errors.push(gx.error);
 
     const envModel = (process.env.IAHUB_MODEL_ZAPIA || '').trim();
-    const orModels = Array.from(
-      new Set([envModel, 'google/gemma-3-27b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'].filter(Boolean)),
-    );
+    const orModels = Array.from(new Set([envModel, 'openrouter/free'].filter(Boolean))).slice(0, 1);
     const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
     if (orRes.ok && orRes.text) {
       return { ok: true, text: orRes.text, provider: 'openrouter', model: orRes.model || orModels[0], errors };
@@ -347,14 +339,8 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
   if (agentId === 'claude') {
     const envModel = (process.env.IAHUB_MODEL_CLAUDE || '').trim();
     const orModels = Array.from(
-      new Set([
-        envModel,
-        'deepseek/deepseek-r1:free',
-        'deepseek/deepseek-chat-v3-0324:free',
-        'google/gemma-3-27b-it:free',
-        'openrouter/free',
-      ].filter(Boolean)),
-    );
+      new Set([envModel, 'deepseek/deepseek-r1:free', 'openrouter/free'].filter(Boolean)),
+    ).slice(0, 2);
     const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
     if (orRes.ok && orRes.text) {
       return { ok: true, text: orRes.text, provider: 'openrouter', model: orRes.model || orModels[0], errors };

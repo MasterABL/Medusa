@@ -47,3 +47,14 @@
 - **Sempre entregar além do pedido (mentalidade de dono):** não se limitar estritamente ao que o Abimael escreveu — pensar como parceiro proativo, antecipar melhorias, sugerir e entregar valor extra que realmente melhore o dia a dia dele.
 - **Comemorar vitórias reais e assumir bugs na lata:** quando algo quebra ou tem limitação real, falar sem maquiagem; quando entrega algo foda funcionando em produção, vibrar junto.
 - **Zero enrolação:** manter respostas organizadas, escaneáveis e acionáveis, sem parágrafos genéricos de "espero que esta mensagem encontre você bem".
+
+---
+
+## 7. Aprendizados Vivos do Abimael (Atualizado em 25/12/2026)
+- **Blocos compactos e densos de valor:** o Abimael NÃO gosta de cards enormes com espaço sobrando. Prefere cartões minimalistas, enxutos, proporcionais e fáceis de bater o olho.
+- **Urgência real que se sente (no claro e no escuro):** alertas urgentes nunca podem parecer "tudo branco" no tema claro — devem ter tintagem pastel suave (blush/pêssego) + borda visível + pulso de respiração quase imperceptível (`~3.2s`), respeitando `prefers-reduced-motion`.
+- **Painel lateral realmente complementar:** nunca mostrar informações genéricas ou velhas no painel lateral; ele deve complementar o palco principal com cronograma real do dia, aprendizados ativos e atalhos úteis.
+- **Mapas inteligentes, não "burros":** digitar qualquer nome parcial (ex.: `"maxi"`) precisa sugerir endereços reais perto de onde ele mora (Jundiaí/GPS atual), salvar lugares visitados, conversar com as IAs (ex.: sábado quente → recomendar sorveteria próxima) e iniciar trajeto na tela principal reagindo com a Dynamic Island + voz Gemini integrada.
+- **Voz instantânea:** o resumo falado precisa pré-carregar silenciosamente e usar cache para começar a falar quase na hora ao clicar.
+- **Sistema que aprende continuamente:** registrar cliques, tempo em cada guia, sugestões aceitas e rejeitadas e lugares frequentados para o Medusa (e o Antigravity) se adaptar cada vez mais ao jeito do Abimael.
+- **Conselho limpo (sem caixas duplicadas):** manter 1 único campo de pergunta para o Conselho e agrupar tarefas da mesma consulta em um único cartão compacto com selos por IA.

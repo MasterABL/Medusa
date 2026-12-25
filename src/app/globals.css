@@ -1280,6 +1280,22 @@ html.theme-transitioning *::after {
   animation: financeDuePulse 2.4s ease-in-out infinite;
 }
 
+/* HOJE — Pulso de respiração bem leve (quase imperceptível, 3.2s) só em alertas urgentes */
+@keyframes medusaGentleUrgent {
+  0%, 100% {
+    border-color: rgba(214, 114, 128, 0.38);
+    box-shadow: 0 0 0 0 rgba(240, 168, 176, 0);
+  }
+  50% {
+    border-color: rgba(214, 114, 128, 0.72);
+    box-shadow: 0 0 0 3px rgba(240, 168, 176, 0.16);
+  }
+}
+
+.medusa-gentle-urgent {
+  animation: medusaGentleUrgent 3.2s ease-in-out infinite;
+}
+
 @keyframes financeScanBeam {
   0% {
     transform: translateY(-10%);
@@ -1300,6 +1316,7 @@ html.theme-transitioning *::after {
 
 @media (prefers-reduced-motion: reduce) {
   .finance-due-soon,
+  .medusa-gentle-urgent,
   .medusa-breathe-urgent,
   .medusa-breathe-focus,
   .finance-scan-beam {
