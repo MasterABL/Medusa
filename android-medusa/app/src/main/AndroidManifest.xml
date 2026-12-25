@@ -34,7 +34,47 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Captura rápida por Voz, Texto e Compartilhar (Share Sheet de bancos/PDF/WhatsApp) -->
+        <activity
+            android:name=".capture.QuickCaptureActivity"
+            android:label="Enviar pro Medusa"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Botão rápido na cortina de notificações do Xiaomi (Quick Settings Tile) -->
+        <service
+            android:name=".tile.MedusaFocusTileService"
+            android:label="Foco Medusa"
+            android:icon="@mipmap/ic_launcher"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Widget pastel na tela inicial do celular -->
+        <receiver
+            android:name=".widget.MedusaWidgetProvider"
+            android:label="Medusa OS"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/medusa_widget_info" />
+        </receiver>
 
         <!-- Tela de explicação de privacidade exigida pelo Health Connect (Android <= 13) -->
         <activity

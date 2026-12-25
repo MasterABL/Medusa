@@ -39,4 +39,30 @@ object MedusaPrefs {
             .trim()
         return if (saved.startsWith("https://")) saved.trimEnd('/') else DEFAULT_BASE_URL
     }
+
+    fun saveLastHealthSummary(context: Context, summary: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_health_summary", summary)
+            .apply()
+    }
+
+    fun getLastHealthSummary(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("last_health_summary", "Toque em Sync Saúde para atualizar")
+            .orEmpty()
+    }
+
+    fun saveActivePlace(context: Context, place: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("active_place", place)
+            .apply()
+    }
+
+    fun getActivePlace(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("active_place", "Casa")
+            .orEmpty()
+    }
 }

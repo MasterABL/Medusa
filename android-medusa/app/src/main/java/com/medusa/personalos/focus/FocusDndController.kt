@@ -14,6 +14,12 @@ object FocusDndController {
         return nm.isNotificationPolicyAccessGranted
     }
 
+    fun isDoNotDisturbActive(context: Context): Boolean {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+        return nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+    }
+
     fun setDoNotDisturb(context: Context, enabled: Boolean): Boolean {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return false

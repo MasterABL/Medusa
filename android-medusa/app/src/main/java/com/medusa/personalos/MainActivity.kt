@@ -48,6 +48,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.medusa.personalos.capture.QuickCaptureActivity
 import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.health.HealthConnectSyncWorker
@@ -117,6 +118,7 @@ private fun MedusaAndroidHome(
     var healthGrantedCount by remember { mutableIntStateOf(0) }
 
     var statusText by remember { mutableStateOf("Tudo pronto.") }
+    var activePlace by remember { mutableStateOf(MedusaPrefs.getActivePlace(context)) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var downloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
@@ -260,13 +262,56 @@ private fun MedusaAndroidHome(
             }
         }
 
-        Button(
-            onClick = onOpenMedusaWeb,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Text("Abrir Medusa (Site Principal)", fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onOpenMedusaWeb,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = mint, contentColor = ink),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("Abrir Medusa", fontWeight = FontWeight.SemiBold)
+            }
+            Button(
+                onClick = { context.startActivity(Intent(context, QuickCaptureActivity::class.java)) },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = lavender, contentColor = ink),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("Falar / Anotar", fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Modo de Lugar (Casa · TOPPAN · Faculdade)
+        Surface(color = card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Onde você está agora? ($activePlace)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Casa", "TOPPAN", "Faculdade").forEach { place ->
+                        val selected = activePlace == place
+                        Button(
+                            onClick = {
+                                activePlace = place
+                                MedusaPrefs.saveActivePlace(context, place)
+                                val enableFocus = place == "TOPPAN" || place == "Faculdade"
+                                onToggleDnd(enableFocus)
+                                statusText = if (enableFocus) {
+                                    "Modo $place ativado · Não Perturbe ligado!"
+                                } else {
+                                    "Modo Casa ativado · Notificações liberadas."
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selected) mint else Color(0xFF24302B),
+                                contentColor = if (selected) ink else Color(0xFFD5E0DA),
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(place, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
         }
 
         // 1. Pareamento com confirmação real do servidor

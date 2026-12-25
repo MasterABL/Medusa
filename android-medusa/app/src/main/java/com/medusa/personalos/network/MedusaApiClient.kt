@@ -42,6 +42,36 @@ object MedusaApiClient {
         }
     }
 
+    fun postQuickCapture(
+        context: Context,
+        text: String,
+        sourceType: String = "quick_text",
+    ): Pair<Boolean, String> {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return false to "Conecte sua chave no Medusa primeiro."
+        val body = JSONObject().apply {
+            put("text", text.trim())
+            put("sourceType", sourceType)
+        }
+        val req = Request.Builder()
+            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/capture")
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody(jsonType))
+            .build()
+        return try {
+            http.newCall(req).execute().use { res ->
+                val obj = try { JSONObject(res.body?.string().orEmpty()) } catch (_: Exception) { JSONObject() }
+                if (res.isSuccessful && obj.optBoolean("ok", false)) {
+                    true to obj.optString("message", "Salvo no seu Medusa!")
+                } else {
+                    false to obj.optString("error", "Falha ao enviar (HTTP ${res.code})")
+                }
+            }
+        } catch (e: Exception) {
+            false to "Erro de rede: ${e.message ?: "tente novamente"}"
+        }
+    }
+
     fun postNotification(
         context: Context,
         packageName: String,

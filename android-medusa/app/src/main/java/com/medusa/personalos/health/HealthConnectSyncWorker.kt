@@ -15,9 +15,11 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.network.MedusaApiClient
 import com.medusa.personalos.update.AppUpdateManager
+import com.medusa.personalos.widget.MedusaWidgetProvider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -134,8 +136,12 @@ class HealthConnectSyncWorker(
                 exerciseMinutes = exerciseMin,
             )
 
+            val summary = "$steps passos · ${activeKcal} kcal · ${sleepMin / 60}h${sleepMin % 60}m sono"
+            MedusaPrefs.saveLastHealthSummary(context, summary)
+            MedusaWidgetProvider.updateAll(context)
+
             return if (sent) {
-                "Sincronizado: $steps passos · ${sleepMin / 60}h${sleepMin % 60}m sono"
+                "Sincronizado: $summary"
             } else {
                 "Lido ($steps passos), mas faltou token válido para enviar ao Medusa."
             }
