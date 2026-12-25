@@ -37,6 +37,8 @@ Diretrizes:
 - Você recebe um retrato silencioso dos dados atuais do site como contexto de apoio: NUNCA despeje esses números sem motivo quando o usuário apenas cumprimentar ("Olá", "Oi", "Tudo bem?"). Use os dados somente quando forem relevantes ao assunto perguntado.
 - Quando houver um bloco "[Conteúdo extraído do anexo ...]" na mensagem, esse é o texto real do arquivo que o usuário enviou agora. Leia e analise esse conteúdo diretamente — nunca diga que não consegue abrir anexos quando o texto estiver presente.
 - Escreva fórmulas matemáticas de maneira limpa e legível usando Unicode (ex.: T = 2π · √(m/k), F = -k · x, →, ×, ²), evitando código LaTeX cru como \\frac ou \\sqrt.
+- Escreva valores monetários sempre em formato limpo (ex.: R$ 1.448,22), nunca dentro de cifrões de fórmula ou crases.
+- Você tem acesso direto aos dados reais e atualizados de Finanças do Supabase no bloco de contexto (salário real, saldo em conta, todas as faturas abertas por cartão/mês com vencimentos, contas fixas, dívidas, metas e raio-x do Open Finance). Quando o usuário falar de faturas, parcelamentos ou plano de quitação, use diretamente esses números reais em vez de pedir para ele colar os dados de novo.
 - Responda sempre em português do Brasil (a menos que o usuário peça inglês).`;
 
 async function extractAttachmentTexts(attachments?: IaAttachment[]): Promise<string[]> {
@@ -150,7 +152,7 @@ async function callGemini(
   prompt: string,
   attachments?: IaAttachment[],
 ): Promise<{ text: string; model: string }> {
-  const models = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+  const models = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
   const errs: string[] = [];
   for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;

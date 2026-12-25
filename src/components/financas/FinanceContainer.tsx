@@ -30,7 +30,7 @@ type FinanceTabId = 'visao' | 'insights' | 'cartoes' | 'fluxo' | 'openfinance';
 
 const FINANCE_TABS: Array<{ id: FinanceTabId; label: string; icon: string }> = [
   { id: 'visao', label: 'Visão Geral', icon: 'space_dashboard' },
-  { id: 'insights', label: 'Para Onde Vai (IA)', icon: 'donut_large' },
+  { id: 'insights', label: 'Raio-X de Gastos', icon: 'donut_large' },
   { id: 'cartoes', label: 'Cartões & Faturas', icon: 'credit_card' },
   { id: 'fluxo', label: 'Entradas & Gastos', icon: 'receipt_long' },
   { id: 'openfinance', label: 'Open Finance', icon: 'account_balance' },
@@ -59,7 +59,6 @@ export function FinanceContainer() {
     equation,
     radar,
     projection2027,
-    intelligence,
     agendaSyncedCount,
     updateSettings,
     createEntity,
@@ -219,6 +218,43 @@ export function FinanceContainer() {
   );
   const includeInitialBalance = bundle.settings.include_current_balance_in_equation !== false;
 
+  // Identifica EXATAMENTE quais faturas abertas do mês não cabem no caixa disponível (somente elas pulsam)
+  const availableForInvoices = Math.max(
+    0,
+    Math.round((equation.entradas - equation.fixos - equation.variaveis - equation.parcelaDivida) * 100) / 100,
+  );
+  const openInvoicesThisMonth = bundle.invoices
+    .filter((i) => i.reference_month === selectedMonth && i.status !== 'paga' && i.amount > 0)
+    .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
+  const uncoveredInvoiceIds = new Set<string>();
+  let runningInvSum = 0;
+  for (const inv of openInvoicesThisMonth) {
+    runningInvSum = Math.round((runningInvSum + inv.amount) * 100) / 100;
+    if (runningInvSum > availableForInvoices) {
+      uncoveredInvoiceIds.add(inv.id);
+    }
+  }
+  const invoiceShortfall = Math.max(0, Math.round((equation.faturas - availableForInvoices) * 100) / 100);
+
+  // Decomposição honesta das faturas para o Plano 2027 (mês atual vs parcelas futuras + último mês agendado)
+  const allOpenInvoices = bundle.invoices.filter((i) => i.status !== 'paga' && i.amount > 0);
+  const futureInvoicesSum =
+    Math.round(
+      allOpenInvoices
+        .filter((i) => i.reference_month > selectedMonth)
+        .reduce((acc, i) => acc + i.amount, 0) * 100,
+    ) / 100;
+  const pastOrCurrentInvoicesSum =
+    Math.round(
+      allOpenInvoices
+        .filter((i) => i.reference_month <= selectedMonth)
+        .reduce((acc, i) => acc + i.amount, 0) * 100,
+    ) / 100;
+  const lastScheduledInvoiceMonth =
+    allOpenInvoices.length > 0
+      ? allOpenInvoices.map((i) => i.reference_month).sort().slice(-1)[0]
+      : null;
+
   const openEditIncome = () => {
     setBalanceDraft(String(bundle.settings.current_balance).replace('.', ','));
     setSal15Draft(String(bundle.settings.salary_day_15).replace('.', ','));
@@ -364,7 +400,7 @@ export function FinanceContainer() {
         aria-label="Equação do saldo real"
         className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 border shadow-calm space-y-4 transition-colors ${
           equation.isNegative
-            ? 'bg-gradient-to-br from-rose-500/[0.08] via-surface to-surface border-rose-500/40 medusa-breathe-urgent'
+            ? 'bg-gradient-to-br from-rose-500/[0.08] via-surface to-surface border-rose-500/40'
             : 'bg-gradient-to-br from-medusa-primary/[0.09] via-surface to-surface border-medusa-primary/40'
         }`}
       >
@@ -485,14 +521,20 @@ export function FinanceContainer() {
             whileTap={tapScale}
             onClick={() => switchTab('cartoes')}
             className={`p-3 rounded-2xl bg-surface/90 border text-left hover:border-medusa-primary transition-colors ${
-              cardsHighlight ? 'medusa-breathe-urgent' : 'border-border/70'
+              uncoveredInvoiceIds.size > 0
+                ? 'finance-due-soon'
+                : cardsHighlight
+                  ? 'border-rose-500/50'
+                  : 'border-border/70'
             }`}
           >
             <div className="text-[10.5px] font-mono text-medusa-alert">− Faturas abertas</div>
             <div className="text-[15px] font-bold font-mono text-medusa-alert mt-0.5">
               <AnimatedMoney value={equation.faturas} />
             </div>
-            <div className="text-[10px] text-text-muted">status ≠ paga</div>
+            <div className="text-[10px] text-text-muted">
+              {invoiceShortfall > 0 ? `faltam ${formatBrl(invoiceShortfall)} no caixa` : 'cobertas pelo mês'}
+            </div>
           </motion.button>
 
           <motion.button
@@ -625,11 +667,7 @@ export function FinanceContainer() {
         {FINANCE_TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           const badge =
-            tab.id === 'insights' && intelligence && intelligence.interestAndFeesTotal >= 15
-              ? '!'
-              : tab.id === 'openfinance'
-                ? String(bundle.pluggyConnections.length)
-                : null;
+            tab.id === 'openfinance' ? String(bundle.pluggyConnections.length) : null;
           return (
             <motion.button
               key={tab.id}
@@ -652,11 +690,9 @@ export function FinanceContainer() {
               {badge && (
                 <span
                   className={`relative z-10 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
-                    badge === '!'
-                      ? 'bg-rose-500 text-white'
-                      : isActive
-                        ? 'bg-[#1C2420]/15 text-[#1C2420]'
-                        : 'bg-surface-secondary text-text-muted'
+                    isActive
+                      ? 'bg-[#1C2420]/15 text-[#1C2420]'
+                      : 'bg-surface-secondary text-text-muted'
                   }`}
                 >
                   {badge}
@@ -680,36 +716,6 @@ export function FinanceContainer() {
             transition={transition}
             className="flex flex-col gap-5"
           >
-            {/* Alerta proativo da IA sobre juros/multas reais do Open Finance */}
-            {intelligence && intelligence.interestAndFeesTotal >= 15 && (
-              <motion.div
-                initial={reduced ? false : { opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={transition}
-                className="rounded-2xl p-4 bg-rose-500/[0.08] border border-rose-500/35 flex items-center justify-between gap-3 flex-wrap"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="material-symbols-outlined text-[22px] text-rose-500 shrink-0">warning</span>
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-text-primary">
-                      Medusa IA detectou {formatBrl(intelligence.interestAndFeesTotal)} em juros e multas no seu Open Finance
-                    </p>
-                    <p className="text-[11.5px] text-text-secondary">
-                      Veja o gráfico completo de para onde seu dinheiro está indo e gere um plano de corte em 1 clique.
-                    </p>
-                  </div>
-                </div>
-                <motion.button
-                  type="button"
-                  whileTap={tapScale}
-                  onClick={() => switchTab('insights')}
-                  className="px-3.5 py-2 rounded-xl bg-rose-500 text-white text-[12px] font-semibold shrink-0"
-                >
-                  Ver Para Onde Vai →
-                </motion.button>
-              </motion.div>
-            )}
-
             {/* RADAR DE VENCIMENTOS (15 DIAS · SINCRONIZADO COM A AGENDA) */}
             <section
               id="financas-radar"
@@ -723,7 +729,7 @@ export function FinanceContainer() {
                     Radar de vencimentos · próximos 15 dias
                   </h2>
                   <p className="text-[11.5px] text-text-muted">
-                    Sincronizado automaticamente com a aba Agenda · itens ≤ 5 dias pulsam suavemente.
+                    Sincronizado automaticamente com a aba Agenda · apenas faturas abertas sem cobertura de caixa pulsam.
                   </p>
                 </div>
                 <span className="text-[11px] font-mono text-text-muted">{radar.length} item(ns) no radar</span>
@@ -735,27 +741,30 @@ export function FinanceContainer() {
                 </p>
               ) : (
                 <div className="flex gap-3 overflow-x-auto pb-1">
-                  {radar.map((item, idx) => (
-                    <motion.button
-                      key={item.id}
-                      type="button"
-                      whileTap={tapScale}
-                      initial={reduced ? false : { opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={reduced ? { duration: 0.01 } : { delay: Math.min(idx * 0.05, 0.3), duration: 0.2 }}
-                      onClick={() =>
-                        switchTab(
-                          item.targetSection === 'cartoes'
-                            ? 'cartoes'
-                            : item.targetSection === 'fixos' || item.targetSection === 'variaveis'
-                              ? 'fluxo'
-                              : 'visao',
-                        )
-                      }
-                      className={`min-w-[190px] p-3.5 rounded-2xl bg-surface-secondary/50 border text-left flex flex-col justify-between gap-2 shrink-0 ${
-                        item.isUrgent ? 'finance-due-soon' : 'border-border/60 hover:border-medusa-primary/60'
-                      }`}
-                    >
+                  {radar.map((item, idx) => {
+                    const isUncoveredInvoice =
+                      item.kind === 'invoice' && uncoveredInvoiceIds.has(item.id.replace(/^inv-/, ''));
+                    return (
+                      <motion.button
+                        key={item.id}
+                        type="button"
+                        whileTap={tapScale}
+                        initial={reduced ? false : { opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={reduced ? { duration: 0.01 } : { delay: Math.min(idx * 0.05, 0.3), duration: 0.2 }}
+                        onClick={() =>
+                          switchTab(
+                            item.targetSection === 'cartoes'
+                              ? 'cartoes'
+                              : item.targetSection === 'fixos' || item.targetSection === 'variaveis'
+                                ? 'fluxo'
+                                : 'visao',
+                          )
+                        }
+                        className={`min-w-[190px] p-3.5 rounded-2xl bg-surface-secondary/50 border text-left flex flex-col justify-between gap-2 shrink-0 ${
+                          isUncoveredInvoice ? 'finance-due-soon' : 'border-border/60 hover:border-medusa-primary/60'
+                        }`}
+                      >
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
@@ -780,7 +789,8 @@ export function FinanceContainer() {
                       </div>
                       <div className="text-[14px] font-bold font-mono text-text-primary">{formatBrl(item.amount)}</div>
                     </motion.button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -1044,25 +1054,43 @@ export function FinanceContainer() {
                     <h3 className="text-[15px] font-bold text-text-primary">
                       {projection2027.totalDebtLoad <= 0
                         ? 'Todas as dívidas zeradas ✓'
-                        : projection2027.estimatedZeroMonth
-                          ? `Zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
-                          : 'Defina um aporte mensal'}
+                        : lastScheduledInvoiceMonth
+                          ? `Última parcela em ${formatYmLabel(lastScheduledInvoiceMonth)}`
+                          : projection2027.estimatedZeroMonth
+                            ? `Zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
+                            : 'Defina um aporte mensal'}
                     </h3>
-                    <p className="text-[11.5px] text-text-secondary">
-                      Carga total: <strong className="font-mono text-text-primary">{formatBrl(projection2027.totalDebtLoad)}</strong>
-                      <br />
-                      Aporte: <strong className="font-mono text-text-primary">{formatBrl(projection2027.monthlyCommitment)}/mês</strong> (início {formatYmLabel(projection2027.startMonth)})
-                    </p>
+                    <div className="text-[11.5px] text-text-secondary space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Faturas até {formatYmLabel(selectedMonth)}:</span>
+                        <strong className="font-mono text-text-primary">{formatBrl(pastOrCurrentInvoicesSum)}</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Parcelas futuras ({allOpenInvoices.filter((i) => i.reference_month > selectedMonth).length} fat.):</span>
+                        <strong className="font-mono text-text-primary">{formatBrl(futureInvoicesSum)}</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Dívidas (ex.: Pai):</span>
+                        <strong className="font-mono text-text-primary">{formatBrl(projection2027.totalRemainingDebts)}</strong>
+                      </div>
+                      <div className="flex justify-between pt-1 border-t border-border/50">
+                        <span>Total acumulado ({allOpenInvoices.length} fat.):</span>
+                        <strong className="font-mono text-medusa-primary">{formatBrl(projection2027.totalDebtLoad)}</strong>
+                      </div>
+                    </div>
 
-                    <div className="grid grid-cols-4 gap-1.5 pt-1">
-                      {projection2027.timeline.slice(0, 4).map((pt) => (
-                        <div key={pt.month} className="p-2 rounded-lg bg-surface-secondary/50 border border-border/50 text-center">
-                          <div className="text-[9.5px] font-mono text-text-muted">{formatYmLabel(pt.month)}</div>
-                          <div className="text-[10.5px] font-mono font-semibold text-text-primary mt-0.5">
-                            {pt.remaining === 0 ? 'R$ 0' : formatBrl(pt.remaining)}
-                          </div>
-                        </div>
-                      ))}
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-text-muted pt-0.5">
+                      <span>
+                        Aporte {formatBrl(projection2027.monthlyCommitment)}/mês
+                        {projection2027.estimatedZeroMonth ? ` → ${formatYmLabel(projection2027.estimatedZeroMonth)}` : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => switchTab('cartoes')}
+                        className="text-medusa-primary hover:underline font-medium shrink-0"
+                      >
+                        Revisar faturas →
+                      </button>
                     </div>
                   </div>
 
@@ -1236,10 +1264,7 @@ export function FinanceContainer() {
                 );
                 const cycle = computeInvoiceCycleProgress(card.closing_day, card.due_day, selectedMonth, todayIso);
                 const dueDate = invoice?.due_date || cycle.dueDate;
-                const daysLeft = Math.round(
-                  (Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000,
-                );
-                const isUrgentCard = Boolean(invoice && invoice.status !== 'paga' && invoice.amount > 0 && daysLeft >= 0 && daysLeft <= 5);
+                const isUncoveredCard = Boolean(invoice && uncoveredInvoiceIds.has(invoice.id));
                 const invKey = `${card.id}:${selectedMonth}`;
                 const isEditingInv = editingInvoiceKey === invKey;
                 const isEditingCard = editingCardId === card.id;
@@ -1247,15 +1272,17 @@ export function FinanceContainer() {
                 const statusBadge =
                   invoice?.status === 'paga'
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
-                    : invoice?.status === 'fechada'
-                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
-                      : 'bg-surface text-text-secondary border-border/70';
+                    : isUncoveredCard
+                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/40'
+                      : invoice?.status === 'fechada'
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                        : 'bg-surface text-text-secondary border-border/70';
 
                 return (
                   <div
                     key={card.id}
                     className={`p-4 rounded-2xl bg-surface-secondary/45 border flex flex-col justify-between gap-3 ${
-                      isUrgentCard ? 'finance-due-soon' : 'border-border/60'
+                      isUncoveredCard ? 'finance-due-soon' : 'border-border/60'
                     }`}
                   >
                     <div className="space-y-3">
@@ -1270,7 +1297,7 @@ export function FinanceContainer() {
                           </div>
                         </div>
                         <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold capitalize shrink-0 ${statusBadge}`}>
-                          {invoice?.status || 'sem fatura'}
+                          {isUncoveredCard ? 'sem caixa' : invoice?.status || 'sem fatura'}
                         </span>
                       </div>
 

@@ -53,7 +53,7 @@ export function FinanceCategoryInsights() {
           <div>
             <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
               <span className="material-symbols-outlined text-[18px] text-medusa-primary">donut_large</span>
-              Para onde está indo seu dinheiro (Categorização Automática)
+              Raio-X de Gastos · Categorização Automática
             </h2>
             <p className="text-[12px] text-text-muted mt-0.5">
               Classificado automaticamente sobre suas transações reais do Open Finance + variáveis

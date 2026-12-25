@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
+import { useFinance } from '@/context/FinanceContext';
 import { triggerReactiveHighlight, useDockedAIChatListener } from '@/lib/aiPanelBus';
 
 export interface MedusaChatAttachment {
@@ -49,7 +50,14 @@ const MedusaChatContext = createContext<MedusaChatContextValue | undefined>(unde
 
 export function MedusaChatProvider({ children }: { children: React.ReactNode }) {
   const { activeRoute, setContextOpen, setIslandActivity, triggerIslandNotification } = useShell();
-  const { profile, janCardsOpen, activeFixedTotal, metaAguaMl } = useMedusaLiveProfile();
+  const { profile, metaAguaMl } = useMedusaLiveProfile();
+  const {
+    bundle: financeBundle,
+    equation: financeEquation,
+    selectedMonth: financeMonth,
+    projection2027,
+    intelligence: financeIntel,
+  } = useFinance();
 
   const [messages, setMessages] = useState<MedusaChatMessage[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -157,7 +165,6 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
       });
 
       try {
-        const gastosVariaveisTotal = (profile.gastosVariaveis || []).reduce((acc, g) => acc + g.amount, 0);
         const studySummary =
           Array.isArray(profile.studyTimeline) && profile.studyTimeline.length > 0
             ? ` Estudos hoje: ${profile.studyTimeline.filter((s) => s.done).length}/${profile.studyTimeline.length} concluídos (${
@@ -169,13 +176,62 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               }).`
             : '';
 
-        const baseContext = `Guia aberta: ${activeRoute}. Saldo atual: R$ ${profile.saldoAtual.toFixed(
-          2,
-        )}. Salário: R$ ${(profile.salarioMensal ?? 1518).toFixed(2)}. Faturas Jan: R$ ${janCardsOpen.toFixed(
-          2,
-        )}. Fixos ativos: R$ ${activeFixedTotal.toFixed(2)}. Variáveis: R$ ${gastosVariaveisTotal.toFixed(
-          2,
-        )}. Meta água: ${metaAguaMl} ml.${studySummary}${extraContext ? `\nContexto da tela: ${extraContext}` : ''}`;
+        let financeSummary = `Saldo atual: R$ ${profile.saldoAtual.toFixed(2)}.`;
+        if (financeBundle && financeEquation) {
+          const cardNameById = new Map(financeBundle.creditCards.map((c) => [c.id, c.name]));
+          const openInvoicesList = financeBundle.invoices
+            .filter((i) => i.status !== 'paga' && i.amount > 0)
+            .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''))
+            .slice(0, 14)
+            .map(
+              (i) =>
+                `${cardNameById.get(i.card_id) || 'Cartão'} ${i.reference_month}: R$ ${i.amount.toFixed(2)} (venc ${i.due_date}, ${i.status})`,
+            )
+            .join('; ');
+          const activeDebtsList = financeBundle.debts
+            .filter((d) => !d.is_paid_off)
+            .map(
+              (d) =>
+                `${d.name}: total R$ ${d.total_amount.toFixed(2)}, parcela R$ ${d.monthly_installment.toFixed(2)} (${d.paid_installments}/${d.total_installments} pagas, dia ${d.due_day})`,
+            )
+            .join('; ');
+          const activeFixedList = financeBundle.fixedBills
+            .filter((b) => b.is_active)
+            .map((b) => `${b.name} R$ ${b.amount.toFixed(2)} (dia ${b.due_day})`)
+            .join(', ');
+          const goalsList = financeBundle.goals
+            .map((g) => `${g.name}: R$ ${g.current_amount.toFixed(2)} / R$ ${g.target_amount.toFixed(2)}`)
+            .join('; ');
+          const topCats = financeIntel
+            ? financeIntel.categories
+                .slice(0, 5)
+                .map((c) => `${c.label}: R$ ${c.total.toFixed(2)} (${c.pct}%)`)
+                .join(', ')
+            : '';
+          const totalSalary = financeBundle.settings.salary_day_15 + financeBundle.settings.salary_day_30;
+
+          financeSummary = [
+            `[FINANÇAS REAIS SUPABASE · mês selecionado ${financeMonth}]`,
+            `Em conta agora: R$ ${financeBundle.settings.current_balance.toFixed(2)} (${financeBundle.settings.include_current_balance_in_equation !== false ? 'incluído na equação' : 'fora da equação'}).`,
+            `Salário líquido mensal: R$ ${totalSalary.toFixed(2)} (dia ${financeBundle.settings.payday_1}: R$ ${financeBundle.settings.salary_day_15.toFixed(2)} + dia ${financeBundle.settings.payday_2}: R$ ${financeBundle.settings.salary_day_30.toFixed(2)}).`,
+            `Entradas extras no mês: R$ ${financeEquation.entradasExtras.toFixed(2)}.`,
+            `Equação ${financeMonth}: Entradas R$ ${financeEquation.entradas.toFixed(2)} - (Fixos R$ ${financeEquation.fixos.toFixed(2)} + Variáveis R$ ${financeEquation.variaveis.toFixed(2)} + Faturas do mês R$ ${financeEquation.faturas.toFixed(2)} + Parcela dívida R$ ${financeEquation.parcelaDivida.toFixed(2)}) = Saldo Real R$ ${financeEquation.saldoReal.toFixed(2)}.`,
+            `Contas fixas ativas: ${activeFixedList || 'nenhuma'}.`,
+            `Faturas em aberto (todos os meses): ${openInvoicesList || 'nenhuma'}.`,
+            `Dívidas ativas: ${activeDebtsList || 'nenhuma'}.`,
+            `Metas: ${goalsList || 'nenhuma'}.`,
+            projection2027
+              ? `Plano 2027: faturas em aberto R$ ${projection2027.totalOpenInvoices.toFixed(2)} + dívidas R$ ${projection2027.totalRemainingDebts.toFixed(2)} = total R$ ${projection2027.totalDebtLoad.toFixed(2)} (aporte configurado R$ ${projection2027.monthlyCommitment.toFixed(2)}/mês).`
+              : '',
+            topCats
+              ? `Raio-X Open Finance (últimos 60d): ${topCats}. Juros/multas detectados: R$ ${(financeIntel?.interestAndFeesTotal || 0).toFixed(2)}.`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+        }
+
+        const baseContext = `Guia aberta: ${activeRoute}.\n${financeSummary}\nMeta água: ${metaAguaMl} ml.${studySummary}${extraContext ? `\nContexto da tela: ${extraContext}` : ''}`;
 
         const res = await fetch('/api/ia', {
           method: 'POST',
@@ -278,7 +334,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
         setLoading(false);
       }
     },
-    [activeFixedTotal, activeRoute, janCardsOpen, metaAguaMl, profile, reactToText, setContextOpen, setIslandActivity, triggerIslandNotification],
+    [activeRoute, financeBundle, financeEquation, financeIntel, financeMonth, metaAguaMl, profile, projection2027, reactToText, setContextOpen, setIslandActivity, triggerIslandNotification],
   );
 
   const openChat = useCallback(

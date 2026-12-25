@@ -27,10 +27,16 @@ function cleanMathExpression(raw: string): string {
 }
 
 function renderInline(line: string): React.ReactNode[] {
-  // Converte fórmulas inline $...$ em texto matemático limpo antes do negrito/código
+  // Converte apenas fórmulas matemáticas reais $...$ (nunca valores monetários como R$ 100,00 ou US$ 50)
   const mathNormalized = line
     .replace(/\$\$([^$]+)\$\$/g, (_, expr) => `\`${cleanMathExpression(expr)}\``)
-    .replace(/\$([^$\n]+)\$/g, (_, expr) => `\`${cleanMathExpression(expr)}\``);
+    .replace(/(^|[^A-Za-z0-9R$])\$(?!\s)([^$\n]{2,120})(?<!\s)\$/g, (full, prefix, expr: string) => {
+      // Só converte se realmente parecer fórmula matemática (contém \, =, ^, _, ou letra seguida de operador)
+      const looksLikeMath = /[\\=^_]|(?:\b[a-zA-Z]\s*[+\-*/]\s*[a-zA-Z0-9])/.test(expr);
+      const startsWithCurrencyNumber = /^\d/.test(expr.trim());
+      if (!looksLikeMath || startsWithCurrencyNumber) return full;
+      return `${prefix}\`${cleanMathExpression(expr)}\``;
+    });
 
   const tokens = mathNormalized.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return tokens.map((tok, i) => {

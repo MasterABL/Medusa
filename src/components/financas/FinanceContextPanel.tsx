@@ -86,7 +86,9 @@ export function FinanceContextPanel() {
             {urgentRadar.slice(0, 4).map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-surface-secondary/60 border finance-due-soon text-[11.5px]"
+                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-surface-secondary/60 border text-[11.5px] ${
+                  item.kind === 'invoice' && equation.isNegative ? 'finance-due-soon' : 'border-border/60'
+                }`}
               >
                 <div className="min-w-0">
                   <div className="truncate font-medium text-text-primary">{item.title}</div>
