@@ -4,6 +4,10 @@ import {
   type OutboxMutationOp,
   type PersonalOsItemRecord,
 } from '../syncContract';
+import {
+  computeRetryBackoffSeconds,
+  sanitizeLockscreenNotification,
+} from '../notificationRouter';
 
 function makeOp(overrides: Partial<OutboxMutationOp> = {}): OutboxMutationOp {
   return {
@@ -60,5 +64,20 @@ describe('Personal OS Offline-First Sync Contract (Sprint 1)', () => {
     const validUpdate = makeOp({ idempotencyKey: 'op-uuid-3', baseVersion: 3 });
     const res = evaluateSyncOperation(validUpdate, server, false);
     expect(res).toEqual({ outcome: 'apply', nextVersion: 4 });
+  });
+
+  it('Notification Router (Sprint 2): sanitiza PII antes da tela bloqueada e calcula backoff exponencial', () => {
+    const safe = sanitizeLockscreenNotification(
+      'Alerta CPF 123.456.789-00',
+      'Contato teste@medusa.app (11) 98765-4321 · Fatura vence hoje',
+    );
+    expect(safe.title).not.toContain('123.456.789-00');
+    expect(safe.body).not.toContain('teste@medusa.app');
+    expect(safe.body).not.toContain('98765-4321');
+    expect(safe.body).toContain('Fatura vence hoje');
+
+    expect(computeRetryBackoffSeconds(1)).toBe(60);
+    expect(computeRetryBackoffSeconds(2)).toBe(300);
+    expect(computeRetryBackoffSeconds(3)).toBe(900);
   });
 });

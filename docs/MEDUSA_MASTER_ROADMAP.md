@@ -21,38 +21,38 @@
 
 ---
 
-## 2. Sprint 1 — Espinha Dorsal Offline-First & Sync Canônico (Fases 0 + 1 + 2) — EM EXECUÇÃO
+## 2. Sprint 1 — Espinha Dorsal Offline-First & Sync Canônico (Fases 0 + 1 + 2) — CONCLUÍDA (`684ac17`)
 
-| Item | Escopo | Critério de Aceite |
+| Item | Status | O que foi entregue |
 |---|---|---|
-| **Fase 0 — Fundação & Governança** | `docs/MEDUSA_MASTER_ROADMAP.md`, `docs/ABIMAEL_PREFERENCES.md`, reconciliação de `.ai/*.md` e espelho no IA-Hub. | Todas as IAs leem a mesma arquitetura, preferências e lista do que falta. |
-| **Fase 1 — PWA Instalável + Offline Real** | `public/manifest.webmanifest`, ícones PNG 192/512, Service Worker enxuto (`public/sw.js` — cache só de shell estático, **nunca** `/api/*`), **Dexie (IndexedDB)** + **Outbox transacional** com UUID/`idempotency_key`. | App instalável em Android e Windows; abre em modo avião; mutações offline sobrevivem a fechar/reabrir. |
-| **Fase 2 — Persistência Canônica Personal OS** | Tabelas Supabase `personal_os_items` + `personal_os_sync_ops` (RLS fail-closed, `version`, `idempotency_key`) + rota `/api/personal-os/sync` + integração no `PersonalOSProvider` com detecção explícita de conflito. | Criar/editar tarefa offline no celular → voltar online → sincroniza no notebook sem duplicar nem sobrescrever silenciosamente. |
+| **Fase 0 — Fundação & Governança** | PROVADO | `docs/MEDUSA_MASTER_ROADMAP.md`, `docs/ABIMAEL_PREFERENCES.md`, `.ai/*.md` reconciliados e espelho no IA-Hub (`MEDUSA-SOURCE-OF-TRUTH`). |
+| **Fase 1 — PWA Instalável + Offline Real** | PROVADO | `manifest.webmanifest`, ícones PNG 192/512, `sw.js` seguro (nunca faz cache de `/api/*`), **Dexie (IndexedDB)** + **Outbox transacional** (`localDb.ts`, `syncEngine.ts`). |
+| **Fase 2 — Persistência Canônica Personal OS** | PROVADO | Tabelas `personal_os_items` + `personal_os_sync_ops` (RLS fail-closed) + `/api/personal-os/sync` com idempotência e detecção explícita de conflito + `PersonalOSContext.tsx`. |
 
 ---
 
-## 3. Sprint 2 — Automação Cloud 24/7 & Notificações com App Fechado (Fase 3) — PRÓXIMA
+## 3. Sprint 2 — Automação Cloud 24/7 & Notificações com App Fechado (Fase 3) — CONCLUÍDA
 
-- **O que falta fazer:**
-  1. Ativar extensões **`pg_cron`** (1.6.4) e **`pg_net`** (0.20.4) já disponíveis no Supabase + usar `supabase_vault` (0.3.1 já instalado).
-  2. Criar tabela de jobs duráveis (`personal_jobs` com `lease`, `attempts`, `retry/backoff` e `dead_letter`).
-  3. Criar **Notification Router** + **Web Push (VAPID)** para entregar lembretes e alertas críticos no Android e Windows **com o navegador fechado**, sem expor dados sensíveis no payload.
-  4. **Prova de Ouro:** lembrete dispara com o navegador fechado e chega como notificação no celular/PC sem duplicação.
+- **O que foi entregue:**
+  1. Extensões **`pg_cron` (1.6.4)** e **`pg_net` (0.20.4)** ativadas no Supabase + segredo guardado no **`supabase_vault`**.
+  2. Cron 24/7 `medusa-personal-os-jobs-5m` (`*/5 * * * *`) rodando no Postgres — dispara HTTP via `pg_net` **somente** quando há job vencido ou no check diário das 08h BRT.
+  3. Tabelas `personal_os_jobs` (lease atômico `claim_personal_os_jobs` com `FOR UPDATE SKIP LOCKED`, retry exponencial e `dead_letter`), `personal_push_subscriptions` e `personal_notification_log`.
+  4. **Notification Router + Web Push (VAPID real configurado na Vercel):** rotas `/api/push/subscribe`, `/api/personal-os/jobs` e `/api/personal-os/jobs/run` + sanitização anti-PII na tela bloqueada + controles de ativação/teste nas Configurações.
 
 ---
 
-## 4. Fases Futuras (Só Depois da Espinha Dorsal + Fase 3 Provadas)
+## 4. Fases Futuras (O que ainda falta construir)
 
 ### Fase 4 — Google OAuth Real (Gmail + Google Agenda + Google Tasks)
 - **Impacto:** e-mails importantes (faculdade, faturas, consultas, entrevistas) e eventos do Google Calendar entram direto no Radar de Compromissos com segurança (OAuth próprio com `state` anti-CSRF, refresh tokens criptografados no backend, `users.watch` + `history.list` / `events.watch` + `syncToken`, sem depender do gatilho frágil do Apps Script).
 - **Status:** `NÃO IMPLEMENTADO` (contratos locais já existem no domínio; falta OAuth próprio e webhooks reais).
 
-### Fase 5 — Ponte Android / HyperOS & Smartwatch
-- **Impacto:** permite que o Modo Foco converse com o celular (ex.: regras de Não Perturbe / notificações filtradas) e que sono/passos/treinos via Health Connect alimentem a guia Corpo e o Painel "Agora".
-- **Como ultrapassar o limite da PWA no Android:**
-  - **Caminho 5A (rápido, sem compilar APK):** ponte via **Tasker + AutoNotification** ou **MacroDroid** com permissões concedidas pelo usuário (`NotificationListenerService` + `ACCESS_NOTIFICATION_POLICY`), comunicando com endpoint autenticado do Medusa (processamento local, sem enviar OTP/conversas privadas para a nuvem).
-  - **Caminho 5B (nativo completo, se precisar):** app Android leve (Kotlin / TWA + serviço nativo) empacotando a interface do Medusa com acesso direto às APIs oficiais `NotificationManager` (DND), `NotificationListenerService` e `Health Connect`.
-- **Limite honesto:** depende das restrições de bateria do HyperOS/Xiaomi, das regras de OTP do Android 15 e do que o modelo do smartwatch realmente envia ao Health Connect (validar no hardware real antes de prometer).
+### Fase 5 — App Android Nativo Completo (DECISÃO DO DONO: Caminho 5B)
+- **Decisão confirmada pelo Abimael (25/12/2026):** adotar o **Caminho Nativo Completo** (casca Android Kotlin/TWA reaproveitando 100% da nossa PWA + Dexie + Sync + Push) para ter controle real de:
+  - Leitura seletiva de notificações de apps escolhidos (`NotificationListenerService`, filtrando OTPs/privacidade localmente);
+  - Controle de Não Perturbe / Modo Foco (`NotificationManager` / `ACCESS_NOTIFICATION_POLICY`);
+  - Integração direta com relógio/smartwatch e saúde via **`Health Connect`** (sono, passos, treinos alimentando Corpo e Painel "Agora").
+- **Nota sobre a PWA:** a PWA instalada continua essencial — funciona imediatamente no Windows (notebook) e serve como a interface oficial embarcada dentro do app Android nativo (zero retrabalho).
 - **Status:** `NÃO IMPLEMENTADO`.
 
 ### Fase 6 — App Desktop Windows (Tauri v2)
