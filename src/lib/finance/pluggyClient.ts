@@ -103,7 +103,9 @@ export async function createPluggyConnectToken(params: {
     options: {
       clientUserId: PLUGGY_CLIENT_USER_ID,
       oauthRedirectUri: redirectUri,
-      avoidDuplicates: true,
+      // MUST be false: connector 200 (MeuPluggy / Pluggy Passport) sends empty parameters {}
+      // and fails with HTTP 400 ITEM_USER_ALREADY_EXISTS on any 2nd bank authorization if true!
+      avoidDuplicates: false,
     },
   };
   if (params.itemId) {
