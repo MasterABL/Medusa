@@ -1,3 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">Medusa OS</string>
+    <string name="shortcut_capture_short">Falar / Anotar</string>
+    <string name="shortcut_capture_long">Captura rápida por voz ou texto no Medusa</string>
     <string name="medusa_shield_description">Detecta apenas quando TikTok, Instagram ou YouTube são abertos para exibir a tela pastel de pausa respiratória de 10 segundos do Medusa. Nunca lê mensagens nem grava sua tela.</string>
 </resources>
