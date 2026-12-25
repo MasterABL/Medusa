@@ -429,6 +429,14 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
           )}
 
           <div className="flex items-center gap-2 flex-wrap">
+            <a
+              href="https://github.com/MasterABL/Medusa/releases/download/android-latest/medusa-android.apk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg bg-[#94DFC8] text-[#14221E] text-[11.5px] font-semibold"
+            >
+              Baixar App (.apk)
+            </a>
             <button
               type="button"
               disabled={androidBusy}

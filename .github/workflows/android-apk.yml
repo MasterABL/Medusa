@@ -8,6 +8,9 @@ on:
       - 'android-medusa/**'
       - '.github/workflows/android-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -30,11 +33,23 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/medusa-android.apk
 
-      - name: Upload Medusa Android APK
+      - name: Upload Medusa Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: medusa-android-debug-apk
-          path: android-medusa/app/build/outputs/apk/debug/app-debug.apk
+          path: android-medusa/app/build/outputs/apk/debug/medusa-android.apk
           retention-days: 30
+
+      - name: Publish Direct Download Release (1-click mobile)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Medusa OS Android (Última versão)
+          body: Download direto em 1 toque para instalar no celular Android / HyperOS.
+          make_latest: true
+          files: android-medusa/app/build/outputs/apk/debug/medusa-android.apk
