@@ -208,11 +208,11 @@ describe('Finance OS — P2 Pluggy Client (Cache 2h, options.clientUserId, Curso
       if (url.endsWith('/connect_token')) {
         return new Response(JSON.stringify({ accessToken: 'conn-tok-30m' }), { status: 200 });
       }
-      if (url.includes('/transactions')) {
+      if (url.includes('/v2/transactions')) {
         return new Response(
           JSON.stringify({
             results: [{ id: 'tx1', accountId: 'acc1', description: 'Mercado', amount: -42.5, date: '2026-12-24' }],
-            nextCursor: 'cursor_page_2',
+            next: '?accountId=acc1&after=cursor_page_2',
           }),
           { status: 200 },
         );
@@ -232,12 +232,14 @@ describe('Finance OS — P2 Pluggy Client (Cache 2h, options.clientUserId, Curso
     const ctCall = calls.find((c) => c.url.endsWith('/connect_token'));
     expect(ctCall?.body?.clientUserId).toBeUndefined(); // NEVER at root!
     expect((ctCall?.body?.options as Record<string, unknown>)?.clientUserId).toBe('abimael-medusa');
+    expect((ctCall?.body?.options as Record<string, unknown>)?.oauthRedirectUri).toContain('https://medusa-livid-iota.vercel.app');
 
-    const txPage = await getPluggyTransactionsCursor('acc1', { cursor: 'cursor_page_1', pageSize: 20 });
+    const txPage = await getPluggyTransactionsCursor('acc1', { cursor: 'cursor_page_1', from: '2026-11-01' });
     expect(txPage.nextCursor).toBe('cursor_page_2');
     expect(txPage.results).toHaveLength(1);
-    const txCall = calls.find((c) => c.url.includes('/transactions'));
-    expect(txCall?.url).toContain('cursor=cursor_page_1');
+    const txCall = calls.find((c) => c.url.includes('/v2/transactions'));
+    expect(txCall?.url).toContain('after=cursor_page_1');
+    expect(txCall?.url).toContain('dateFrom=2026-11-01');
     expect(txCall?.headers?.['X-API-KEY']).toBe('pluggy-api-key-2h');
   });
 });

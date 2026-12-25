@@ -92,10 +92,17 @@ export interface PluggyConnectTokenResponse {
 export async function createPluggyConnectToken(params: {
   itemId?: string;
   includeSandbox?: boolean;
+  oauthRedirectUri?: string;
 } = {}): Promise<PluggyConnectTokenResponse> {
+  const redirectUri =
+    params.oauthRedirectUri ||
+    process.env.PLUGGY_OAUTH_REDIRECT_URI ||
+    'https://medusa-livid-iota.vercel.app/#financas';
+
   const body: Record<string, unknown> = {
     options: {
       clientUserId: PLUGGY_CLIENT_USER_ID,
+      oauthRedirectUri: redirectUri,
       avoidDuplicates: true,
     },
   };
@@ -193,27 +200,58 @@ export interface PluggyTransactionsPage {
 }
 
 /**
- * Fetches transactions strictly via server API key with cursor-based pagination (Pluggy 2026 standard).
+ * Fetches transactions strictly via server API key using Pluggy's current
+ * cursor-based endpoint GET /v2/transactions (params: accountId, dateFrom, after).
+ * Falls back to legacy GET /transactions only if v2 returns 404.
  */
 export async function getPluggyTransactionsCursor(
   accountId: string,
   options: { cursor?: string | null; pageSize?: number; from?: string } = {},
 ): Promise<PluggyTransactionsPage> {
-  const qs = new URLSearchParams();
-  qs.set('accountId', accountId);
-  qs.set('pageSize', String(Math.min(50, Math.max(5, options.pageSize || 20))));
-  if (options.cursor) qs.set('cursor', options.cursor);
-  if (options.from) qs.set('from', options.from);
+  const qsV2 = new URLSearchParams();
+  qsV2.set('accountId', accountId);
+  if (options.from) qsV2.set('dateFrom', options.from.slice(0, 10));
+  if (options.cursor) qsV2.set('after', options.cursor);
 
-  const data = await pluggyFetch<{
-    results?: PluggyTransactionRaw[];
-    nextCursor?: string | null;
-    total?: number;
-  }>(`/transactions?${qs.toString()}`);
+  try {
+    const data = await pluggyFetch<{
+      results?: PluggyTransactionRaw[];
+      next?: string | null;
+      nextCursor?: string | null;
+      total?: number;
+    }>(`/v2/transactions?${qsV2.toString()}`);
 
-  return {
-    results: Array.isArray(data?.results) ? data.results : [],
-    nextCursor: data?.nextCursor || null,
-    total: data?.total,
-  };
+    // Pluggy v2 returns `next` as query string (e.g. "?after=xyz" or raw token) or `nextCursor`
+    let nextCursor: string | null = data?.nextCursor || null;
+    if (!nextCursor && typeof data?.next === 'string' && data.next.trim()) {
+      const m = data.next.match(/[?&]after=([^&]+)/);
+      nextCursor = m ? decodeURIComponent(m[1]) : data.next.trim();
+    }
+
+    return {
+      results: Array.isArray(data?.results) ? data.results : [],
+      nextCursor,
+      total: data?.total,
+    };
+  } catch (err) {
+    // Fallback to legacy v1 endpoint only if v2 is unavailable
+    const msg = err instanceof Error ? err.message : '';
+    if (!msg.includes('HTTP 404')) throw err;
+
+    const qsV1 = new URLSearchParams();
+    qsV1.set('accountId', accountId);
+    qsV1.set('pageSize', String(Math.min(50, Math.max(5, options.pageSize || 20))));
+    if (options.from) qsV1.set('from', options.from.slice(0, 10));
+    const data = await pluggyFetch<{
+      results?: PluggyTransactionRaw[];
+      nextCursor?: string | null;
+      total?: number;
+    }>(`/transactions?${qsV1.toString()}`);
+
+    return {
+      results: Array.isArray(data?.results) ? data.results : [],
+      nextCursor: data?.nextCursor || null,
+      total: data?.total,
+    };
+  }
 }

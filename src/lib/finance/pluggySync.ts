@@ -55,12 +55,19 @@ export async function syncPluggyItemToSupabase(
   }
 
   const nowIso = new Date().toISOString();
+  const rawColor = (item.connector?.primaryColor || '').trim();
+  const normalizedColor = rawColor
+    ? rawColor.startsWith('#')
+      ? rawColor
+      : `#${rawColor}`
+    : null;
+
   const connPayload = {
     item_id: item.id,
     owner_key: FINANCE_OWNER_KEY,
     connector_id: item.connector?.id ?? null,
     connector_name: item.connector?.name || 'Instituição Open Finance',
-    connector_color: item.connector?.primaryColor || null,
+    connector_color: normalizedColor,
     status: item.status || 'UPDATING',
     execution_status: item.executionStatus || null,
     error_message: item.error?.message || null,
@@ -101,15 +108,17 @@ export async function syncPluggyItemToSupabase(
       })),
     });
 
-    // Fetch latest cursor-paginated transactions across each account (up to 20 per account)
-    for (const acc of accounts.slice(0, 4)) {
+    // Fetch latest cursor-paginated transactions (last 60 days) via GET /v2/transactions
+    const sixtyDaysAgo = new Date(Date.now() - 60 * 86400 * 1000).toISOString().slice(0, 10);
+    for (const acc of accounts.slice(0, 6)) {
       try {
-        const page = await getPluggyTransactionsCursor(acc.id, { pageSize: 20 });
-        if (page.results.length > 0) {
+        const page = await getPluggyTransactionsCursor(acc.id, { from: sixtyDaysAgo });
+        const batch = page.results.slice(0, 40);
+        if (batch.length > 0) {
           await sbRest('finance_pluggy_transactions?on_conflict=transaction_id', {
             method: 'POST',
             prefer: 'resolution=merge-duplicates,return=minimal',
-            body: page.results.map((tx) => ({
+            body: batch.map((tx) => ({
               transaction_id: tx.id,
               account_id: acc.id,
               item_id: item.id,
@@ -123,10 +132,10 @@ export async function syncPluggyItemToSupabase(
               currency_code: tx.currencyCode || 'BRL',
             })),
           });
-          txCount += page.results.length;
+          txCount += batch.length;
         }
       } catch {
-        // Non-blocking if a specific sub-account has no transactions product enabled
+        // Non-blocking if a specific sub-account (e.g. empty savings) has no transactions
       }
     }
   }

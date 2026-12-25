@@ -263,7 +263,12 @@ export function FinanceRealDecisionsPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const totalPluggyBalance = accounts.reduce((acc, a) => acc + (Number(a.balance) || 0), 0);
+  const totalBankBalance = accounts
+    .filter((a) => a.account_type !== 'CREDIT')
+    .reduce((acc, a) => acc + (Number(a.balance) || 0), 0);
+  const totalCreditUsage = accounts
+    .filter((a) => a.account_type === 'CREDIT')
+    .reduce((acc, a) => acc + (Number(a.balance) || 0), 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -373,7 +378,14 @@ export function FinanceRealDecisionsPanel() {
               {connections.map((conn) => {
                 const st = getPluggyStatusInfo(conn.status);
                 const connAccounts = accounts.filter((a) => a.item_id === conn.item_id);
-                const connTotal = connAccounts.reduce((acc, a) => acc + a.balance, 0);
+                const bankAccounts = connAccounts.filter((a) => a.account_type !== 'CREDIT');
+                const creditAccounts = connAccounts.filter((a) => a.account_type === 'CREDIT');
+                const connBankTotal = bankAccounts.reduce((acc, a) => acc + a.balance, 0);
+                const dotColor = conn.connector_color
+                  ? conn.connector_color.startsWith('#')
+                    ? conn.connector_color
+                    : `#${conn.connector_color}`
+                  : '#71DBD2';
                 return (
                   <div
                     key={conn.item_id}
@@ -385,7 +397,7 @@ export function FinanceRealDecisionsPanel() {
                           <div className="flex items-center gap-1.5">
                             <span
                               className="w-2.5 h-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: conn.connector_color || '#71DBD2' }}
+                              style={{ backgroundColor: dotColor }}
                             />
                             <span className="text-[13.5px] font-semibold text-text-primary truncate">
                               {conn.connector_name}
@@ -411,18 +423,30 @@ export function FinanceRealDecisionsPanel() {
                       </p>
 
                       {connAccounts.length > 0 && (
-                        <div className="space-y-1 pt-1 border-t border-border/50">
-                          {connAccounts.map((acc) => (
+                        <div className="space-y-1.5 pt-1.5 border-t border-border/50">
+                          {bankAccounts.map((acc) => (
                             <div key={acc.account_id} className="flex items-center justify-between text-[12px]">
-                              <span className="text-text-secondary truncate">{acc.name}</span>
-                              <span className="font-mono font-semibold text-text-primary shrink-0">
+                              <span className="text-text-secondary truncate">
+                                {acc.subtype === 'SAVINGS_ACCOUNT' ? 'Poupança' : 'Conta'} · {acc.name}
+                              </span>
+                              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
                                 {formatBrl(acc.balance)}
                               </span>
                             </div>
                           ))}
-                          <div className="flex items-center justify-between text-[11.5px] pt-1 font-semibold">
-                            <span className="text-text-muted">Subtotal</span>
-                            <AnimatedMoney value={connTotal} className="font-mono text-[#2A7A73] dark:text-medusa-primary" />
+                          {creditAccounts.map((acc) => (
+                            <div key={acc.account_id} className="flex items-center justify-between text-[12px]">
+                              <span className="text-text-secondary truncate">
+                                Cartão · {acc.name}
+                              </span>
+                              <span className="font-mono font-semibold text-amber-600 dark:text-amber-300 shrink-0">
+                                {formatBrl(acc.balance)}
+                              </span>
+                            </div>
+                          ))}
+                          <div className="flex items-center justify-between text-[11.5px] pt-1 border-t border-border/40 font-semibold">
+                            <span className="text-text-muted">Em conta</span>
+                            <AnimatedMoney value={connBankTotal} className="font-mono text-[#2A7A73] dark:text-medusa-primary" />
                           </div>
                         </div>
                       )}
@@ -470,7 +494,10 @@ export function FinanceRealDecisionsPanel() {
                     Lançamentos recentes (Open Finance)
                   </span>
                   <span className="ml-2 text-[11.5px] font-mono text-text-muted">
-                    Total em contas: <strong className="text-text-primary">{formatBrl(totalPluggyBalance)}</strong>
+                    Em conta: <strong className="text-emerald-600 dark:text-emerald-400">{formatBrl(totalBankBalance)}</strong>
+                    {totalCreditUsage > 0 && (
+                      <> · Cartões: <strong className="text-amber-600 dark:text-amber-300">{formatBrl(totalCreditUsage)}</strong></>
+                    )}
                   </span>
                 </div>
 
