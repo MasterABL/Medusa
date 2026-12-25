@@ -6,7 +6,7 @@ const cspReportOnly = [
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://i.ytimg.com https://*.tile.openstreetmap.org https://*.googleapis.com https://*.gstatic.com",
   "media-src 'self' blob: data:",
-  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://connect.pluggy.ai https://www.openstreetmap.org https://open.spotify.com",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://connect.pluggy.ai https://www.openstreetmap.org https://open.spotify.com https://maps.google.com https://www.google.com",
   "connect-src 'self' https://*.supabase.co https://api.open-meteo.com https://nominatim.openstreetmap.org https://router.project-osrm.org",
   "frame-ancestors 'none'",
   "base-uri 'self'",

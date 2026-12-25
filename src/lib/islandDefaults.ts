@@ -14,7 +14,7 @@ function minutesBetween(fromIso: string, toIso: string): number {
 export function routeIslandDefault(base: IslandFixture, route: string, os: PersonalOS): IslandFixture {
   switch (route) {
     case 'financas':
-      return { ...base, tag: 'FINANÇAS · EXEMPLO', desc: 'Sem banco conectado · Open Finance bloqueado', timerBadge: 'EXEMPLO', badgeType: 'support' };
+      return { ...base, tag: 'FINANÇAS', desc: 'Supabase ativo · Equação viva & Open Finance', timerBadge: 'AO VIVO', badgeType: 'primary' };
     case 'corpo': {
       const sessions = os.body.sessions();
       return {
