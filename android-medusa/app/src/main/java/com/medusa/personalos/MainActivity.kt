@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -123,6 +124,8 @@ import com.medusa.personalos.network.MedusaApiClient
 import com.medusa.personalos.network.PendingExpenseUi
 import com.medusa.personalos.update.AppUpdateInfo
 import com.medusa.personalos.update.AppUpdateManager
+import com.medusa.personalos.usage.ScreenTimeGuardian
+import com.medusa.personalos.usage.TrackedAppUsage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -166,6 +169,8 @@ class MainActivity : FragmentActivity() {
         }
 
         val autoSpeak = intent?.getBooleanExtra("auto_speak_briefing", false) == true
+        val initialTab = if (intent?.getStringExtra("open_tab") == "radar") MedusaTab.RADAR else MedusaTab.HOME
+        val enableFocusNow = intent?.getBooleanExtra("enable_focus_now", false) == true
 
         setContent {
             val isUnlocked by unlockedState
@@ -175,6 +180,8 @@ class MainActivity : FragmentActivity() {
                 MedusaAppShell(
                     speaker = speaker,
                     autoSpeakBriefing = autoSpeak,
+                    initialTab = initialTab,
+                    enableFocusNow = enableFocusNow,
                     onBiometricToggle = { enabled ->
                         MedusaPrefs.setBiometricLockEnabled(this, enabled)
                         if (enabled) {
@@ -192,6 +199,9 @@ class MainActivity : FragmentActivity() {
                     },
                     onOpenDndAccess = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    },
+                    onOpenUsageAccess = {
+                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                     },
                 )
             }
@@ -271,17 +281,20 @@ private fun BiometricLockScreen(onRetry: () -> Unit) {
 private fun MedusaAppShell(
     speaker: VoiceBriefingSpeaker,
     autoSpeakBriefing: Boolean,
+    initialTab: MedusaTab,
+    enableFocusNow: Boolean,
     onBiometricToggle: (Boolean) -> Unit,
     onOpenMedusaWeb: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onOpenDndAccess: () -> Unit,
+    onOpenUsageAccess: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    var activeTab by remember { mutableStateOf(MedusaTab.HOME) }
+    var activeTab by remember { mutableStateOf(initialTab) }
     var tokenInput by remember { mutableStateOf(MedusaPrefs.getToken(context)) }
     var connectionOk by remember { mutableStateOf(false) }
     var connectionMessage by remember { mutableStateOf("Conectando...") }
@@ -297,7 +310,10 @@ private fun MedusaAppShell(
     var dndAllowed by remember { mutableStateOf(false) }
     var dndActive by remember { mutableStateOf(false) }
     var gpsAllowed by remember { mutableStateOf(false) }
+    var usageAccessAllowed by remember { mutableStateOf(false) }
     var healthGrantedCount by remember { mutableIntStateOf(0) }
+    var socialLimitMin by remember { mutableIntStateOf(MedusaPrefs.getSocialLimitMinutes(context)) }
+    var socialUsage by remember { mutableStateOf<List<TrackedAppUsage>>(emptyList()) }
 
     var biometricEnabled by remember { mutableStateOf(MedusaPrefs.isBiometricLockEnabled(context)) }
     var soundsEnabled by remember { mutableStateOf(MedusaPrefs.isSoundsEnabled(context)) }
@@ -359,6 +375,9 @@ private fun MedusaAppShell(
         dndAllowed = FocusDndController.hasPermission(context)
         dndActive = FocusDndController.isDoNotDisturbActive(context)
         gpsAllowed = MedusaLocationHelper.hasLocationPermission(context)
+        usageAccessAllowed = ScreenTimeGuardian.hasUsageAccess(context)
+        socialLimitMin = MedusaPrefs.getSocialLimitMinutes(context)
+        socialUsage = withContext(Dispatchers.IO) { ScreenTimeGuardian.checkAndNotifyIfLimitReached(context) }
         currentWifi = MedusaLocationHelper.getCurrentWifiSsid(context)
 
         val h = MedusaPrefs.getHealthNumbers(context)
@@ -379,6 +398,8 @@ private fun MedusaAppShell(
             connectionOk = ok
             connectionMessage = msg
             if (ok) {
+                withContext(Dispatchers.IO) { FocusDndController.pollAndApplyPendingCommands(context) }
+                dndActive = FocusDndController.isDoNotDisturbActive(context)
                 pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
             }
         } else {
@@ -393,6 +414,13 @@ private fun MedusaAppShell(
         }
         refreshAll()
         availableUpdate = withContext(Dispatchers.IO) { AppUpdateManager.checkForUpdate(context) }
+        if (enableFocusNow) {
+            if (FocusDndController.setDoNotDisturb(context, true)) {
+                dndActive = true
+                MedusaSoundFx.playFocusToggle(context, true)
+                statusBanner = "Modo Foco ativado pelo Guardião de Tela!"
+            }
+        }
         if (autoSpeakBriefing) {
             speaker.playNeuralBriefing(scope) { playing, msg ->
                 isSpeaking = playing
@@ -544,6 +572,19 @@ private fun MedusaAppShell(
                         currentWifi = currentWifi,
                         dndActive = dndActive,
                         gpsAllowed = gpsAllowed,
+                        usageAccessAllowed = usageAccessAllowed,
+                        socialUsage = socialUsage,
+                        socialLimitMin = socialLimitMin,
+                        onOpenUsageAccess = onOpenUsageAccess,
+                        onChangeSocialLimit = { mins ->
+                            socialLimitMin = mins
+                            MedusaPrefs.setSocialLimitMinutes(context, mins)
+                            MedusaSoundFx.playTap(context)
+                            scope.launch {
+                                socialUsage = withContext(Dispatchers.IO) { ScreenTimeGuardian.getTodaySocialUsage(context) }
+                            }
+                            statusBanner = "Limite diário ajustado para ${mins} min por app."
+                        },
                         onOpenWeb = {
                             MedusaSoundFx.playTap(context)
                             onOpenMedusaWeb()
@@ -571,12 +612,14 @@ private fun MedusaAppShell(
                             activePlace = place
                             MedusaPrefs.saveActivePlace(context, place)
                             currentWifi?.let { MedusaPrefs.bindWifiToPlace(context, it, place) }
-                            val focusOn = place == "TOPPAN" || place == "Faculdade"
+                            // Regra do Abimael: TOPPAN nunca ativa Não Perturbe — apenas Faculdade!
+                            val focusOn = place == "Faculdade"
                             if (FocusDndController.setDoNotDisturb(context, focusOn)) {
                                 dndActive = focusOn
                             }
                             MedusaSoundFx.playFocusToggle(context, focusOn)
-                            statusBanner = "Modo $place ativo${if (!currentWifi.isNullOrBlank()) " · Wi-Fi salvo" else ""}"
+                            val dndNote = if (focusOn) " · Foco ligado" else " · Som liberado"
+                            statusBanner = "Modo $place ativo$dndNote${if (!currentWifi.isNullOrBlank()) " · Wi-Fi salvo" else ""}"
                         },
                         onToggleDnd = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -686,6 +729,7 @@ private fun MedusaAppShell(
                         notifListenerAllowed = notifListenerAllowed,
                         dndAllowed = dndAllowed,
                         gpsAllowed = gpsAllowed,
+                        usageAccessAllowed = usageAccessAllowed,
                         healthGrantedCount = healthGrantedCount,
                         biometricEnabled = biometricEnabled,
                         soundsEnabled = soundsEnabled,
@@ -702,6 +746,7 @@ private fun MedusaAppShell(
                                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                             )
                         },
+                        onOpenUsageAccess = onOpenUsageAccess,
                         onRequestHealth = { healthPermissionLauncher.launch(HealthConnectSyncWorker.REQUIRED_PERMISSIONS) },
                         onToggleBiometric = {
                             biometricEnabled = it
@@ -807,6 +852,11 @@ private fun HomeTabContent(
     currentWifi: String?,
     dndActive: Boolean,
     gpsAllowed: Boolean,
+    usageAccessAllowed: Boolean,
+    socialUsage: List<TrackedAppUsage>,
+    socialLimitMin: Int,
+    onOpenUsageAccess: () -> Unit,
+    onChangeSocialLimit: (Int) -> Unit,
     onOpenWeb: () -> Unit,
     onQuickCapture: () -> Unit,
     onToggleBriefing: () -> Unit,
@@ -1002,6 +1052,96 @@ private fun HomeTabContent(
             )
         }
 
+        // NOVO v1.5 (além do pedido!): Guardião de Tempo de Tela (TikTok · Instagram · YouTube)
+        Surface(
+            color = CardSurface,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, BorderSoft),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.HourglassTop, contentDescription = null, tint = PastelBlush, modifier = Modifier.size(18.dp))
+                        Text("Guardião de Tela · Hoje", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text("Limite ${socialLimitMin}m", color = PastelPeach, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                if (!usageAccessAllowed) {
+                    Text(
+                        "Meça quantos minutos você passou hoje no TikTok, Instagram e YouTube e receba um aviso suave no celular e relógio ao bater sua meta.",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    )
+                    Button(
+                        onClick = onOpenUsageAccess,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PastelBlush, contentColor = InkDark),
+                    ) {
+                        Text("Liberar acesso ao tempo de tela", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                    }
+                } else {
+                    socialUsage.forEach { app ->
+                        val ratio = (app.minutesToday.toFloat() / app.limitMinutes.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                        val barColor = when {
+                            app.minutesToday >= app.limitMinutes -> PastelBlush
+                            ratio >= 0.75f -> PastelPeach
+                            else -> PastelMint
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(app.label, color = TextMain, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "${app.minutesToday} min / ${app.limitMinutes} min",
+                                    color = if (app.minutesToday >= app.limitMinutes) PastelBlush else TextMuted,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (app.minutesToday >= app.limitMinutes) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { ratio },
+                                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                                color = barColor,
+                                trackColor = CardElevated,
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(30, 45, 60, 90).forEach { mins ->
+                            val selected = socialLimitMin == mins
+                            Surface(
+                                color = if (selected) PastelBlush else CardElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(32.dp)
+                                    .clickable { onChangeSocialLimit(mins) },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "${mins}m",
+                                        color = if (selected) InkDark else TextMuted,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -1185,6 +1325,7 @@ private fun SettingsTabContent(
     notifListenerAllowed: Boolean,
     dndAllowed: Boolean,
     gpsAllowed: Boolean,
+    usageAccessAllowed: Boolean,
     healthGrantedCount: Int,
     biometricEnabled: Boolean,
     soundsEnabled: Boolean,
@@ -1193,6 +1334,7 @@ private fun SettingsTabContent(
     onOpenNotifListener: () -> Unit,
     onOpenDnd: () -> Unit,
     onRequestGps: () -> Unit,
+    onOpenUsageAccess: () -> Unit,
     onRequestHealth: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleSounds: (Boolean) -> Unit,
@@ -1244,6 +1386,7 @@ private fun SettingsTabContent(
                 PermissionRow("Leitor de compras (bancos)", notifListenerAllowed, onOpenNotifListener)
                 PermissionRow("Não Perturbe (Modo Foco)", dndAllowed, onOpenDnd)
                 PermissionRow("Localização exata (GPS)", gpsAllowed, onRequestGps)
+                PermissionRow("Tempo de Tela (TikTok · Insta · YT)", usageAccessAllowed, onOpenUsageAccess)
                 PermissionRow("Relógio / Saúde ($healthGrantedCount)", healthGrantedCount > 0, onRequestHealth)
             }
         }

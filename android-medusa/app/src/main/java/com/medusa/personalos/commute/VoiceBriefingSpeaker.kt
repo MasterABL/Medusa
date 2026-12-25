@@ -9,12 +9,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Locale
 
 /**
- * Reprodutor do Modo Ônibus com VOZ NEURAL MASCULINA BRASILEIRA (pt-BR-AntonioNeural via /api/android/briefing?format=mp3).
- * Só cai pro TTS local offline se o celular estiver totalmente sem internet (ex.: túnel).
+ * Reprodutor do Modo Ônibus com VOZ MASCULINA BRASILEIRA ULTRA-NATURAL (Gemini TTS via /api/android/briefing?format=audio).
+ * Suporta WAV (Gemini TTS) e MP3 (contingência), só caindo pro TTS offline do celular se estiver sem internet.
  */
 class VoiceBriefingSpeaker(private val context: Context) {
     private var mediaPlayer: MediaPlayer? = null
@@ -38,11 +37,12 @@ class VoiceBriefingSpeaker(private val context: Context) {
         stop()
         onState(true, "Preparando voz brasileira natural...")
         scope.launch {
-            val mp3File = File(context.cacheDir, "medusa_briefing_ptbr.mp3")
-            val downloaded = withContext(Dispatchers.IO) {
-                MedusaApiClient.downloadVoiceBriefingMp3(context, mp3File)
+            val result = withContext(Dispatchers.IO) {
+                MedusaApiClient.downloadVoiceBriefingAudio(context, context.cacheDir)
             }
-            if (downloaded && mp3File.exists() && mp3File.length() > 500) {
+            val audioFile = result?.first
+            val engine = result?.second.orEmpty()
+            if (audioFile != null && audioFile.exists() && audioFile.length() > 500) {
                 withContext(Dispatchers.Main) {
                     try {
                         val mp = MediaPlayer().apply {
@@ -52,7 +52,7 @@ class VoiceBriefingSpeaker(private val context: Context) {
                                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                                     .build(),
                             )
-                            setDataSource(mp3File.absolutePath)
+                            setDataSource(audioFile.absolutePath)
                             setOnCompletionListener {
                                 onState(false, "Resumo concluído.")
                             }
@@ -64,7 +64,8 @@ class VoiceBriefingSpeaker(private val context: Context) {
                             start()
                         }
                         mediaPlayer = mp
-                        onState(true, "Falando seu resumo (voz natural PT-BR)...")
+                        val label = if (engine.startsWith("gemini")) "Falando com voz Gemini PT-BR..." else "Falando seu resumo (PT-BR)..."
+                        onState(true, label)
                     } catch (_: Exception) {
                         fallbackOfflineSpeak(scope, onState)
                     }

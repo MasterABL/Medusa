@@ -119,7 +119,8 @@ object MedusaLocationHelper {
             if (mappedPlace != null && mappedPlace != activePlace) {
                 activePlace = mappedPlace
                 MedusaPrefs.saveActivePlace(context, mappedPlace)
-                FocusDndController.setDoNotDisturb(context, mappedPlace == "TOPPAN" || mappedPlace == "Faculdade")
+                // Regra do Abimael: TOPPAN nunca ativa Não Perturbe — apenas Faculdade!
+                FocusDndController.setDoNotDisturb(context, mappedPlace == "Faculdade")
             }
         }
 

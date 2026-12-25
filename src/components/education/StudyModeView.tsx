@@ -184,13 +184,25 @@ export function StudyModeView({
     return () => clearInterval(interval);
   }, [isTimerRunning]);
 
-  // Trava de Foco: contagem regressiva + silenciamento do Island + detector suave de troca de aba
+  // Trava de Foco: contagem regressiva + silenciamento do Island + detector suave de troca de aba + Não Perturbe no celular Android
+  const sendAndroidFocusCommand = React.useCallback(
+    (command: 'enable_dnd' | 'disable_dnd', durationMinutes?: number, reason?: string) => {
+      void fetch('/api/android/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command, durationMinutes, reason }),
+      }).catch(() => null);
+    },
+    [],
+  );
+
   const releaseFocusLock = React.useCallback(
     (completed = false) => {
       setFocusLockRemaining(0);
       setHoldProgress(0);
       toggleQuiet(false);
       setIslandActivity(null);
+      sendAndroidFocusCommand('disable_dnd', undefined, `Foco encerrado · ${lesson.discipline}`);
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
       }
@@ -205,7 +217,7 @@ export function StudyModeView({
         });
       }
     },
-    [lesson.discipline, lesson.topic, setIslandActivity, toggleQuiet, triggerIslandNotification],
+    [lesson.discipline, lesson.topic, sendAndroidFocusCommand, setIslandActivity, toggleQuiet, triggerIslandNotification],
   );
 
   const activateFocusLock = (minutes: number) => {
@@ -215,6 +227,7 @@ export function StudyModeView({
     setIsTimerRunning(true);
     setTabSwitchNotice(null);
     toggleQuiet(true);
+    sendAndroidFocusCommand('enable_dnd', minutes, `Estudo Medusa · ${lesson.discipline}`);
     if (typeof document !== 'undefined' && !document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().catch(() => {});
     }

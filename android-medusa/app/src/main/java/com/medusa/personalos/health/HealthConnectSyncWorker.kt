@@ -20,6 +20,7 @@ import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.location.MedusaLocationHelper
 import com.medusa.personalos.network.MedusaApiClient
 import com.medusa.personalos.update.AppUpdateManager
+import com.medusa.personalos.usage.ScreenTimeGuardian
 import com.medusa.personalos.widget.MedusaWidgetProvider
 import java.time.Instant
 import java.time.LocalDate
@@ -49,7 +50,10 @@ class HealthConnectSyncWorker(
             MedusaLocationHelper.syncLocationAndWifiContext(applicationContext)
         }
 
-        // 4. Verifica se saiu uma versão nova do Medusa OS e avisa por notificação
+        // 4. Guardião de Tempo de Tela (avisa gentilmente se TikTok/Instagram/YouTube bater o limite diário)
+        ScreenTimeGuardian.checkAndNotifyIfLimitReached(applicationContext)
+
+        // 5. Verifica se saiu uma versão nova do Medusa OS e avisa por notificação
         val update = AppUpdateManager.checkForUpdate(applicationContext)
         if (update != null) {
             AppUpdateManager.notifyUpdateAvailable(applicationContext, update)

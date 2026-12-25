@@ -117,4 +117,29 @@ object MedusaPrefs {
         val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return Triple(p.getInt("h_steps", 0), p.getInt("h_kcal", 0), p.getInt("h_sleep", 0))
     }
+
+    fun getSocialLimitMinutes(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("social_limit_minutes", 60)
+            .coerceIn(15, 240)
+    }
+
+    fun setSocialLimitMinutes(context: Context, minutes: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt("social_limit_minutes", minutes.coerceIn(15, 240))
+            .apply()
+    }
+
+    fun wasSocialAlertSent(context: Context, appKey: String, dateIso: String): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("social_alert_$appKey", "") == dateIso
+    }
+
+    fun markSocialAlertSent(context: Context, appKey: String, dateIso: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("social_alert_$appKey", dateIso)
+            .apply()
+    }
 }

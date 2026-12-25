@@ -6,15 +6,18 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.medusa.personalos.MainActivity
+import com.medusa.personalos.R
 import com.medusa.personalos.network.MedusaApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Recebe cliques nos botões [Confirmar gasto ✓] e [Ignorar] direto da notificação
+ * Recebe cliques nos botões [Confirmar ✓] e [Ignorar] direto da notificação
  * (funciona tanto no celular quanto espelhado no smartwatch!).
  */
 class ExpenseActionReceiver : BroadcastReceiver() {
@@ -38,7 +41,8 @@ class ExpenseActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "medusa_quanto_sobra"
+        private const val CHANNEL_ID = "medusa_quanto_sobra_v2"
+        private const val PASTEL_MINT_ARGB = 0xFF94DFC8.toInt()
         const val EXTRA_PENDING_ID = "pending_id"
         const val EXTRA_ACTION = "expense_action"
         const val EXTRA_NOTIF_ID = "notif_id"
@@ -55,11 +59,25 @@ class ExpenseActionReceiver : BroadcastReceiver() {
                     CHANNEL_ID,
                     "Medusa · Quanto Me Sobra",
                     NotificationManager.IMPORTANCE_HIGH,
-                )
+                ).apply {
+                    description = "Alertas imediatos de compra com saldo livre do mês"
+                    enableVibration(true)
+                }
                 nm.createNotificationChannel(ch)
             }
 
             val notifId = (System.currentTimeMillis() % 100000).toInt() + 5000
+
+            val openRadarIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("open_tab", "radar")
+            }
+            val openRadarPi = PendingIntent.getActivity(
+                context,
+                notifId,
+                openRadarIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
             val confirmIntent = Intent(context, ExpenseActionReceiver::class.java).apply {
                 putExtra(EXTRA_PENDING_ID, pendingId)
@@ -85,18 +103,36 @@ class ExpenseActionReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+            val largeIcon = try {
+                BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+            } catch (_: Exception) {
+                null
+            }
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_medusa_notif)
+                .setColor(PASTEL_MINT_ARGB)
+                .setSubText("Quanto Me Sobra")
                 .setContentTitle(title)
                 .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(openRadarPi)
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .setBigContentTitle(title)
+                        .bigText(body)
+                        .setSummaryText("Medusa OS · Finanças"),
+                )
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .addAction(0, "Confirmar ✓", confirmPi)
+                .addAction(0, "Confirmar gasto ✓", confirmPi)
                 .addAction(0, "Ignorar", ignorePi)
                 .setAutoCancel(true)
-                .build()
 
-            nm.notify(notifId, notif)
+            if (largeIcon != null) {
+                builder.setLargeIcon(largeIcon)
+            }
+
+            nm.notify(notifId, builder.build())
         }
     }
 }

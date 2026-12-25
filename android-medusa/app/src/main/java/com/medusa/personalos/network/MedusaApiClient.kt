@@ -24,7 +24,7 @@ object MedusaApiClient {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(28, TimeUnit.SECONDS)
         .build()
 
     fun pingConnection(context: Context): Pair<Boolean, String> {
@@ -150,24 +150,28 @@ object MedusaApiClient {
         return executePost("${MedusaPrefs.getBaseUrl(context)}/api/android/location", token, body)
     }
 
-    fun downloadVoiceBriefingMp3(context: Context, destFile: File): Boolean {
+    fun downloadVoiceBriefingAudio(context: Context, cacheDir: File): Pair<File, String>? {
         val token = MedusaPrefs.getToken(context)
-        if (token.isBlank()) return false
+        if (token.isBlank()) return null
         val req = Request.Builder()
-            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/briefing?format=mp3")
+            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/briefing?format=audio")
             .header("Authorization", "Bearer $token")
             .get()
             .build()
         return try {
             http.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return false
-                val bytes = res.body?.bytes() ?: return false
-                if (bytes.size < 500) return false
+                if (!res.isSuccessful) return null
+                val bytes = res.body?.bytes() ?: return null
+                if (bytes.size < 500) return null
+                val contentType = res.header("Content-Type").orEmpty().lowercase()
+                val ext = if (contentType.contains("wav") || (bytes.size > 4 && String(bytes.copyOfRange(0, 4)) == "RIFF")) "wav" else "mp3"
+                val destFile = File(cacheDir, "medusa_briefing_ptbr.$ext")
                 destFile.writeBytes(bytes)
-                true
+                val engine = res.header("X-Medusa-Voice-Engine").orEmpty().ifBlank { "voz-natural" }
+                destFile to engine
             }
         } catch (_: Exception) {
-            false
+            null
         }
     }
 
