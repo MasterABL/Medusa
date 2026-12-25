@@ -167,6 +167,20 @@ interface MedusaLiveProfileContextValue {
 
 const MedusaLiveProfileContext = createContext<MedusaLiveProfileContextValue | undefined>(undefined);
 
+// R2: ZERO dado bancário, saldo, fatura ou transação em localStorage!
+// Persistimos em localStorage apenas preferências/perfil não-financeiro (peso, altura, sono, exames, timeline de estudo).
+function pickNonFinancialProfile(p: MedusaLiveProfile) {
+  return {
+    pesoKg: p.pesoKg,
+    alturaM: p.alturaM,
+    dormirMeta: p.dormirMeta,
+    aacHoras: p.aacHoras,
+    studyTimeline: p.studyTimeline,
+    exames: p.exames,
+    updatedAt: p.updatedAt,
+  };
+}
+
 export function MedusaLiveProfileProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<MedusaLiveProfile>(DEFAULT_PROFILE);
   const [councilTop3, setCouncilTop3] = useState<string[]>([]);
@@ -174,14 +188,18 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
   const hydratedRef = useRef(false);
   const cloudLoadedRef = useRef(false);
 
-  // 1. Hidrata localStorage + Cloudflare D1 (estado_global do Conselho + medusa_live_profile)
+  // 1. Limpa chaves financeiras legadas do localStorage e hidrata apenas dados não-financeiros + Supabase /api/financas em memória
   useEffect(() => {
     try {
+      localStorage.removeItem('medusa_finance_real_decisions_v1');
+      localStorage.removeItem('medusa_pluggy_last_item_id');
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
-          setProfile((prev) => ({ ...prev, ...parsed }));
+          const clean = pickNonFinancialProfile({ ...DEFAULT_PROFILE, ...parsed });
+          setProfile((prev) => ({ ...prev, ...clean }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
         }
       }
     } catch {}
@@ -201,7 +219,8 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
           setProfile((prev) => {
             const localTs = Date.parse(prev.updatedAt || '1970-01-01T00:00:00Z') || 0;
             const remoteTs = Date.parse(data.liveProfile.updatedAt || '1970-01-01T00:00:00Z') || 0;
-            const merged = remoteTs >= localTs ? { ...prev, ...data.liveProfile } : prev;
+            const cleanRemote = pickNonFinancialProfile({ ...prev, ...data.liveProfile });
+            const merged = remoteTs >= localTs ? { ...prev, ...cleanRemote } : prev;
             if (!Array.isArray(merged.exames) || merged.exames.length === 0) {
               merged.exames = DEFAULT_PROFILE.exames;
             }
@@ -223,11 +242,11 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
     };
   }, []);
 
-  // 2. Auto-save no localStorage + Cloudflare D1 (600ms debounce)
+  // 2. Auto-save no localStorage APENAS dos campos não-financeiros (R2 estrita)
   useEffect(() => {
     if (!hydratedRef.current) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pickNonFinancialProfile(profile)));
     } catch {}
     if (!cloudLoadedRef.current) return;
 
@@ -235,7 +254,7 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
       fetch('/api/iahub', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'medusa_profile_save', profile }),
+        body: JSON.stringify({ action: 'medusa_profile_save', profile: pickNonFinancialProfile(profile) }),
       })
         .then((r) => r.json())
         .then((d) => {

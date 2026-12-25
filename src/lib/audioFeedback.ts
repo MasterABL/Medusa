@@ -41,7 +41,9 @@ export type AudioCategory =
   | 'upload_drop'
   | 'upload_ready'
   | 'delete'
-  | 'mic';
+  | 'mic'
+  | 'finance_confirm'
+  | 'finance_due_alert';
 
 export interface AudioPrefs {
   enabled: boolean;
@@ -78,6 +80,8 @@ export const DEFAULT_AUDIO_PREFS: AudioPrefs = {
     upload_ready: true,
     delete: true,
     mic: true,
+    finance_confirm: true,
+    finance_due_alert: true,
   },
 };
 
@@ -391,6 +395,16 @@ export function playFeedback(category: AudioCategory) {
     case 'celebration':
       // Alto: conquista de destaque / grande marco
       playPolyphonicChord([523.25, 659.25, 783.99, 1046.5], 880, 0.9, 'sine', 45);
+      break;
+
+    case 'finance_confirm':
+      // Finanças: dois blips suaves quase subliminares (confirmação de lançamento/edição)
+      playPolyphonicChord([587.33, 880.0], 130, 0.24, 'sine', 65);
+      break;
+
+    case 'finance_due_alert':
+      // Finanças: tom grave único e suave (alerta de vencimento amanhã/hoje, tocado 1x por sessão)
+      playFilteredSweep(220, 174.61, 240, 0.22, 620);
       break;
   }
 }

@@ -1,0 +1,243 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  buildDueRadar,
+  buildUploadDiffPreview,
+  computeInvoiceCycleProgress,
+  computePlan2027Projection,
+  computeRealEquation,
+  extractFinancialCandidateFromText,
+  parseBrazilianMoney,
+} from '../engine';
+import {
+  createPluggyConnectToken,
+  getPluggyApiKey,
+  getPluggyTransactionsCursor,
+  resetPluggyKeyCacheForTests,
+} from '../pluggyClient';
+import type { FinanceBundle } from '../types';
+
+function makeSampleBundle(): FinanceBundle {
+  return {
+    settings: {
+      owner_key: 'abimael',
+      current_balance: 282.76,
+      salary_day_15: 759,
+      salary_day_30: 759,
+      payday_1: 15,
+      payday_2: 30,
+      plan_2027_monthly_commitment: 500,
+      plan_2027_start_month: '2027-01',
+      smartfit_status: 'concluido',
+      tim_status: 'em_analise',
+      tim_notes: '',
+      clt_confirmed: false,
+    },
+    fixedBills: [
+      { id: 'f1', name: 'Faculdade', amount: 270, due_day: 10, category: 'essencial', is_active: true, notes: '' },
+      { id: 'f2', name: 'Internet', amount: 70, due_day: 15, category: 'essencial', is_active: true, notes: '' },
+      { id: 'f3', name: 'Aluguel', amount: 150, due_day: 30, category: 'essencial', is_active: true, notes: '' },
+      { id: 'f4', name: 'Smart Fit', amount: 150, due_day: 21, category: 'cortar', is_active: false, notes: '' },
+    ],
+    variableExpenses: [
+      {
+        id: 'v1',
+        name: 'Cabeleireiro',
+        amount: 45,
+        committed_date: '2027-01-12',
+        reference_month: '2027-01',
+        category: 'geral',
+        source: 'manual',
+        notes: '',
+      },
+    ],
+    creditCards: [
+      { id: 'c-inter', slug: 'inter', name: 'Banco Inter', brand_color: '#FF7A00', closing_day: 5, due_day: 12, credit_limit: 1200, is_active: true },
+      { id: 'c-nubank', slug: 'nubank', name: 'Nubank', brand_color: '#8A05BE', closing_day: 8, due_day: 15, credit_limit: 1000, is_active: true },
+    ],
+    invoices: [
+      { id: 'i1', card_id: 'c-inter', reference_month: '2027-01', amount: 750.8, closing_date: '2027-01-05', due_date: '2027-01-12', status: 'fechada', notes: '' },
+      { id: 'i2', card_id: 'c-nubank', reference_month: '2027-01', amount: 547.86, closing_date: '2027-01-08', due_date: '2027-01-15', status: 'aberta', notes: '' },
+      { id: 'i3', card_id: 'c-inter', reference_month: '2027-02', amount: 401.05, closing_date: '2027-02-05', due_date: '2027-02-12', status: 'aberta', notes: '' },
+    ],
+    debts: [
+      {
+        id: 'd1',
+        slug: 'divida-pai',
+        name: 'Dívida com o pai',
+        total_amount: 292,
+        monthly_installment: 146,
+        total_installments: 2,
+        paid_installments: 0,
+        due_day: 30,
+        is_paid_off: false,
+        notes: '',
+      },
+    ],
+    goals: [
+      {
+        id: 'g1',
+        slug: 'meta-oculos',
+        name: 'Óculos novos',
+        target_amount: 700,
+        current_amount: 100,
+        target_date: '2027-03-31',
+        is_completed: false,
+        notes: '',
+      },
+    ],
+    pluggyConnections: [],
+    pluggyAccounts: [],
+    pluggyTransactions: [],
+  };
+}
+
+describe('Finance OS — P0 Equação Viva, Radar, Ciclo e Plano 2027', () => {
+  it('calcula a equação exata excluindo fixos inativos, faturas pagas e metas/plano', () => {
+    const bundle = makeSampleBundle();
+    const eq = computeRealEquation(bundle, '2027-01');
+
+    expect(eq.entradas).toBe(1518);
+    expect(eq.fixos).toBe(490); // 270 + 70 + 150 (Smart Fit inativa ignorada)
+    expect(eq.variaveis).toBe(45);
+    expect(eq.faturas).toBe(1298.66); // 750.80 + 547.86
+    expect(eq.parcelaDivida).toBe(146);
+    expect(eq.totalSaidas).toBe(1979.66);
+    expect(eq.saldoReal).toBe(-461.66);
+    expect(eq.isNegative).toBe(true);
+
+    // Marcar fatura Inter como paga reduz imediatamente a saída e atualiza o saldo real
+    bundle.invoices[0].status = 'paga';
+    const eqAfterPay = computeRealEquation(bundle, '2027-01');
+    expect(eqAfterPay.faturas).toBe(547.86);
+    expect(eqAfterPay.saldoReal).toBe(289.14);
+    expect(eqAfterPay.isNegative).toBe(false);
+  });
+
+  it('monta o radar dos próximos 15 dias marcando isUrgent somente para <= 5 dias', () => {
+    const bundle = makeSampleBundle();
+    const radar = buildDueRadar(bundle, '2027-01-08', 15);
+
+    const faculdade = radar.find((r) => r.title === 'Faculdade');
+    const nubank = radar.find((r) => r.title === 'Fatura Nubank');
+    expect(faculdade).toBeDefined();
+    expect(faculdade?.daysUntilDue).toBe(2);
+    expect(faculdade?.isUrgent).toBe(true);
+
+    expect(nubank).toBeDefined();
+    expect(nubank?.daysUntilDue).toBe(7);
+    expect(nubank?.isUrgent).toBe(false);
+  });
+
+  it('calcula barra de ciclo da fatura entre fechamento e vencimento', () => {
+    const cycle = computeInvoiceCycleProgress(5, 12, '2027-01', '2027-01-09');
+    expect(cycle.closingDate).toBe('2027-01-05');
+    expect(cycle.dueDate).toBe('2027-01-12');
+    expect(cycle.phase).toBe('entre_fechamento_vencimento');
+    expect(cycle.progressPct).toBeGreaterThan(50);
+    expect(cycle.progressPct).toBeLessThanOrEqual(100);
+  });
+
+  it('projeta o mês de quitação do Plano Zerar Dívidas 2027', () => {
+    const bundle = makeSampleBundle();
+    const proj = computePlan2027Projection(bundle);
+
+    // Faturas abertas: 750.80 + 547.86 + 401.05 = 1699.71; Dívida pai: 292 -> Total: 1991.71
+    expect(proj.totalDebtLoad).toBe(1991.71);
+    // Com R$ 500/mês a partir de 2027-01 -> 4 meses -> zera em 2027-04
+    expect(proj.monthsToZero).toBe(4);
+    expect(proj.estimatedZeroMonth).toBe('2027-04');
+  });
+});
+
+describe('Finance OS — P1 Parser BR e Diff de Upload IA', () => {
+  it('interpreta formatos monetários BR e US corretamente', () => {
+    expect(parseBrazilianMoney('R$ 1.234,56')).toBe(1234.56);
+    expect(parseBrazilianMoney('547,86')).toBe(547.86);
+    expect(parseBrazilianMoney('1234.56')).toBe(1234.56);
+    expect(parseBrazilianMoney('1,234.56')).toBe(1234.56);
+    expect(parseBrazilianMoney('309')).toBe(309);
+    expect(parseBrazilianMoney('')).toBeNull();
+  });
+
+  it('não confunde Total da Fatura com Total de Parcelas e monta diff de atualização', () => {
+    const rawPdf = `
+      NU PAGAMENTOS S.A. - NUBANK
+      Total de parcelas futuras: R$ 2.150,00
+      Total da fatura: R$ 599,90
+      Data de vencimento: 15/01/2027
+    `;
+    const extracted = extractFinancialCandidateFromText(rawPdf, 'fatura_nubank_jan.pdf');
+    expect(extracted.matchedCardSlug).toBe('nubank');
+    expect(extracted.amount).toBe(599.9);
+    expect(extracted.dueDate).toBe('2027-01-15');
+    expect(extracted.referenceMonth).toBe('2027-01');
+
+    const bundle = makeSampleBundle();
+    const diff = buildUploadDiffPreview(extracted, bundle);
+    expect(diff.operation).toBe('update_invoice');
+    expect(diff.previousAmount).toBe(547.86);
+    expect(diff.nextAmount).toBe(599.9);
+    expect(diff.cardId).toBe('c-nubank');
+  });
+});
+
+describe('Finance OS — P2 Pluggy Client (Cache 2h, options.clientUserId, Cursor Pagination)', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    resetPluggyKeyCacheForTests();
+    process.env.PLUGGY_CLIENT_ID = 'test-client-id';
+    process.env.PLUGGY_CLIENT_SECRET = 'pluggy_sk_test_secret';
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it('faz cache da apiKey (2h) e envia clientUserId DENTRO de options no connect_token', async () => {
+    const calls: Array<{ url: string; body?: Record<string, unknown>; headers?: Record<string, string> }> = [];
+    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const parsedBody = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, body: parsedBody, headers: init?.headers as Record<string, string> });
+
+      if (url.endsWith('/auth')) {
+        return new Response(JSON.stringify({ apiKey: 'pluggy-api-key-2h' }), { status: 200 });
+      }
+      if (url.endsWith('/connect_token')) {
+        return new Response(JSON.stringify({ accessToken: 'conn-tok-30m' }), { status: 200 });
+      }
+      if (url.includes('/transactions')) {
+        return new Response(
+          JSON.stringify({
+            results: [{ id: 'tx1', accountId: 'acc1', description: 'Mercado', amount: -42.5, date: '2026-12-24' }],
+            nextCursor: 'cursor_page_2',
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const k1 = await getPluggyApiKey();
+    const k2 = await getPluggyApiKey();
+    expect(k1).toBe('pluggy-api-key-2h');
+    expect(k2).toBe('pluggy-api-key-2h');
+    expect(calls.filter((c) => c.url.endsWith('/auth')).length).toBe(1);
+
+    const ct = await createPluggyConnectToken({ includeSandbox: true });
+    expect(ct.connectUrl).toContain('connect_token=conn-tok-30m');
+    expect(ct.connectUrl).toContain('include_sandbox=true');
+    const ctCall = calls.find((c) => c.url.endsWith('/connect_token'));
+    expect(ctCall?.body?.clientUserId).toBeUndefined(); // NEVER at root!
+    expect((ctCall?.body?.options as Record<string, unknown>)?.clientUserId).toBe('abimael-medusa');
+
+    const txPage = await getPluggyTransactionsCursor('acc1', { cursor: 'cursor_page_1', pageSize: 20 });
+    expect(txPage.nextCursor).toBe('cursor_page_2');
+    expect(txPage.results).toHaveLength(1);
+    const txCall = calls.find((c) => c.url.includes('/transactions'));
+    expect(txCall?.url).toContain('cursor=cursor_page_1');
+    expect(txCall?.headers?.['X-API-KEY']).toBe('pluggy-api-key-2h');
+  });
+});

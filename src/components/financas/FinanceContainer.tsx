@@ -1,777 +1,1636 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useFinance } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
-import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
-import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 import { useReactiveHighlight } from '@/lib/aiPanelBus';
+import {
+  addMonthsYm,
+  computeInvoiceCycleProgress,
+  formatYmLabel,
+  parseBrazilianMoney,
+} from '@/lib/finance/engine';
+import type {
+  FinanceCreditCard,
+  FinanceDebt,
+  FinanceFixedBill,
+  FinanceGoal,
+  FinanceInvoice,
+  FinanceVariableExpense,
+  InvoiceStatus,
+} from '@/lib/finance/types';
+import { AnimatedMoney, formatBrl } from './AnimatedMoney';
+import { FinanceUploadPanel } from './FinanceUploadPanel';
+import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 
-type FinanceSubView = 'resumo' | 'faturas' | 'fixos';
+function scrollToSection(id: string) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
-function brl(v: number) {
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function parseInputNum(raw: string): number {
+  const parsed = parseBrazilianMoney(raw);
+  return parsed !== null ? parsed : 0;
 }
 
 export function FinanceContainer() {
-  const [subView, setSubView] = useState<FinanceSubView>('resumo');
   const {
-    profile,
-    janCardsOpen,
-    activeFixedTotal,
-    smartFitActive,
-    cloudSynced,
-    updateProfile,
-    toggleInvoicePaid,
-    toggleFixedActive,
-  } = useMedusaLiveProfile();
+    bundle,
+    loading,
+    saving,
+    lastSavedAt,
+    error,
+    selectedMonth,
+    setSelectedMonth,
+    equation,
+    radar,
+    projection2027,
+    updateSettings,
+    createEntity,
+    updateEntity,
+    deleteEntity,
+  } = useFinance();
 
-  const [editingSaldo, setEditingSaldo] = useState(false);
-  const [saldoDraft, setSaldoDraft] = useState('');
-  const [editingSalario, setEditingSalario] = useState(false);
-  const [salarioDraft, setSalarioDraft] = useState('');
-  const [diasDraft, setDiasDraft] = useState('');
-  const [varTitle, setVarTitle] = useState('');
-  const [varAmount, setVarAmount] = useState('');
-  const [varDate, setVarDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [newFixTitle, setNewFixTitle] = useState('');
-  const [newFixAmount, setNewFixAmount] = useState('');
-  const [newFixDay, setNewFixDay] = useState('10');
-  const [docLoading, setDocLoading] = useState(false);
-  const [docSummary, setDocSummary] = useState<string | null>(null);
-  const [ocrTitle, setOcrTitle] = useState('');
-  const [ocrAmount, setOcrAmount] = useState('');
-  const [simCltActive, setSimCltActive] = useState(false);
-  const [simCltSalary, setSimCltSalary] = useState('2400');
-
+  const reduced = useReducedMotion();
   const cardsHighlight = useReactiveHighlight('finance-cards');
   const fixedHighlight = useReactiveHighlight('finance-fixed');
   const varsHighlight = useReactiveHighlight('finance-variables');
 
-  const monthlyTotals = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai'].map((label, idx) => ({
-    month: label,
-    total: profile.faturas.reduce((acc, c) => {
-      const m = c.months[idx];
-      return acc + (m && !m.paid ? m.v : 0);
-    }, 0),
-  }));
+  // Inline editors state
+  const [editingIncome, setEditingIncome] = useState(false);
+  const [balanceDraft, setBalanceDraft] = useState('');
+  const [sal15Draft, setSal15Draft] = useState('');
+  const [sal30Draft, setSal30Draft] = useState('');
+  const [payday1Draft, setPayday1Draft] = useState('15');
+  const [payday2Draft, setPayday2Draft] = useState('30');
 
-  const maxCardTotal = Math.max(1, ...monthlyTotals.map((m) => m.total));
-  const gastosVariaveis = profile.gastosVariaveis || [];
-  const variableTotal = gastosVariaveis.reduce((acc, g) => acc + g.amount, 0);
-  const salarioMensal = profile.salarioMensal ?? 1518;
-  const janTotalOutflow = janCardsOpen + activeFixedTotal + variableTotal;
+  // Fixed bills CRUD state
+  const [addingFixed, setAddingFixed] = useState(false);
+  const [newFixedName, setNewFixedName] = useState('');
+  const [newFixedAmount, setNewFixedAmount] = useState('');
+  const [newFixedDay, setNewFixedDay] = useState('10');
+  const [newFixedCat, setNewFixedCat] = useState('essencial');
+  const [editingFixedId, setEditingFixedId] = useState<string | null>(null);
+  const [editFixedDraft, setEditFixedDraft] = useState<{ name: string; amount: string; due_day: string; category: string }>({
+    name: '',
+    amount: '',
+    due_day: '10',
+    category: 'essencial',
+  });
 
-  const handleUploadFinanceDoc = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setDocSummary('Arquivo maior que 4 MB. Envie um PDF ou foto menor.');
-      return;
-    }
-    setDocLoading(true);
-    setDocSummary(null);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const result = String(reader.result || '');
-        const base64 = result.includes(',') ? result.split(',')[1] : result;
-        const res = await fetch('/api/ia', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            provider: 'gemini',
-            prompt: `Leia este documento financeiro (${file.name}) e extraia em tópicos curtos: 1) Banco/Estabelecimento, 2) Valor total, 3) Vencimento, 4) Resumo dos principais gastos ou recomendação prática.`,
-            attachments: [{ name: file.name, mimeType: file.type || 'application/pdf', base64 }],
-          }),
-        });
-        const data = await res.json();
-        const txt = data?.ok && data.text ? String(data.text) : data?.error || 'Não foi possível ler o arquivo.';
-        setDocSummary(txt);
-        const moneyMatch = txt.match(/R\$\s*([\d.,]+)/i);
-        if (moneyMatch?.[1]) {
-          setOcrAmount(moneyMatch[1].replace(/\./g, '').replace(',', '.'));
-          setOcrTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 32));
-        }
-      } catch {
-        setDocSummary('Falha ao enviar arquivo para /api/ia.');
-      } finally {
-        setDocLoading(false);
-      }
-    };
-    reader.readAsDataURL(file);
+  // Variable expenses CRUD state (with user-chosen committed date)
+  const [varName, setVarName] = useState('');
+  const [varAmount, setVarAmount] = useState('');
+  const [varDate, setVarDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [editingVarId, setEditingVarId] = useState<string | null>(null);
+  const [editVarDraft, setEditVarDraft] = useState<{ name: string; amount: string; committed_date: string }>({
+    name: '',
+    amount: '',
+    committed_date: '',
+  });
+
+  // Cards & Invoices CRUD state
+  const [addingCard, setAddingCard] = useState(false);
+  const [newCardName, setNewCardName] = useState('');
+  const [newCardColor, setNewCardColor] = useState('#71DBD2');
+  const [newCardClose, setNewCardClose] = useState('18');
+  const [newCardDue, setNewCardDue] = useState('25');
+  const [newCardLimit, setNewCardLimit] = useState('1000');
+
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [editCardDraft, setEditCardDraft] = useState<{
+    name: string;
+    closing_day: string;
+    due_day: string;
+    credit_limit: string;
+  }>({ name: '', closing_day: '18', due_day: '25', credit_limit: '1000' });
+
+  const [editingInvoiceKey, setEditingInvoiceKey] = useState<string | null>(null);
+  const [editInvoiceDraft, setEditInvoiceDraft] = useState<{
+    amount: string;
+    status: InvoiceStatus;
+    due_date: string;
+  }>({ amount: '', status: 'aberta', due_date: '' });
+
+  // Debts, Goals & Plan 2027 inline editors
+  const [editingDebtId, setEditingDebtId] = useState<string | null>(null);
+  const [editDebtDraft, setEditDebtDraft] = useState<{
+    name: string;
+    total_amount: string;
+    monthly_installment: string;
+    total_installments: string;
+    paid_installments: string;
+    due_day: string;
+  }>({ name: '', total_amount: '', monthly_installment: '', total_installments: '1', paid_installments: '0', due_day: '15' });
+
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [editGoalDraft, setEditGoalDraft] = useState<{
+    name: string;
+    target_amount: string;
+    current_amount: string;
+    target_date: string;
+  }>({ name: '', target_amount: '', current_amount: '', target_date: '' });
+
+  const [editingPlan2027, setEditingPlan2027] = useState(false);
+  const [planMonthlyDraft, setPlanMonthlyDraft] = useState('450');
+  const [planStartDraft, setPlanStartDraft] = useState('2027-01');
+
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const monthOptions = useMemo(
+    () => [-1, 0, 1, 2, 3, 4].map((offset) => addMonthsYm('2027-01', offset)),
+    [],
+  );
+
+  const transition = reduced ? { duration: 0.01 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const };
+
+  if (loading) {
+    return (
+      <main id="financas-main" className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-5 pt-6 flex-1">
+        <div className="h-10 w-52 rounded-2xl bg-surface animate-pulse" />
+        <div className="h-36 rounded-2xl bg-surface border border-border/60 animate-pulse" />
+        <div className="h-28 rounded-2xl bg-surface border border-border/60 animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="h-48 rounded-2xl bg-surface border border-border/60 animate-pulse" />
+          <div className="h-48 rounded-2xl bg-surface border border-border/60 animate-pulse" />
+          <div className="h-48 rounded-2xl bg-surface border border-border/60 animate-pulse" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!bundle || !equation) {
+    return (
+      <main id="financas-main" className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto pt-6 flex-1">
+        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-6 space-y-2">
+          <h1 className="text-lg font-semibold text-text-primary">Não foi possível carregar Finanças</h1>
+          <p className="text-[13px] text-text-secondary">{error || 'Verifique sua sessão e tente recarregar.'}</p>
+        </div>
+      </main>
+    );
+  }
+
+  const monthVariables = bundle.variableExpenses.filter(
+    (v) => v.reference_month === selectedMonth || v.committed_date.startsWith(selectedMonth),
+  );
+
+  const openEditIncome = () => {
+    setBalanceDraft(String(bundle.settings.current_balance).replace('.', ','));
+    setSal15Draft(String(bundle.settings.salary_day_15).replace('.', ','));
+    setSal30Draft(String(bundle.settings.salary_day_30).replace('.', ','));
+    setPayday1Draft(String(bundle.settings.payday_1));
+    setPayday2Draft(String(bundle.settings.payday_2));
+    setEditingIncome((v) => !v);
   };
 
-  const liveSteps = [
-    `1) Dia 30/12 (salário): pagar PicPay (R$ 309,00) + separar Aluguel (R$ 150,00).`,
-    smartFitActive
-      ? `2) Cancelar Smart Fit (R$ 150,00/mês) — clique em "Contas Fixas" quando concluir para atualizar todo o site.`
-      : `2) Smart Fit já marcada como cancelada (R$ 150,00/mês economizados!).`,
-    `3) Dia 10/01: pagar Faculdade (R$ 270,00) para liberar as matérias do 3º semestre de ADM.`,
-    `4) Saída prevista em Janeiro: ${brl(janTotalOutflow)} (em Maio os cartões caem para ${brl(monthlyTotals[4].total)}).`,
-    profile.dividaPaiPaid
-      ? `5) Dívida com seu pai quitada ✓${profile.oculosBought ? ' · Óculos comprados ✓' : ` · Próximo foco: óculos (R$ ${profile.oculosMin}–${profile.oculosMax}).`}`
-      : `5) Na folga de Março–Maio, quitar os ${brl(profile.dividaPai)} com seu pai${profile.oculosBought ? '' : ` e comprar os óculos (R$ ${profile.oculosMin}–${profile.oculosMax})`}.`,
-  ];
+  const openEditFixed = (b: FinanceFixedBill) => {
+    setEditingFixedId(b.id);
+    setEditFixedDraft({
+      name: b.name,
+      amount: String(b.amount).replace('.', ','),
+      due_day: String(b.due_day),
+      category: b.category,
+    });
+  };
+
+  const openEditVar = (v: FinanceVariableExpense) => {
+    setEditingVarId(v.id);
+    setEditVarDraft({
+      name: v.name,
+      amount: String(v.amount).replace('.', ','),
+      committed_date: v.committed_date,
+    });
+  };
+
+  const openEditCard = (c: FinanceCreditCard) => {
+    setEditingCardId(c.id);
+    setEditCardDraft({
+      name: c.name,
+      closing_day: String(c.closing_day),
+      due_day: String(c.due_day),
+      credit_limit: String(c.credit_limit).replace('.', ','),
+    });
+  };
+
+  const openEditInvoice = (card: FinanceCreditCard, inv: FinanceInvoice | undefined) => {
+    const key = `${card.id}:${selectedMonth}`;
+    setEditingInvoiceKey(key);
+    const cycle = computeInvoiceCycleProgress(card.closing_day, card.due_day, selectedMonth, todayIso);
+    setEditInvoiceDraft({
+      amount: String(inv?.amount ?? 0).replace('.', ','),
+      status: inv?.status || 'aberta',
+      due_date: inv?.due_date || cycle.dueDate,
+    });
+  };
+
+  const openEditDebt = (d: FinanceDebt) => {
+    setEditingDebtId(d.id);
+    setEditDebtDraft({
+      name: d.name,
+      total_amount: String(d.total_amount).replace('.', ','),
+      monthly_installment: String(d.monthly_installment).replace('.', ','),
+      total_installments: String(d.total_installments),
+      paid_installments: String(d.paid_installments),
+      due_day: String(d.due_day),
+    });
+  };
+
+  const openEditGoal = (g: FinanceGoal) => {
+    setEditingGoalId(g.id);
+    setEditGoalDraft({
+      name: g.name,
+      target_amount: String(g.target_amount).replace('.', ','),
+      current_amount: String(g.current_amount).replace('.', ','),
+      target_date: g.target_date || '',
+    });
+  };
 
   return (
     <main
       id="financas-main"
-      className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-6 pt-6 flex-1"
+      className="w-full pb-24 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-6 pt-6 flex-1"
       aria-label="Finanças reais"
     >
+      {/* CABEÇALHO + SELETOR DE MÊS + STATUS DE PERSISTÊNCIA SUPABASE */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
-              Finanças
-            </h1>
-          </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">Finanças</h1>
+          <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-surface border border-border/70 text-text-muted">
+            {saving ? 'Salvando no Supabase...' : lastSavedAt ? 'salvo ✓' : 'Supabase ativo'}
+          </span>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle w-fit">
-          {[
-            { id: 'resumo', label: 'Resumo' },
-            { id: 'faturas', label: 'Faturas (Jan–Mai)' },
-            { id: 'fixos', label: 'Contas Fixas' },
-          ].map((t) => (
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle overflow-x-auto max-w-full">
+          {monthOptions.map((ym) => (
             <button
-              key={t.id}
+              key={ym}
               type="button"
               onClick={() => {
                 playFeedback('press');
-                setSubView(t.id as FinanceSubView);
+                setSelectedMonth(ym);
               }}
-              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 ${
-                subView === t.id
-                  ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle border border-border/60'
+              className={`px-2.5 py-1.5 rounded-xl text-[11.5px] font-mono transition-colors shrink-0 ${
+                selectedMonth === ym
+                  ? 'bg-medusa-primary text-[#1C2420] font-semibold'
                   : 'text-text-muted hover:text-text-primary'
               }`}
             >
-              {t.label}
+              {formatYmLabel(ym)}
             </button>
           ))}
         </div>
       </header>
 
-      {subView === 'resumo' && (
-        <div className="flex flex-col gap-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {/* Saldo editável */}
-            <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono text-text-muted uppercase">Em conta agora</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSaldoDraft(String(profile.saldoAtual));
-                    setEditingSaldo((v) => !v);
-                  }}
-                  className="text-[11px] text-medusa-primary hover:underline"
-                >
-                  {editingSaldo ? 'Fechar' : 'Editar'}
-                </button>
+      {error && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-[12.5px] text-rose-700 dark:text-rose-200">
+          {error}
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* BLOCO 1 — A EQUAÇÃO VIVA (TOPO, SEMPRE SINCRONIZADA)                */}
+      {/* =================================================================== */}
+      <section
+        id="financas-equacao"
+        aria-label="Equação do saldo real"
+        className={`rounded-2xl p-5 border shadow-calm space-y-4 transition-colors ${
+          equation.isNegative
+            ? 'bg-rose-500/[0.06] border-rose-500/45 medusa-breathe-urgent'
+            : 'bg-surface border-medusa-primary/40'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
+              Equação viva · {formatYmLabel(selectedMonth)}
+            </span>
+            <div className="flex items-baseline gap-3 flex-wrap mt-1">
+              <div
+                className={`text-3xl sm:text-4xl font-bold font-mono tracking-tight ${
+                  equation.isNegative ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                <AnimatedMoney value={equation.saldoReal} showSign />
               </div>
-              {editingSaldo ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const n = Number(saldoDraft.replace(',', '.'));
-                    if (!Number.isNaN(n) && n >= 0) {
-                      updateProfile((p) => ({ ...p, saldoAtual: n }));
-                      playFeedback('success');
-                    }
-                    setEditingSaldo(false);
-                  }}
-                  className="flex items-center gap-1.5"
-                >
+              <span className="text-[12px] text-text-secondary">
+                {equation.isNegative
+                  ? 'Déficit previsto no mês (priorize faturas e corte não essenciais)'
+                  : 'Saldo livre previsto após todas as obrigações do mês'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="px-3 py-1.5 rounded-xl bg-surface-secondary/70 border border-border/60 text-right">
+              <div className="text-[10px] font-mono text-text-muted uppercase">Em conta agora</div>
+              <div className="text-[14px] font-bold font-mono text-text-primary">
+                <AnimatedMoney value={bundle.settings.current_balance} />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={openEditIncome}
+              className="px-3 py-2 rounded-xl bg-surface border border-border/70 hover:border-medusa-primary text-[12px] font-semibold text-text-primary"
+            >
+              {editingIncome ? 'Fechar' : 'Editar renda'}
+            </button>
+          </div>
+        </div>
+
+        {/* Linha viva clicável: Entradas - (Fixos + Variáveis + Faturas + Dívida) = Saldo Real */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={openEditIncome}
+            className="p-3 rounded-xl bg-surface/90 border border-emerald-500/35 text-left hover:border-emerald-500 transition-colors"
+          >
+            <div className="text-[10.5px] font-mono text-emerald-600 dark:text-emerald-400">
+              + Entradas (d{bundle.settings.payday_1} &amp; d{bundle.settings.payday_2})
+            </div>
+            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
+              <AnimatedMoney value={equation.entradas} />
+            </div>
+            <div className="text-[10.5px] text-text-muted">
+              {formatBrl(equation.salaryDay15)} + {formatBrl(equation.salaryDay30)}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => scrollToSection('financas-fixos')}
+            className={`p-3 rounded-xl bg-surface/90 border text-left hover:border-medusa-primary transition-colors ${
+              fixedHighlight ? 'medusa-breathe-focus' : 'border-border/70'
+            }`}
+          >
+            <div className="text-[10.5px] font-mono text-text-muted">− Fixos ativos</div>
+            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
+              <AnimatedMoney value={equation.fixos} />
+            </div>
+            <div className="text-[10.5px] text-text-muted">
+              {bundle.fixedBills.filter((b) => b.is_active).length} compromisso(s)
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => scrollToSection('financas-variaveis')}
+            className={`p-3 rounded-xl bg-surface/90 border text-left hover:border-medusa-primary transition-colors ${
+              varsHighlight ? 'medusa-breathe-focus' : 'border-border/70'
+            }`}
+          >
+            <div className="text-[10.5px] font-mono text-text-muted">− Variáveis ({formatYmLabel(selectedMonth)})</div>
+            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
+              <AnimatedMoney value={equation.variaveis} />
+            </div>
+            <div className="text-[10.5px] text-text-muted">{monthVariables.length} lançamento(s)</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => scrollToSection('financas-cartoes')}
+            className={`p-3 rounded-xl bg-surface/90 border text-left hover:border-medusa-primary transition-colors ${
+              cardsHighlight ? 'medusa-breathe-urgent' : 'border-border/70'
+            }`}
+          >
+            <div className="text-[10.5px] font-mono text-medusa-alert">− Faturas abertas</div>
+            <div className="text-[15px] font-bold font-mono text-medusa-alert mt-0.5">
+              <AnimatedMoney value={equation.faturas} />
+            </div>
+            <div className="text-[10.5px] text-text-muted">status ≠ paga</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => scrollToSection('financas-longo-prazo')}
+            className="p-3 rounded-xl bg-surface/90 border border-border/70 text-left hover:border-medusa-primary transition-colors col-span-2 sm:col-span-1"
+          >
+            <div className="text-[10.5px] font-mono text-text-muted">− Parcela dívida</div>
+            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
+              <AnimatedMoney value={equation.parcelaDivida} />
+            </div>
+            <div className="text-[10.5px] text-text-muted">amortização mensal</div>
+          </button>
+        </div>
+
+        {/* Editor inline de Saldo atual e Salário Dias 15 / 30 */}
+        <AnimatePresence>
+          {editingIncome && (
+            <motion.form
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={transition}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const ok = await updateSettings({
+                  current_balance: parseInputNum(balanceDraft),
+                  salary_day_15: parseInputNum(sal15Draft),
+                  salary_day_30: parseInputNum(sal30Draft),
+                  payday_1: Number(payday1Draft) || 15,
+                  payday_2: Number(payday2Draft) || 30,
+                });
+                if (ok) setEditingIncome(false);
+              }}
+              className="overflow-hidden pt-2 border-t border-border/60"
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+                  <span>Em conta agora (R$)</span>
+                  <input
+                    type="text"
+                    value={balanceDraft}
+                    onChange={(e) => setBalanceDraft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+                  <span>1ª parcela salário (R$)</span>
+                  <input
+                    type="text"
+                    value={sal15Draft}
+                    onChange={(e) => setSal15Draft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+                  <span>Dia 1º pagto</span>
                   <input
                     type="number"
-                    step="0.01"
-                    value={saldoDraft}
-                    onChange={(e) => setSaldoDraft(e.target.value)}
-                    className="w-28 px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[13px] text-text-primary"
+                    min={1}
+                    max={31}
+                    value={payday1Draft}
+                    onChange={(e) => setPayday1Draft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+                  <span>2ª parcela salário (R$)</span>
+                  <input
+                    type="text"
+                    value={sal30Draft}
+                    onChange={(e) => setSal30Draft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-text-muted">
+                  <span>Dia 2º pagto</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={payday2Draft}
+                    onChange={(e) => setPayday2Draft(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                  />
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setEditingIncome(false)}
+                  className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-secondary"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
+                >
+                  Salvar entradas
+                </button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {/* =================================================================== */}
+      {/* BLOCO 2 — RADAR DE VENCIMENTOS (PRÓXIMOS 15 DIAS · PULSO <= 5 DIAS) */}
+      {/* =================================================================== */}
+      <section
+        id="financas-radar"
+        aria-label="Radar de vencimentos dos próximos 15 dias"
+        className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-amber-500">schedule</span>
+              Radar de vencimentos · próximos 15 dias
+            </h2>
+            <p className="text-[11.5px] text-text-muted">
+              Itens vencendo em até 5 dias ganham destaque suave na borda.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-text-muted">{radar.length} item(ns) no radar</span>
+        </div>
+
+        {radar.length === 0 ? (
+          <p className="text-[12.5px] text-text-muted py-2">
+            Nenhum compromisso vencendo nos próximos 15 dias.
+          </p>
+        ) : (
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {radar.map((item, idx) => (
+              <motion.button
+                key={item.id}
+                type="button"
+                initial={reduced ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={reduced ? { duration: 0.01 } : { delay: Math.min(idx * 0.06, 0.36), duration: 0.2 }}
+                onClick={() =>
+                  scrollToSection(
+                    item.targetSection === 'fixos'
+                      ? 'financas-fixos'
+                      : item.targetSection === 'variaveis'
+                        ? 'financas-variaveis'
+                        : item.targetSection === 'cartoes'
+                          ? 'financas-cartoes'
+                          : 'financas-longo-prazo',
+                  )
+                }
+                className={`min-w-[195px] p-3.5 rounded-2xl bg-surface-secondary/50 border text-left flex flex-col justify-between gap-2 shrink-0 ${
+                  item.isUrgent ? 'finance-due-soon' : 'border-border/60 hover:border-medusa-primary/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                      item.isUrgent
+                        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                        : 'bg-surface text-text-muted border border-border/60'
+                    }`}
+                  >
+                    {item.daysUntilDue === 0
+                      ? 'HOJE'
+                      : item.daysUntilDue === 1
+                        ? 'AMANHÃ'
+                        : `EM ${item.daysUntilDue}D`}
+                  </span>
+                  <span className="text-[10.5px] font-mono text-text-muted">
+                    {item.dueDate.slice(8, 10)}/{item.dueDate.slice(5, 7)}
+                  </span>
+                </div>
+                <div>
+                  <div className="text-[13px] font-semibold text-text-primary truncate">{item.title}</div>
+                  <div className="text-[11px] text-text-muted truncate">{item.subtitle}</div>
+                </div>
+                <div className="text-[14px] font-bold font-mono text-text-primary">{formatBrl(item.amount)}</div>
+              </motion.button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* =================================================================== */}
+      {/* BLOCO 3 — CARTÕES & FATURAS (CICLO PRÓPRIO + RÉGUA FECH->VENC)       */}
+      {/* =================================================================== */}
+      <section
+        id="financas-cartoes"
+        aria-label="Cartões e faturas"
+        className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4"
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 className="text-[15px] font-semibold text-text-primary">
+              Cartões &amp; Faturas · {formatYmLabel(selectedMonth)}
+            </h2>
+            <p className="text-[11.5px] text-text-muted">
+              Cada fatura tem ciclo próprio (aberta → fechada → paga) com barra de fechamento até vencimento.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAddingCard((v) => !v)}
+            className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary text-[12px] font-semibold text-text-primary"
+          >
+            {addingCard ? 'Fechar' : '+ Novo cartão'}
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {addingCard && (
+            <motion.form
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={transition}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newCardName.trim()) return;
+                const ok = await createEntity('card', {
+                  name: newCardName.trim(),
+                  brand_color: newCardColor,
+                  closing_day: Number(newCardClose) || 18,
+                  due_day: Number(newCardDue) || 25,
+                  credit_limit: parseInputNum(newCardLimit),
+                });
+                if (ok) {
+                  setNewCardName('');
+                  setAddingCard(false);
+                }
+              }}
+              className="overflow-hidden rounded-2xl bg-surface-secondary/50 border border-border/60 p-4"
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <input
+                  type="text"
+                  value={newCardName}
+                  onChange={(e) => setNewCardName(e.target.value)}
+                  placeholder="Nome (ex.: C6 Bank)"
+                  className="col-span-2 sm:col-span-1 px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={newCardClose}
+                  onChange={(e) => setNewCardClose(e.target.value)}
+                  placeholder="Fecha dia"
+                  className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={newCardDue}
+                  onChange={(e) => setNewCardDue(e.target.value)}
+                  placeholder="Vence dia"
+                  className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
+                />
+                <input
+                  type="text"
+                  value={newCardLimit}
+                  onChange={(e) => setNewCardLimit(e.target.value)}
+                  placeholder="Limite R$"
+                  className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={newCardColor}
+                    onChange={(e) => setNewCardColor(e.target.value)}
+                    aria-label="Cor do cartão"
+                    className="w-9 h-8 rounded cursor-pointer bg-transparent"
                   />
                   <button
                     type="submit"
-                    className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                    className="flex-1 px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
                   >
-                    OK
+                    Criar
                   </button>
-                </form>
-              ) : (
-                <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
-                  {brl(profile.saldoAtual)}
                 </div>
-              )}
-              <div className="flex items-center justify-between text-[11.5px] text-text-secondary pt-1">
-                <span>
-                  Salário: <strong className="text-text-primary font-mono">{brl(salarioMensal)}</strong> ({profile.diasPagamento || 'Dias 15 e 30'})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSalarioDraft(String(salarioMensal));
-                    setDiasDraft(profile.diasPagamento || 'Dias 15 e 30');
-                    setEditingSalario((v) => !v);
-                  }}
-                  className="text-[11px] text-medusa-primary hover:underline"
-                >
-                  {editingSalario ? 'Fechar' : 'Editar'}
-                </button>
               </div>
-              {editingSalario && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const parsed = Number(salarioDraft.replace(',', '.'));
-                    if (Number.isFinite(parsed) && parsed >= 0) {
-                      updateProfile((p) => ({
-                        ...p,
-                        salarioMensal: parsed,
-                        diasPagamento: diasDraft.trim() || 'Dias 15 e 30',
-                      }));
-                      setEditingSalario(false);
-                      playFeedback('success');
-                    }
-                  }}
-                  className="flex flex-col gap-1.5 pt-1"
-                >
-                  <input
-                    type="text"
-                    value={salarioDraft}
-                    onChange={(e) => setSalarioDraft(e.target.value)}
-                    placeholder="Salário mensal (R$)"
-                    className="w-full px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary outline-none"
-                  />
-                  <div className="flex items-center gap-1.5">
+            </motion.form>
+          )}
+        </AnimatePresence>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {bundle.creditCards.map((card) => {
+            const invoice = bundle.invoices.find(
+              (i) => i.card_id === card.id && i.reference_month === selectedMonth,
+            );
+            const cycle = computeInvoiceCycleProgress(card.closing_day, card.due_day, selectedMonth, todayIso);
+            const dueDate = invoice?.due_date || cycle.dueDate;
+            const daysLeft = Math.round(
+              (Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000,
+            );
+            const isUrgentCard = Boolean(invoice && invoice.status !== 'paga' && invoice.amount > 0 && daysLeft >= 0 && daysLeft <= 5);
+            const invKey = `${card.id}:${selectedMonth}`;
+            const isEditingInv = editingInvoiceKey === invKey;
+            const isEditingCard = editingCardId === card.id;
+
+            const statusBadge =
+              invoice?.status === 'paga'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                : invoice?.status === 'fechada'
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                  : 'bg-surface text-text-secondary border-border/70';
+
+            return (
+              <div
+                key={card.id}
+                className={`p-4 rounded-2xl bg-surface-secondary/45 border flex flex-col justify-between gap-3 ${
+                  isUrgentCard ? 'finance-due-soon' : 'border-border/60'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: card.brand_color }}
+                      />
+                      <div className="min-w-0">
+                        <h3 className="text-[14px] font-bold text-text-primary truncate">{card.name}</h3>
+                        <p className="text-[10.5px] font-mono text-text-muted">
+                          Fecha d{card.closing_day} · Vence d{card.due_day} · Lim {formatBrl(card.credit_limit)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold capitalize shrink-0 ${statusBadge}`}>
+                      {invoice?.status || 'sem fatura'}
+                    </span>
+                  </div>
+
+                  {/* Valor da fatura no mês selecionado */}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div
+                      className={`text-2xl font-bold font-mono ${
+                        invoice?.status === 'paga' ? 'line-through text-text-muted' : 'text-text-primary'
+                      }`}
+                    >
+                      <AnimatedMoney value={invoice?.amount ?? 0} />
+                    </div>
+                    <span className="text-[11px] font-mono text-text-muted">
+                      vence {dueDate.slice(8, 10)}/{dueDate.slice(5, 7)}
+                    </span>
+                  </div>
+
+                  {/* Régua visual do ciclo (Fechamento -> Vencimento com marcador Hoje) */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] font-mono text-text-muted">
+                      <span>Fecha {cycle.closingDate.slice(8, 10)}/{cycle.closingDate.slice(5, 7)}</span>
+                      <span>Hoje</span>
+                      <span>Vence {dueDate.slice(8, 10)}/{dueDate.slice(5, 7)}</span>
+                    </div>
+                    <div className="relative w-full h-2 rounded-full bg-surface overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${cycle.progressPct}%`, backgroundColor: card.brand_color }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Edição inline da fatura */}
+                {isEditingInv ? (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const ok = await createEntity('invoice', {
+                        card_id: card.id,
+                        reference_month: selectedMonth,
+                        amount: parseInputNum(editInvoiceDraft.amount),
+                        status: editInvoiceDraft.status,
+                        due_date: editInvoiceDraft.due_date || dueDate,
+                        closing_date: cycle.closingDate,
+                      });
+                      if (ok) setEditingInvoiceKey(null);
+                    }}
+                    className="space-y-2 pt-2 border-t border-border/50"
+                  >
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={editInvoiceDraft.amount}
+                        onChange={(e) => setEditInvoiceDraft((d) => ({ ...d, amount: e.target.value }))}
+                        placeholder="Valor R$"
+                        className="px-2.5 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
+                      />
+                      <select
+                        value={editInvoiceDraft.status}
+                        onChange={(e) => setEditInvoiceDraft((d) => ({ ...d, status: e.target.value as InvoiceStatus }))}
+                        className="px-2 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] text-text-primary"
+                      >
+                        <option value="aberta">Aberta</option>
+                        <option value="fechada">Fechada</option>
+                        <option value="paga">Paga</option>
+                      </select>
+                    </div>
+                    <input
+                      type="date"
+                      value={editInvoiceDraft.due_date}
+                      onChange={(e) => setEditInvoiceDraft((d) => ({ ...d, due_date: e.target.value }))}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                    />
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingInvoiceKey(null)}
+                        className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-3 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                      >
+                        Salvar
+                      </button>
+                    </div>
+                  </form>
+                ) : isEditingCard ? (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const ok = await updateEntity('card', card.id, {
+                        name: editCardDraft.name,
+                        closing_day: Number(editCardDraft.closing_day) || card.closing_day,
+                        due_day: Number(editCardDraft.due_day) || card.due_day,
+                        credit_limit: parseInputNum(editCardDraft.credit_limit),
+                      });
+                      if (ok) setEditingCardId(null);
+                    }}
+                    className="space-y-2 pt-2 border-t border-border/50"
+                  >
                     <input
                       type="text"
-                      value={diasDraft}
-                      onChange={(e) => setDiasDraft(e.target.value)}
-                      placeholder="Dias de pagamento"
-                      className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] text-text-primary outline-none"
+                      value={editCardDraft.name}
+                      onChange={(e) => setEditCardDraft((d) => ({ ...d, name: e.target.value }))}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] text-text-primary"
                     />
-                    <button type="submit" className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold">
-                      OK
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={31}
+                        value={editCardDraft.closing_day}
+                        onChange={(e) => setEditCardDraft((d) => ({ ...d, closing_day: e.target.value }))}
+                        title="Dia de fechamento"
+                        className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={31}
+                        value={editCardDraft.due_day}
+                        onChange={(e) => setEditCardDraft((d) => ({ ...d, due_day: e.target.value }))}
+                        title="Dia de vencimento"
+                        className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                      />
+                      <input
+                        type="text"
+                        value={editCardDraft.credit_limit}
+                        onChange={(e) => setEditCardDraft((d) => ({ ...d, credit_limit: e.target.value }))}
+                        title="Limite R$"
+                        className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                      />
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Excluir o cartão "${card.name}" e todas as faturas dele?`)) {
+                            void deleteEntity('card', card.id);
+                            setEditingCardId(null);
+                          }
+                        }}
+                        className="text-[11px] text-rose-500 hover:underline"
+                      >
+                        Excluir cartão
+                      </button>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCardId(null)}
+                          className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                        >
+                          OK
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-border/40 text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditInvoice(card, invoice)}
+                        className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-text-primary hover:border-medusa-primary font-medium"
+                      >
+                        {invoice ? 'Editar fatura' : 'Lançar fatura'}
+                      </button>
+                      {invoice && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void updateEntity('invoice', invoice.id, {
+                              status: invoice.status === 'paga' ? 'fechada' : 'paga',
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-medusa-primary/15 border border-medusa-primary/40 text-text-primary font-semibold"
+                        >
+                          {invoice.status === 'paga' ? 'Reabrir' : 'Marcar paga'}
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEditCard(card)}
+                      className="text-text-muted hover:text-text-primary"
+                      title="Editar configurações do cartão"
+                    >
+                      Config
                     </button>
                   </div>
-                </form>
-              )}
-            </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
-            <div
-              className={`p-4 rounded-2xl bg-surface border shadow-calm space-y-1 ${
-                cardsHighlight
-                  ? cardsHighlight.tone === 'urgent'
-                    ? 'medusa-breathe-urgent'
-                    : 'medusa-breathe-focus'
-                  : 'border-medusa-alert/40'
-              }`}
-            >
-              <span className="text-[11px] font-mono text-text-muted uppercase">Cartões Janeiro</span>
-              <div className="text-2xl font-bold font-mono text-medusa-alert tabular-nums">
-                {brl(janCardsOpen)}
-              </div>
-              <div className="text-[11.5px] text-text-secondary">Em aberto · PicPay, Nubank, Inter</div>
+      {/* =================================================================== */}
+      {/* BLOCO 4 — FIXOS & VARIÁVEIS (CRUD INLINE + DIA ESCOLHIDO)           */}
+      {/* =================================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* CONTAS FIXAS */}
+        <section
+          id="financas-fixos"
+          aria-label="Contas fixas"
+          className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[14.5px] font-semibold text-text-primary">Contas fixas</h2>
+              <p className="text-[11px] text-text-muted">Inativar preserva histórico; excluir apaga do banco.</p>
             </div>
-
-            <div
-              className={`p-4 rounded-2xl bg-surface border shadow-calm space-y-1 ${
-                fixedHighlight ? 'medusa-breathe-focus' : 'border-border/70'
-              }`}
-            >
-              <span className="text-[11px] font-mono text-text-muted uppercase">Fixos + Variáveis</span>
-              <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
-                {brl(activeFixedTotal + variableTotal)}
-              </div>
-              <div className="text-[11.5px] text-text-secondary">
-                Fixos {brl(activeFixedTotal)} + Variáveis {brl(variableTotal)}
-              </div>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-surface border border-medusa-primary/45 shadow-calm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono text-text-muted uppercase">Dívida Pai + Óculos</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playFeedback('action');
-                    updateProfile((p) => ({ ...p, dividaPaiPaid: !p.dividaPaiPaid }));
-                  }}
-                  className="text-[11px] text-medusa-primary hover:underline"
-                >
-                  {profile.dividaPaiPaid ? 'Reabrir' : 'Quitar pai'}
-                </button>
-              </div>
-              <div className={`text-2xl font-bold font-mono tabular-nums ${profile.dividaPaiPaid ? 'line-through text-text-muted' : 'text-text-primary'}`}>
-                {brl(profile.dividaPai)}
-              </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[12px] font-mono font-semibold text-text-primary">{formatBrl(equation.fixos)}</span>
               <button
                 type="button"
-                onClick={() => {
-                  playFeedback('action');
-                  updateProfile((p) => ({ ...p, oculosBought: !p.oculosBought }));
-                }}
-                className="text-[11.5px] text-text-secondary hover:text-text-primary text-left"
+                onClick={() => setAddingFixed((v) => !v)}
+                className="px-2.5 py-1 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
               >
-                {profile.oculosBought
-                  ? '✓ Óculos comprados'
-                  : `+ óculos (R$ ${profile.oculosMin}–${profile.oculosMax}) · marcar comprado`}
+                {addingFixed ? 'Fechar' : '+ Fixa'}
               </button>
             </div>
           </div>
 
-          <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h2 className="text-[15px] font-semibold text-text-primary">
-                  Desafogo progressivo das faturas (Jan → Mai)
-                </h2>
-                <p className="text-[12px] text-text-muted">
-                  Em maio os cartões em aberto caem para {brl(monthlyTotals[4].total)}.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-5 gap-2.5">
-              {monthlyTotals.map((m) => {
-                const pct = Math.min(100, Math.round((m.total / maxCardTotal) * 100));
-                return (
-                  <div
-                    key={m.month}
-                    className="p-3 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col justify-between gap-2"
-                  >
-                    <span className="text-[11px] font-mono text-text-muted">{m.month}</span>
-                    <div className="text-[13px] sm:text-[14px] font-bold font-mono text-text-primary tabular-nums">
-                      {brl(m.total)}
-                    </div>
-                    <div className="w-full h-1.5 rounded-full bg-surface overflow-hidden">
-                      <div className="h-full bg-medusa-primary rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="bg-surface rounded-2xl p-5 border border-medusa-primary/45 shadow-calm space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <h2 className="text-[15px] font-semibold text-text-primary">
-                Plano automático para zerar dívidas em 2027
-              </h2>
-              <span className="text-[11.5px] font-mono text-medusa-alert font-semibold">
-                Saída total Jan: {brl(janTotalOutflow)} (Salário {brl(salarioMensal)})
-              </span>
-            </div>
-            <ul className="space-y-1.5 text-[12.5px] text-text-secondary">
-              {liveSteps.map((step) => (
-                <li key={step} className="leading-relaxed">
-                  {step}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {/* Gastos Variáveis + Upload de Fatura/Boleto para IA */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section
-              className={`bg-surface rounded-2xl p-5 border shadow-calm space-y-3 ${
-                varsHighlight
-                  ? varsHighlight.tone === 'urgent'
-                    ? 'medusa-breathe-urgent'
-                    : 'medusa-breathe-focus'
-                  : 'border-border/70'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-[14.5px] font-semibold text-text-primary">Gastos variáveis do mês</h2>
-                <span className="text-[12px] font-mono font-semibold text-text-primary">{brl(variableTotal)}</span>
-              </div>
-              <form
-                onSubmit={(e) => {
+          <AnimatePresence>
+            {addingFixed && (
+              <motion.form
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={transition}
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  const val = Number(varAmount.replace(',', '.'));
-                  if (!varTitle.trim() || !Number.isFinite(val) || val <= 0) return;
-                  updateProfile((p) => ({
-                    ...p,
-                    gastosVariaveis: [
-                      ...(p.gastosVariaveis || []),
-                      {
-                        id: `var-${Date.now()}`,
-                        title: varTitle.trim(),
-                        amount: val,
-                        date: varDate || new Date().toISOString().slice(0, 10),
-                      },
-                    ],
-                  }));
-                  setVarTitle('');
-                  setVarAmount('');
-                  playFeedback('success');
+                  if (!newFixedName.trim()) return;
+                  const ok = await createEntity('fixed', {
+                    name: newFixedName.trim(),
+                    amount: parseInputNum(newFixedAmount),
+                    due_day: Number(newFixedDay) || 10,
+                    category: newFixedCat,
+                    is_active: true,
+                  });
+                  if (ok) {
+                    setNewFixedName('');
+                    setNewFixedAmount('');
+                    setAddingFixed(false);
+                  }
                 }}
-                className="flex items-center gap-2 flex-wrap"
+                className="overflow-hidden p-3 rounded-xl bg-surface-secondary/50 border border-border/60 space-y-2"
               >
-                <input
-                  type="text"
-                  value={varTitle}
-                  onChange={(e) => setVarTitle(e.target.value)}
-                  placeholder="Ex.: Uber, farmácia, lanche"
-                  className="flex-1 min-w-[130px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none"
-                />
-                <input
-                  type="text"
-                  value={varAmount}
-                  onChange={(e) => setVarAmount(e.target.value)}
-                  placeholder="R$"
-                  className="w-20 px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary outline-none"
-                />
-                <input
-                  type="date"
-                  value={varDate}
-                  onChange={(e) => setVarDate(e.target.value)}
-                  aria-label="Dia do gasto variável"
-                  className="px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary outline-none"
-                />
-                <button type="submit" className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold">
-                  Adicionar
-                </button>
-              </form>
-              {gastosVariaveis.length === 0 ? (
-                <p className="text-[12px] text-text-muted">Nenhum gasto variável lançado ainda.</p>
-              ) : (
-                <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                  {gastosVariaveis.map((g) => (
-                    <div key={g.id} className="flex items-center justify-between gap-2 p-2 rounded-xl bg-surface-secondary/50 border border-border/50 text-[12px]">
-                      <div className="min-w-0 flex items-center gap-2">
-                        <span className="text-[10.5px] font-mono text-text-muted shrink-0">
-                          {g.date ? `${g.date.slice(8, 10)}/${g.date.slice(5, 7)}` : ''}
-                        </span>
-                        <span className="truncate text-text-primary">{g.title}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono font-semibold text-text-primary">{brl(g.amount)}</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="text"
+                    value={newFixedName}
+                    onChange={(e) => setNewFixedName(e.target.value)}
+                    placeholder="Nome (ex.: Celular, Aluguel)"
+                    className="flex-1 min-w-[130px] px-2.5 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] text-text-primary"
+                  />
+                  <input
+                    type="text"
+                    value={newFixedAmount}
+                    onChange={(e) => setNewFixedAmount(e.target.value)}
+                    placeholder="R$"
+                    className="w-20 px-2.5 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={newFixedDay}
+                    onChange={(e) => setNewFixedDay(e.target.value)}
+                    title="Dia de vencimento"
+                    className="w-14 px-2 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] font-mono text-text-primary text-center"
+                  />
+                  <select
+                    value={newFixedCat}
+                    onChange={(e) => setNewFixedCat(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg bg-surface border border-border/70 text-[11.5px] text-text-primary"
+                  >
+                    <option value="essencial">Essencial</option>
+                    <option value="revisar">Revisar</option>
+                    <option value="cortar">Cortar</option>
+                  </select>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    className="px-3.5 py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                  >
+                    Salvar conta fixa
+                  </button>
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
+
+          <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
+            {bundle.fixedBills.map((b) => (
+              <div
+                key={b.id}
+                className={`p-3 rounded-xl border transition-opacity ${
+                  b.is_active ? 'bg-surface-secondary/45 border-border/60' : 'bg-surface-secondary/20 border-border/40 opacity-60'
+                }`}
+              >
+                {editingFixedId === b.id ? (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const ok = await updateEntity('fixed', b.id, {
+                        name: editFixedDraft.name,
+                        amount: parseInputNum(editFixedDraft.amount),
+                        due_day: Number(editFixedDraft.due_day) || b.due_day,
+                        category: editFixedDraft.category,
+                      });
+                      if (ok) setEditingFixedId(null);
+                    }}
+                    className="space-y-2"
+                  >
+                    <div className="flex gap-1.5 flex-wrap">
+                      <input
+                        type="text"
+                        value={editFixedDraft.name}
+                        onChange={(e) => setEditFixedDraft((d) => ({ ...d, name: e.target.value }))}
+                        className="flex-1 min-w-[120px] px-2 py-1 rounded-lg bg-surface border border-border/70 text-[12px] text-text-primary"
+                      />
+                      <input
+                        type="text"
+                        value={editFixedDraft.amount}
+                        onChange={(e) => setEditFixedDraft((d) => ({ ...d, amount: e.target.value }))}
+                        className="w-20 px-2 py-1 rounded-lg bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={31}
+                        value={editFixedDraft.due_day}
+                        onChange={(e) => setEditFixedDraft((d) => ({ ...d, due_day: e.target.value }))}
+                        className="w-14 px-2 py-1 rounded-lg bg-surface border border-border/70 text-[12px] font-mono text-text-primary text-center"
+                      />
+                    </div>
+                    <div className="flex justify-between items-center text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Excluir definitivamente "${b.name}"? (Ou use Inativar para manter histórico)`)) {
+                            void deleteEntity('fixed', b.id);
+                            setEditingFixedId(null);
+                          }
+                        }}
+                        className="text-rose-500 hover:underline"
+                      >
+                        Excluir
+                      </button>
+                      <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            updateProfile((p) => ({
-                              ...p,
-                              gastosVariaveis: (p.gastosVariaveis || []).filter((x) => x.id !== g.id),
-                            }))
-                          }
+                          onClick={() => setEditingFixedId(null)}
+                          className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-text-secondary"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] font-semibold"
+                        >
+                          Salvar
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className={`text-[13px] font-semibold truncate ${b.is_active ? 'text-text-primary' : 'line-through text-text-muted'}`}>
+                        {b.name}
+                      </div>
+                      <div className="text-[11px] text-text-muted font-mono">
+                        Dia {b.due_day} · {b.category}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-[13px] font-bold text-text-primary">{formatBrl(b.amount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => openEditFixed(b)}
+                        className="text-[11px] text-text-muted hover:text-text-primary"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void updateEntity('fixed', b.id, { is_active: !b.is_active })}
+                        className="px-2 py-0.5 rounded-lg bg-surface border border-border/70 text-[10.5px] font-medium text-text-secondary hover:text-text-primary"
+                      >
+                        {b.is_active ? 'Inativar' : 'Reativar'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* GASTOS VARIÁVEIS (COM DIA ESCOLHIDO PELO USUÁRIO) */}
+        <section
+          id="financas-variaveis"
+          aria-label="Gastos variáveis"
+          className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[14.5px] font-semibold text-text-primary">
+                Gastos variáveis · {formatYmLabel(selectedMonth)}
+              </h2>
+              <p className="text-[11px] text-text-muted">Escolha o dia exato em que decide comprometer cada gasto.</p>
+            </div>
+            <span className="text-[12px] font-mono font-semibold text-text-primary">{formatBrl(equation.variaveis)}</span>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const val = parseInputNum(varAmount);
+              if (!varName.trim() || val <= 0) return;
+              const chosenDate = varDate || `${selectedMonth}-15`;
+              const ok = await createEntity('variable', {
+                name: varName.trim(),
+                amount: val,
+                committed_date: chosenDate,
+                reference_month: chosenDate.slice(0, 7),
+              });
+              if (ok) {
+                setVarName('');
+                setVarAmount('');
+              }
+            }}
+            className="flex items-center gap-2 flex-wrap"
+          >
+            <input
+              type="text"
+              value={varName}
+              onChange={(e) => setVarName(e.target.value)}
+              placeholder="Ex.: Cabeleireiro, Uber, Farmácia"
+              className="flex-1 min-w-[130px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary"
+            />
+            <input
+              type="text"
+              value={varAmount}
+              onChange={(e) => setVarAmount(e.target.value)}
+              placeholder="R$"
+              className="w-20 px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary"
+            />
+            <input
+              type="date"
+              value={varDate}
+              onChange={(e) => setVarDate(e.target.value)}
+              aria-label="Dia escolhido para o gasto variável"
+              className="px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary"
+            />
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
+            >
+              Lançar
+            </button>
+          </form>
+
+          {monthVariables.length === 0 ? (
+            <p className="text-[12px] text-text-muted py-3">
+              Nenhum gasto variável comprometido em {formatYmLabel(selectedMonth)}.
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+              {monthVariables.map((v) => (
+                <div key={v.id} className="p-2.5 rounded-xl bg-surface-secondary/45 border border-border/50 text-[12px]">
+                  {editingVarId === v.id ? (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const ok = await updateEntity('variable', v.id, {
+                          name: editVarDraft.name,
+                          amount: parseInputNum(editVarDraft.amount),
+                          committed_date: editVarDraft.committed_date,
+                        });
+                        if (ok) setEditingVarId(null);
+                      }}
+                      className="flex items-center gap-1.5 flex-wrap"
+                    >
+                      <input
+                        type="text"
+                        value={editVarDraft.name}
+                        onChange={(e) => setEditVarDraft((d) => ({ ...d, name: e.target.value }))}
+                        className="flex-1 min-w-[100px] px-2 py-1 rounded-lg bg-surface border border-border/70 text-[12px] text-text-primary"
+                      />
+                      <input
+                        type="text"
+                        value={editVarDraft.amount}
+                        onChange={(e) => setEditVarDraft((d) => ({ ...d, amount: e.target.value }))}
+                        className="w-20 px-2 py-1 rounded-lg bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
+                      />
+                      <input
+                        type="date"
+                        value={editVarDraft.committed_date}
+                        onChange={(e) => setEditVarDraft((d) => ({ ...d, committed_date: e.target.value }))}
+                        className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] font-mono text-text-primary"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                      >
+                        OK
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingVarId(null)}
+                        className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary"
+                      >
+                        ×
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="text-[10.5px] font-mono text-text-muted shrink-0">
+                          {v.committed_date.slice(8, 10)}/{v.committed_date.slice(5, 7)}
+                        </span>
+                        <span className="truncate text-text-primary font-medium">{v.name}</span>
+                        {v.source === 'ai_upload' && (
+                          <span className="px-1.5 py-0.5 rounded bg-medusa-primary/15 text-[9.5px] font-mono text-text-secondary">
+                            IA
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-semibold text-text-primary">{formatBrl(v.amount)}</span>
+                        <button
+                          type="button"
+                          onClick={() => openEditVar(v)}
+                          className="text-[11px] text-text-muted hover:text-text-primary"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Excluir gasto variável "${v.name}"?`)) {
+                              void deleteEntity('variable', v.id);
+                            }
+                          }}
                           className="text-text-muted hover:text-rose-500 font-semibold"
+                          aria-label={`Excluir ${v.name}`}
                         >
                           ×
                         </button>
                       </div>
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
-            </section>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
-            <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[14.5px] font-semibold text-text-primary">Ler fatura ou boleto com IA</h2>
-                <span className="text-[10.5px] font-mono text-text-muted">PDF / Foto</span>
+      {/* =================================================================== */}
+      {/* BLOCO 5 — DÍVIDA COM O PAI + META ÓCULOS + PLANO ZERAR DÍVIDAS 2027 */}
+      {/* =================================================================== */}
+      <section id="financas-longo-prazo" aria-label="Dívidas, metas e plano 2027" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* 1. Dívida com o pai */}
+        {bundle.debts.map((debt) => {
+          const pct = Math.min(100, Math.round((debt.paid_installments / Math.max(1, debt.total_installments)) * 100));
+          const remaining = Math.max(0, debt.total_amount - debt.paid_installments * debt.monthly_installment);
+          const isEditing = editingDebtId === debt.id;
+          return (
+            <div key={debt.id} className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase text-text-muted">Dívida programada</span>
+                  <button
+                    type="button"
+                    onClick={() => (isEditing ? setEditingDebtId(null) : openEditDebt(debt))}
+                    className="text-[11px] text-medusa-primary hover:underline"
+                  >
+                    {isEditing ? 'Fechar' : 'Editar'}
+                  </button>
+                </div>
+                <h3 className={`text-[15px] font-bold ${debt.is_paid_off ? 'line-through text-text-muted' : 'text-text-primary'}`}>
+                  {debt.name}
+                </h3>
+                <div className="text-2xl font-bold font-mono text-text-primary">
+                  <AnimatedMoney value={debt.is_paid_off ? 0 : remaining} />
+                  <span className="text-[11px] font-normal text-text-muted ml-1.5">de {formatBrl(debt.total_amount)}</span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
+                  <div className="h-full bg-medusa-primary rounded-full transition-all" style={{ width: `${debt.is_paid_off ? 100 : pct}%` }} />
+                </div>
+                <p className="text-[11.5px] text-text-secondary">
+                  Parcelas: <strong>{debt.paid_installments}/{debt.total_installments}</strong> · {formatBrl(debt.monthly_installment)}/mês (dia {debt.due_day})
+                </p>
               </div>
-              <p className="text-[12px] text-text-secondary">
-                Jogue um PDF ou print de fatura/boleto para o Gemini extrair valor, vencimento e resumo.
-              </p>
-              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold cursor-pointer">
-                <span className="material-symbols-outlined text-[16px]">upload_file</span>
-                <span>{docLoading ? 'Lendo documento...' : 'Enviar fatura / comprovante'}</span>
-                <input type="file" accept="image/*,.pdf,.csv,.txt" onChange={handleUploadFinanceDoc} className="hidden" />
-              </label>
-              {docSummary && (
-                <div className="space-y-2">
-                  <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 text-[12px] text-text-primary whitespace-pre-wrap max-h-40 overflow-y-auto">
-                    {docSummary}
+
+              {isEditing ? (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const totalInst = Math.max(1, Number(editDebtDraft.total_installments) || 1);
+                    const paidInst = Math.max(0, Math.min(totalInst, Number(editDebtDraft.paid_installments) || 0));
+                    const ok = await updateEntity('debt', debt.id, {
+                      name: editDebtDraft.name,
+                      total_amount: parseInputNum(editDebtDraft.total_amount),
+                      monthly_installment: parseInputNum(editDebtDraft.monthly_installment),
+                      total_installments: totalInst,
+                      paid_installments: paidInst,
+                      due_day: Number(editDebtDraft.due_day) || 15,
+                      is_paid_off: paidInst >= totalInst,
+                    });
+                    if (ok) setEditingDebtId(null);
+                  }}
+                  className="space-y-2 pt-2 border-t border-border/50"
+                >
+                  <input
+                    type="text"
+                    value={editDebtDraft.name}
+                    onChange={(e) => setEditDebtDraft((d) => ({ ...d, name: e.target.value }))}
+                    className="w-full px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[12px] text-text-primary"
+                  />
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <input
+                      type="text"
+                      value={editDebtDraft.total_amount}
+                      onChange={(e) => setEditDebtDraft((d) => ({ ...d, total_amount: e.target.value }))}
+                      placeholder="Total R$"
+                      className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 font-mono text-text-primary"
+                    />
+                    <input
+                      type="text"
+                      value={editDebtDraft.monthly_installment}
+                      onChange={(e) => setEditDebtDraft((d) => ({ ...d, monthly_installment: e.target.value }))}
+                      placeholder="Parcela R$"
+                      className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 font-mono text-text-primary"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={editDebtDraft.paid_installments}
+                      onChange={(e) => setEditDebtDraft((d) => ({ ...d, paid_installments: e.target.value }))}
+                      placeholder="Pagas"
+                      className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 font-mono text-text-primary"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={editDebtDraft.total_installments}
+                      onChange={(e) => setEditDebtDraft((d) => ({ ...d, total_installments: e.target.value }))}
+                      placeholder="Total parc."
+                      className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 font-mono text-text-primary"
+                    />
                   </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <input
-                      type="text"
-                      value={ocrTitle}
-                      onChange={(e) => setOcrTitle(e.target.value)}
-                      placeholder="Descrição do lançamento"
-                      className="flex-1 min-w-[120px] px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] text-text-primary outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={ocrAmount}
-                      onChange={(e) => setOcrAmount(e.target.value)}
-                      placeholder="Valor R$"
-                      className="w-20 px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary outline-none"
-                    />
+                  <button
+                    type="submit"
+                    className="w-full py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                  >
+                    Salvar dívida
+                  </button>
+                </form>
+              ) : (
+                <div className="flex items-center gap-2 pt-1">
+                  {!debt.is_paid_off && (
                     <button
                       type="button"
                       onClick={() => {
-                        const val = Number(ocrAmount.replace(',', '.'));
-                        if (!ocrTitle.trim() || !Number.isFinite(val) || val <= 0) return;
-                        updateProfile((p) => ({
-                          ...p,
-                          gastosVariaveis: [
-                            ...(p.gastosVariaveis || []),
-                            {
-                              id: `ocr-${Date.now()}`,
-                              title: ocrTitle.trim(),
-                              amount: val,
-                              date: new Date().toISOString().slice(0, 10),
-                            },
-                          ],
-                        }));
-                        setOcrTitle('');
-                        setOcrAmount('');
-                        playFeedback('success');
+                        const nextPaid = Math.min(debt.total_installments, debt.paid_installments + 1);
+                        void updateEntity('debt', debt.id, {
+                          paid_installments: nextPaid,
+                          is_paid_off: nextPaid >= debt.total_installments,
+                        });
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                      className="flex-1 py-1.5 rounded-xl bg-medusa-primary/15 border border-medusa-primary/40 text-[11.5px] font-semibold text-text-primary"
                     >
-                      Lançar em Variáveis
+                      + Registrar 1 parcela paga
                     </button>
-                  </div>
+                  )}
+                  {debt.is_paid_off && (
+                    <button
+                      type="button"
+                      onClick={() => void updateEntity('debt', debt.id, { is_paid_off: false, paid_installments: Math.max(0, debt.total_installments - 1) })}
+                      className="flex-1 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] text-text-secondary"
+                    >
+                      Reabrir dívida
+                    </button>
+                  )}
                 </div>
               )}
-            </section>
-          </div>
+            </div>
+          );
+        })}
 
-          {/* Calendário de Fluxo de Caixa (Dia 15 / 30 vs Vencimentos) + Simulador 2027 */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
-              <h2 className="text-[14.5px] font-semibold text-text-primary">Fluxo do mês (Entradas × Vencimentos)</h2>
-              <div className="space-y-1.5 text-[12px]">
-                {[
-                  { day: 'Dia 10', label: 'Faculdade (libera 3º sem ADM)', val: -270 },
-                  { day: 'Dia 15', label: 'Entrada salário (1ª parcela) · Internet (-R$ 70)', val: Math.round(salarioMensal / 2) - 70 },
-                  { day: 'Dia 25', label: 'Vencimento PicPay (paga no dia 30)', val: -309 },
-                  { day: 'Dia 30', label: 'Entrada salário (2ª parcela) · Aluguel (-R$ 150)', val: Math.round(salarioMensal / 2) - 150 },
-                ].map((row) => (
-                  <div key={row.day} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-secondary/50 border border-border/50">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="px-2 py-0.5 rounded-md bg-surface border border-border/60 font-mono text-[10.5px] text-text-muted shrink-0">
-                        {row.day}
-                      </span>
-                      <span className="truncate text-text-primary">{row.label}</span>
+        {/* 2. Metas (Óculos, Reserva 2027 — direção, fora da subtração) */}
+        {bundle.goals.slice(0, 1).map((goal) => {
+          const pct = goal.target_amount > 0 ? Math.min(100, Math.round((goal.current_amount / goal.target_amount) * 100)) : 0;
+          const isEditing = editingGoalId === goal.id;
+          return (
+            <div key={goal.id} className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase text-text-muted">Meta · direção</span>
+                  <button
+                    type="button"
+                    onClick={() => (isEditing ? setEditingGoalId(null) : openEditGoal(goal))}
+                    className="text-[11px] text-medusa-primary hover:underline"
+                  >
+                    {isEditing ? 'Fechar' : 'Editar'}
+                  </button>
+                </div>
+                <h3 className="text-[15px] font-bold text-text-primary">{goal.name}</h3>
+                <div className="text-2xl font-bold font-mono text-text-primary">
+                  <AnimatedMoney value={goal.current_amount} />
+                  <span className="text-[11px] font-normal text-text-muted ml-1.5">/ {formatBrl(goal.target_amount)}</span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
+                  <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                </div>
+                <p className="text-[11.5px] text-text-secondary">
+                  {pct}% concluído{goal.target_date ? ` · prazo ${goal.target_date.slice(8, 10)}/${goal.target_date.slice(5, 7)}/${goal.target_date.slice(0, 4)}` : ''}
+                </p>
+              </div>
+
+              {isEditing ? (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const cur = parseInputNum(editGoalDraft.current_amount);
+                    const tgt = parseInputNum(editGoalDraft.target_amount);
+                    const ok = await updateEntity('goal', goal.id, {
+                      name: editGoalDraft.name,
+                      target_amount: tgt,
+                      current_amount: cur,
+                      target_date: editGoalDraft.target_date || null,
+                      is_completed: tgt > 0 && cur >= tgt,
+                    });
+                    if (ok) setEditingGoalId(null);
+                  }}
+                  className="space-y-2 pt-2 border-t border-border/50"
+                >
+                  <input
+                    type="text"
+                    value={editGoalDraft.name}
+                    onChange={(e) => setEditGoalDraft((d) => ({ ...d, name: e.target.value }))}
+                    className="w-full px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[12px] text-text-primary"
+                  />
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={editGoalDraft.current_amount}
+                      onChange={(e) => setEditGoalDraft((d) => ({ ...d, current_amount: e.target.value }))}
+                      placeholder="Atual R$"
+                      className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary"
+                    />
+                    <input
+                      type="text"
+                      value={editGoalDraft.target_amount}
+                      onChange={(e) => setEditGoalDraft((d) => ({ ...d, target_amount: e.target.value }))}
+                      placeholder="Alvo R$"
+                      className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary"
+                    />
+                  </div>
+                  <input
+                    type="date"
+                    value={editGoalDraft.target_date}
+                    onChange={(e) => setEditGoalDraft((d) => ({ ...d, target_date: e.target.value }))}
+                    className="w-full px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                  >
+                    Salvar meta
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void updateEntity('goal', goal.id, {
+                      current_amount: Math.min(goal.target_amount, goal.current_amount + 100),
+                      is_completed: goal.current_amount + 100 >= goal.target_amount,
+                    })
+                  }
+                  className="w-full py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary text-[11.5px] font-semibold text-text-primary"
+                >
+                  + Aportar R$ 100
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        {/* 3. Plano Zerar Dívidas 2027 (projeção mês a mês) */}
+        {projection2027 && (
+          <div className="bg-surface rounded-2xl p-5 border border-medusa-primary/40 shadow-calm flex flex-col justify-between gap-3">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono uppercase text-medusa-primary">Plano Zerar Dívidas 2027</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlanMonthlyDraft(String(bundle.settings.plan_2027_monthly_commitment).replace('.', ','));
+                    setPlanStartDraft(bundle.settings.plan_2027_start_month);
+                    setEditingPlan2027((v) => !v);
+                  }}
+                  className="text-[11px] text-medusa-primary hover:underline"
+                >
+                  {editingPlan2027 ? 'Fechar' : 'Ajustar'}
+                </button>
+              </div>
+              <h3 className="text-[15px] font-bold text-text-primary">
+                {projection2027.totalDebtLoad <= 0
+                  ? 'Todas as dívidas zeradas ✓'
+                  : projection2027.estimatedZeroMonth
+                    ? `Zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
+                    : 'Defina um aporte mensal'}
+              </h3>
+              <p className="text-[11.5px] text-text-secondary">
+                Carga total (faturas + dívidas): <strong className="font-mono text-text-primary">{formatBrl(projection2027.totalDebtLoad)}</strong>
+                <br />
+                Comprometimento: <strong className="font-mono text-text-primary">{formatBrl(projection2027.monthlyCommitment)}/mês</strong> (início {formatYmLabel(projection2027.startMonth)})
+              </p>
+
+              {/* Mini projeção mês a mês */}
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
+                {projection2027.timeline.slice(0, 4).map((pt) => (
+                  <div key={pt.month} className="p-2 rounded-lg bg-surface-secondary/50 border border-border/50 text-center">
+                    <div className="text-[9.5px] font-mono text-text-muted">{formatYmLabel(pt.month)}</div>
+                    <div className="text-[10.5px] font-mono font-semibold text-text-primary mt-0.5">
+                      {pt.remaining === 0 ? 'R$ 0' : formatBrl(pt.remaining)}
                     </div>
-                    <span className={`font-mono font-semibold shrink-0 ${row.val >= 0 ? 'text-[#2E6F40] dark:text-medusa-support' : 'text-medusa-alert'}`}>
-                      {row.val >= 0 ? `+${brl(row.val)}` : brl(row.val)}
-                    </span>
                   </div>
                 ))}
               </div>
-            </section>
+            </div>
 
-            <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="text-[14.5px] font-semibold text-text-primary">Simulador Zerar Dívidas 2027</h2>
-                <button
-                  type="button"
-                  onClick={() => setSimCltActive((v) => !v)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border ${
-                    simCltActive
-                      ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary'
-                      : 'bg-surface-secondary border-border/70 text-text-secondary'
-                  }`}
-                >
-                  {simCltActive ? 'CLT Fev/2027: ON' : 'Simular CLT Fev/2027'}
-                </button>
-              </div>
-              {simCltActive && (
-                <div className="flex items-center gap-2 text-[12px]">
-                  <span className="text-text-secondary">Salário CLT estimado:</span>
+            {editingPlan2027 && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const ok = await updateSettings({
+                    plan_2027_monthly_commitment: parseInputNum(planMonthlyDraft),
+                    plan_2027_start_month: planStartDraft,
+                  });
+                  if (ok) setEditingPlan2027(false);
+                }}
+                className="space-y-2 pt-2 border-t border-border/50"
+              >
+                <div className="grid grid-cols-2 gap-1.5">
                   <input
                     type="text"
-                    value={simCltSalary}
-                    onChange={(e) => setSimCltSalary(e.target.value)}
-                    className="w-24 px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 font-mono text-text-primary outline-none"
+                    value={planMonthlyDraft}
+                    onChange={(e) => setPlanMonthlyDraft(e.target.value)}
+                    placeholder="Aporte R$/mês"
+                    className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary"
+                  />
+                  <input
+                    type="month"
+                    value={planStartDraft}
+                    onChange={(e) => setPlanStartDraft(e.target.value)}
+                    className="px-2 py-1 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary"
                   />
                 </div>
-              )}
-              {(() => {
-                const effSalary = simCltActive ? Math.max(salarioMensal, Number(simCltSalary.replace(',', '.')) || 2400) : salarioMensal;
-                const monthlyFreeAfterMay = Math.max(0, effSalary - activeFixedTotal - monthlyTotals[4].total);
-                const goalExtras = (profile.dividaPaiPaid ? 0 : profile.dividaPai) + (profile.oculosBought ? 0 : profile.oculosMax);
-                const monthsToGoal = monthlyFreeAfterMay > 0 ? Math.max(1, Math.ceil(goalExtras / monthlyFreeAfterMay)) : null;
-                return (
-                  <div className="p-3.5 rounded-xl bg-surface-secondary/50 border border-border/60 space-y-1.5 text-[12px]">
-                    <div className="flex justify-between">
-                      <span className="text-text-secondary">Folga mensal estimada pós-Maio:</span>
-                      <strong className="font-mono text-[#2A7A73] dark:text-medusa-primary">{brl(monthlyFreeAfterMay)}/mês</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-text-secondary">Restante (Pai + Óculos):</span>
-                      <strong className="font-mono text-text-primary">{brl(goalExtras)}</strong>
-                    </div>
-                    <div className="text-[11.5px] text-text-secondary pt-1">
-                      {goalExtras === 0
-                        ? 'Todas as metas extras já foram concluídas!'
-                        : monthsToGoal
-                        ? `Com ${brl(effSalary)}/mês, você quita pai + compra os óculos em ~${monthsToGoal} mês(es) após a queda dos cartões.`
-                        : 'Ajuste fixos ou salário para liberar folga mensal.'}
-                    </div>
-                  </div>
-                );
-              })()}
-            </section>
+                <button
+                  type="submit"
+                  className="w-full py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                >
+                  Recalcular plano 2027
+                </button>
+              </form>
+            )}
           </div>
+        )}
+      </section>
 
-          <FinanceRealDecisionsPanel />
-        </div>
-      )}
+      {/* =================================================================== */}
+      {/* BLOCO 6 — UPLOAD INTELIGENTE (P1: STORAGE -> IA -> DIFF -> CONFIRM) */}
+      {/* =================================================================== */}
+      <FinanceUploadPanel />
 
-      {subView === 'faturas' && (
-        <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-[15px] font-semibold text-text-primary">
-              Faturas reais por cartão (clique no mês para marcar como paga)
-            </h2>
-          </div>
-          <div className="space-y-3">
-            {profile.faturas.map((c) => (
-              <div
-                key={c.id}
-                className="p-4 rounded-2xl bg-surface-secondary/50 border border-border/60 flex flex-col gap-3"
-              >
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-[14px] font-bold text-text-primary">{c.card}</span>
-                  <span className="text-[11.5px] font-mono text-text-muted">{c.dueDay}</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  {c.months.map((m) => (
-                    <button
-                      key={m.m}
-                      type="button"
-                      onClick={() => {
-                        playFeedback(m.paid ? 'press' : 'success');
-                        toggleInvoicePaid(c.id, m.m);
-                      }}
-                      className={`p-2.5 rounded-xl border text-center transition-colors ${
-                        m.paid
-                          ? 'bg-medusa-support/15 border-medusa-support/50 opacity-75'
-                          : 'bg-surface border-border/60 hover:border-medusa-primary'
-                      }`}
-                    >
-                      <div className="text-[10.5px] font-mono text-text-muted flex items-center justify-center gap-1">
-                        <span>{m.m}</span>
-                        {m.paid && <span>✓</span>}
-                      </div>
-                      <div className={`text-[13px] font-bold font-mono tabular-nums mt-0.5 ${m.paid ? 'line-through text-text-muted' : 'text-text-primary'}`}>
-                        {m.v > 0 ? brl(m.v) : 'Zerada'}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {subView === 'fixos' && (
-        <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h2 className="text-[15px] font-semibold text-text-primary">
-              Contas fixas (adicione, cancele ou reative para recalcular o orçamento)
-            </h2>
-            <span className="text-[12px] font-mono font-semibold text-text-primary">
-              Ativos: {brl(activeFixedTotal)}
-            </span>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const val = Number(newFixAmount.replace(',', '.'));
-              if (!newFixTitle.trim()) return;
-              const dayNum = Math.min(31, Math.max(1, Number(newFixDay) || 10));
-              updateProfile((p) => ({
-                ...p,
-                fixos: [
-                  ...p.fixos,
-                  {
-                    id: `fix-${Date.now()}`,
-                    title: newFixTitle.trim(),
-                    amount: Number.isFinite(val) && val > 0 ? val : null,
-                    due: `Todo dia ${dayNum}`,
-                    active: true,
-                    tag: 'essencial',
-                  },
-                ],
-              }));
-              setNewFixTitle('');
-              setNewFixAmount('');
-              playFeedback('success');
-            }}
-            className="flex items-center gap-2 flex-wrap p-3 rounded-xl bg-surface-secondary/40 border border-border/60"
-          >
-            <input
-              type="text"
-              value={newFixTitle}
-              onChange={(e) => setNewFixTitle(e.target.value)}
-              placeholder="Nova conta fixa (ex.: Seguro, Celular)"
-              className="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary outline-none"
-            />
-            <input
-              type="text"
-              value={newFixAmount}
-              onChange={(e) => setNewFixAmount(e.target.value)}
-              placeholder="Valor R$"
-              className="w-24 px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] font-mono text-text-primary outline-none"
-            />
-            <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-secondary">
-              <span>Dia</span>
-              <input
-                type="number"
-                min={1}
-                max={31}
-                value={newFixDay}
-                onChange={(e) => setNewFixDay(e.target.value)}
-                className="w-10 bg-transparent font-mono text-text-primary outline-none text-center"
-              />
-            </label>
-            <button type="submit" className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold">
-              Adicionar fixa
-            </button>
-          </form>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {profile.fixos.map((b) => (
-              <div
-                key={b.id}
-                className={`p-4 rounded-xl border flex items-center justify-between gap-3 transition-opacity ${
-                  b.active
-                    ? 'bg-surface-secondary/50 border-border/60'
-                    : 'bg-surface-secondary/25 border-border/40 opacity-60'
-                }`}
-              >
-                <div>
-                  <div className={`text-[13.5px] font-semibold ${b.active ? 'text-text-primary' : 'line-through text-text-muted'}`}>
-                    {b.title}
-                  </div>
-                  <div className="text-[11.5px] text-text-muted">{b.due}</div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <div className="text-[14px] font-bold font-mono text-text-primary tabular-nums">
-                      {b.amount !== null ? brl(b.amount) : 'Variável'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playFeedback('action');
-                      toggleFixedActive(b.id);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
-                      b.active
-                        ? 'bg-surface border-border/70 text-text-secondary hover:text-medusa-alert'
-                        : 'bg-medusa-primary/20 border-medusa-primary/50 text-text-primary'
-                    }`}
-                  >
-                    {b.active ? 'Cancelar' : 'Reativar'}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* =================================================================== */}
+      {/* BLOCO 7 — PLUGGY VIVO MULTI-BANCO + DECISÕES (P2)                   */}
+      {/* =================================================================== */}
+      <FinanceRealDecisionsPanel />
     </main>
   );
 }

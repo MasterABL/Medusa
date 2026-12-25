@@ -5,6 +5,7 @@ import { AgendaProvider } from '@/context/AgendaContext';
 import { EducationPanelProvider } from '@/context/EducationPanelContext';
 import { PersonalOSProvider } from '@/context/PersonalOSContext';
 import { MedusaLiveProfileProvider } from '@/context/MedusaLiveProfileContext';
+import { FinanceProvider } from '@/context/FinanceContext';
 import { MedusaChatProvider } from '@/context/MedusaChatContext';
 import { ShellLayout } from '@/components/shell/ShellLayout';
 
@@ -44,11 +45,13 @@ export default function RootLayout({
           <AgendaProvider>
             <PersonalOSProvider>
               <MedusaLiveProfileProvider>
-                <MedusaChatProvider>
-                  <EducationPanelProvider>
-                    <ShellLayout>{children}</ShellLayout>
-                  </EducationPanelProvider>
-                </MedusaChatProvider>
+                <FinanceProvider>
+                  <MedusaChatProvider>
+                    <EducationPanelProvider>
+                      <ShellLayout>{children}</ShellLayout>
+                    </EducationPanelProvider>
+                  </MedusaChatProvider>
+                </FinanceProvider>
               </MedusaLiveProfileProvider>
             </PersonalOSProvider>
           </AgendaProvider>

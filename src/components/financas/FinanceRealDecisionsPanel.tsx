@@ -1,36 +1,15 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { playFeedback } from '@/lib/audioFeedback';
-import { MascotAvatar, speakAsMascot, stopMascotSpeech } from '@/components/conselho/MascotesIA';
-import { useMascotSpeechState } from '@/lib/mascotVoiceEngine';
-import { summonMascotCompanion } from '@/lib/mascotCompanionBus';
+import { useFinance } from '@/context/FinanceContext';
 import { triggerReactiveHighlight, useReactiveHighlight } from '@/lib/aiPanelBus';
+import { AnimatedMoney, formatBrl } from './AnimatedMoney';
+import type { FinanceBundle, FinancePluggyTransaction, PluggyItemStatus } from '@/lib/finance/types';
 
 type SmartFitStatus = 'pendente_21_12' | 'solicitado' | 'aguardando_confirmacao' | 'concluido';
 type TimStatus = 'em_analise' | 'decisao_aprovada' | 'portabilidade_solicitada' | 'concluida';
-
-interface RealDecisionsState {
-  reservaTarget: string;
-  reservaCurrent: string;
-  reservaTargetDate: string;
-  smartFitStatus: SmartFitStatus;
-  timStatus: TimStatus;
-  timNotes: string;
-  cltConfirmed: boolean;
-}
-
-const STORAGE_KEY = 'medusa_finance_real_decisions_v1';
-
-const DEFAULT_STATE: RealDecisionsState = {
-  reservaTarget: '',
-  reservaCurrent: '',
-  reservaTargetDate: '2027-12-31',
-  smartFitStatus: 'concluido',
-  timStatus: 'em_analise',
-  timNotes: '',
-  cltConfirmed: false,
-};
 
 const SMARTFIT_LABELS: Record<SmartFitStatus, string> = {
   pendente_21_12: 'Ir pessoalmente (21/12)',
@@ -46,184 +25,197 @@ const TIM_LABELS: Record<TimStatus, string> = {
   concluida: 'Portabilidade concluída',
 };
 
-const TELECOM_AI_SUMMARY = {
-  veredicto:
-    'A Claro Controle tende a ser melhor se você usa muito WhatsApp no trajeto e quer previsibilidade de preço. Antes de pedir portabilidade, confirme no app Meu TIM se existe multa de fidelidade ativa.',
-  linhas: [
-    {
-      operadora: 'TIM Controle (2026)',
-      preco: 'R$ 58,99 – R$ 69,90/mês (fidelidade 12m)',
-      dados: '45 a 55 GB (base + bônus promocional 12m)',
-      detalhe: 'Sem fidelidade o valor sobe bastante; confira se WhatsApp ilimitado está incluso na oferta.',
-    },
-    {
-      operadora: 'Claro Controle (2026)',
-      preco: 'R$ 59,90 – R$ 69,90/mês (fidelidade 12m)',
-      dados: '40 a 50 GB (base + bônus portabilidade/redes)',
-      detalhe: 'WhatsApp ilimitado sem descontar da franquia; versão sem fidelidade costuma sair por ~R$ 69,90.',
-    },
-  ],
-  checklist: [
-    'Abrir app Meu TIM e checar se há carência/multa de fidelidade antes de portar.',
-    'Testar sinal da Claro na região de casa e no trajeto até a TOPPAN.',
-    'Pedir portabilidade 100% digital (gratuita) para ganhar o bônus mensal de GB por 12 meses.',
-  ],
+const PLUGGY_STATUS_META: Record<
+  string,
+  { label: string; tone: string; hint: string; needsReconnect?: boolean }
+> = {
+  UPDATED: {
+    label: 'Atualizado',
+    tone: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300',
+    hint: 'Saldos e lançamentos sincronizados com a instituição.',
+  },
+  UPDATING: {
+    label: 'Sincronizando...',
+    tone: 'bg-sky-500/15 border-sky-500/35 text-sky-700 dark:text-sky-300',
+    hint: 'A instituição está processando a coleta. Clique em Atualizar em alguns segundos.',
+  },
+  WAITING_USER_INPUT: {
+    label: 'Aguardando código (MFA)',
+    tone: 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300',
+    hint: 'O banco pediu confirmação/token adicional. Clique em Reconectar para concluir.',
+    needsReconnect: true,
+  },
+  LOGIN_ERROR: {
+    label: 'Erro de acesso',
+    tone: 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300',
+    hint: 'Credencial expirada ou revogada no banco. Reconecte pelo widget oficial.',
+    needsReconnect: true,
+  },
+  OUTDATED: {
+    label: 'Desatualizado',
+    tone: 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300',
+    hint: 'Última coleta falhou ou está antiga. Clique em Atualizar ou Reconectar.',
+    needsReconnect: true,
+  },
 };
 
-export function FinanceRealDecisionsPanel() {
-  const [state, setState] = useState<RealDecisionsState>(DEFAULT_STATE);
-  const [hydrated, setHydrated] = useState(false);
-  const [analyzingTelecom, setAnalyzingTelecom] = useState(false);
-  const [showTelecomAnalysis, setShowTelecomAnalysis] = useState(false);
-  const [aiLiveNote, setAiLiveNote] = useState<string | null>(null);
-  const [pluggyLoading, setPluggyLoading] = useState(false);
-  const [pluggyConnectUrl, setPluggyConnectUrl] = useState<string | null>(null);
-  const [pluggyItemId, setPluggyItemId] = useState('');
-  const [pluggyAccounts, setPluggyAccounts] = useState<Array<{ id: string; name?: string; type?: string; balance?: number; currencyCode?: string }>>([]);
-  const [pluggyTransactions, setPluggyTransactions] = useState<Array<{ id: string; description?: string; amount?: number; date?: string }>>([]);
-  const [pluggyConnectorName, setPluggyConnectorName] = useState<string | null>(null);
-  const [pluggyStatus, setPluggyStatus] = useState<string | null>(null);
-  const pluggyHighlight = useReactiveHighlight('finance-pluggy');
-  const speech = useMascotSpeechState();
+function getPluggyStatusInfo(status: PluggyItemStatus) {
+  return (
+    PLUGGY_STATUS_META[String(status || '').toUpperCase()] || {
+      label: String(status || 'Desconhecido'),
+      tone: 'bg-surface border-border/70 text-text-secondary',
+      hint: 'Status reportado diretamente pela Pluggy.',
+    }
+  );
+}
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setState({ ...DEFAULT_STATE, ...JSON.parse(raw) });
-    } catch {}
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {}
-  }, [state, hydrated]);
-
-  const targetNum = Number(state.reservaTarget.replace(',', '.'));
-  const currentNum = Number(state.reservaCurrent.replace(',', '.')) || 0;
-  const hasGoalConfigured = !Number.isNaN(targetNum) && targetNum > 0;
-  const remaining = hasGoalConfigured ? Math.max(0, targetNum - currentNum) : 0;
-  const pct = hasGoalConfigured ? Math.min(100, Math.round((currentNum / targetNum) * 100)) : 0;
-
-  let monthsLeft = 12;
-  if (state.reservaTargetDate) {
-    const targetDt = new Date(`${state.reservaTargetDate}T00:00:00`);
-    const now = new Date();
-    const diff = (targetDt.getFullYear() - now.getFullYear()) * 12 + (targetDt.getMonth() - now.getMonth());
-    monthsLeft = Math.max(1, diff);
-  }
-  const suggestedMonthly = hasGoalConfigured ? Math.ceil(remaining / monthsLeft) : 0;
-
-  const handleAnalyzeTelecom = async () => {
-    setAnalyzingTelecom(true);
-    setShowTelecomAnalysis(true);
-    playFeedback('action');
-    summonMascotCompanion({
-      agentId: 'gpt',
-      title: 'TIM Controle vs Claro Controle · Raposa',
-      summary: TELECOM_AI_SUMMARY.veredicto,
-      details: [
-        'TIM Controle: R$ 58,99–69,90/mês (fidelidade 12m), 45–55 GB.',
-        'Claro Controle: R$ 59,90–69,90/mês (12m), 40–50 GB + WhatsApp ilimitado.',
-        'Checar multa de fidelidade no Meu TIM antes de portar.',
-      ],
-      autoSpeak: true,
-      mood: 'alegre',
+function formatSyncTime(iso?: string | null): string {
+  if (!iso) return 'Nunca sincronizado';
+  try {
+    return new Date(iso).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
     });
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
+  } catch {
+    return iso;
+  }
+}
+
+export function FinanceRealDecisionsPanel() {
+  const { bundle, applyBundle, updateSettings } = useFinance();
+  const reduced = useReducedMotion();
+  const pluggyHighlight = useReactiveHighlight('finance-pluggy');
+
+  const [pluggyLoading, setPluggyLoading] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [pluggyConnectUrl, setPluggyConnectUrl] = useState<string | null>(null);
+  const [pluggyFeedback, setPluggyFeedback] = useState<string | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>('');
+  const [liveTxs, setLiveTxs] = useState<FinancePluggyTransaction[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMoreTx, setLoadingMoreTx] = useState(false);
+
+  const settings = bundle?.settings;
+  const connections = bundle?.pluggyConnections || [];
+  const accounts = bundle?.pluggyAccounts || [];
+  const syncedTransactions = bundle?.pluggyTransactions || [];
+  const displayedTransactions = liveTxs ?? syncedTransactions;
+
+  const accountNameById = new Map(accounts.map((a) => [a.account_id, a.name]));
+
+  const handleOpenConnect = async (options: { itemId?: string; includeSandbox?: boolean } = {}) => {
+    setPluggyLoading(true);
+    setPluggyFeedback(null);
+    playFeedback('action');
     try {
-      const res = await fetch('/api/ia', {
+      const res = await fetch('/api/pluggy/connect-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(options),
+      });
+      const data = (await res.json()) as { ok?: boolean; connectUrl?: string; error?: string };
+      if (!res.ok || !data.connectUrl) {
+        setPluggyFeedback(data.error || 'Não foi possível gerar o connect_token da Pluggy.');
+        playFeedback('error');
+      } else {
+        setPluggyConnectUrl(data.connectUrl);
+        setPluggyFeedback(
+          options.includeSandbox
+            ? 'Modo Sandbox ativo: escolha "Pluggy Bank" no widget para provar a integração antes de conectar seus bancos reais.'
+            : 'Conecte Inter, Nubank ou PicPay no widget oficial. Ao concluir, os dados sincronizam direto no Supabase.',
+        );
+      }
+    } catch {
+      setPluggyFeedback('Erro de rede ao solicitar connect_token.');
+      playFeedback('error');
+    } finally {
+      setPluggyLoading(false);
+    }
+  };
+
+  const handleSyncItem = async (itemId?: string, registerNew = false) => {
+    setSyncingAll(true);
+    setPluggyFeedback(null);
+    try {
+      const res = await fetch('/api/pluggy/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          provider: 'auto',
-          prompt:
-            'Compare TIM Controle vs Claro Controle 2026 no Brasil para Jovem Aprendiz (preço, franquia, fidelidade, WhatsApp ilimitado e portabilidade) e dê uma recomendação direta em até 4 linhas.',
+          ...(itemId ? { itemId } : {}),
+          triggerRefresh: !registerNew,
+          registerNew,
         }),
-        signal: controller.signal,
       });
-      const data = await res.json();
-      if (data?.ok && data.text) {
-        setAiLiveNote(String(data.text));
-      }
-    } catch {
-      // Mantém a análise verificada 2026 já exibida sem travar a UI
-    } finally {
-      clearTimeout(timer);
-      setAnalyzingTelecom(false);
-      playFeedback('success');
-    }
-  };
-
-  const handleOpenPluggyConnect = async () => {
-    setPluggyLoading(true);
-    setPluggyStatus(null);
-    playFeedback('action');
-    try {
-      const res = await fetch('/api/pluggy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(pluggyItemId.trim() ? { itemId: pluggyItemId.trim() } : {}),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.connectUrl) {
-        setPluggyStatus(data?.error || 'Falha ao gerar token do Open Finance.');
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        accountsSynced?: number;
+        transactionsSynced?: number;
+        bundle?: FinanceBundle;
+      };
+      if (!res.ok || !data.ok || !data.bundle) {
+        setPluggyFeedback(data.error || 'Falha ao sincronizar Open Finance.');
+        playFeedback('error');
       } else {
-        setPluggyConnectUrl(data.connectUrl);
-        setPluggyStatus('Selecione seu banco na janela do Open Finance. Ao concluir, o saldo sincroniza automaticamente.');
-      }
-    } catch {
-      setPluggyStatus('Erro ao conectar em /api/pluggy.');
-    } finally {
-      setPluggyLoading(false);
-    }
-  };
-
-  const syncPluggyById = async (targetId: string) => {
-    const id = targetId.trim();
-    if (!id) return;
-    setPluggyLoading(true);
-    setPluggyStatus(null);
-    try {
-      const res = await fetch(`/api/pluggy?itemId=${encodeURIComponent(id)}`);
-      const data = await res.json();
-      if (!res.ok || !data?.ok) {
-        setPluggyStatus(data?.error || 'Não foi possível buscar contas deste itemId.');
-      } else {
-        const list = Array.isArray(data.accounts) ? data.accounts : [];
-        const txs = Array.isArray(data.transactions) ? data.transactions : [];
-        setPluggyAccounts(list);
-        setPluggyTransactions(txs);
-        setPluggyConnectorName(data.connectorName || null);
-        setPluggyStatus(
-          `${data.connectorName ? `${data.connectorName}: ` : ''}${list.length} conta(s) e ${txs.length} lançamento(s) sincronizados!`,
+        applyBundle(data.bundle);
+        setLiveTxs(null);
+        setNextCursor(null);
+        setPluggyFeedback(
+          `Sincronizado agora: ${data.accountsSynced ?? 0} conta(s) e ${data.transactionsSynced ?? 0} lançamento(s) atualizados no Supabase.`,
         );
-        triggerReactiveHighlight('finance-pluggy', 'focus', 'Banco sincronizado');
-        playFeedback('success');
-        try {
-          localStorage.setItem('medusa_pluggy_last_item_id', id);
-        } catch {}
+        triggerReactiveHighlight('finance-pluggy', 'focus', 'Open Finance atualizado');
+        playFeedback('finance_confirm');
       }
     } catch {
-      setPluggyStatus('Erro ao consultar contas na Pluggy.');
+      setPluggyFeedback('Erro de rede ao sincronizar contas.');
+      playFeedback('error');
     } finally {
-      setPluggyLoading(false);
+      setSyncingAll(false);
     }
   };
 
-  useEffect(() => {
+  const handleDisconnectItem = async (itemId: string, name: string) => {
+    if (!window.confirm(`Desvincular "${name}" do Medusa?`)) return;
+    setSyncingAll(true);
     try {
-      const saved = localStorage.getItem('medusa_pluggy_last_item_id');
-      if (saved) {
-        setPluggyItemId(saved);
-        void syncPluggyById(saved);
+      const res = await fetch('/api/pluggy/sync', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId }),
+      });
+      const data = (await res.json()) as { ok?: boolean; bundle?: FinanceBundle };
+      if (data.ok && data.bundle) {
+        applyBundle(data.bundle);
+        playFeedback('delete');
       }
-    } catch {}
-  }, []);
+    } finally {
+      setSyncingAll(false);
+    }
+  };
 
+  const handleLoadCursorPage = async (accountId: string, cursor: string | null) => {
+    setLoadingMoreTx(true);
+    try {
+      const qs = new URLSearchParams({ accountId, live: '1' });
+      if (cursor) qs.set('cursor', cursor);
+      const res = await fetch(`/api/pluggy/transactions?${qs.toString()}`, { cache: 'no-store' });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        transactions?: FinancePluggyTransaction[];
+        nextCursor?: string | null;
+      };
+      if (data.ok && Array.isArray(data.transactions)) {
+        setLiveTxs((prev) => (cursor && prev ? [...prev, ...data.transactions!] : data.transactions!));
+        setNextCursor(data.nextCursor || null);
+      }
+    } finally {
+      setLoadingMoreTx(false);
+    }
+  };
+
+  // Listen to Pluggy Connect Widget postMessage events and persist itemId straight to Supabase (NEVER localStorage)
   useEffect(() => {
     const onMsg = (ev: MessageEvent) => {
       if (!String(ev.origin || '').includes('pluggy.ai')) return;
@@ -232,381 +224,350 @@ export function FinanceRealDecisionsPanel() {
         const evType = String(parsed?.type || parsed?.event || '').toUpperCase();
         const newId = parsed?.payload?.item?.id || parsed?.item?.id || parsed?.data?.item?.id;
         if (newId && (!evType || evType === 'SUCCESS' || evType === 'ITEM_CREATED')) {
-          setPluggyItemId(String(newId));
           setPluggyConnectUrl(null);
-          void syncPluggyById(String(newId));
+          void handleSyncItem(String(newId), true);
         } else if (evType === 'CLOSE') {
           setPluggyConnectUrl(null);
         }
       } catch {
-        // ignora mensagens não-JSON
+        // Ignore non-JSON iframe messages
       }
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSyncPluggyAccounts = () => syncPluggyById(pluggyItemId);
-
-  const isFoxSpeaking =
-    speech.sourceInstanceId === 'finance-telecom' && speech.speakingAgentId === 'gpt';
+  const totalPluggyBalance = accounts.reduce((acc, a) => acc + (Number(a.balance) || 0), 0);
 
   return (
-    <section
-      aria-label="Suas decisões"
-      className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-5"
-    >
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h2 className="text-[15px] font-semibold text-text-primary">Suas decisões</h2>
-        <span className="text-[11px] font-mono text-text-muted">
-          TOPPAN · {state.cltConfirmed ? 'CLT Confirmado' : 'Jovem Aprendiz (previsão CLT fev/2027)'}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* 1. Reserva 2027 */}
-        <div className="p-4 rounded-2xl bg-surface-secondary/50 border border-border/60 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-text-primary">Reserva 2027</span>
-            <span className="text-[11px] font-mono text-text-muted">
-              {hasGoalConfigured ? `${pct}%` : 'Meta a configurar'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-              <span>Alvo (R$)</span>
-              <input
-                type="number"
-                min={0}
-                placeholder="Ex: 5000"
-                value={state.reservaTarget}
-                onChange={(e) => setState((s) => ({ ...s, reservaTarget: e.target.value }))}
-                className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary focus:outline-none focus:border-medusa-primary"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-              <span>Guardado (R$)</span>
-              <input
-                type="number"
-                min={0}
-                placeholder="0"
-                value={state.reservaCurrent}
-                onChange={(e) => setState((s) => ({ ...s, reservaCurrent: e.target.value }))}
-                className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary focus:outline-none focus:border-medusa-primary"
-              />
-            </label>
-          </div>
-
-          {hasGoalConfigured ? (
-            <div className="space-y-1.5">
-              <div className="w-full h-2 rounded-full bg-surface overflow-hidden">
-                <div
-                  className="h-full bg-medusa-support rounded-full transition-all"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-              <p className="text-[11.5px] text-text-secondary">
-                Faltam R$ {remaining.toLocaleString('pt-BR')} · sugestão de R${' '}
-                {suggestedMonthly.toLocaleString('pt-BR')}/mês ({monthsLeft} meses).
-              </p>
-            </div>
-          ) : (
-            <p className="text-[11.5px] text-text-muted">
-              Informe o valor-alvo para calcular o aporte mensal sugerido.
-            </p>
-          )}
-        </div>
-
-        {/* 2. Cancelamento Smart Fit */}
-        <div className="p-4 rounded-2xl bg-surface-secondary/50 border border-border/60 flex flex-col justify-between gap-3">
-          <div>
-            <div className="text-[13px] font-semibold text-text-primary">Cancelamento Smart Fit</div>
-            <p className="text-[11.5px] text-text-muted mt-1">
-              Encerrar cobrança recorrente após protocolo e conferência da última fatura.
-            </p>
-          </div>
-
-          <select
-            aria-label="Status do cancelamento Smart Fit"
-            value={state.smartFitStatus}
-            onChange={(e) => {
-              playFeedback('toggle');
-              setState((s) => ({ ...s, smartFitStatus: e.target.value as SmartFitStatus }));
-            }}
-            className="w-full px-3 py-2 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary focus:outline-none focus:border-medusa-primary"
-          >
-            {(Object.keys(SMARTFIT_LABELS) as SmartFitStatus[]).map((k) => (
-              <option key={k} value={k}>
-                {SMARTFIT_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* 3. Portabilidade TIM -> Claro + Enviar para a IA analisar */}
-        <div className="p-4 rounded-2xl bg-surface-secondary/50 border border-border/60 flex flex-col justify-between gap-3">
-          <div>
-            <div className="text-[13px] font-semibold text-text-primary">
-              Telefonia · TIM para Claro
-            </div>
-            <p className="text-[11.5px] text-text-muted mt-1">
-              Mantém TIM como operadora ativa até confirmação real da portabilidade.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <select
-              aria-label="Status portabilidade TIM para Claro"
-              value={state.timStatus}
-              onChange={(e) => {
-                playFeedback('toggle');
-                setState((s) => ({ ...s, timStatus: e.target.value as TimStatus }));
-              }}
-              className="w-full px-3 py-2 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary focus:outline-none focus:border-medusa-primary"
-            >
-              {(Object.keys(TIM_LABELS) as TimStatus[]).map((k) => (
-                <option key={k} value={k}>
-                  {TIM_LABELS[k]}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              disabled={analyzingTelecom}
-              onClick={handleAnalyzeTelecom}
-              className="btn-interactive w-full px-3 py-2 rounded-xl bg-medusa-primary/20 hover:bg-medusa-primary/30 border border-medusa-primary/45 text-[12px] font-semibold text-text-primary flex items-center justify-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
-              <span>
-                {analyzingTelecom
-                  ? 'Analisando planos...'
-                  : showTelecomAnalysis
-                  ? 'Atualizar análise da IA'
-                  : 'Enviar para IA analisar'}
-              </span>
-            </button>
-
-            <label className="flex items-center gap-2 text-[11.5px] text-text-secondary cursor-pointer select-none pt-0.5">
-              <input
-                type="checkbox"
-                checked={state.cltConfirmed}
-                onChange={(e) => setState((s) => ({ ...s, cltConfirmed: e.target.checked }))}
-                className="rounded border-border text-medusa-primary"
-              />
-              <span>Efetivação CLT TOPPAN confirmada</span>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      {/* Painel expansível com análise completa TIM vs Claro entregue pela Raposa (IA) */}
-      {showTelecomAnalysis && (
-        <div className="summary-item-rise p-4 sm:p-5 rounded-2xl bg-surface-elevated border border-medusa-primary/45 space-y-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <MascotAvatar
-                id="gpt"
-                instanceId="finance-telecom"
-                size={38}
-                speaking={isFoxSpeaking}
-                expandOnSpeak
-              />
-              <div>
-                <h3 className="text-[13.5px] font-semibold text-text-primary">
-                  Análise da Raposa · TIM Controle vs Claro Controle (2026)
-                </h3>
-                <p className="text-[11.5px] text-text-muted">
-                  Comparativo prático para decidir a portabilidade com segurança
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isFoxSpeaking) {
-                    stopMascotSpeech();
-                  } else {
-                    speakAsMascot('gpt', aiLiveNote || TELECOM_AI_SUMMARY.veredicto, undefined, 'finance-telecom');
-                  }
-                }}
-                className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold flex items-center gap-1"
-              >
-                <span className="material-symbols-outlined text-[15px]">
-                  {isFoxSpeaking ? 'stop_circle' : 'volume_up'}
-                </span>
-                <span>{isFoxSpeaking ? 'Parar' : 'Ouvir resumo'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  stopMascotSpeech();
-                  setShowTelecomAnalysis(false);
-                }}
-                aria-label="Fechar análise"
-                className="p-1.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-secondary"
-              >
-                <span className="material-symbols-outlined text-[16px]">close</span>
-              </button>
-            </div>
-          </div>
-
-          <p className="text-[12.5px] text-text-primary leading-relaxed">
-            {aiLiveNote || TELECOM_AI_SUMMARY.veredicto}
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {TELECOM_AI_SUMMARY.linhas.map((op) => (
-              <div
-                key={op.operadora}
-                className="p-3.5 rounded-xl bg-surface border border-border/60 space-y-1.5 text-[12px]"
-              >
-                <div className="font-semibold text-text-primary">{op.operadora}</div>
-                <div className="font-mono text-[11.5px] text-[#2A7A73] dark:text-medusa-primary">
-                  {op.preco}
-                </div>
-                <div className="text-text-primary">{op.dados}</div>
-                <p className="text-[11.5px] text-text-secondary">{op.detalhe}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-[11.5px] font-semibold text-text-primary">
-              Antes de solicitar a portabilidade:
-            </div>
-            <ul className="space-y-1 text-[12px] text-text-secondary list-disc pl-4">
-              {TELECOM_AI_SUMMARY.checklist.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                playFeedback('success');
-                setState((s) => ({ ...s, timStatus: 'decisao_aprovada' }));
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-medusa-support/25 border border-medusa-support/50 text-[12px] font-semibold text-text-primary"
-            >
-              Aprovar mudança para Claro
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                playFeedback('press');
-                setState((s) => ({ ...s, timStatus: 'em_analise' }));
-              }}
-              className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-secondary hover:text-text-primary"
-            >
-              Manter TIM por enquanto
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Open Finance (Pluggy) */}
-      <div
-        className={`p-4 rounded-xl bg-surface-secondary/45 border flex flex-col gap-3 ${
+    <div className="flex flex-col gap-5">
+      {/* BLOCO 5 — PLUGGY VIVO MULTI-BANCO (ZERO FIXTURE, ZERO LOCALSTORAGE) */}
+      <section
+        id="financas-pluggy"
+        aria-label="Open Finance Pluggy"
+        className={`bg-surface rounded-2xl p-5 border shadow-calm flex flex-col gap-4 ${
           pluggyHighlight ? 'medusa-breathe-focus' : 'border-border/70'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-[13.5px] font-semibold text-text-primary">
-              Open Finance · Inter, Nubank e PicPay
-            </h3>
-            {pluggyConnectorName && (
-              <span className="px-2 py-0.5 rounded-full bg-medusa-primary/20 text-[#2A7A73] dark:text-medusa-primary text-[10.5px] font-mono font-semibold">
-                {pluggyConnectorName} conectado
-              </span>
-            )}
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-medusa-primary">account_balance</span>
+              Open Finance · Inter, Nubank &amp; PicPay
+            </h2>
+            <p className="text-[12px] text-text-muted mt-0.5">
+              Conexões e saldos salvos somente no Supabase (API key server-side renovada automaticamente · transações por cursor).
+            </p>
           </div>
+
           <div className="flex items-center gap-2 flex-wrap">
+            {connections.length > 0 && (
+              <button
+                type="button"
+                disabled={syncingAll}
+                onClick={() => void handleSyncItem(undefined, false)}
+                className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-semibold text-text-primary disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <span className={`material-symbols-outlined text-[15px] ${syncingAll ? 'animate-spin' : ''}`}>
+                  sync
+                </span>
+                {syncingAll ? 'Atualizando...' : 'Atualizar'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleOpenPluggyConnect}
               disabled={pluggyLoading}
-              className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60"
+              onClick={() => void handleOpenConnect({ includeSandbox: true })}
+              className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-50"
             >
-              {pluggyLoading ? 'Gerando...' : 'Conectar Banco (Open Finance)'}
+              Testar Sandbox
             </button>
-            {pluggyConnectUrl && (
-              <a
-                href={pluggyConnectUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl bg-surface border border-medusa-primary/60 text-[12px] font-semibold text-text-primary"
-              >
-                Abrir Pluggy Connect ↗
-              </a>
-            )}
+            <button
+              type="button"
+              disabled={pluggyLoading}
+              onClick={() => void handleOpenConnect({ includeSandbox: false })}
+              className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60 flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[15px]">add_link</span>
+              {pluggyLoading ? 'Gerando token...' : 'Conectar Banco'}
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <input
-            type="text"
-            value={pluggyItemId}
-            onChange={(e) => setPluggyItemId(e.target.value)}
-            placeholder="Cole o itemId após conectar (opcional)"
-            className="flex-1 min-w-[210px] px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
-          />
-          <button
-            type="button"
-            onClick={handleSyncPluggyAccounts}
-            disabled={pluggyLoading || !pluggyItemId.trim()}
-            className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary disabled:opacity-50"
-          >
-            Sincronizar saldos
-          </button>
-        </div>
-
-        {pluggyStatus && <p className="text-[11.5px] text-text-secondary">{pluggyStatus}</p>}
-
-        {pluggyAccounts.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {pluggyAccounts.map((acc) => (
-              <div key={acc.id} className="p-3 rounded-xl bg-surface border border-border/60 text-[12px]">
-                <div className="font-semibold text-text-primary truncate">{acc.name || 'Conta'}</div>
-                <div className="text-[11px] text-text-muted">{acc.type || 'Open Finance'}</div>
-                <div className="font-mono font-semibold text-[#2A7A73] dark:text-medusa-primary mt-1">
-                  {typeof acc.balance === 'number'
-                    ? acc.balance.toLocaleString('pt-BR', { style: 'currency', currency: acc.currencyCode || 'BRL' })
-                    : '—'}
-                </div>
-              </div>
-            ))}
+        {pluggyFeedback && (
+          <div className="rounded-xl bg-surface-secondary/60 border border-border/60 px-3.5 py-2.5 text-[12px] text-text-secondary">
+            {pluggyFeedback}
           </div>
         )}
 
-        {pluggyTransactions.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <div className="text-[11.5px] font-semibold text-text-primary">Últimos lançamentos (Open Finance)</div>
-            <div className="space-y-1 max-h-40 overflow-y-auto">
-              {pluggyTransactions.map((tx) => (
-                <div key={tx.id} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-surface border border-border/50 text-[11.5px]">
-                  <span className="truncate text-text-primary">{tx.description || 'Transação'}</span>
-                  <span className="font-mono font-semibold text-text-primary shrink-0">
-                    {typeof tx.amount === 'number'
-                      ? tx.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-                      : '—'}
+        {/* Estado vazio honesto quando nenhum banco está conectado */}
+        {connections.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border/70 bg-surface-secondary/30 p-6 text-center space-y-2.5">
+            <span className="material-symbols-outlined text-[30px] text-text-muted">link_off</span>
+            <p className="text-[13.5px] font-semibold text-text-primary">
+              Nenhum banco conectado ainda
+            </p>
+            <p className="text-[12px] text-text-muted max-w-md mx-auto">
+              Recomendado: valide o fluxo primeiro clicando em <strong>Testar Sandbox</strong> (Pluggy Bank) e depois conecte <strong>Inter</strong>, <strong>Nubank</strong> e <strong>PicPay</strong> reais.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Cards das instituições conectadas com status honesto */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {connections.map((conn) => {
+                const st = getPluggyStatusInfo(conn.status);
+                const connAccounts = accounts.filter((a) => a.item_id === conn.item_id);
+                const connTotal = connAccounts.reduce((acc, a) => acc + a.balance, 0);
+                return (
+                  <div
+                    key={conn.item_id}
+                    className="p-4 rounded-2xl bg-surface-secondary/45 border border-border/60 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: conn.connector_color || '#71DBD2' }}
+                            />
+                            <span className="text-[13.5px] font-semibold text-text-primary truncate">
+                              {conn.connector_name}
+                            </span>
+                            {conn.is_sandbox && (
+                              <span className="px-1.5 py-0.5 rounded bg-surface border border-border/70 text-[9.5px] font-mono text-text-muted">
+                                SANDBOX
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10.5px] font-mono text-text-muted mt-0.5">
+                            Último sync: {formatSyncTime(conn.last_synced_at)}
+                          </p>
+                        </div>
+
+                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 ${st.tone}`}>
+                          {st.label}
+                        </span>
+                      </div>
+
+                      <p className="text-[11px] text-text-muted leading-snug">
+                        {conn.error_message || st.hint}
+                      </p>
+
+                      {connAccounts.length > 0 && (
+                        <div className="space-y-1 pt-1 border-t border-border/50">
+                          {connAccounts.map((acc) => (
+                            <div key={acc.account_id} className="flex items-center justify-between text-[12px]">
+                              <span className="text-text-secondary truncate">{acc.name}</span>
+                              <span className="font-mono font-semibold text-text-primary shrink-0">
+                                {formatBrl(acc.balance)}
+                              </span>
+                            </div>
+                          ))}
+                          <div className="flex items-center justify-between text-[11.5px] pt-1 font-semibold">
+                            <span className="text-text-muted">Subtotal</span>
+                            <AnimatedMoney value={connTotal} className="font-mono text-[#2A7A73] dark:text-medusa-primary" />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/40">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={syncingAll}
+                          onClick={() => void handleSyncItem(conn.item_id, false)}
+                          className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] font-medium text-text-primary hover:border-medusa-primary"
+                        >
+                          Atualizar
+                        </button>
+                        {st.needsReconnect && (
+                          <button
+                            type="button"
+                            disabled={pluggyLoading}
+                            onClick={() => void handleOpenConnect({ itemId: conn.item_id, includeSandbox: conn.is_sandbox })}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-[11px] font-semibold text-amber-800 dark:text-amber-200"
+                          >
+                            Reconectar
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDisconnectItem(conn.item_id, conn.connector_name)}
+                        className="text-[11px] text-text-muted hover:text-rose-500"
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Resumo consolidado + Feed de lançamentos com stagger 60ms e paginação por cursor */}
+            <div className="rounded-2xl bg-surface-secondary/35 border border-border/60 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <span className="text-[12.5px] font-semibold text-text-primary">
+                    Lançamentos recentes (Open Finance)
+                  </span>
+                  <span className="ml-2 text-[11.5px] font-mono text-text-muted">
+                    Total em contas: <strong className="text-text-primary">{formatBrl(totalPluggyBalance)}</strong>
                   </span>
                 </div>
-              ))}
+
+                {accounts.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label="Filtrar lançamentos por conta"
+                      value={selectedAccountId}
+                      onChange={(e) => {
+                        const accId = e.target.value;
+                        setSelectedAccountId(accId);
+                        if (!accId) {
+                          setLiveTxs(null);
+                          setNextCursor(null);
+                        } else {
+                          void handleLoadCursorPage(accId, null);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] text-text-primary"
+                    >
+                      <option value="">Todas as contas sincronizadas</option>
+                      {accounts.map((a) => (
+                        <option key={a.account_id} value={a.account_id}>
+                          {a.name} ({formatBrl(a.balance)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {displayedTransactions.length === 0 ? (
+                <p className="text-[12px] text-text-muted py-2">
+                  Nenhum lançamento retornado para esta conta ainda.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                  {displayedTransactions.map((tx, idx) => {
+                    const isDebit = tx.tx_type === 'DEBIT' || tx.amount < 0;
+                    const displayAmount = isDebit ? -Math.abs(tx.amount) : Math.abs(tx.amount);
+                    return (
+                      <motion.div
+                        key={tx.transaction_id}
+                        initial={reduced ? false : { opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={reduced ? { duration: 0.01 } : { delay: Math.min(idx * 0.06, 0.48), duration: 0.22 }}
+                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-surface border border-border/50 text-[12px]"
+                      >
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          <span className="text-[10.5px] font-mono text-text-muted shrink-0">
+                            {tx.tx_date ? `${tx.tx_date.slice(8, 10)}/${tx.tx_date.slice(5, 7)}` : '--/--'}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium text-text-primary">{tx.description}</div>
+                            <div className="text-[10.5px] text-text-muted truncate">
+                              {accountNameById.get(tx.account_id) || 'Conta'}
+                              {tx.category ? ` · ${tx.category}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono font-semibold shrink-0 tabular-nums ${
+                            displayAmount < 0
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {formatBrl(displayAmount, true)}
+                        </span>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {selectedAccountId && nextCursor && (
+                <div className="pt-1 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingMoreTx}
+                    onClick={() => void handleLoadCursorPage(selectedAccountId, nextCursor)}
+                    className="px-3.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] font-semibold text-text-primary"
+                  >
+                    {loadingMoreTx ? 'Carregando...' : 'Carregar mais (cursor)'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
-      </div>
+      </section>
 
+      {/* Decisões práticas (persistidas em finance_settings no Supabase — ZERO localStorage) */}
+      {settings && (
+        <section
+          aria-label="Decisões em andamento"
+          className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-[14.5px] font-semibold text-text-primary">Decisões em andamento</h2>
+            <label className="flex items-center gap-2 text-[11.5px] text-text-secondary cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={settings.clt_confirmed}
+                onChange={(e) => void updateSettings({ clt_confirmed: e.target.checked })}
+                className="rounded border-border text-medusa-primary"
+              />
+              <span>CLT TOPPAN confirmada</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <label className="p-3.5 rounded-xl bg-surface-secondary/45 border border-border/60 flex flex-col gap-2">
+              <span className="text-[12.5px] font-semibold text-text-primary">Cancelamento Smart Fit</span>
+              <select
+                aria-label="Status do cancelamento Smart Fit"
+                value={settings.smartfit_status}
+                onChange={(e) => void updateSettings({ smartfit_status: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary"
+              >
+                {(Object.keys(SMARTFIT_LABELS) as SmartFitStatus[]).map((k) => (
+                  <option key={k} value={k}>
+                    {SMARTFIT_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="p-3.5 rounded-xl bg-surface-secondary/45 border border-border/60 flex flex-col gap-2">
+              <span className="text-[12.5px] font-semibold text-text-primary">Telefonia · TIM para Claro</span>
+              <select
+                aria-label="Status portabilidade TIM para Claro"
+                value={settings.tim_status}
+                onChange={(e) => void updateSettings({ tim_status: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary"
+              >
+                {(Object.keys(TIM_LABELS) as TimStatus[]).map((k) => (
+                  <option key={k} value={k}>
+                    {TIM_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </section>
+      )}
+
+      {/* Modal oficial do Pluggy Connect Widget */}
       {pluggyConnectUrl && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg h-[min(640px,88vh)] rounded-2xl bg-surface border border-border/80 shadow-island flex flex-col overflow-hidden">
+          <div className="w-full max-w-lg h-[min(660px,88vh)] rounded-2xl bg-surface border border-border/80 shadow-island flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border/60">
               <span className="text-[13px] font-semibold text-text-primary">Conectar Banco · Pluggy Open Finance</span>
               <div className="flex items-center gap-2">
@@ -636,6 +597,6 @@ export function FinanceRealDecisionsPanel() {
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

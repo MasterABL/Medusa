@@ -1260,3 +1260,53 @@ html.theme-transitioning *::after {
   animation: medusaBorderBreatheFocus 2.8s ease-in-out infinite;
   transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
+
+/* ==========================================================================
+   FINANÇAS — Pulso suave de vencimento <= 5 dias (2.4s) + Scan de Upload IA
+   Respeita estritamente prefers-reduced-motion.
+   ========================================================================== */
+@keyframes financeDuePulse {
+  0%, 100% {
+    border-color: rgba(245, 158, 11, 0.45);
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.16);
+  }
+  50% {
+    border-color: rgba(244, 63, 94, 0.78);
+    box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.18);
+  }
+}
+
+.finance-due-soon {
+  animation: financeDuePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes financeScanBeam {
+  0% {
+    transform: translateY(-10%);
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(105%);
+    opacity: 0.2;
+  }
+}
+
+.finance-scan-beam {
+  animation: financeScanBeam 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finance-due-soon,
+  .medusa-breathe-urgent,
+  .medusa-breathe-focus,
+  .finance-scan-beam {
+    animation: none !important;
+  }
+  .finance-due-soon {
+    border-color: rgba(244, 63, 94, 0.75);
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.28);
+  }
+}
