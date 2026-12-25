@@ -171,6 +171,7 @@ export function IaHubV2LivePanel() {
   const [auditCode, setAuditCode] = useState<string | null>(null);
   const [auditEvents, setAuditEvents] = useState<HubAuditRow[]>([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [runningWorker, setRunningWorker] = useState(false);
 
@@ -402,6 +403,15 @@ export function IaHubV2LivePanel() {
     } finally {
       setRunningWorker(false);
     }
+  };
+
+  const handleCopyBriefing = async (m: HubMessageRow) => {
+    const snippet = `Protocolo IA-Hub: ${m.thread_code}\nAssunto: ${m.subject}\nDe: ${m.sender_ai}\n\n${m.body}\n\n(Por favor, responda vinculando ao protocolo ${m.thread_code}.)`;
+    try {
+      await navigator.clipboard.writeText(snippet);
+      setCopiedId(m.id);
+      setTimeout(() => setCopiedId((prev) => (prev === m.id ? null : prev)), 2200);
+    } catch {}
   };
 
   const handleInspectAudit = async (code: string) => {
@@ -846,14 +856,28 @@ export function IaHubV2LivePanel() {
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[12.5px] font-semibold text-text-primary capitalize">{m.sender_ai}</span>
+                      {m.thread_code && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-medusa-primary/12 border border-medusa-primary/30 text-medusa-primary font-semibold">
+                          {m.thread_code}
+                        </span>
+                      )}
                       <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border/60 text-text-muted">
                         {m.msg_type} · {m.source_channel}
                       </span>
                       <span className="text-[11px] text-text-muted">→ {m.recipients}</span>
                     </div>
-                    <span className="text-[11px] font-mono text-text-muted">
-                      {formatBrtShort(m.created_at, mounted)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyBriefing(m)}
+                        className="text-[10.5px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border/60 text-text-secondary hover:text-text-primary"
+                      >
+                        {copiedId === m.id ? 'Copiado ✓' : 'Copiar p/ IA'}
+                      </button>
+                      <span className="text-[11px] font-mono text-text-muted">
+                        {formatBrtShort(m.created_at, mounted)}
+                      </span>
+                    </div>
                   </div>
                   <div className="text-[13px] font-medium text-text-primary">{m.subject}</div>
                   <p

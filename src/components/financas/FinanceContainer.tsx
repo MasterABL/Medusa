@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useFinance } from '@/context/FinanceContext';
+import { useFinance, type FinanceTabId } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useReactiveHighlight } from '@/lib/aiPanelBus';
 import {
@@ -26,13 +26,11 @@ import { FinanceUploadPanel } from './FinanceUploadPanel';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 import { FinanceCategoryInsights } from './FinanceCategoryInsights';
 
-type FinanceTabId = 'visao' | 'insights' | 'cartoes' | 'fluxo' | 'openfinance';
-
 const FINANCE_TABS: Array<{ id: FinanceTabId; label: string; icon: string }> = [
   { id: 'visao', label: 'Visão Geral', icon: 'space_dashboard' },
-  { id: 'insights', label: 'Raio-X de Gastos', icon: 'donut_large' },
   { id: 'cartoes', label: 'Cartões & Faturas', icon: 'credit_card' },
-  { id: 'fluxo', label: 'Entradas & Gastos', icon: 'receipt_long' },
+  { id: 'fluxo', label: 'Entradas, Fixos & Variáveis', icon: 'receipt_long' },
+  { id: 'insights', label: 'Raio-X de Gastos', icon: 'donut_large' },
   { id: 'openfinance', label: 'Open Finance', icon: 'account_balance' },
 ];
 
@@ -47,6 +45,13 @@ function defaultDateForMonth(ym: string): string {
   return `${ym}-15`;
 }
 
+function cardInitials(slug: string, name: string): string {
+  if (slug === 'inter') return 'INTER';
+  if (slug === 'nubank') return 'NU';
+  if (slug === 'picpay') return 'PIC';
+  return name.slice(0, 4).toUpperCase();
+}
+
 export function FinanceContainer() {
   const {
     bundle,
@@ -56,10 +61,13 @@ export function FinanceContainer() {
     error,
     selectedMonth,
     setSelectedMonth,
+    activeTab,
+    setActiveTab,
     equation,
     cashflow,
     radar,
     projection2027,
+    intelligence,
     agendaSyncedCount,
     updateSettings,
     createEntity,
@@ -72,8 +80,6 @@ export function FinanceContainer() {
   const fixedHighlight = useReactiveHighlight('finance-fixed');
   const varsHighlight = useReactiveHighlight('finance-variables');
 
-  const [activeTab, setActiveTab] = useState<FinanceTabId>('visao');
-
   // Inline editors state
   const [editingIncome, setEditingIncome] = useState(false);
   const [balanceDraft, setBalanceDraft] = useState('');
@@ -85,6 +91,13 @@ export function FinanceContainer() {
   const [vaMotherDraft, setVaMotherDraft] = useState(true);
   const [payday1Draft, setPayday1Draft] = useState('15');
   const [payday2Draft, setPayday2Draft] = useState('30');
+
+  // Quick-add bar on Visão Geral (variável / entrada extra sem trocar de aba)
+  const [quickMode, setQuickMode] = useState<'variable' | 'extra_income'>('variable');
+  const [quickName, setQuickName] = useState('');
+  const [quickAmount, setQuickAmount] = useState('');
+  const [quickDate, setQuickDate] = useState(() => defaultDateForMonth('2027-01'));
+  const [showFullTimeline, setShowFullTimeline] = useState(false);
 
   // Extra incomes CRUD state
   const [extraName, setExtraName] = useState('');
@@ -111,7 +124,7 @@ export function FinanceContainer() {
     category: 'essencial',
   });
 
-  // Variable expenses CRUD state (date always follows selectedMonth)
+  // Variable expenses CRUD state
   const [varName, setVarName] = useState('');
   const [varAmount, setVarAmount] = useState('');
   const [varDate, setVarDate] = useState(() => defaultDateForMonth('2027-01'));
@@ -122,17 +135,17 @@ export function FinanceContainer() {
     committed_date: '',
   });
 
-  // Sync default dates whenever selectedMonth changes so entries never land in the wrong month
   useEffect(() => {
     const nextDefault = defaultDateForMonth(selectedMonth);
     setVarDate(nextDefault);
     setExtraDate(nextDefault);
+    setQuickDate(nextDefault);
   }, [selectedMonth]);
 
   // Cards & Invoices CRUD state
   const [addingCard, setAddingCard] = useState(false);
   const [newCardName, setNewCardName] = useState('');
-  const [newCardColor, setNewCardColor] = useState('#71DBD2');
+  const [newCardColor, setNewCardColor] = useState('#34D399');
   const [newCardClose, setNewCardClose] = useState('18');
   const [newCardDue, setNewCardDue] = useState('25');
   const [newCardLimit, setNewCardLimit] = useState('1000');
@@ -182,7 +195,33 @@ export function FinanceContainer() {
   );
 
   const transition = reduced ? { duration: 0.01 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const };
-  const tapScale = reduced ? undefined : { scale: 0.96 };
+  const tapScale = reduced ? undefined : { scale: 0.97 };
+
+  // 5 marcos resumidos da Linha do Caixa (estilo visual Modelo 1)
+  const keyMilestones = useMemo(() => {
+    if (!cashflow) return [];
+    const grouped = new Map<number, { day: number; label: string; net: number; hasOut: boolean; hasIn: boolean }>();
+    for (const ev of cashflow.events) {
+      if (ev.kind === 'info') continue;
+      const existing = grouped.get(ev.day);
+      const delta = ev.kind === 'in' ? ev.amount : -ev.amount;
+      if (!existing) {
+        grouped.set(ev.day, {
+          day: ev.day,
+          label: ev.label,
+          net: delta,
+          hasIn: ev.kind === 'in',
+          hasOut: ev.kind === 'out',
+        });
+      } else {
+        existing.net = Math.round((existing.net + delta) * 100) / 100;
+        existing.hasIn = existing.hasIn || ev.kind === 'in';
+        existing.hasOut = existing.hasOut || ev.kind === 'out';
+        if (Math.abs(delta) > 250) existing.label = ev.label;
+      }
+    }
+    return Array.from(grouped.values()).sort((a, b) => a.day - b.day).slice(0, 6);
+  }, [cashflow]);
 
   const switchTab = (next: FinanceTabId) => {
     playFeedback('press');
@@ -191,14 +230,12 @@ export function FinanceContainer() {
 
   if (loading) {
     return (
-      <main id="financas-main" className="w-full min-w-0 max-w-full pb-20 px-4 sm:px-7 max-w-5xl mx-auto flex flex-col gap-5 pt-6 flex-1">
-        <div className="h-10 w-52 rounded-2xl bg-surface animate-pulse" />
+      <main id="financas-main" className="w-full min-w-0 max-w-5xl mx-auto pb-20 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1">
+        <div className="h-10 w-56 rounded-2xl bg-surface animate-pulse" />
         <div className="h-44 rounded-3xl bg-surface border border-border/60 animate-pulse" />
-        <div className="h-12 rounded-2xl bg-surface border border-border/60 animate-pulse" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="h-48 rounded-2xl bg-surface border border-border/60 animate-pulse" />
-          <div className="h-48 rounded-2xl bg-surface border border-border/60 animate-pulse" />
-          <div className="h-48 rounded-2xl bg-surface border border-border/60 animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="h-64 rounded-2xl bg-surface border border-border/60 animate-pulse" />
+          <div className="h-64 rounded-2xl bg-surface border border-border/60 animate-pulse" />
         </div>
       </main>
     );
@@ -206,7 +243,7 @@ export function FinanceContainer() {
 
   if (!bundle || !equation) {
     return (
-      <main id="financas-main" className="w-full min-w-0 max-w-full pb-20 px-4 sm:px-7 max-w-5xl mx-auto pt-6 flex-1">
+      <main id="financas-main" className="w-full min-w-0 max-w-5xl mx-auto pb-20 px-4 sm:px-7 pt-6 flex-1">
         <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-6 space-y-2">
           <h1 className="text-lg font-semibold text-text-primary">Não foi possível carregar Finanças</h1>
           <p className="text-[13px] text-text-secondary">{error || 'Verifique sua sessão e tente recarregar.'}</p>
@@ -215,7 +252,7 @@ export function FinanceContainer() {
     );
   }
 
-  // Isolamento estrito por mês (nunca vaza bônus/variável para outro mês)
+  // Isolamento estrito por mês
   const monthVariables = bundle.variableExpenses.filter(
     (v) => (v.reference_month || v.committed_date.slice(0, 7)) === selectedMonth,
   );
@@ -224,7 +261,7 @@ export function FinanceContainer() {
   );
   const includeInitialBalance = bundle.settings.include_current_balance_in_equation !== false;
 
-  // Identifica EXATAMENTE quais faturas abertas do mês não cabem no caixa disponível (somente elas pulsam)
+  // Faturas abertas sem cobertura de caixa (SOMENTE elas pulsam)
   const availableForInvoices = Math.max(
     0,
     Math.round((equation.entradas - equation.fixos - equation.variaveis - equation.parcelaDivida) * 100) / 100,
@@ -236,30 +273,32 @@ export function FinanceContainer() {
   let runningInvSum = 0;
   for (const inv of openInvoicesThisMonth) {
     runningInvSum = Math.round((runningInvSum + inv.amount) * 100) / 100;
-    if (runningInvSum > availableForInvoices) {
-      uncoveredInvoiceIds.add(inv.id);
-    }
+    if (runningInvSum > availableForInvoices) uncoveredInvoiceIds.add(inv.id);
   }
   const invoiceShortfall = Math.max(0, Math.round((equation.faturas - availableForInvoices) * 100) / 100);
 
-  // Decomposição honesta das faturas para o Plano 2027 (mês atual vs parcelas futuras + último mês agendado)
+  // Decomposição honesta Plano 2027
   const allOpenInvoices = bundle.invoices.filter((i) => i.status !== 'paga' && i.amount > 0);
   const futureInvoicesSum =
-    Math.round(
-      allOpenInvoices
-        .filter((i) => i.reference_month > selectedMonth)
-        .reduce((acc, i) => acc + i.amount, 0) * 100,
-    ) / 100;
+    Math.round(allOpenInvoices.filter((i) => i.reference_month > selectedMonth).reduce((a, i) => a + i.amount, 0) * 100) / 100;
   const pastOrCurrentInvoicesSum =
-    Math.round(
-      allOpenInvoices
-        .filter((i) => i.reference_month <= selectedMonth)
-        .reduce((acc, i) => acc + i.amount, 0) * 100,
-    ) / 100;
+    Math.round(allOpenInvoices.filter((i) => i.reference_month <= selectedMonth).reduce((a, i) => a + i.amount, 0) * 100) / 100;
   const lastScheduledInvoiceMonth =
-    allOpenInvoices.length > 0
-      ? allOpenInvoices.map((i) => i.reference_month).sort().slice(-1)[0]
-      : null;
+    allOpenInvoices.length > 0 ? allOpenInvoices.map((i) => i.reference_month).sort().slice(-1)[0] : null;
+
+  // Mini Donut SVG geometry for Visão Geral Bento card (Modelo 1 Obsidian)
+  const donutRadius = 46;
+  const donutCirc = 2 * Math.PI * donutRadius;
+  let donutCum = 0;
+  const donutSlices = (intelligence?.categories || []).slice(0, 6).map((cat) => {
+    const start = donutCum;
+    donutCum += cat.pct;
+    return {
+      ...cat,
+      strokeDasharray: `${(cat.pct / 100) * donutCirc} ${donutCirc}`,
+      strokeDashoffset: -((start / 100) * donutCirc),
+    };
+  });
 
   const openEditIncome = () => {
     setBalanceDraft(String(bundle.settings.current_balance).replace('.', ','));
@@ -345,28 +384,36 @@ export function FinanceContainer() {
     });
   };
 
+  const bentoCardClass =
+    'rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] shadow-calm';
+
   return (
     <main
       id="financas-main"
       className="w-full min-w-0 max-w-5xl mx-auto pb-24 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1 overflow-x-hidden"
       aria-label="Finanças reais"
     >
-      {/* CABEÇALHO + SELETOR DE MÊS + BADGES DE STATUS */}
+      {/* CABEÇALHO OBSIDIAN BENTO + SELETOR DE MÊS COM SUBLINHADO MENTA */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">Finanças</h1>
-          <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-surface border border-border/70 text-text-muted">
-            {saving ? 'Sincronizando...' : lastSavedAt ? 'salvo ✓' : 'Supabase ativo'}
+          <span className="w-8 h-8 rounded-xl bg-[#34D399]/15 border border-[#34D399]/35 flex items-center justify-center">
+            <span className="material-symbols-outlined text-[18px] text-emerald-600 dark:text-[#34D399]">
+              account_balance_wallet
+            </span>
+          </span>
+          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-text-primary">Finanças</h1>
+          <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-surface dark:bg-[#101419] border border-border/70 dark:border-white/10 text-text-muted flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#34D399]" />
+            {saving ? 'Sincronizando...' : lastSavedAt ? 'Supabase · salvo ✓' : 'Supabase · Ao vivo'}
           </span>
           {agendaSyncedCount > 0 && (
-            <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-medusa-primary/10 border border-medusa-primary/35 text-text-primary flex items-center gap-1">
-              <span className="material-symbols-outlined text-[13px] text-medusa-primary">event_available</span>
+            <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#34D399]/10 border border-[#34D399]/30 text-emerald-700 dark:text-[#34D399]">
               {agendaSyncedCount} na Agenda
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle overflow-x-auto max-w-full">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-surface dark:bg-[#101419] border border-border/70 dark:border-white/[0.08] overflow-x-auto max-w-full">
           {monthOptions.map((ym) => {
             const active = selectedMonth === ym;
             return (
@@ -378,15 +425,15 @@ export function FinanceContainer() {
                   playFeedback('press');
                   setSelectedMonth(ym);
                 }}
-                className={`relative px-2.5 py-1.5 rounded-xl text-[11.5px] font-mono transition-colors shrink-0 ${
-                  active ? 'text-[#1C2420] font-semibold' : 'text-text-muted hover:text-text-primary'
+                className={`relative px-2.5 py-1.5 rounded-lg text-[11.5px] font-mono transition-colors shrink-0 ${
+                  active ? 'text-emerald-700 dark:text-[#34D399] font-semibold' : 'text-text-muted hover:text-text-primary'
                 }`}
               >
                 {active && (
                   <motion.span
-                    layoutId="finance-month-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-medusa-primary -z-0"
+                    layoutId="finance-month-underline"
+                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                    className="absolute inset-x-1.5 bottom-0.5 h-[2px] rounded-full bg-[#34D399]"
                   />
                 )}
                 <span className="relative z-10">{formatYmLabel(ym)}</span>
@@ -403,188 +450,205 @@ export function FinanceContainer() {
       )}
 
       {/* =================================================================== */}
-      {/* HERO — EQUAÇÃO VIVA 2.0 (REATIVA EM TEMPO REAL A QUALQUER EDIÇÃO)   */}
+      {/* HERO OBSIDIAN BENTO — EQUAÇÃO VIVA (SEM BOLINHAS REDONDAS!)         */}
       {/* =================================================================== */}
       <section
         id="financas-equacao"
         aria-label="Equação do saldo real"
-        className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 border shadow-calm space-y-4 transition-colors ${
+        className={`relative overflow-hidden rounded-3xl p-5 sm:p-6 border shadow-calm space-y-5 transition-colors ${
           equation.isNegative
-            ? 'bg-gradient-to-br from-rose-500/[0.08] via-surface to-surface border-rose-500/40'
-            : 'bg-gradient-to-br from-medusa-primary/[0.09] via-surface to-surface border-medusa-primary/40'
+            ? 'bg-gradient-to-br from-rose-500/[0.07] via-surface to-surface dark:from-[#1A1014] dark:via-[#0D1116] dark:to-[#0A0D11] border-rose-500/35'
+            : 'bg-gradient-to-br from-[#34D399]/[0.08] via-surface to-surface dark:from-[#0E1A17] dark:via-[#0D1116] dark:to-[#0A0D11] border-[#34D399]/35 dark:border-[#34D399]/25'
         }`}
       >
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="space-y-1">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-              Equação viva · {formatYmLabel(selectedMonth)}
-            </span>
-            <div className="flex items-baseline gap-3 flex-wrap">
-              <div
-                className={`text-3xl sm:text-4xl font-bold font-mono tracking-tight ${
-                  equation.isNegative ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          {/* Esquerda: Saldo Real + Veredito determinístico */}
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-mono uppercase tracking-widest text-emerald-700 dark:text-[#34D399]">
+                Equação Viva · {formatYmLabel(selectedMonth)}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-md text-[10.5px] font-mono font-semibold border ${
+                  equation.isNegative
+                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-500 dark:text-rose-300'
+                    : 'bg-[#34D399]/15 border-[#34D399]/35 text-emerald-700 dark:text-[#34D399]'
                 }`}
               >
-                <AnimatedMoney value={equation.saldoReal} showSign />
-              </div>
-              <span className="text-[12px] text-text-secondary">
-                {equation.isNegative
-                  ? 'Déficit previsto no mês · priorize faturas e corte juros'
-                  : 'Saldo livre previsto após todas as obrigações do mês'}
+                {equation.isNegative ? '↘ Déficit' : '↗ Positivo'}
               </span>
             </div>
+            <div
+              className={`text-4xl sm:text-[42px] font-bold font-mono tracking-tight tabular-nums leading-none pt-1 ${
+                equation.isNegative ? 'text-rose-600 dark:text-rose-400' : 'text-text-primary dark:text-white'
+              }`}
+            >
+              <AnimatedMoney value={equation.saldoReal} showSign />
+            </div>
+            <p className="text-[12.5px] text-text-secondary max-w-xl leading-snug pt-0.5">
+              {cashflow?.headlineVerdict || 'Saldo livre projetado após todas as obrigações do mês.'}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {equation.vaAmount > 0 && (
-              <div
-                title={
-                  equation.vaPassThroughMother
-                    ? 'Vale Alimentação registrado como repasse integral para sua mãe (não infla o saldo das faturas)'
-                    : 'Vale Alimentação somado nas entradas livres'
-                }
-                className="px-3 py-1.5 rounded-xl bg-surface-secondary/70 border border-border/60 text-left"
-              >
-                <div className="text-[9.5px] font-mono text-text-muted uppercase">
-                  VA {equation.vaPassThroughMother ? '→ Mãe (repasse)' : '· livre'}
-                </div>
-                <div className="text-[13px] font-bold font-mono text-text-primary">
-                  {formatBrl(equation.vaAmount)}
-                </div>
-              </div>
-            )}
-
+          {/* Direita: Botões de controle limpos */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <motion.button
               type="button"
               whileTap={tapScale}
-              onClick={() =>
-                void updateSettings({
-                  include_current_balance_in_equation: !includeInitialBalance,
-                })
-              }
-              title={`Saldo de virada isolado apenas em ${formatYmLabel(equation.balanceAnchorMonth)} (não entra nos outros meses)`}
-              className={`px-3 py-1.5 rounded-xl border text-left transition-colors ${
-                equation.balanceAppliedThisMonth
-                  ? 'bg-emerald-500/10 border-emerald-500/40'
-                  : 'bg-surface-secondary/70 border-border/60 opacity-75'
-              }`}
+              onClick={() => switchTab('fluxo')}
+              className="px-3.5 py-2 rounded-xl bg-[#34D399] text-[#091310] text-[12px] font-semibold flex items-center gap-1.5 shadow-subtle"
             >
-              <div className="text-[9.5px] font-mono text-text-muted uppercase flex items-center gap-1">
-                <span>Virada {formatYmLabel(equation.balanceAnchorMonth)}</span>
-                <span className={equation.balanceAppliedThisMonth ? 'text-emerald-500' : 'text-text-muted'}>
-                  {equation.balanceAppliedThisMonth
-                    ? '· ativa aqui ✓'
-                    : includeInitialBalance
-                      ? '· só lá'
-                      : '· fora'}
-                </span>
-              </div>
-              <div className="text-[14px] font-bold font-mono text-text-primary">
-                <AnimatedMoney value={bundle.settings.current_balance} />
-              </div>
+              <span className="material-symbols-outlined text-[15px]">add</span>
+              Lançar gasto / extra
             </motion.button>
-
             <motion.button
               type="button"
               whileTap={tapScale}
               onClick={openEditIncome}
-              className="px-3.5 py-2 rounded-xl bg-surface border border-border/70 hover:border-medusa-primary text-[12px] font-semibold text-text-primary shadow-subtle"
+              className="px-3.5 py-2 rounded-xl bg-surface dark:bg-white/[0.05] border border-border/75 dark:border-white/10 hover:border-[#34D399]/50 text-[12px] font-semibold text-text-primary"
             >
-              {editingIncome ? 'Fechar edição' : 'Editar renda & benefícios'}
+              {editingIncome ? 'Fechar renda' : 'Editar renda & VA'}
             </motion.button>
           </div>
         </div>
 
-        {/* 5 cards clicáveis da Equação */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+        {/* MINI-LEDGER BENTO ESTRUTURADO (SUBSTITUI AS BOLINHAS REDONDAS POR CARDS TÉCNICOS CLICÁVEIS) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {/* 1. Virada Isolada */}
+          <motion.button
+            type="button"
+            whileTap={tapScale}
+            onClick={() =>
+              void updateSettings({
+                include_current_balance_in_equation: !includeInitialBalance,
+              })
+            }
+            className={`group p-3 rounded-xl border-l-2 border text-left transition-colors ${
+              equation.balanceAppliedThisMonth
+                ? 'bg-surface/90 dark:bg-[#131920] border-border/70 dark:border-white/[0.08] border-l-[#34D399]'
+                : 'bg-surface/50 dark:bg-[#0D1116] border-border/50 dark:border-white/[0.05] border-l-slate-500/40 opacity-75'
+            }`}
+          >
+            <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-text-muted">
+              <span>Virada {formatYmLabel(equation.balanceAnchorMonth)}</span>
+              <span className={equation.balanceAppliedThisMonth ? 'text-[#34D399]' : 'text-text-muted'}>
+                {equation.balanceAppliedThisMonth ? 'ATIVA' : 'SÓ LÁ'}
+              </span>
+            </div>
+            <div className="text-[15px] font-bold font-mono tabular-nums text-emerald-600 dark:text-[#34D399] mt-1">
+              {equation.balanceAppliedThisMonth ? '+' : ''}
+              <AnimatedMoney value={equation.saldoInicial} />
+            </div>
+            <div className="text-[10px] text-text-muted truncate mt-0.5">
+              {equation.balanceAppliedThisMonth
+                ? bundle.settings.balance_purpose || 'Faculdade, Mãe e Pai'
+                : `Isolada em ${formatYmLabel(equation.balanceAnchorMonth)}`}
+            </div>
+          </motion.button>
+
+          {/* 2. Salário + Prêmio + Extras */}
           <motion.button
             type="button"
             whileTap={tapScale}
             onClick={openEditIncome}
-            className="p-3 rounded-2xl bg-surface/90 border border-emerald-500/35 text-left hover:border-emerald-500 transition-colors"
+            className="p-3 rounded-xl bg-surface/90 dark:bg-[#131920] border border-border/70 dark:border-white/[0.08] border-l-2 border-l-[#34D399] text-left hover:border-[#34D399]/60 transition-colors"
           >
-            <div className="text-[10.5px] font-mono text-emerald-600 dark:text-emerald-400">
-              + Entradas totais
+            <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+              Salário + Prêmio
             </div>
-            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
-              <AnimatedMoney value={equation.entradas} />
+            <div className="text-[15px] font-bold font-mono tabular-nums text-emerald-600 dark:text-[#34D399] mt-1">
+              +<AnimatedMoney value={equation.salaryDay15 + equation.salaryDay30 + equation.monthlyPremium + equation.entradasExtras} />
             </div>
-            <div className="text-[10px] text-text-muted truncate">
-              {equation.balanceAppliedThisMonth ? `Virada ${formatBrl(equation.saldoInicial)} + ` : ''}
-              Sal {formatBrl(equation.salaryDay15 + equation.salaryDay30)}
-              {equation.monthlyPremium > 0 ? ` + Prêm ${formatBrl(equation.monthlyPremium)}` : ''}
-              {equation.entradasExtras > 0 ? ` + Ext ${formatBrl(equation.entradasExtras)}` : ''}
+            <div className="text-[10px] text-text-muted truncate mt-0.5">
+              d{bundle.settings.payday_1}/d{bundle.settings.payday_2} · Prêm {formatBrl(equation.monthlyPremium)}
+              {equation.entradasExtras > 0 ? ` + Ext` : ''}
             </div>
           </motion.button>
 
+          {/* 3. Passagem VA -> Mãe */}
+          <motion.button
+            type="button"
+            whileTap={tapScale}
+            onClick={openEditIncome}
+            className="p-3 rounded-xl bg-surface/90 dark:bg-[#131920] border border-border/70 dark:border-white/[0.08] border-l-2 border-l-sky-400/70 text-left hover:border-sky-400/60 transition-colors"
+          >
+            <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+              VA {equation.vaPassThroughMother ? '→ Mãe' : '· Livre'}
+            </div>
+            <div className="text-[15px] font-bold font-mono tabular-nums text-text-primary mt-1">
+              {formatBrl(equation.vaAmount)}
+            </div>
+            <div className="text-[10px] text-text-muted truncate mt-0.5">
+              {equation.vaPassThroughMother ? 'Repasse integral (neutro)' : 'Somado ao caixa'}
+            </div>
+          </motion.button>
+
+          {/* 4. Fixos ativos */}
           <motion.button
             type="button"
             whileTap={tapScale}
             onClick={() => switchTab('fluxo')}
-            className={`p-3 rounded-2xl bg-surface/90 border text-left hover:border-medusa-primary transition-colors ${
-              fixedHighlight ? 'medusa-breathe-focus' : 'border-border/70'
+            className={`p-3 rounded-xl bg-surface/90 dark:bg-[#131920] border border-l-2 border-l-amber-400/70 text-left hover:border-amber-400/60 transition-colors ${
+              fixedHighlight ? 'border-amber-400' : 'border-border/70 dark:border-white/[0.08]'
             }`}
           >
-            <div className="text-[10.5px] font-mono text-text-muted">− Fixos ativos</div>
-            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
-              <AnimatedMoney value={equation.fixos} />
+            <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted">Fixos ativos</div>
+            <div className="text-[15px] font-bold font-mono tabular-nums text-text-primary mt-1">
+              −<AnimatedMoney value={equation.fixos} />
             </div>
-            <div className="text-[10px] text-text-muted">
-              {bundle.fixedBills.filter((b) => b.is_active).length} compromisso(s)
+            <div className="text-[10px] text-text-muted truncate mt-0.5">
+              {bundle.fixedBills.filter((b) => b.is_active).length} contas · editar →
             </div>
           </motion.button>
 
+          {/* 5. Variáveis + Teto livre */}
           <motion.button
             type="button"
             whileTap={tapScale}
             onClick={() => switchTab('fluxo')}
-            className={`p-3 rounded-2xl bg-surface/90 border text-left hover:border-medusa-primary transition-colors ${
-              varsHighlight ? 'medusa-breathe-focus' : 'border-border/70'
+            className={`p-3 rounded-xl bg-surface/90 dark:bg-[#131920] border border-l-2 border-l-violet-400/70 text-left hover:border-violet-400/60 transition-colors ${
+              varsHighlight ? 'border-violet-400' : 'border-border/70 dark:border-white/[0.08]'
             }`}
           >
-            <div className="text-[10.5px] font-mono text-text-muted">− Variáveis</div>
-            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
-              <AnimatedMoney value={equation.variaveis} />
+            <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted">Variáveis</div>
+            <div className="text-[15px] font-bold font-mono tabular-nums text-text-primary mt-1">
+              −<AnimatedMoney value={equation.variaveis} />
             </div>
-            <div className="text-[10px] text-text-muted">{monthVariables.length} em {formatYmLabel(selectedMonth)}</div>
+            <div className="text-[10px] text-text-muted truncate mt-0.5">
+              {cashflow && cashflow.variableSafeCeiling > 0
+                ? `Teto livre ${formatBrl(cashflow.variableSafeCeiling)}`
+                : `${monthVariables.length} no mês`}
+            </div>
           </motion.button>
 
+          {/* 6. Faturas abertas (PULSA SOMENTE SE HOUVER FATURA SEM CAIXA) + Dívida Pai */}
           <motion.button
             type="button"
             whileTap={tapScale}
             onClick={() => switchTab('cartoes')}
-            className={`p-3 rounded-2xl bg-surface/90 border text-left hover:border-medusa-primary transition-colors ${
+            className={`p-3 rounded-xl bg-surface/90 dark:bg-[#131920] border border-l-2 border-l-rose-400 text-left hover:border-rose-400/70 transition-colors ${
               uncoveredInvoiceIds.size > 0
                 ? 'finance-due-soon'
                 : cardsHighlight
                   ? 'border-rose-500/50'
-                  : 'border-border/70'
+                  : 'border-border/70 dark:border-white/[0.08]'
             }`}
           >
-            <div className="text-[10.5px] font-mono text-medusa-alert">− Faturas abertas</div>
-            <div className="text-[15px] font-bold font-mono text-medusa-alert mt-0.5">
-              <AnimatedMoney value={equation.faturas} />
+            <div className="text-[10px] font-mono uppercase tracking-wider text-rose-500 dark:text-rose-300">
+              Faturas + Pai
             </div>
-            <div className="text-[10px] text-text-muted">
-              {invoiceShortfall > 0 ? `faltam ${formatBrl(invoiceShortfall)} no caixa` : 'cobertas pelo mês'}
+            <div className="text-[15px] font-bold font-mono tabular-nums text-rose-500 dark:text-rose-300 mt-1">
+              −<AnimatedMoney value={equation.faturas + equation.parcelaDivida} />
             </div>
-          </motion.button>
-
-          <motion.button
-            type="button"
-            whileTap={tapScale}
-            onClick={() => switchTab('visao')}
-            className="p-3 rounded-2xl bg-surface/90 border border-border/70 text-left hover:border-medusa-primary transition-colors col-span-2 sm:col-span-1"
-          >
-            <div className="text-[10.5px] font-mono text-text-muted">− Parcela dívida</div>
-            <div className="text-[15px] font-bold font-mono text-text-primary mt-0.5">
-              <AnimatedMoney value={equation.parcelaDivida} />
+            <div className="text-[10px] text-text-muted truncate mt-0.5">
+              {invoiceShortfall > 0
+                ? `Faltam ${formatBrl(invoiceShortfall)} no caixa`
+                : `Cartões ${formatBrl(equation.faturas)} · Pai ${formatBrl(equation.parcelaDivida)}`}
             </div>
-            <div className="text-[10px] text-text-muted">amortização mensal</div>
           </motion.button>
         </div>
 
-        {/* Editor inline de Saldo atual e Salário Dias 15 / 30 */}
+        {/* Editor inline de Renda, Virada Isolada e Benefícios (VA + Prêmio) */}
         <AnimatePresence>
           {editingIncome && (
             <motion.form
@@ -607,16 +671,16 @@ export function FinanceContainer() {
                 });
                 if (ok) setEditingIncome(false);
               }}
-              className="overflow-hidden pt-2 border-t border-border/60"
+              className="overflow-hidden pt-3 border-t border-border/60 dark:border-white/10"
             >
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
                   <span>Virada / Em conta (R$)</span>
                   <input
                     type="text"
                     value={balanceDraft}
                     onChange={(e) => setBalanceDraft(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 font-mono text-[12px] text-text-primary"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
@@ -625,7 +689,7 @@ export function FinanceContainer() {
                     type="month"
                     value={balanceAnchorDraft}
                     onChange={(e) => setBalanceAnchorDraft(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 font-mono text-[12px] text-text-primary"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
@@ -634,7 +698,7 @@ export function FinanceContainer() {
                     type="text"
                     value={sal15Draft}
                     onChange={(e) => setSal15Draft(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 font-mono text-[12px] text-text-primary"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
@@ -643,7 +707,7 @@ export function FinanceContainer() {
                     type="text"
                     value={sal30Draft}
                     onChange={(e) => setSal30Draft(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 font-mono text-[12px] text-text-primary"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
@@ -652,7 +716,7 @@ export function FinanceContainer() {
                     type="text"
                     value={premiumDraft}
                     onChange={(e) => setPremiumDraft(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 font-mono text-[12px] text-text-primary"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
@@ -661,7 +725,7 @@ export function FinanceContainer() {
                     type="text"
                     value={vaDraft}
                     onChange={(e) => setVaDraft(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 font-mono text-[12px] text-text-primary"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 font-mono text-[12px] text-text-primary"
                   />
                 </label>
                 <label className="col-span-2 flex items-center gap-2 pt-4 text-[11.5px] text-text-secondary cursor-pointer">
@@ -669,39 +733,27 @@ export function FinanceContainer() {
                     type="checkbox"
                     checked={vaMotherDraft}
                     onChange={(e) => setVaMotherDraft(e.target.checked)}
-                    className="rounded border-border text-medusa-primary"
+                    className="rounded border-border text-[#34D399]"
                   />
-                  <span>VA vai 100% para minha mãe (neutro no caixa das faturas)</span>
+                  <span>VA vai 100% para minha mãe (neutro no caixa livre)</span>
                 </label>
               </div>
-              <div className="flex items-center justify-between gap-2 pt-3 flex-wrap">
+              <div className="flex items-center justify-end gap-2 pt-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditingIncome(false);
-                    switchTab('fluxo');
-                  }}
-                  className="text-[11.5px] text-medusa-primary hover:underline font-medium"
+                  onClick={() => setEditingIncome(false)}
+                  className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-secondary"
                 >
-                  + Adicionar entrada extra (freela, reembolso, bônus) →
+                  Cancelar
                 </button>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingIncome(false)}
-                    className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-secondary"
-                  >
-                    Cancelar
-                  </button>
-                  <motion.button
-                    type="submit"
-                    whileTap={tapScale}
-                    disabled={saving}
-                    className="px-4 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
-                  >
-                    Salvar entradas
-                  </motion.button>
-                </div>
+                <motion.button
+                  type="submit"
+                  whileTap={tapScale}
+                  disabled={saving}
+                  className="px-4 py-1.5 rounded-xl bg-[#34D399] text-[#091310] text-[12px] font-semibold"
+                >
+                  Salvar renda &amp; benefícios
+                </motion.button>
               </div>
             </motion.form>
           )}
@@ -709,16 +761,15 @@ export function FinanceContainer() {
       </section>
 
       {/* =================================================================== */}
-      {/* NAVEGAÇÃO SLIDING PILL (60fps SPRING · ZERO PAREDE DE SCROLL)       */}
+      {/* NAVEGAÇÃO SLIDING PILL OBSIDIAN                                     */}
       {/* =================================================================== */}
       <nav
         aria-label="Seções de Finanças"
-        className="flex items-center gap-1 p-1.5 rounded-2xl bg-surface border border-border/70 shadow-subtle overflow-x-auto max-w-full"
+        className="flex items-center gap-1 p-1.5 rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] overflow-x-auto max-w-full"
       >
         {FINANCE_TABS.map((tab) => {
           const isActive = activeTab === tab.id;
-          const badge =
-            tab.id === 'openfinance' ? String(bundle.pluggyConnections.length) : null;
+          const badge = tab.id === 'openfinance' ? String(bundle.pluggyConnections.length) : null;
           return (
             <motion.button
               key={tab.id}
@@ -726,14 +777,14 @@ export function FinanceContainer() {
               whileTap={tapScale}
               onClick={() => switchTab(tab.id)}
               className={`relative flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-medium transition-colors shrink-0 ${
-                isActive ? 'text-[#1C2420] font-semibold' : 'text-text-secondary hover:text-text-primary'
+                isActive ? 'text-[#091310] font-semibold' : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               {isActive && (
                 <motion.span
                   layoutId="finance-v2-tab"
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-xl bg-medusa-primary -z-0"
+                  className="absolute inset-0 rounded-xl bg-[#34D399] -z-0"
                 />
               )}
               <span className="material-symbols-outlined text-[16px] relative z-10">{tab.icon}</span>
@@ -741,9 +792,7 @@ export function FinanceContainer() {
               {badge && (
                 <span
                   className={`relative z-10 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
-                    isActive
-                      ? 'bg-[#1C2420]/15 text-[#1C2420]'
-                      : 'bg-surface-secondary text-text-muted'
+                    isActive ? 'bg-[#091310]/15 text-[#091310]' : 'bg-surface-secondary text-text-muted'
                   }`}
                 >
                   {badge}
@@ -755,7 +804,7 @@ export function FinanceContainer() {
       </nav>
 
       {/* =================================================================== */}
-      {/* CONTEÚDO DA ABA ATIVA COM TRANSIÇÃO SUAVE (AnimatePresence)         */}
+      {/* CONTEÚDO DA ABA ATIVA (MODELO 1 OBSIDIAN BENTO)                     */}
       {/* =================================================================== */}
       <AnimatePresence mode="wait">
         {activeTab === 'visao' && (
@@ -767,192 +816,554 @@ export function FinanceContainer() {
             transition={transition}
             className="flex flex-col gap-5"
           >
-            {/* INTELIGÊNCIA INTEGRADA DO MÊS (CRUZA TODOS OS BLOCOS: D01 -> D30) */}
-            {cashflow && (
-              <section
-                id="financas-inteligencia-fluxo"
-                aria-label="Inteligência do mês e fluxo de caixa dia a dia"
-                className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4"
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
+            {/* BENTO ROW 1: CARTÕES & FATURAS (ESQ) + RAIO-X DE GASTOS DONUT (DIR) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Cartões & Faturas (estilo Obsidian Bento) */}
+              <section className={`${bentoCardClass} p-5 lg:col-span-5 flex flex-col justify-between gap-4`}>
+                <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[18px] text-medusa-primary">timeline</span>
-                      Inteligência do Fluxo · {formatYmLabel(selectedMonth)} (dia 01 → dia 30)
-                    </h2>
-                    <p className="text-[11.5px] text-text-muted">
-                      Cruza virada isolada, salários d15/d30, prêmio, VA, fixos, variáveis, faturas (PicPay d30) e saldo real do Open Finance.
-                    </p>
+                    <h2 className="text-[15px] font-semibold text-text-primary">Cartões &amp; Faturas</h2>
+                    <p className="text-[11.5px] text-text-muted">Toque para editar ou marcar paga</p>
                   </div>
-                  {cashflow.tightestDay !== null && (
-                    <span
-                      className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full border ${
-                        cashflow.lowestBalance < 0
-                          ? 'bg-rose-500/10 border-rose-500/35 text-rose-500'
-                          : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-500'
-                      }`}
-                    >
-                      Ponto crítico: dia {String(cashflow.tightestDay).padStart(2, '0')} ({formatBrl(cashflow.lowestBalance, true)})
-                    </span>
-                  )}
+                  <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/30 font-mono text-[11px] font-semibold text-rose-500 dark:text-rose-300">
+                    Total {formatBrl(equation.faturas)}
+                  </span>
                 </div>
 
-                {cashflow.insights.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    {cashflow.insights.map((ins) => (
-                      <div
-                        key={ins.id}
-                        className={`p-3 rounded-xl border text-[12px] space-y-0.5 ${
-                          ins.tone === 'warning'
-                            ? 'bg-amber-500/[0.07] border-amber-500/35'
-                            : ins.tone === 'good'
-                              ? 'bg-emerald-500/[0.07] border-emerald-500/35'
-                              : 'bg-surface-secondary/50 border-border/60'
-                        }`}
-                      >
-                        <div className="font-semibold text-text-primary">{ins.title}</div>
-                        <p className="text-[11.5px] text-text-secondary leading-snug">{ins.detail}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                  {cashflow.events.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-secondary/40 border border-border/50 text-[12px]"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-9 text-center py-0.5 rounded-lg bg-surface border border-border/60 font-mono text-[10.5px] text-text-muted shrink-0">
-                          d{String(ev.day).padStart(2, '0')}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="truncate font-medium text-text-primary">{ev.label}</div>
-                          {ev.note && <div className="text-[10.5px] text-text-muted truncate">{ev.note}</div>}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0 font-mono">
-                        <span
-                          className={`font-semibold ${
-                            ev.kind === 'in'
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : ev.kind === 'info'
-                                ? 'text-text-muted'
-                                : 'text-rose-600 dark:text-rose-400'
-                          }`}
-                        >
-                          {ev.kind === 'in' ? '+' : ev.kind === 'out' ? '−' : ''}
-                          {formatBrl(ev.amount)}
-                        </span>
-                        <span
-                          className={`text-[11px] min-w-[76px] text-right ${
-                            ev.runningBalance < 0 ? 'text-rose-500 font-semibold' : 'text-text-muted'
-                          }`}
-                        >
-                          {formatBrl(ev.runningBalance, true)}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* RADAR DE VENCIMENTOS (15 DIAS · SINCRONIZADO COM A AGENDA) */}
-            <section
-              id="financas-radar"
-              aria-label="Radar de vencimentos dos próximos 15 dias"
-              className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
-                    <span className="material-symbols-outlined text-[18px] text-amber-500">schedule</span>
-                    Radar de vencimentos · próximos 15 dias
-                  </h2>
-                  <p className="text-[11.5px] text-text-muted">
-                    Sincronizado automaticamente com a aba Agenda · apenas faturas abertas sem cobertura de caixa pulsam.
-                  </p>
-                </div>
-                <span className="text-[11px] font-mono text-text-muted">{radar.length} item(ns) no radar</span>
-              </div>
-
-              {radar.length === 0 ? (
-                <p className="text-[12.5px] text-text-muted py-2">
-                  Nenhum compromisso vencendo nos próximos 15 dias.
-                </p>
-              ) : (
-                <div className="flex gap-3 overflow-x-auto pb-1">
-                  {radar.map((item, idx) => {
-                    const isUncoveredInvoice =
-                      item.kind === 'invoice' && uncoveredInvoiceIds.has(item.id.replace(/^inv-/, ''));
+                <div className="space-y-2.5">
+                  {bundle.creditCards.map((card) => {
+                    const inv = bundle.invoices.find(
+                      (i) => i.card_id === card.id && i.reference_month === selectedMonth,
+                    );
+                    const isUncovered = Boolean(inv && uncoveredInvoiceIds.has(inv.id));
+                    const isPaid = inv?.status === 'paga';
                     return (
                       <motion.button
-                        key={item.id}
+                        key={card.id}
                         type="button"
                         whileTap={tapScale}
-                        initial={reduced ? false : { opacity: 0, y: 12 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={reduced ? { duration: 0.01 } : { delay: Math.min(idx * 0.05, 0.3), duration: 0.2 }}
-                        onClick={() =>
-                          switchTab(
-                            item.targetSection === 'cartoes'
-                              ? 'cartoes'
-                              : item.targetSection === 'fixos' || item.targetSection === 'variaveis'
-                                ? 'fluxo'
-                                : 'visao',
-                          )
-                        }
-                        className={`min-w-[190px] p-3.5 rounded-2xl bg-surface-secondary/50 border text-left flex flex-col justify-between gap-2 shrink-0 ${
-                          isUncoveredInvoice ? 'finance-due-soon' : 'border-border/60 hover:border-medusa-primary/60'
+                        onClick={() => switchTab('cartoes')}
+                        className={`w-full p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
+                          isUncovered
+                            ? 'bg-rose-500/[0.06] finance-due-soon'
+                            : 'bg-surface-secondary/45 dark:bg-[#141A21] border-border/60 dark:border-white/[0.07] hover:border-[#34D399]/50'
                         }`}
                       >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                            item.isUrgent
-                              ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
-                              : 'bg-surface text-text-muted border border-border/60'
-                          }`}
-                        >
-                          {item.daysUntilDue === 0
-                            ? 'HOJE'
-                            : item.daysUntilDue === 1
-                              ? 'AMANHÃ'
-                              : `EM ${item.daysUntilDue}D`}
-                        </span>
-                        <span className="text-[10.5px] font-mono text-text-muted">
-                          {item.dueDate.slice(8, 10)}/{item.dueDate.slice(5, 7)}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-[13px] font-semibold text-text-primary truncate">{item.title}</div>
-                        <div className="text-[11px] text-text-muted truncate">{item.subtitle}</div>
-                      </div>
-                      <div className="text-[14px] font-bold font-mono text-text-primary">{formatBrl(item.amount)}</div>
-                    </motion.button>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className="w-10 h-7 rounded-lg border flex items-center justify-center font-mono text-[9.5px] font-bold shrink-0"
+                            style={{
+                              borderColor: `${card.brand_color}66`,
+                              backgroundColor: `${card.brand_color}18`,
+                              color: card.brand_color,
+                            }}
+                          >
+                            {cardInitials(card.slug, card.name)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[13px] font-semibold text-text-primary truncate">{card.name}</span>
+                              {card.planned_pay_day && card.planned_pay_day !== card.due_day && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#34D399]/15 text-[9.5px] font-mono font-semibold text-emerald-700 dark:text-[#34D399]">
+                                  Pagar dia {card.planned_pay_day}
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className={`text-[11px] truncate ${
+                                isUncovered ? 'text-rose-500 dark:text-rose-300' : 'text-text-muted'
+                              }`}
+                            >
+                              {isUncovered
+                                ? 'Fatura aberta sem cobertura'
+                                : isPaid
+                                  ? `Paga · fecha dia ${card.closing_day}`
+                                  : `Fecha dia ${card.closing_day} · vence dia ${card.due_day}`}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div
+                            className={`text-[13.5px] font-bold font-mono tabular-nums ${
+                              isPaid
+                                ? 'line-through text-text-muted'
+                                : isUncovered
+                                  ? 'text-rose-500 dark:text-rose-300'
+                                  : 'text-text-primary'
+                            }`}
+                          >
+                            {formatBrl(inv?.amount ?? 0)}
+                          </div>
+                          <div
+                            className={`text-[10.5px] font-medium ${
+                              isPaid
+                                ? 'text-emerald-600 dark:text-[#34D399]'
+                                : isUncovered
+                                  ? 'text-rose-500 dark:text-rose-300'
+                                  : 'text-emerald-600 dark:text-[#34D399]'
+                            }`}
+                          >
+                            {isPaid ? 'Quitada ✓' : isUncovered ? 'Atenção' : 'Coberta'}
+                          </div>
+                        </div>
+                      </motion.button>
                     );
                   })}
                 </div>
-              )}
-            </section>
 
-            {/* DÍVIDA COM O PAI + META ÓCULOS + PLANO ZERAR DÍVIDAS 2027 */}
+                <button
+                  type="button"
+                  onClick={() => switchTab('cartoes')}
+                  className="text-[11.5px] font-medium text-emerald-700 dark:text-[#34D399] hover:underline self-end"
+                >
+                  Gerenciar faturas e ciclos →
+                </button>
+              </section>
+
+              {/* Raio-X de Gastos (Donut Obsidian Bento direto na Visão Geral) */}
+              <section className={`${bentoCardClass} p-5 lg:col-span-7 flex flex-col justify-between gap-4`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-text-primary">Raio-X de Gastos</h2>
+                    <p className="text-[11.5px] text-text-muted">
+                      Categorização automática do Open Finance (sem transferências internas)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => switchTab('insights')}
+                    className="text-[11.5px] font-mono text-emerald-700 dark:text-[#34D399] hover:underline shrink-0"
+                  >
+                    {intelligence?.categories.length || 0} categorias →
+                  </button>
+                </div>
+
+                {intelligence && intelligence.categories.length > 0 ? (
+                  <div className="flex flex-col sm:flex-row items-center gap-6">
+                    <div className="relative w-36 h-36 shrink-0">
+                      <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                        <circle
+                          cx="60"
+                          cy="60"
+                          r={donutRadius}
+                          fill="none"
+                          stroke="currentColor"
+                          className="text-surface-secondary dark:text-white/[0.06]"
+                          strokeWidth="12"
+                        />
+                        {donutSlices.map((s) => (
+                          <motion.circle
+                            key={s.id}
+                            cx="60"
+                            cy="60"
+                            r={donutRadius}
+                            fill="none"
+                            stroke={s.color}
+                            strokeWidth="12"
+                            strokeDasharray={s.strokeDasharray}
+                            strokeDashoffset={s.strokeDashoffset}
+                            initial={reduced ? false : { opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ duration: 0.45 }}
+                          />
+                        ))}
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                        <span className="text-[9.5px] font-mono uppercase text-text-muted">Analisado</span>
+                        <span className="text-[13px] font-bold font-mono tabular-nums text-text-primary">
+                          {formatBrl(intelligence.totalConsumed)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5">
+                      {intelligence.categories.slice(0, 6).map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => switchTab('insights')}
+                          className="flex items-center justify-between gap-2 text-left hover:opacity-85 transition-opacity"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: cat.color }}
+                            />
+                            <span className="text-[12px] text-text-secondary truncate">{cat.label}</span>
+                          </div>
+                          <span className="text-[12px] font-mono font-semibold text-text-primary shrink-0">
+                            {cat.pct}%
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[12.5px] text-text-muted py-4">
+                    Sincronize suas contas no Open Finance para ver a distribuição automática.
+                  </p>
+                )}
+
+                {intelligence && intelligence.interestAndFeesTotal > 0 && (
+                  <div className="pt-2 border-t border-border/50 dark:border-white/[0.06] flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="text-text-muted">
+                      Juros/multas detectados (60d):{' '}
+                      <strong className="font-mono text-rose-500 dark:text-rose-300">
+                        {formatBrl(intelligence.interestAndFeesTotal)}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('insights')}
+                      className="text-emerald-700 dark:text-[#34D399] font-medium hover:underline"
+                    >
+                      Plano de corte IA →
+                    </button>
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* BENTO ROW 2: LINHA DO CAIXA d01 -> d30 (ESQ) + IMPORTAR CSV/PDF (DIR) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {cashflow && (
+                <section
+                  id="financas-inteligencia-fluxo"
+                  aria-label="Linha do caixa dia 1 ao dia 30"
+                  className={`${bentoCardClass} p-5 lg:col-span-7 flex flex-col justify-between gap-4`}
+                >
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                    <div>
+                      <h2 className="text-[15px] font-semibold text-text-primary">
+                        Linha do Caixa d01 → d30 · {formatYmLabel(selectedMonth)}
+                      </h2>
+                      <p className="text-[11.5px] text-text-muted">
+                        Fluxo cronológico cruzando virada, salários, prêmio, fixos, variáveis e faturas
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowFullTimeline((v) => !v)}
+                      className="px-2.5 py-1 rounded-lg bg-[#34D399]/10 border border-[#34D399]/30 text-[11px] font-mono text-emerald-700 dark:text-[#34D399]"
+                    >
+                      {showFullTimeline ? 'Resumo visual' : `Ver ${cashflow.events.length} eventos`}
+                    </button>
+                  </div>
+
+                  {/* Visual Timeline Nodes (estilo Modelo 1 Obsidian) */}
+                  {!showFullTimeline ? (
+                    <div className="relative pt-3 pb-1 overflow-x-auto">
+                      <div className="hidden sm:block absolute left-6 right-6 top-[23px] h-[1px] bg-border/80 dark:bg-white/10" />
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 relative z-10">
+                        {keyMilestones.map((m) => {
+                          const isPositive = m.net >= 0;
+                          return (
+                            <div key={m.day} className="flex flex-col items-center text-center gap-1.5">
+                              <span
+                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center bg-surface dark:bg-[#101419] ${
+                                  isPositive ? 'border-[#34D399]' : 'border-rose-400'
+                                }`}
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full ${
+                                    isPositive ? 'bg-[#34D399]' : 'bg-rose-400'
+                                  }`}
+                                />
+                              </span>
+                              <div className="text-[10.5px] font-mono text-text-muted">
+                                Dia {String(m.day).padStart(2, '0')}
+                              </div>
+                              <div className="text-[11px] font-semibold text-text-primary truncate max-w-full">
+                                {m.label}
+                              </div>
+                              <div
+                                className={`text-[11px] font-mono font-semibold tabular-nums ${
+                                  isPositive
+                                    ? 'text-emerald-600 dark:text-[#34D399]'
+                                    : 'text-rose-500 dark:text-rose-300'
+                                }`}
+                              >
+                                {formatBrl(m.net, true)}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                      {cashflow.events.map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-secondary/40 dark:bg-[#141A21] border border-border/50 dark:border-white/[0.06] text-[12px]"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-9 text-center py-0.5 rounded-lg bg-surface dark:bg-[#0B0E11] border border-border/60 font-mono text-[10.5px] text-text-muted shrink-0">
+                              d{String(ev.day).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-medium text-text-primary">{ev.label}</div>
+                              {ev.note && <div className="text-[10.5px] text-text-muted truncate">{ev.note}</div>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0 font-mono">
+                            <span
+                              className={`font-semibold ${
+                                ev.kind === 'in'
+                                  ? 'text-emerald-600 dark:text-[#34D399]'
+                                  : ev.kind === 'info'
+                                    ? 'text-text-muted'
+                                    : 'text-rose-500 dark:text-rose-300'
+                              }`}
+                            >
+                              {ev.kind === 'in' ? '+' : ev.kind === 'out' ? '−' : ''}
+                              {formatBrl(ev.amount)}
+                            </span>
+                            <span
+                              className={`text-[11px] min-w-[74px] text-right ${
+                                ev.runningBalance < 0 ? 'text-rose-500 font-semibold' : 'text-text-muted'
+                              }`}
+                            >
+                              {formatBrl(ev.runningBalance, true)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Interpretações determinísticas explicáveis (Kimi / ChatGPT / Gemini) */}
+                  {cashflow.insights.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-border/50 dark:border-white/[0.06]">
+                      {cashflow.insights.slice(0, 2).map((ins) => (
+                        <div
+                          key={ins.id}
+                          className={`p-2.5 rounded-xl border text-[11.5px] space-y-0.5 ${
+                            ins.tone === 'warning'
+                              ? 'bg-amber-500/[0.06] border-amber-500/30'
+                              : ins.tone === 'good'
+                                ? 'bg-[#34D399]/[0.06] border-[#34D399]/30'
+                                : 'bg-surface-secondary/45 dark:bg-[#141A21] border-border/50 dark:border-white/[0.06]'
+                          }`}
+                        >
+                          <div className="font-semibold text-text-primary leading-snug">{ins.title}</div>
+                          <p className="text-[11px] text-text-secondary leading-snug">{ins.detail}</p>
+                          {ins.because && (
+                            <p className="text-[9.5px] font-mono text-text-muted pt-0.5">Por quê: {ins.because}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Importar Lançamentos CSV / PDF / Foto (Bento Dir) */}
+              <div className="lg:col-span-5">
+                <FinanceUploadPanel />
+              </div>
+            </div>
+
+            {/* BENTO ROW 3: LANÇAMENTO RÁPIDO (VARIÁVEL / EXTRA) + RADAR DE VENCIMENTOS */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Lançamento Rápido sem sair da Visão Geral */}
+              <section className={`${bentoCardClass} p-5 lg:col-span-5 space-y-3`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[14.5px] font-semibold text-text-primary">Lançamento rápido</h2>
+                    <p className="text-[11px] text-text-muted">Isolado somente em {formatYmLabel(selectedMonth)}</p>
+                  </div>
+                  <div className="flex p-0.5 rounded-lg bg-surface-secondary dark:bg-[#0B0E11] border border-border/60 dark:border-white/10 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setQuickMode('variable')}
+                      className={`px-2.5 py-1 rounded-md font-medium ${
+                        quickMode === 'variable' ? 'bg-[#34D399] text-[#091310] font-semibold' : 'text-text-muted'
+                      }`}
+                    >
+                      − Variável
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickMode('extra_income')}
+                      className={`px-2.5 py-1 rounded-md font-medium ${
+                        quickMode === 'extra_income' ? 'bg-[#34D399] text-[#091310] font-semibold' : 'text-text-muted'
+                      }`}
+                    >
+                      + Extra
+                    </button>
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const val = parseInputNum(quickAmount);
+                    if (!quickName.trim() || val <= 0) return;
+                    const dt = quickDate || defaultDateForMonth(selectedMonth);
+                    const ok =
+                      quickMode === 'variable'
+                        ? await createEntity('variable', {
+                            name: quickName.trim(),
+                            amount: val,
+                            committed_date: dt,
+                            reference_month: selectedMonth,
+                          })
+                        : await createEntity('extra_income', {
+                            name: quickName.trim(),
+                            amount: val,
+                            received_date: dt,
+                            reference_month: selectedMonth,
+                          });
+                    if (ok) {
+                      setQuickName('');
+                      setQuickAmount('');
+                    }
+                  }}
+                  className="space-y-2.5"
+                >
+                  <input
+                    type="text"
+                    value={quickName}
+                    onChange={(e) => setQuickName(e.target.value)}
+                    placeholder={
+                      quickMode === 'variable'
+                        ? 'Ex.: Farmácia, Mercado, Cabeleireiro'
+                        : 'Ex.: Freela, Reembolso, Venda'
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-surface-secondary dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 text-[12px] text-text-primary"
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={quickAmount}
+                      onChange={(e) => setQuickAmount(e.target.value)}
+                      placeholder="Valor R$"
+                      className="w-28 px-3 py-2 rounded-xl bg-surface-secondary dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 text-[12px] font-mono text-text-primary"
+                    />
+                    <input
+                      type="date"
+                      value={quickDate}
+                      onChange={(e) => setQuickDate(e.target.value)}
+                      className="flex-1 px-2.5 py-2 rounded-xl bg-surface-secondary dark:bg-[#0B0E11] border border-border/70 dark:border-white/10 text-[11.5px] font-mono text-text-primary"
+                    />
+                    <motion.button
+                      type="submit"
+                      whileTap={tapScale}
+                      disabled={saving}
+                      className="px-3.5 py-2 rounded-xl bg-[#34D399] text-[#091310] text-[12px] font-semibold shrink-0"
+                    >
+                      Salvar
+                    </motion.button>
+                  </div>
+                </form>
+
+                <div className="flex items-center justify-between pt-1 text-[11px] text-text-muted">
+                  <span>Contas fixas ativas: {formatBrl(equation.fixos)}</span>
+                  <button
+                    type="button"
+                    onClick={() => switchTab('fluxo')}
+                    className="text-emerald-700 dark:text-[#34D399] font-medium hover:underline"
+                  >
+                    Editar fixos &amp; lista →
+                  </button>
+                </div>
+              </section>
+
+              {/* Radar de Vencimentos (15 dias) */}
+              <section
+                id="financas-radar"
+                aria-label="Radar de vencimentos dos próximos 15 dias"
+                className={`${bentoCardClass} p-5 lg:col-span-7 space-y-3`}
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h2 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[17px] text-amber-400">schedule</span>
+                      Radar de vencimentos · próximos 15 dias
+                    </h2>
+                    <p className="text-[11px] text-text-muted">
+                      Sincronizado com a Agenda · só faturas abertas sem caixa pulsam
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono text-text-muted">{radar.length} item(ns)</span>
+                </div>
+
+                {radar.length === 0 ? (
+                  <p className="text-[12.5px] text-text-muted py-3">
+                    Nenhum compromisso vencendo nos próximos 15 dias.
+                  </p>
+                ) : (
+                  <div className="flex gap-2.5 overflow-x-auto pb-1">
+                    {radar.map((item) => {
+                      const isUncoveredInvoice =
+                        item.kind === 'invoice' && uncoveredInvoiceIds.has(item.id.replace(/^inv-/, ''));
+                      return (
+                        <motion.button
+                          key={item.id}
+                          type="button"
+                          whileTap={tapScale}
+                          onClick={() =>
+                            switchTab(
+                              item.targetSection === 'cartoes'
+                                ? 'cartoes'
+                                : item.targetSection === 'fixos' || item.targetSection === 'variaveis'
+                                  ? 'fluxo'
+                                  : 'visao',
+                            )
+                          }
+                          className={`min-w-[175px] p-3 rounded-xl bg-surface-secondary/50 dark:bg-[#141A21] border text-left flex flex-col justify-between gap-1.5 shrink-0 ${
+                            isUncoveredInvoice
+                              ? 'finance-due-soon'
+                              : 'border-border/60 dark:border-white/[0.07] hover:border-[#34D399]/50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[9.5px] font-mono font-semibold ${
+                                item.isUrgent
+                                  ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300'
+                                  : 'bg-surface dark:bg-[#0B0E11] text-text-muted'
+                              }`}
+                            >
+                              {item.daysUntilDue === 0
+                                ? 'HOJE'
+                                : item.daysUntilDue === 1
+                                  ? 'AMANHÃ'
+                                  : `EM ${item.daysUntilDue}D`}
+                            </span>
+                            <span className="text-[10px] font-mono text-text-muted">
+                              {item.dueDate.slice(8, 10)}/{item.dueDate.slice(5, 7)}
+                            </span>
+                          </div>
+                          <div className="text-[12.5px] font-semibold text-text-primary truncate">{item.title}</div>
+                          <div className="text-[13px] font-bold font-mono tabular-nums text-text-primary">
+                            {formatBrl(item.amount)}
+                          </div>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* BENTO ROW 4: DÍVIDA COM O PAI + META ÓCULOS + PLANO ZERAR DÍVIDAS 2027 */}
             <section id="financas-longo-prazo" aria-label="Dívidas, metas e plano 2027" className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {bundle.debts.map((debt) => {
                 const pct = Math.min(100, Math.round((debt.paid_installments / Math.max(1, debt.total_installments)) * 100));
                 const remaining = Math.max(0, debt.total_amount - debt.paid_installments * debt.monthly_installment);
                 const isEditing = editingDebtId === debt.id;
                 return (
-                  <div key={debt.id} className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col justify-between gap-3">
+                  <div key={debt.id} className={`${bentoCardClass} p-5 flex flex-col justify-between gap-3`}>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono uppercase text-text-muted">Dívida programada</span>
+                        <span className="text-[10.5px] font-mono uppercase text-text-muted">Dívida programada</span>
                         <button
                           type="button"
                           onClick={() => (isEditing ? setEditingDebtId(null) : openEditDebt(debt))}
-                          className="text-[11px] text-medusa-primary hover:underline"
+                          className="text-[11px] text-emerald-700 dark:text-[#34D399] hover:underline"
                         >
                           {isEditing ? 'Fechar' : 'Editar'}
                         </button>
@@ -960,15 +1371,16 @@ export function FinanceContainer() {
                       <h3 className={`text-[15px] font-bold ${debt.is_paid_off ? 'line-through text-text-muted' : 'text-text-primary'}`}>
                         {debt.name}
                       </h3>
-                      <div className="text-2xl font-bold font-mono text-text-primary">
+                      <div className="text-2xl font-bold font-mono tabular-nums text-text-primary">
                         <AnimatedMoney value={debt.is_paid_off ? 0 : remaining} />
                         <span className="text-[11px] font-normal text-text-muted ml-1.5">de {formatBrl(debt.total_amount)}</span>
                       </div>
-                      <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
-                        <div className="h-full bg-medusa-primary rounded-full transition-all" style={{ width: `${debt.is_paid_off ? 100 : pct}%` }} />
+                      <div className="w-full h-1.5 rounded-full bg-surface-secondary dark:bg-white/[0.06] overflow-hidden">
+                        <div className="h-full bg-[#34D399] rounded-full transition-all" style={{ width: `${debt.is_paid_off ? 100 : pct}%` }} />
                       </div>
                       <p className="text-[11.5px] text-text-secondary">
-                        Parcelas: <strong>{debt.paid_installments}/{debt.total_installments}</strong> · {formatBrl(debt.monthly_installment)}/mês (dia {debt.due_day})
+                        {cashflow?.debtCountdownText ||
+                          `Parcelas: ${debt.paid_installments}/${debt.total_installments} · ${formatBrl(debt.monthly_installment)}/mês`}
                       </p>
                     </div>
 
@@ -1031,44 +1443,33 @@ export function FinanceContainer() {
                         </div>
                         <button
                           type="submit"
-                          className="w-full py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                          className="w-full py-1.5 rounded-lg bg-[#34D399] text-[#091310] text-[11.5px] font-semibold"
                         >
                           Salvar dívida
                         </button>
                       </form>
                     ) : (
-                      <div className="flex items-center gap-2 pt-1">
-                        {!debt.is_paid_off ? (
-                          <motion.button
-                            type="button"
-                            whileTap={tapScale}
-                            onClick={() => {
-                              const nextPaid = Math.min(debt.total_installments, debt.paid_installments + 1);
-                              void updateEntity('debt', debt.id, {
-                                paid_installments: nextPaid,
-                                is_paid_off: nextPaid >= debt.total_installments,
-                              });
-                            }}
-                            className="flex-1 py-1.5 rounded-xl bg-medusa-primary/15 border border-medusa-primary/40 text-[11.5px] font-semibold text-text-primary"
-                          >
-                            + Registrar 1 parcela paga
-                          </motion.button>
-                        ) : (
-                          <motion.button
-                            type="button"
-                            whileTap={tapScale}
-                            onClick={() =>
-                              void updateEntity('debt', debt.id, {
-                                is_paid_off: false,
-                                paid_installments: Math.max(0, debt.total_installments - 1),
-                              })
-                            }
-                            className="flex-1 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] text-text-secondary"
-                          >
-                            Reabrir dívida
-                          </motion.button>
-                        )}
-                      </div>
+                      <motion.button
+                        type="button"
+                        whileTap={tapScale}
+                        onClick={() => {
+                          if (!debt.is_paid_off) {
+                            const nextPaid = Math.min(debt.total_installments, debt.paid_installments + 1);
+                            void updateEntity('debt', debt.id, {
+                              paid_installments: nextPaid,
+                              is_paid_off: nextPaid >= debt.total_installments,
+                            });
+                          } else {
+                            void updateEntity('debt', debt.id, {
+                              is_paid_off: false,
+                              paid_installments: Math.max(0, debt.total_installments - 1),
+                            });
+                          }
+                        }}
+                        className="w-full py-1.5 rounded-xl bg-[#34D399]/12 border border-[#34D399]/35 text-[11.5px] font-semibold text-text-primary"
+                      >
+                        {debt.is_paid_off ? 'Reabrir dívida' : '+ Registrar 1 parcela paga'}
+                      </motion.button>
                     )}
                   </div>
                 );
@@ -1078,31 +1479,28 @@ export function FinanceContainer() {
                 const pct = goal.target_amount > 0 ? Math.min(100, Math.round((goal.current_amount / goal.target_amount) * 100)) : 0;
                 const isEditing = editingGoalId === goal.id;
                 return (
-                  <div key={goal.id} className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col justify-between gap-3">
+                  <div key={goal.id} className={`${bentoCardClass} p-5 flex flex-col justify-between gap-3`}>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono uppercase text-text-muted">Meta · direção</span>
+                        <span className="text-[10.5px] font-mono uppercase text-text-muted">Meta · direção</span>
                         <button
                           type="button"
                           onClick={() => (isEditing ? setEditingGoalId(null) : openEditGoal(goal))}
-                          className="text-[11px] text-medusa-primary hover:underline"
+                          className="text-[11px] text-emerald-700 dark:text-[#34D399] hover:underline"
                         >
                           {isEditing ? 'Fechar' : 'Editar'}
                         </button>
                       </div>
                       <h3 className="text-[15px] font-bold text-text-primary">{goal.name}</h3>
-                      <div className="text-2xl font-bold font-mono text-text-primary">
+                      <div className="text-2xl font-bold font-mono tabular-nums text-text-primary">
                         <AnimatedMoney value={goal.current_amount} />
                         <span className="text-[11px] font-normal text-text-muted ml-1.5">/ {formatBrl(goal.target_amount)}</span>
                       </div>
-                      <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
-                        <div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                      <div className="w-full h-1.5 rounded-full bg-surface-secondary dark:bg-white/[0.06] overflow-hidden">
+                        <div className="h-full bg-[#34D399] rounded-full transition-all" style={{ width: `${pct}%` }} />
                       </div>
                       <p className="text-[11.5px] text-text-secondary">
-                        {pct}% concluído
-                        {goal.target_date
-                          ? ` · prazo ${goal.target_date.slice(8, 10)}/${goal.target_date.slice(5, 7)}/${goal.target_date.slice(0, 4)}`
-                          : ''}
+                        {cashflow?.goalOculosProjectionText || `${pct}% concluído`}
                       </p>
                     </div>
 
@@ -1153,7 +1551,7 @@ export function FinanceContainer() {
                         />
                         <button
                           type="submit"
-                          className="w-full py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                          className="w-full py-1.5 rounded-lg bg-[#34D399] text-[#091310] text-[11.5px] font-semibold"
                         >
                           Salvar meta
                         </button>
@@ -1168,7 +1566,7 @@ export function FinanceContainer() {
                             is_completed: goal.current_amount + 100 >= goal.target_amount,
                           })
                         }
-                        className="w-full py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary text-[11.5px] font-semibold text-text-primary"
+                        className="w-full py-1.5 rounded-xl bg-surface-secondary dark:bg-white/[0.05] border border-border/70 dark:border-white/10 hover:border-[#34D399] text-[11.5px] font-semibold text-text-primary"
                       >
                         + Aportar R$ 100
                       </motion.button>
@@ -1178,10 +1576,12 @@ export function FinanceContainer() {
               })}
 
               {projection2027 && (
-                <div className="bg-surface rounded-2xl p-5 border border-medusa-primary/40 shadow-calm flex flex-col justify-between gap-3">
+                <div className={`${bentoCardClass} p-5 border-[#34D399]/35 flex flex-col justify-between gap-3`}>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono uppercase text-medusa-primary">Plano Zerar Dívidas 2027</span>
+                      <span className="text-[10.5px] font-mono uppercase text-emerald-700 dark:text-[#34D399]">
+                        Plano Zerar Dívidas 2027
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
@@ -1189,7 +1589,7 @@ export function FinanceContainer() {
                           setPlanStartDraft(bundle.settings.plan_2027_start_month);
                           setEditingPlan2027((v) => !v);
                         }}
-                        className="text-[11px] text-medusa-primary hover:underline"
+                        className="text-[11px] text-emerald-700 dark:text-[#34D399] hover:underline"
                       >
                         {editingPlan2027 ? 'Fechar' : 'Ajustar'}
                       </button>
@@ -1199,9 +1599,7 @@ export function FinanceContainer() {
                         ? 'Todas as dívidas zeradas ✓'
                         : lastScheduledInvoiceMonth
                           ? `Última parcela em ${formatYmLabel(lastScheduledInvoiceMonth)}`
-                          : projection2027.estimatedZeroMonth
-                            ? `Zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
-                            : 'Defina um aporte mensal'}
+                          : 'Defina um aporte mensal'}
                     </h3>
                     <div className="text-[11.5px] text-text-secondary space-y-0.5">
                       <div className="flex justify-between">
@@ -1209,35 +1607,23 @@ export function FinanceContainer() {
                         <strong className="font-mono text-text-primary">{formatBrl(pastOrCurrentInvoicesSum)}</strong>
                       </div>
                       <div className="flex justify-between">
-                        <span>Parcelas futuras ({allOpenInvoices.filter((i) => i.reference_month > selectedMonth).length} fat.):</span>
+                        <span>Parcelas futuras:</span>
                         <strong className="font-mono text-text-primary">{formatBrl(futureInvoicesSum)}</strong>
                       </div>
                       <div className="flex justify-between">
                         <span>Dívidas (ex.: Pai):</span>
                         <strong className="font-mono text-text-primary">{formatBrl(projection2027.totalRemainingDebts)}</strong>
                       </div>
-                      <div className="flex justify-between pt-1 border-t border-border/50">
-                        <span>Total acumulado ({allOpenInvoices.length} fat.):</span>
-                        <strong className="font-mono text-medusa-primary">{formatBrl(projection2027.totalDebtLoad)}</strong>
+                      <div className="flex justify-between pt-1 border-t border-border/50 dark:border-white/10">
+                        <span>Total ({allOpenInvoices.length} fat.):</span>
+                        <strong className="font-mono text-emerald-700 dark:text-[#34D399]">
+                          {formatBrl(projection2027.totalDebtLoad)}
+                        </strong>
                       </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-text-muted pt-0.5">
-                      <span>
-                        Aporte {formatBrl(projection2027.monthlyCommitment)}/mês
-                        {projection2027.estimatedZeroMonth ? ` → ${formatYmLabel(projection2027.estimatedZeroMonth)}` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => switchTab('cartoes')}
-                        className="text-medusa-primary hover:underline font-medium shrink-0"
-                      >
-                        Revisar faturas →
-                      </button>
                     </div>
                   </div>
 
-                  {editingPlan2027 && (
+                  {editingPlan2027 ? (
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();
@@ -1266,18 +1652,23 @@ export function FinanceContainer() {
                       </div>
                       <button
                         type="submit"
-                        className="w-full py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                        className="w-full py-1.5 rounded-lg bg-[#34D399] text-[#091310] text-[11.5px] font-semibold"
                       >
                         Recalcular plano 2027
                       </button>
                     </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => switchTab('cartoes')}
+                      className="w-full py-1.5 rounded-xl bg-surface-secondary dark:bg-white/[0.05] border border-border/70 dark:border-white/10 text-[11.5px] font-semibold text-emerald-700 dark:text-[#34D399]"
+                    >
+                      Revisar faturas em aberto →
+                    </button>
                   )}
                 </div>
               )}
             </section>
-
-            {/* UPLOAD INTELIGENTE (P1) */}
-            <FinanceUploadPanel />
           </motion.div>
         )}
 
@@ -1302,7 +1693,7 @@ export function FinanceContainer() {
             animate={{ opacity: 1, y: 0 }}
             exit={reduced ? undefined : { opacity: 0, y: -6 }}
             transition={transition}
-            className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4"
+            className={`${bentoCardClass} p-5 space-y-4`}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
@@ -1310,14 +1701,14 @@ export function FinanceContainer() {
                   Cartões &amp; Faturas · {formatYmLabel(selectedMonth)}
                 </h2>
                 <p className="text-[11.5px] text-text-muted">
-                  Sincroniza com o endpoint oficial <code>/bills</code> do Open Finance (edições manuais ficam protegidas contra sobrescrita).
+                  Sincroniza com <code>/bills</code> do Open Finance (edições manuais ficam travadas contra sobrescrita).
                 </p>
               </div>
               <motion.button
                 type="button"
                 whileTap={tapScale}
                 onClick={() => setAddingCard((v) => !v)}
-                className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary text-[12px] font-semibold text-text-primary"
+                className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-[#34D399] text-[12px] font-semibold text-text-primary"
               >
                 {addingCard ? 'Fechar' : '+ Novo cartão'}
               </motion.button>
@@ -1390,7 +1781,7 @@ export function FinanceContainer() {
                       />
                       <button
                         type="submit"
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
+                        className="flex-1 px-3 py-1.5 rounded-xl bg-[#34D399] text-[#091310] text-[12px] font-semibold"
                       >
                         Criar
                       </button>
@@ -1414,9 +1805,9 @@ export function FinanceContainer() {
 
                 const statusBadge =
                   invoice?.status === 'paga'
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#34D399] border-emerald-500/35'
                     : isUncoveredCard
-                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/40'
+                      ? 'bg-rose-500/15 text-rose-500 dark:text-rose-300 border-rose-500/40'
                       : invoice?.status === 'fechada'
                         ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
                         : 'bg-surface text-text-secondary border-border/70';
@@ -1424,8 +1815,8 @@ export function FinanceContainer() {
                 return (
                   <div
                     key={card.id}
-                    className={`p-4 rounded-2xl bg-surface-secondary/45 border flex flex-col justify-between gap-3 ${
-                      isUncoveredCard ? 'finance-due-soon' : 'border-border/60'
+                    className={`p-4 rounded-2xl bg-surface-secondary/45 dark:bg-[#141A21] border flex flex-col justify-between gap-3 ${
+                      isUncoveredCard ? 'finance-due-soon' : 'border-border/60 dark:border-white/[0.07]'
                     }`}
                   >
                     <div className="space-y-3">
@@ -1435,7 +1826,10 @@ export function FinanceContainer() {
                           <div className="min-w-0">
                             <h3 className="text-[14px] font-bold text-text-primary truncate">{card.name}</h3>
                             <p className="text-[10.5px] font-mono text-text-muted">
-                              Fecha d{card.closing_day} · Vence d{card.due_day} · Lim {formatBrl(card.credit_limit)}
+                              Fecha d{card.closing_day} · Vence d{card.due_day}
+                              {card.planned_pay_day && card.planned_pay_day !== card.due_day
+                                ? ` (pago d${card.planned_pay_day})`
+                                : ''}
                             </p>
                           </div>
                         </div>
@@ -1446,7 +1840,7 @@ export function FinanceContainer() {
 
                       <div className="flex items-baseline justify-between gap-2">
                         <div
-                          className={`text-2xl font-bold font-mono ${
+                          className={`text-2xl font-bold font-mono tabular-nums ${
                             invoice?.status === 'paga' ? 'line-through text-text-muted' : 'text-text-primary'
                           }`}
                         >
@@ -1463,7 +1857,7 @@ export function FinanceContainer() {
                           <span>Hoje</span>
                           <span>Vence {dueDate.slice(8, 10)}/{dueDate.slice(5, 7)}</span>
                         </div>
-                        <div className="relative w-full h-2 rounded-full bg-surface overflow-hidden">
+                        <div className="relative w-full h-2 rounded-full bg-surface dark:bg-white/[0.06] overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all"
                             style={{ width: `${cycle.progressPct}%`, backgroundColor: card.brand_color }}
@@ -1522,7 +1916,7 @@ export function FinanceContainer() {
                           </button>
                           <button
                             type="submit"
-                            className="px-3 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                            className="px-3 py-1 rounded-lg bg-[#34D399] text-[#091310] text-[11px] font-semibold"
                           >
                             Salvar
                           </button>
@@ -1598,7 +1992,7 @@ export function FinanceContainer() {
                             </button>
                             <button
                               type="submit"
-                              className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                              className="px-2.5 py-1 rounded-lg bg-[#34D399] text-[#091310] text-[11px] font-semibold"
                             >
                               OK
                             </button>
@@ -1612,7 +2006,7 @@ export function FinanceContainer() {
                             type="button"
                             whileTap={tapScale}
                             onClick={() => openEditInvoice(card, invoice)}
-                            className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-text-primary hover:border-medusa-primary font-medium"
+                            className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-text-primary hover:border-[#34D399] font-medium"
                           >
                             {invoice ? 'Editar fatura' : 'Lançar fatura'}
                           </motion.button>
@@ -1625,7 +2019,7 @@ export function FinanceContainer() {
                                   status: invoice.status === 'paga' ? 'fechada' : 'paga',
                                 })
                               }
-                              className="px-2.5 py-1 rounded-lg bg-medusa-primary/15 border border-medusa-primary/40 text-text-primary font-semibold"
+                              className="px-2.5 py-1 rounded-lg bg-[#34D399]/15 border border-[#34D399]/40 text-text-primary font-semibold"
                             >
                               {invoice.status === 'paga' ? 'Reabrir' : 'Marcar paga'}
                             </motion.button>
@@ -1657,23 +2051,19 @@ export function FinanceContainer() {
             transition={transition}
             className="flex flex-col gap-4"
           >
-            {/* ENTRADAS ADICIONAIS (SOMA DIRETO NA EQUAÇÃO VIVA) */}
-            <section
-              id="financas-extras"
-              aria-label="Entradas adicionais"
-              className="bg-surface rounded-2xl p-5 border border-emerald-500/35 shadow-calm space-y-3"
-            >
+            {/* ENTRADAS ADICIONAIS */}
+            <section id="financas-extras" aria-label="Entradas adicionais" className={`${bentoCardClass} p-5 border-[#34D399]/35 space-y-3`}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div>
                   <h2 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
-                    <span className="material-symbols-outlined text-[18px] text-emerald-500">add_circle</span>
+                    <span className="material-symbols-outlined text-[18px] text-[#34D399]">add_circle</span>
                     Entradas adicionais · {formatYmLabel(selectedMonth)}
                   </h2>
                   <p className="text-[11px] text-text-muted">
-                    Freela, 13º, reembolso, bônus ou venda — soma na hora no Saldo Real.
+                    Isoladas exclusivamente neste mês — nunca vazam para outros meses.
                   </p>
                 </div>
-                <span className="text-[12.5px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                <span className="text-[12.5px] font-mono font-bold text-emerald-600 dark:text-[#34D399]">
                   +{formatBrl(equation.entradasExtras)}
                 </span>
               </div>
@@ -1688,7 +2078,7 @@ export function FinanceContainer() {
                     name: extraName.trim(),
                     amount: val,
                     received_date: chosenDate,
-                    reference_month: chosenDate.slice(0, 7),
+                    reference_month: selectedMonth,
                   });
                   if (ok) {
                     setExtraName('');
@@ -1701,7 +2091,7 @@ export function FinanceContainer() {
                   type="text"
                   value={extraName}
                   onChange={(e) => setExtraName(e.target.value)}
-                  placeholder="Ex.: Freela, Reembolso, Adiantamento, Bônus"
+                  placeholder="Ex.: Freela, Reembolso, Venda"
                   className="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary"
                 />
                 <input
@@ -1722,7 +2112,7 @@ export function FinanceContainer() {
                   type="submit"
                   whileTap={tapScale}
                   disabled={saving}
-                  className="px-3.5 py-1.5 rounded-xl bg-emerald-500 text-white text-[12px] font-semibold"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#34D399] text-[#091310] text-[12px] font-semibold"
                 >
                   + Adicionar entrada
                 </motion.button>
@@ -1735,7 +2125,7 @@ export function FinanceContainer() {
               ) : (
                 <div className="space-y-1.5">
                   {monthExtras.map((item) => (
-                    <div key={item.id} className="p-2.5 rounded-xl bg-surface-secondary/45 border border-border/50 text-[12px]">
+                    <div key={item.id} className="p-2.5 rounded-xl bg-surface-secondary/45 dark:bg-[#141A21] border border-border/50 text-[12px]">
                       {editingExtraId === item.id ? (
                         <form
                           onSubmit={async (e) => {
@@ -1767,7 +2157,7 @@ export function FinanceContainer() {
                             onChange={(e) => setEditExtraDraft((d) => ({ ...d, received_date: e.target.value }))}
                             className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] font-mono text-text-primary"
                           />
-                          <button type="submit" className="px-2.5 py-1 rounded-lg bg-emerald-500 text-white text-[11px] font-semibold">
+                          <button type="submit" className="px-2.5 py-1 rounded-lg bg-[#34D399] text-[#091310] text-[11px] font-semibold">
                             OK
                           </button>
                           <button
@@ -1787,7 +2177,7 @@ export function FinanceContainer() {
                             <span className="truncate text-text-primary font-medium">{item.name}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                            <span className="font-mono font-semibold text-emerald-600 dark:text-[#34D399]">
                               +{formatBrl(item.amount)}
                             </span>
                             <button
@@ -1821,11 +2211,7 @@ export function FinanceContainer() {
             {/* FIXOS & VARIÁVEIS LADO A LADO */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* CONTAS FIXAS */}
-              <section
-                id="financas-fixos"
-                aria-label="Contas fixas"
-                className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3"
-              >
+              <section id="financas-fixos" aria-label="Contas fixas" className={`${bentoCardClass} p-5 space-y-3`}>
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="text-[14.5px] font-semibold text-text-primary">Contas fixas</h2>
@@ -1837,7 +2223,7 @@ export function FinanceContainer() {
                       type="button"
                       whileTap={tapScale}
                       onClick={() => setAddingFixed((v) => !v)}
-                      className="px-2.5 py-1 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                      className="px-2.5 py-1 rounded-xl bg-[#34D399] text-[#091310] text-[11.5px] font-semibold"
                     >
                       {addingFixed ? 'Fechar' : '+ Fixa'}
                     </motion.button>
@@ -1906,7 +2292,7 @@ export function FinanceContainer() {
                       <div className="flex justify-end">
                         <button
                           type="submit"
-                          className="px-3.5 py-1.5 rounded-lg bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                          className="px-3.5 py-1.5 rounded-lg bg-[#34D399] text-[#091310] text-[11.5px] font-semibold"
                         >
                           Salvar conta fixa
                         </button>
@@ -1920,7 +2306,9 @@ export function FinanceContainer() {
                     <div
                       key={b.id}
                       className={`p-3 rounded-xl border transition-opacity ${
-                        b.is_active ? 'bg-surface-secondary/45 border-border/60' : 'bg-surface-secondary/20 border-border/40 opacity-60'
+                        b.is_active
+                          ? 'bg-surface-secondary/45 dark:bg-[#141A21] border-border/60 dark:border-white/[0.07]'
+                          : 'bg-surface-secondary/20 border-border/40 opacity-60'
                       }`}
                     >
                       {editingFixedId === b.id ? (
@@ -1982,7 +2370,7 @@ export function FinanceContainer() {
                               </button>
                               <button
                                 type="submit"
-                                className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] font-semibold"
+                                className="px-2.5 py-1 rounded-lg bg-[#34D399] text-[#091310] font-semibold"
                               >
                                 Salvar
                               </button>
@@ -2024,19 +2412,17 @@ export function FinanceContainer() {
                 </div>
               </section>
 
-              {/* GASTOS VARIÁVEIS (COM DATA SINCRONIZADA AO MÊS SELECIONADO) */}
-              <section
-                id="financas-variaveis"
-                aria-label="Gastos variáveis"
-                className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3"
-              >
+              {/* GASTOS VARIÁVEIS */}
+              <section id="financas-variaveis" aria-label="Gastos variáveis" className={`${bentoCardClass} p-5 space-y-3`}>
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="text-[14.5px] font-semibold text-text-primary">
                       Gastos variáveis · {formatYmLabel(selectedMonth)}
                     </h2>
                     <p className="text-[11px] text-text-muted">
-                      A data acompanha automaticamente o mês selecionado e recalcula a Equação na hora.
+                      {cashflow && cashflow.variableSafeCeiling > 0
+                        ? `Teto livre restante sem furar o mês: ${formatBrl(cashflow.variableSafeCeiling)}`
+                        : 'Isolado estritamente neste mês.'}
                     </p>
                   </div>
                   <span className="text-[12px] font-mono font-semibold text-text-primary">{formatBrl(equation.variaveis)}</span>
@@ -2052,7 +2438,7 @@ export function FinanceContainer() {
                       name: varName.trim(),
                       amount: val,
                       committed_date: chosenDate,
-                      reference_month: chosenDate.slice(0, 7),
+                      reference_month: selectedMonth,
                     });
                     if (ok) {
                       setVarName('');
@@ -2086,7 +2472,7 @@ export function FinanceContainer() {
                     type="submit"
                     whileTap={tapScale}
                     disabled={saving}
-                    className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
+                    className="px-3 py-1.5 rounded-xl bg-[#34D399] text-[#091310] text-[12px] font-semibold"
                   >
                     Lançar
                   </motion.button>
@@ -2099,7 +2485,7 @@ export function FinanceContainer() {
                 ) : (
                   <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
                     {monthVariables.map((v) => (
-                      <div key={v.id} className="p-2.5 rounded-xl bg-surface-secondary/45 border border-border/50 text-[12px]">
+                      <div key={v.id} className="p-2.5 rounded-xl bg-surface-secondary/45 dark:bg-[#141A21] border border-border/50 text-[12px]">
                         {editingVarId === v.id ? (
                           <form
                             onSubmit={async (e) => {
@@ -2133,7 +2519,7 @@ export function FinanceContainer() {
                             />
                             <button
                               type="submit"
-                              className="px-2.5 py-1 rounded-lg bg-medusa-primary text-[#1C2420] text-[11px] font-semibold"
+                              className="px-2.5 py-1 rounded-lg bg-[#34D399] text-[#091310] text-[11px] font-semibold"
                             >
                               OK
                             </button>
@@ -2153,7 +2539,7 @@ export function FinanceContainer() {
                               </span>
                               <span className="truncate text-text-primary font-medium">{v.name}</span>
                               {v.source === 'ai_upload' && (
-                                <span className="px-1.5 py-0.5 rounded bg-medusa-primary/15 text-[9.5px] font-mono text-text-secondary">
+                                <span className="px-1.5 py-0.5 rounded bg-[#34D399]/15 text-[9.5px] font-mono text-text-secondary">
                                   IA
                                 </span>
                               )}

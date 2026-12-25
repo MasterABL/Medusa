@@ -32,6 +32,8 @@ export type FinanceEntityType =
   | 'debt'
   | 'goal';
 
+export type FinanceTabId = 'visao' | 'insights' | 'cartoes' | 'fluxo' | 'openfinance';
+
 interface FinanceContextValue {
   bundle: FinanceBundle | null;
   loading: boolean;
@@ -40,6 +42,8 @@ interface FinanceContextValue {
   error: string | null;
   selectedMonth: string; // YYYY-MM
   setSelectedMonth: (ym: string) => void;
+  activeTab: FinanceTabId;
+  setActiveTab: (tab: FinanceTabId) => void;
   equation: RealEquationResult | null;
   cashflow: MonthlyCashflowIntelligence | null;
   radar: DueRadarItem[];
@@ -156,6 +160,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>(getDefaultReferenceMonth);
+  const [activeTab, setActiveTab] = useState<FinanceTabId>('visao');
   const dueAlertPlayedRef = useRef(false);
   const bundleRef = useRef<FinanceBundle | null>(null);
   bundleRef.current = bundle;
@@ -342,6 +347,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         error,
         selectedMonth,
         setSelectedMonth,
+        activeTab,
+        setActiveTab,
         equation,
         cashflow,
         radar,

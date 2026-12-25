@@ -206,17 +206,36 @@ export interface CashflowDayEvent {
   note?: string;
 }
 
+export interface FinanceCopilotAction {
+  id: string;
+  severity: 'urgent' | 'focus' | 'tip';
+  icon: string;
+  title: string;
+  detail: string;
+  because: string; // Explicabilidade (Kimi/Guardian): declara os insumos da regra
+  ctaLabel: string;
+  actionKind: 'ai_prompt' | 'open_tab';
+  targetTab?: 'visao' | 'insights' | 'cartoes' | 'fluxo' | 'openfinance';
+  aiPrompt?: string;
+}
+
 export interface MonthlyCashflowIntelligence {
   referenceMonth: string;
   events: CashflowDayEvent[];
   lowestBalance: number;
   tightestDay: number | null;
   openFinanceLiquidTotal: number;
+  variableSafeCeiling: number; // Quanto ainda dá para gastar em variáveis sem ficar negativo
+  debtCountdownText: string | null;
+  goalOculosProjectionText: string | null;
+  headlineVerdict: string;
+  copilotActions: FinanceCopilotAction[];
   insights: Array<{
     id: string;
     tone: 'info' | 'warning' | 'good';
     title: string;
     detail: string;
+    because?: string;
   }>;
 }
 
