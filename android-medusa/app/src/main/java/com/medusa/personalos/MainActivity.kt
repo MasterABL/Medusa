@@ -124,6 +124,7 @@ import com.medusa.personalos.network.MedusaApiClient
 import com.medusa.personalos.network.PendingExpenseUi
 import com.medusa.personalos.update.AppUpdateInfo
 import com.medusa.personalos.update.AppUpdateManager
+import com.medusa.personalos.usage.MedusaShieldAccessibilityService
 import com.medusa.personalos.usage.ScreenTimeGuardian
 import com.medusa.personalos.usage.TrackedAppUsage
 import kotlinx.coroutines.Dispatchers
@@ -202,6 +203,39 @@ class MainActivity : FragmentActivity() {
                     },
                     onOpenUsageAccess = {
                         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    },
+                    onOpenAccessibilityShield = {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    },
+                    onOpenXiaomiAutostart = {
+                        val xiaomiIntent = Intent().apply {
+                            setClassName(
+                                "com.miui.securitycenter",
+                                "com.miui.permcenter.autostart.AutoStartManagementActivity",
+                            )
+                        }
+                        try {
+                            startActivity(xiaomiIntent)
+                        } catch (_: Exception) {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:$packageName"),
+                                ),
+                            )
+                        }
+                    },
+                    onOpenBatterySettings = {
+                        try {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        } catch (_: Exception) {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:$packageName"),
+                                ),
+                            )
+                        }
                     },
                 )
             }
@@ -288,6 +322,9 @@ private fun MedusaAppShell(
     onOpenNotificationAccess: () -> Unit,
     onOpenDndAccess: () -> Unit,
     onOpenUsageAccess: () -> Unit,
+    onOpenAccessibilityShield: () -> Unit,
+    onOpenXiaomiAutostart: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -311,6 +348,7 @@ private fun MedusaAppShell(
     var dndActive by remember { mutableStateOf(false) }
     var gpsAllowed by remember { mutableStateOf(false) }
     var usageAccessAllowed by remember { mutableStateOf(false) }
+    var shieldServiceEnabled by remember { mutableStateOf(false) }
     var healthGrantedCount by remember { mutableIntStateOf(0) }
     var socialLimitMin by remember { mutableIntStateOf(MedusaPrefs.getSocialLimitMinutes(context)) }
     var socialUsage by remember { mutableStateOf<List<TrackedAppUsage>>(emptyList()) }
@@ -376,6 +414,7 @@ private fun MedusaAppShell(
         dndActive = FocusDndController.isDoNotDisturbActive(context)
         gpsAllowed = MedusaLocationHelper.hasLocationPermission(context)
         usageAccessAllowed = ScreenTimeGuardian.hasUsageAccess(context)
+        shieldServiceEnabled = MedusaShieldAccessibilityService.isServiceEnabled(context)
         socialLimitMin = MedusaPrefs.getSocialLimitMinutes(context)
         socialUsage = withContext(Dispatchers.IO) { ScreenTimeGuardian.checkAndNotifyIfLimitReached(context) }
         currentWifi = MedusaLocationHelper.getCurrentWifiSsid(context)
@@ -573,9 +612,11 @@ private fun MedusaAppShell(
                         dndActive = dndActive,
                         gpsAllowed = gpsAllowed,
                         usageAccessAllowed = usageAccessAllowed,
+                        shieldServiceEnabled = shieldServiceEnabled,
                         socialUsage = socialUsage,
                         socialLimitMin = socialLimitMin,
                         onOpenUsageAccess = onOpenUsageAccess,
+                        onOpenAccessibilityShield = onOpenAccessibilityShield,
                         onChangeSocialLimit = { mins ->
                             socialLimitMin = mins
                             MedusaPrefs.setSocialLimitMinutes(context, mins)
@@ -665,15 +706,21 @@ private fun MedusaAppShell(
                                 postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                             scope.launch {
-                                statusBanner = "Calculando Quanto Me Sobra..."
+                                statusBanner = "Simulando compra no Quanto Me Sobra..."
                                 val res = withContext(Dispatchers.IO) {
-                                    MedusaApiClient.detectExpense(context, "Nubank", "Teste Café", 15.0)
+                                    MedusaApiClient.detectExpense(context, "Nubank", "Teste Café", 15.0, isTest = true)
                                 }
-                                if (res != null && res.first.isNotBlank()) {
-                                    ExpenseActionReceiver.showQuantoSobraNotification(context, res.first, res.second, res.third)
+                                if (res != null && res.pendingId.isNotBlank()) {
+                                    ExpenseActionReceiver.showQuantoSobraNotification(
+                                        context = context,
+                                        pendingId = res.pendingId,
+                                        title = res.title,
+                                        body = res.body,
+                                        autoRecorded = res.autoRecorded,
+                                    )
                                     pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
                                     MedusaSoundFx.playConfirm(context)
-                                    statusBanner = "Notificação enviada! Veja na barra ou na aba Radar."
+                                    statusBanner = "Simulação enviada! Compras reais dos bancos já entram automaticamente com botão Desfazer."
                                 } else {
                                     statusBanner = "Salve sua chave na aba Ajustes primeiro."
                                 }
@@ -698,10 +745,19 @@ private fun MedusaAppShell(
                                 }
                                 if (ok) {
                                     MedusaSoundFx.playConfirm(context)
-                                    pendingExpenses = pendingExpenses.map {
-                                        if (it.id == item.id) it.copy(status = if (action == "confirm") "confirmed" else "ignored") else it
+                                    val nextStatus = when (action) {
+                                        "confirm" -> "confirmed"
+                                        "undo" -> "undone"
+                                        else -> "ignored"
                                     }
-                                    statusBanner = if (action == "confirm") "Gasto confirmado em Finanças!" else "Compra ignorada."
+                                    pendingExpenses = pendingExpenses.map {
+                                        if (it.id == item.id) it.copy(status = nextStatus) else it
+                                    }
+                                    statusBanner = when (action) {
+                                        "confirm" -> "Gasto confirmado em Finanças!"
+                                        "undo" -> "Gasto desfeito e removido de Finanças."
+                                        else -> "Compra ignorada."
+                                    }
                                 }
                             }
                         },
@@ -730,6 +786,7 @@ private fun MedusaAppShell(
                         dndAllowed = dndAllowed,
                         gpsAllowed = gpsAllowed,
                         usageAccessAllowed = usageAccessAllowed,
+                        shieldServiceEnabled = shieldServiceEnabled,
                         healthGrantedCount = healthGrantedCount,
                         biometricEnabled = biometricEnabled,
                         soundsEnabled = soundsEnabled,
@@ -747,6 +804,9 @@ private fun MedusaAppShell(
                             )
                         },
                         onOpenUsageAccess = onOpenUsageAccess,
+                        onOpenAccessibilityShield = onOpenAccessibilityShield,
+                        onOpenXiaomiAutostart = onOpenXiaomiAutostart,
+                        onOpenBatterySettings = onOpenBatterySettings,
                         onRequestHealth = { healthPermissionLauncher.launch(HealthConnectSyncWorker.REQUIRED_PERMISSIONS) },
                         onToggleBiometric = {
                             biometricEnabled = it
@@ -853,9 +913,11 @@ private fun HomeTabContent(
     dndActive: Boolean,
     gpsAllowed: Boolean,
     usageAccessAllowed: Boolean,
+    shieldServiceEnabled: Boolean,
     socialUsage: List<TrackedAppUsage>,
     socialLimitMin: Int,
     onOpenUsageAccess: () -> Unit,
+    onOpenAccessibilityShield: () -> Unit,
     onChangeSocialLimit: (Int) -> Unit,
     onOpenWeb: () -> Unit,
     onQuickCapture: () -> Unit,
@@ -1138,6 +1200,41 @@ private fun HomeTabContent(
                             }
                         }
                     }
+
+                    Surface(
+                        color = if (shieldServiceEnabled) PastelMint.copy(alpha = 0.14f) else CardElevated,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, if (shieldServiceEnabled) PastelMint.copy(alpha = 0.4f) else BorderSoft),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenAccessibilityShield() },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    if (shieldServiceEnabled) "Escudo Pastel 10s ativo ✓" else "Ativar Escudo Pastel (10s)",
+                                    color = if (shieldServiceEnabled) PastelMint else TextMain,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    if (shieldServiceEnabled) "Pausa respiratória armada p/ TikTok, Insta e YT" else "Pausa suave de 10s ao bater meta ou ligar Foco",
+                                    color = TextMuted,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Text(
+                                if (shieldServiceEnabled) "Ajustar" else "Ligar",
+                                color = if (shieldServiceEnabled) PastelMint else PastelLavender,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1298,10 +1395,30 @@ private fun RadarTabContent(
                                     Text("Ignorar", fontSize = 12.sp)
                                 }
                             }
+                        } else if (item.status == "auto_recorded" || item.status == "confirmed") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Registrado automaticamente ✓",
+                                    color = PastelMint,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Button(
+                                    onClick = { onResolve(item, "undo") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CardElevated, contentColor = PastelBlush),
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Text("Desfazer", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         } else {
                             Text(
-                                text = if (item.status == "confirmed") "Confirmado em Finanças ✓" else "Ignorado",
-                                color = if (item.status == "confirmed") PastelMint else TextMuted,
+                                text = if (item.status == "undone") "Desfeito e removido" else "Ignorado",
+                                color = TextMuted,
                                 fontSize = 11.5.sp,
                             )
                         }
@@ -1326,6 +1443,7 @@ private fun SettingsTabContent(
     dndAllowed: Boolean,
     gpsAllowed: Boolean,
     usageAccessAllowed: Boolean,
+    shieldServiceEnabled: Boolean,
     healthGrantedCount: Int,
     biometricEnabled: Boolean,
     soundsEnabled: Boolean,
@@ -1335,6 +1453,9 @@ private fun SettingsTabContent(
     onOpenDnd: () -> Unit,
     onRequestGps: () -> Unit,
     onOpenUsageAccess: () -> Unit,
+    onOpenAccessibilityShield: () -> Unit,
+    onOpenXiaomiAutostart: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onRequestHealth: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
     onToggleSounds: (Boolean) -> Unit,
@@ -1387,7 +1508,23 @@ private fun SettingsTabContent(
                 PermissionRow("Não Perturbe (Modo Foco)", dndAllowed, onOpenDnd)
                 PermissionRow("Localização exata (GPS)", gpsAllowed, onRequestGps)
                 PermissionRow("Tempo de Tela (TikTok · Insta · YT)", usageAccessAllowed, onOpenUsageAccess)
+                PermissionRow("Escudo Pastel 10s (Acessibilidade)", shieldServiceEnabled, onOpenAccessibilityShield)
                 PermissionRow("Relógio / Saúde ($healthGrantedCount)", healthGrantedCount > 0, onRequestHealth)
+            }
+        }
+
+        // Blindagem Xiaomi HyperOS (1 toque para abrir as telas certas)
+        Surface(color = CardSurface, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, PastelLavender.copy(alpha = 0.35f)), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Blindar no Xiaomi (HyperOS)", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    "Para o Xiaomi não fechar o Medusa em segundo plano: ative Início Automático, Bateria sem restrições e trave o Medusa com cadeado nos Recentes.",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                )
+                PermissionRow("1. Abrir Início Automático (Xiaomi)", false, onOpenXiaomiAutostart)
+                PermissionRow("2. Bateria sem restrições", false, onOpenBatterySettings)
             }
         }
 

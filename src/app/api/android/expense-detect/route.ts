@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 /**
- * Lista compras recentes do Guardião "Quanto Me Sobra" para a aba Radar do app Android.
+ * Lista compras recentes do Guardião "Quanto Me Sobra" para a aba Radar do app Android e guia Hoje.
  */
 export async function GET(req: NextRequest) {
   const device = await authenticateAndroidDevice(req);
@@ -30,10 +30,11 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * Guardião "Quanto Me Sobra" em Tempo Real (Consenso das 4 IAs · v1.3):
- * Recebe uma compra detectada localmente no celular (Inter / Nubank / PicPay),
- * cruza com a Equação Viva real do mês no Supabase e calcula quanto ainda sobra livre até o dia 30.
- * NUNCA altera o saldo sem confirmação explícita do Abimael!
+ * Guardião "Quanto Me Sobra" v1.6 (Regra direta do Abimael):
+ * Se a notificação do banco chegou, a compra JÁ ACONTECEU!
+ * - Compras reais (isTest !== true): registra automaticamente em `finance_variable_expenses`
+ *   (evitando confirmação repetitiva) e envia notificação clara com quanto ainda sobra + botão [Desfazer] caso precise reverter!
+ * - Simulações do botão "Testar Compra" (isTest === true): não poluem os gastos reais do mês.
  */
 export async function POST(req: NextRequest) {
   const device = await authenticateAndroidDevice(req);
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
       bankName?: string;
       merchant?: string;
       amount?: number;
+      isTest?: boolean;
     };
 
     const amount = Number(body.amount);
@@ -55,52 +57,91 @@ export async function POST(req: NextRequest) {
 
     const bankName = String(body.bankName || 'Banco').slice(0, 40);
     const merchant = String(body.merchant || 'Compra no cartão/Pix').slice(0, 80);
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const isTest = Boolean(body.isTest);
+    const roundedAmount = Math.round(amount * 100) / 100;
+    const ownerKey = device.owner_key || FINANCE_OWNER_KEY;
+    const nowBrt = new Date(Date.now() - 3 * 3600 * 1000);
+    const todayIso = nowBrt.toISOString().slice(0, 10);
+    const currentMonth = todayIso.slice(0, 7);
 
-    // Calcula Equação Viva real do mês atual para saber exatamente quanto ainda sobra
+    // 1. Calcula Equação Viva real antes de registrar
     const bundle = await loadFinanceBundle();
-    const eq = computeRealEquation(bundle, currentMonth);
-    const remainingAfterPurchase = Math.round((eq.saldoReal - amount) * 100) / 100;
+    const eqBefore = computeRealEquation(bundle, currentMonth);
+    const remainingAfterPurchase = Math.round((eqBefore.saldoReal - roundedAmount) * 100) / 100;
 
+    // 2. Se for compra real do banco, já registra automaticamente em Finanças!
+    let financeExpenseId: string | null = null;
+    if (!isTest) {
+      const createdExp = await sbRest<Array<{ id: string }>>('finance_variable_expenses', {
+        method: 'POST',
+        prefer: 'return=representation',
+        body: {
+          owner_key: ownerKey,
+          name: `${merchant} (${bankName})`.slice(0, 120),
+          amount: roundedAmount,
+          committed_date: todayIso,
+          reference_month: currentMonth,
+          category: 'variavel',
+          source: 'manual',
+          notes: 'Registrado automaticamente pela notificação bancária (Android v1.6)',
+        },
+      }).catch(() => []);
+      financeExpenseId = Array.isArray(createdExp) ? createdExp[0]?.id || null : null;
+    }
+
+    // 3. Salva o histórico no Radar com referência ao lançamento (permite Desfazer em 1 toque!)
+    const status = isTest ? 'pending' : 'auto_recorded';
     const inserted = await sbRest<Array<{ id: string }>>('android_pending_expenses', {
       method: 'POST',
       prefer: 'return=representation',
       body: {
-        owner_key: device.owner_key || FINANCE_OWNER_KEY,
+        owner_key: ownerKey,
         device_id: device.id,
         bank_name: bankName,
         merchant,
-        amount: Math.round(amount * 100) / 100,
+        amount: roundedAmount,
         remaining_free_cash: remainingAfterPurchase,
-        status: 'pending',
+        finance_expense_id: financeExpenseId,
+        status,
+        resolved_at: isTest ? null : new Date().toISOString(),
       },
     });
 
     const pendingId = Array.isArray(inserted) ? inserted[0]?.id || '' : '';
-    const brl = (v: number) =>
-      v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
     const balanceLine =
       remainingAfterPurchase >= 0
-        ? `Ainda sobram ${brl(remainingAfterPurchase)} livres no mês.`
-        : `Atenção: passa ${brl(Math.abs(remainingAfterPurchase))} do planejado no mês.`;
+        ? `Ainda sobram ${brl(remainingAfterPurchase)} livres até o dia 30.`
+        : `Atenção: passa ${brl(Math.abs(remainingAfterPurchase))} do seu limite do mês.`;
+
+    const libertyHint =
+      remainingAfterPurchase < 0
+        ? ' Isso aperta a folga da sua meta 2027.'
+        : roundedAmount >= 100
+          ? ' Meta 2027 segue no trilho, mas vale segurar extras.'
+          : '';
+
+    const prefix = isTest ? 'Simulação · ' : 'Já registrado em Finanças! ';
 
     return NextResponse.json(
       {
         ok: true,
         pendingId,
+        autoRecorded: !isTest,
+        financeExpenseId,
         bankName,
         merchant,
-        amount,
+        amount: roundedAmount,
         remainingFreeCash: remainingAfterPurchase,
-        notificationTitle: `${bankName} · ${brl(amount)} (${merchant})`,
-        notificationBody: `${balanceLine} Confirmar gasto?`,
+        notificationTitle: `${bankName} · ${brl(roundedAmount)} (${merchant})`,
+        notificationBody: `${prefix}${balanceLine}${libertyHint}`,
       },
       { headers: NO_STORE },
     );
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Erro ao calcular Quanto Me Sobra' },
+      { ok: false, error: err instanceof Error ? err.message : 'Erro ao registrar Quanto Me Sobra' },
       { status: 500, headers: NO_STORE },
     );
   }

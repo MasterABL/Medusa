@@ -1,1367 +1,823 @@
 'use client';
 
-import React, { useMemo, useState, useCallback, useEffect } from 'react';
-import { useAgenda } from '@/context/AgendaContext';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '@/context/ShellContext';
-import { useDemoMode } from '@/lib/dataMode';
-import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
-import { useHojeData } from './useHojeData';
-import { EXECUTION_STATE_LABEL } from '@/foundation/actions/executors';
-import {
-  groupHojeItems,
-  formatMinutes,
-  CATEGORY_ICON,
-  CATEGORY_LABEL,
-  HojeItem,
-  HojeCategoria,
-} from '@/lib/hojeFoundation';
 import { playFeedback } from '@/lib/audioFeedback';
-import type { HojeGuardianNotice } from './hojeTasksFixtures';
-import { DayOverviewView } from './DayOverviewView';
-import { ConselhoHubContainer } from '@/components/conselho/ConselhoHubContainer';
+import { IaHubV2LivePanel } from '@/components/conselho/IaHubV2LivePanel';
+import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 
-type HojeSubView = 'fluxo' | 'conselho' | 'ferias' | 'agora' | 'contexto' | 'historico';
-type TemporalWindow = 'agora' | 'proximo' | 'tarde' | 'noite' | 'amanha';
+type HojeTab = 'visao' | 'conselho' | 'tarefas' | 'mapa';
 
-function useNowMinutes(): number {
-  const [now, setNow] = useState<number>(() => {
-    const d = new Date();
-    return d.getHours() * 60 + d.getMinutes();
-  });
-
-  useEffect(() => {
-    const update = () => {
-      const d = new Date();
-      setNow(d.getHours() * 60 + d.getMinutes());
+interface CockpitData {
+  ok: boolean;
+  now: {
+    greeting: string;
+    dayContextLabel: string;
+    todayIso: string;
+    brtHour: number;
+    isFridayCiee: boolean;
+  };
+  agenda: {
+    nextEvent: { id: string; title: string; timeLabel: string; location: string | null; allDay: boolean } | null;
+    todayEvents: Array<{ id: string; title: string; timeLabel: string; location: string | null; allDay: boolean }>;
+    openTasks: Array<{ id: string; title: string; due_iso: string | null; status: string; list_title: string | null }>;
+  };
+  money: {
+    freeCash: number | null;
+    urgentInvoices: Array<{ id: string; cardName: string; amount: number; dueDate: string; daysLeft: number }>;
+    recentPhoneExpenses: Array<{
+      id: string;
+      bank_name: string;
+      merchant: string;
+      amount: number;
+      remaining_free_cash: number | null;
+      status: string;
+      detected_at: string;
+    }>;
+    referenceMonth: string;
+  };
+  energy: {
+    hasWatchData: boolean;
+    steps: number;
+    sleepMinutes: number;
+    activeCalories: number;
+    avgHeartRate: number | null;
+    watchUpdatedAt: string | null;
+    waterMl: number;
+    waterGoalMl: number;
+  };
+  phone: {
+    connected: boolean;
+    placeLabel: string | null;
+    batteryPct: number | null;
+    isCharging: boolean;
+    lastSeenAt: string | null;
+  };
+  attention: {
+    studyMission: { title: string; durationLabel: string; subtitle: string };
+    focus: { active: boolean; state: 'idle' | 'pending' | 'applied'; reason: string | null; ackedAt: string | null };
+    screenTime: {
+      hasData: boolean;
+      tiktokMinutes: number;
+      instagramMinutes: number;
+      youtubeMinutes: number;
+      limitMinutes: number;
+      shieldActive: boolean;
+      updatedAt: string | null;
     };
-    const id = setInterval(update, 30000);
-    return () => clearInterval(id);
-  }, []);
+  };
+  insights: Array<{
+    id: string;
+    tone: 'mint' | 'peach' | 'blush' | 'lavender' | 'sky';
+    title: string;
+    detail: string;
+  }>;
+}
 
-  return now;
+function formatBrl(value: number): string {
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function formatSleep(minutes: number): string {
+  if (!minutes || minutes <= 0) return '—';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h}h${String(m).padStart(2, '0')}`;
+}
+
+function formatRelativeTime(iso: string | null): string {
+  if (!iso) return 'Aguardando';
+  const diffMin = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (diffMin < 1) return 'Agora mesmo';
+  if (diffMin < 60) return `Há ${diffMin} min`;
+  const h = Math.floor(diffMin / 60);
+  return h < 24 ? `Há ${h}h` : 'Ontem';
 }
 
 export function HojeContainer() {
-  const nowMinutes = useNowMinutes();
-  const { items: agendaItems } = useAgenda();
-  const { setActiveRoute, triggerIslandNotification } = useShell();
-  const demo = useDemoMode();
-  const {
-    os,
-    ready,
-    todayItems,
-    provenance,
-    missingSources,
-    todayState,
-    completedItemIds,
-    tasks,
-    notices,
-    history,
-    recommendation,
-    windows,
-    completeBlock,
-    projects,
-  } = useHojeData(demo);
+  const { setActiveRoute, triggerIslandNotification, toggleQuiet, setIslandActivity } = useShell();
 
-  // Subnavegação única e limpa de Hoje + botão recolhível de Atalhos na mesma linha
-  const [subView, setSubView] = useState<HojeSubView>('fluxo');
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [temporalWindow, setTemporalWindow] = useState<TemporalWindow>('agora');
+  const [tab, setTab] = useState<HojeTab>('visao');
+  const [data, setData] = useState<CockpitData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
+  const [hideMoney, setHideMoney] = useState(false);
 
-  // Estados de interação puramente visual (seleção) — o resto vem do Personal OS e é persistido
-  const [selectedRibbonItemId, setSelectedRibbonItemId] = useState<string | null>(null);
-  const [lastCompletedId, setLastCompletedId] = useState<string | null>(null);
-  const [taskFilter, setTaskFilter] = useState<'all' | 'overdue' | 'today' | 'completed'>('all');
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskDue, setNewTaskDue] = useState('');
-  const [newTaskMinutes, setNewTaskMinutes] = useState('');
-  const [newTaskProject, setNewTaskProject] = useState('');
-  const [newTaskDependsOn, setNewTaskDependsOn] = useState('');
-  const [newProjectTitle, setNewProjectTitle] = useState('');
-  const [newProjectObjective, setNewProjectObjective] = useState('');
-  const [newProjectDue, setNewProjectDue] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
+  const [playingBriefing, setPlayingBriefing] = useState(false);
+  const briefingAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [togglingFocus, setTogglingFocus] = useState(false);
+  const [addingWater, setAddingWater] = useState(false);
+  const [undoBusyId, setUndoBusyId] = useState<string | null>(null);
 
-  // Fila da janela: compromissos REAIS de hoje a partir do que está acontecendo agora.
-  // Sem itens hoje não há fila — e a tela diz isso (nada de bloco inventado para preencher).
-  const { agora: baseAgora } = useMemo(() => groupHojeItems(todayItems, nowMinutes), [todayItems, nowMinutes]);
-  const windowQueue = useMemo(() => {
-    if (todayItems.length === 0) return [];
-    const agoraIdx = baseAgora ? todayItems.findIndex((it) => it.id === baseAgora.id) : -1;
-    if (agoraIdx >= 0) return todayItems.slice(agoraIdx);
-    return todayItems.filter((it) => it.startMinutes + it.durationMinutes > nowMinutes);
-  }, [todayItems, baseAgora, nowMinutes]);
+  // Preservação segura: detecta se existiam tarefas antigas salvas no navegador antes da reconstrução
+  const [legacyLocalTasks, setLegacyLocalTasks] = useState<string[]>([]);
 
-  const activeItem: HojeItem | null = useMemo(() => windowQueue.filter((it) => !completedItemIds.has(it.id))[0] || null, [windowQueue, completedItemIds]);
-  const nextItem: HojeItem | null = useMemo(() => windowQueue.filter((it) => !completedItemIds.has(it.id))[1] || null, [windowQueue, completedItemIds]);
-  const lastCompletedItem: HojeItem | null = useMemo(() => {
-    const id = lastCompletedId ?? todayState.completedIds[todayState.completedIds.length - 1];
-    return todayItems.find((it) => it.id === id) ?? null;
-  }, [lastCompletedId, todayState, todayItems]);
-  const extendedMinutes = activeItem ? todayState.extendedMinutes[activeItem.id] ?? 0 : 0;
-  const telemedConfirmed = (id?: string) => !!id && todayState.checkins.includes(id);
-  const allTodayDone = todayItems.length > 0 && todayItems.every((it) => completedItemIds.has(it.id));
+  const loadCockpit = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await fetch('/api/hoje/cockpit', { cache: 'no-store' });
+      const json = (await res.json()) as CockpitData;
+      if (res.ok && json.ok) {
+        setData(json);
+      }
+    } catch {
+      // mantém estado atual em caso de oscilação de rede
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  // Cálculo de progresso do item atual
-  const progressPercent = useMemo(() => {
-    if (!activeItem) return 0;
-    const elapsed = Math.max(0, nowMinutes - activeItem.startMinutes);
-    const total = activeItem.durationMinutes + extendedMinutes;
-    if (total <= 0) return 0;
-    return Math.min(100, Math.round((elapsed / total) * 100));
-  }, [activeItem, nowMinutes, extendedMinutes]);
+  useEffect(() => {
+    void loadCockpit(false);
+    const timer = setInterval(() => void loadCockpit(true), 25_000);
+    return () => clearInterval(timer);
+  }, [loadCockpit]);
 
-  const minutesRemaining = useMemo(() => {
-    if (!activeItem) return 0;
-    const total = activeItem.durationMinutes + extendedMinutes;
-    const elapsed = Math.max(0, nowMinutes - activeItem.startMinutes);
-    return Math.max(0, total - elapsed);
-  }, [activeItem, nowMinutes, extendedMinutes]);
+  useEffect(() => {
+    fetch('/api/clima')
+      .then((r) => r.json())
+      .then((c: { temp?: number; tempC?: number; description?: string; condition?: string }) => {
+        const t = c.temp ?? c.tempC;
+        const desc = c.description || c.condition || '';
+        if (typeof t === 'number') {
+          setWeatherLabel(`${Math.round(t)}°C${desc ? ` · ${desc}` : ''}`);
+        }
+      })
+      .catch(() => null);
+  }, []);
 
-  // Bloco que já passou do fim mas não foi marcado: é pendência, não "foco em execução".
-  const activeEndedMinutesAgo = useMemo(() => {
-    if (!activeItem) return 0;
-    const end = activeItem.startMinutes + activeItem.durationMinutes + extendedMinutes;
-    return nowMinutes >= end ? nowMinutes - end : 0;
-  }, [activeItem, nowMinutes, extendedMinutes]);
-  const activeEnded = !!activeItem && activeItem.startMinutes + activeItem.durationMinutes + extendedMinutes <= nowMinutes;
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem('medusa_iahub_timeline_v1');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Array<{ title?: string; done?: boolean; deleted?: boolean }>;
+      if (Array.isArray(parsed)) {
+        const openTitles = parsed
+          .filter((t) => t?.title && !t.done && !t.deleted)
+          .map((t) => String(t.title))
+          .slice(0, 6);
+        setLegacyLocalTasks(openTitles);
+      }
+    } catch {}
+  }, []);
 
-  // Consulta/telemedicina de hoje (para o check-in)
-  const todayStr = os.now().slice(0, 10);
-  const telemedicineEvent = useMemo(() => {
-    return agendaItems.find((it) => {
-      const titleLower = it.title.toLowerCase();
-      return (
-        it.date === todayStr &&
-        (titleLower.includes('telemedicina') || titleLower.includes('consulta') || titleLower.includes('médico') || titleLower.includes('medico') || titleLower.includes('exame'))
-      );
-    });
-  }, [agendaItems, todayStr]);
+  useEffect(() => {
+    return () => {
+      try {
+        briefingAudioRef.current?.pause();
+      } catch {}
+    };
+  }, []);
 
-  // Concluir: persistido (recarregar não "desconclui")
-  const handleCompleteActive = useCallback(() => {
-    if (!activeItem) return;
-    const currentCompleted = activeItem;
-    completeBlock(currentCompleted, extendedMinutes);
-    setLastCompletedId(currentCompleted.id);
-    playFeedback('action');
-    triggerIslandNotification({
-      title: 'Bloco Concluído!',
-      tag: 'MATRIZ DE ATENÇÃO',
-      description: `${currentCompleted.title} foi concluído. ${nextItem ? `Próximo: ${nextItem.title}` : 'Sem mais blocos na janela.'}`,
-      badge: 'SALVO',
-      state: 'active',
-      durationMs: 4000,
-    });
-  }, [activeItem, nextItem, extendedMinutes, completeBlock, triggerIslandNotification]);
+  const handleToggleBriefing = async () => {
+    if (playingBriefing) {
+      briefingAudioRef.current?.pause();
+      briefingAudioRef.current = null;
+      setPlayingBriefing(false);
+      return;
+    }
 
-  const handleExtendActive = useCallback(() => {
-    if (!activeItem) return;
-    os.extendBlock(activeItem.id, 15);
     playFeedback('press');
-  }, [activeItem, os]);
-
-  const handleConfirmTelemed = useCallback(() => {
-    if (telemedicineEvent) os.confirmCheckin(telemedicineEvent.id);
-    playFeedback('success');
-    const link = telemedicineEvent?.location?.startsWith('http') ? telemedicineEvent.location : undefined;
-    triggerIslandNotification({
-      title: 'Check-in Confirmado',
-      tag: 'CONSULTA',
-      description: link ? 'Presença confirmada (salva neste navegador). O link da sala está no compromisso.' : 'Presença confirmada e salva. Este compromisso não tem link de sala cadastrado.',
-      badge: 'CONFIRMADO',
-      state: 'active',
-      durationMs: 4500,
-      ...(link ? { actionLabel: 'Abrir Sala', onAction: () => window.open(link, '_blank') } : {}),
-    });
-  }, [telemedicineEvent, os, triggerIslandNotification]);
-
-  // Tarefas reais (Personal OS). Exemplos (modo demo) não são editáveis.
-  const handleToggleTask = useCallback(
-    (taskId: string) => {
-      const t = tasks.find((x) => x.id === taskId);
-      if (!t || t.isExample) return;
-      try {
-        os.setTaskStatus(taskId, t.status === 'completed' ? 'todo' : 'done');
-        playFeedback(t.status === 'completed' ? 'press' : 'action');
-      } catch (err) {
-        playFeedback('error');
-        triggerIslandNotification({ title: 'Ainda não dá para concluir', tag: 'TAREFAS', description: err instanceof Error ? err.message : String(err), state: 'attention', durationMs: 4500 });
-      }
-    },
-    [tasks, os, triggerIslandNotification]
-  );
-
-  const handleTaskStatus = useCallback(
-    (taskId: string, to: 'blocked' | 'cancelled' | 'todo') => {
-      try {
-        if (to === 'blocked') {
-          const reason = typeof window !== 'undefined' ? window.prompt('Por que esta tarefa está bloqueada?') : null;
-          if (!reason?.trim()) return;
-          os.setTaskStatus(taskId, 'blocked', { reason });
-        } else {
-          os.setTaskStatus(taskId, to);
-        }
-        playFeedback('press');
-      } catch (err) {
-        triggerIslandNotification({ title: 'Não foi possível', tag: 'TAREFAS', description: err instanceof Error ? err.message : String(err), state: 'attention', durationMs: 4000 });
-      }
-    },
-    [os, triggerIslandNotification]
-  );
-
-  const handleCreateTask = useCallback(() => {
-    setFormError(null);
+    setPlayingBriefing(true);
     try {
-      os.createTask({
-        title: newTaskTitle,
-        dueAt: newTaskDue || undefined,
-        estimatedMinutes: newTaskMinutes ? Number(newTaskMinutes) : undefined,
-        projectId: newTaskProject || undefined,
-        dependsOn: newTaskDependsOn ? [newTaskDependsOn] : [],
-        domain: newTaskProject ? os.projects().find((p) => p.id === newTaskProject)?.relatedDomains[0] : undefined,
-      });
-      setNewTaskTitle('');
-      setNewTaskDue('');
-      setNewTaskMinutes('');
-      setNewTaskDependsOn('');
-      playFeedback('success');
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : String(err));
-      playFeedback('error');
-    }
-  }, [os, newTaskTitle, newTaskDue, newTaskMinutes, newTaskProject, newTaskDependsOn]);
-
-  const handleCreateProject = useCallback(() => {
-    setFormError(null);
-    try {
-      os.createProject({ title: newProjectTitle, objective: newProjectObjective || newProjectTitle, deadline: newProjectDue ? { label: 'Entrega', dueAt: newProjectDue } : undefined });
-      setNewProjectTitle('');
-      setNewProjectObjective('');
-      setNewProjectDue('');
-      playFeedback('success');
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : String(err));
-      playFeedback('error');
-    }
-  }, [os, newProjectTitle, newProjectObjective, newProjectDue]);
-
-  // Avisos do Guardian: aprovar pelo Action Center real; a mensagem diz o que DE FATO aconteceu
-  const handleResolveNotice = useCallback(
-    (notice: HojeGuardianNotice) => {
-      if (notice.isExample) {
-        os.dismissNotice(notice.id);
-        triggerIslandNotification({ title: 'Exemplo', tag: 'DADOS DE EXEMPLO', description: 'Aviso de demonstração — nenhuma ação real foi executada.', badge: 'EXEMPLO', state: 'active', durationMs: 3000 });
-        return;
-      }
-      if (notice.actionKind === 'approve_action' && notice.actionId) {
-        try {
-          const r = os.approve(notice.actionId);
-          playFeedback(r.state === 'executada' ? 'success' : 'action');
-          triggerIslandNotification({
-            title: EXECUTION_STATE_LABEL[r.state],
-            tag: 'GUARDIAN',
-            description: r.state === 'aprovada_sem_executor' ? 'Aprovação registrada na auditoria. Nada foi executado: não há executor conectado para esta ação.' : r.report?.evidence ?? r.report?.error ?? 'Decisão registrada.',
-            badge: r.state === 'executada' ? 'EXECUTADO' : r.state === 'aprovada_sem_executor' ? 'SEM EXECUTOR' : 'REGISTRADO',
-            state: r.state === 'falhou' ? 'error' : 'active',
-            durationMs: 5000,
-            actionLabel: 'Ver no Guardian',
-            onAction: () => setActiveRoute('guardian'),
-          });
-        } catch (err) {
-          triggerIslandNotification({ title: 'Não foi possível aprovar', tag: 'GUARDIAN', description: err instanceof Error ? err.message : String(err), state: 'error', durationMs: 4500 });
-        }
-      } else if (notice.actionKind === 'open_telemed') {
-        handleConfirmTelemed();
-      } else if (notice.actionKind === 'open_tasks') {
-        setSubView('contexto');
-      } else if (notice.actionKind === 'open_agenda') {
-        setActiveRoute('agenda');
-      }
-    },
-    [os, handleConfirmTelemed, triggerIslandNotification, setActiveRoute]
-  );
-
-  const handleAcceptRecommendation = useCallback(() => {
-    if (!recommendation) return;
-    try {
-      const r = os.acceptRecommendation(recommendation);
-      playFeedback(r.state === 'executada' ? 'success' : 'action');
+      const res = await fetch('/api/android/briefing?format=audio', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Áudio indisponível no momento.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      briefingAudioRef.current = audio;
+      audio.onended = () => {
+        setPlayingBriefing(false);
+        URL.revokeObjectURL(url);
+      };
+      audio.onerror = () => {
+        setPlayingBriefing(false);
+        URL.revokeObjectURL(url);
+      };
+      await audio.play();
+    } catch {
+      setPlayingBriefing(false);
       triggerIslandNotification({
-        title: r.state === 'executada' ? 'Bloco reservado na Agenda' : EXECUTION_STATE_LABEL[r.state],
-        tag: 'RECOMENDAÇÃO · GUARDIAN',
-        description: r.state === 'executada' ? `${recommendation.durationMinutes} min para "${recommendation.title}" às ${recommendation.window.startIso.slice(11, 16)}.` : r.report?.error ?? 'Decisão registrada.',
-        badge: r.state === 'executada' ? 'NA AGENDA' : 'REGISTRADO',
-        state: 'active',
-        durationMs: 4500,
-        actionLabel: 'Ver na Agenda',
-        onAction: () => setActiveRoute('agenda'),
+        title: 'Não consegui tocar o resumo agora',
+        desc: 'Tente novamente em alguns segundos.',
+        state: 'attention',
+        durationMs: 3500,
       });
-    } catch (err) {
-      triggerIslandNotification({ title: 'Não foi possível reservar', tag: 'RECOMENDAÇÃO', description: err instanceof Error ? err.message : String(err), state: 'error', durationMs: 4000 });
     }
-  }, [recommendation, os, triggerIslandNotification, setActiveRoute]);
+  };
 
-  // Filtragem de tarefas
-  const filteredTasks = useMemo(() => {
-    return tasks.filter((t) => {
-      if (taskFilter === 'overdue') return t.isOverdue && t.status !== 'completed';
-      if (taskFilter === 'today') return !t.isOverdue && t.status !== 'completed' && t.status !== 'cancelled';
-      if (taskFilter === 'completed') return t.status === 'completed';
-      return true;
-    });
-  }, [tasks, taskFilter]);
+  const handleToggleFocusAll = async () => {
+    if (togglingFocus) return;
+    const isCurrentlyOn = Boolean(data?.attention.focus.active);
+    const nextOn = !isCurrentlyOn;
+    setTogglingFocus(true);
+    playFeedback(nextOn ? 'success' : 'press');
 
-  // Contadores analíticos do dia
-  const completedTasksCount = useMemo(() => tasks.filter((t) => t.status === 'completed').length, [tasks]);
-  const overdueTasksCount = useMemo(() => tasks.filter((t) => t.isOverdue && t.status !== 'completed').length, [tasks]);
-  const completedBlocksCount = useMemo(() => history.filter((h) => h.status === 'completed').length, [history]);
-  const guardianNotices = notices;
+    try {
+      toggleQuiet(nextOn);
+      if (nextOn) {
+        setIslandActivity({
+          title: 'Foco ligado em tudo',
+          desc: 'Site, celular e extensão blindados',
+          badge: 'FOCO',
+          state: 'active',
+        });
+      } else {
+        setIslandActivity(null);
+      }
 
-  // Formatação do dia
+      await fetch('/api/android/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          command: nextOn ? 'enable_dnd' : 'disable_dnd',
+          durationMinutes: 45,
+          reason: nextOn ? 'Foco em tudo · Guia Hoje' : 'Foco encerrado · Guia Hoje',
+        }),
+      });
+
+      triggerIslandNotification({
+        title: nextOn ? 'Foco em tudo ativado!' : 'Modo Foco encerrado',
+        desc: nextOn
+          ? 'Enviando silêncio e escudo pro celular e extensão do navegador.'
+          : 'Celular e navegador liberados.',
+        badge: nextOn ? 'FOCO' : 'LIVRE',
+        state: nextOn ? 'success' : 'active',
+        durationMs: 4000,
+      });
+      await loadCockpit(true);
+    } finally {
+      setTogglingFocus(false);
+    }
+  };
+
+  const handleAddWater = async () => {
+    if (addingWater) return;
+    setAddingWater(true);
+    playFeedback('action');
+    try {
+      const res = await fetch('/api/hoje/water', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ addMl: 250 }),
+      });
+      const json = (await res.json()) as { ok?: boolean; waterMl?: number };
+      if (json.ok && typeof json.waterMl === 'number') {
+        setData((prev) =>
+          prev ? { ...prev, energy: { ...prev.energy, waterMl: json.waterMl! } } : prev,
+        );
+      }
+    } finally {
+      setAddingWater(false);
+    }
+  };
+
+  const handleUndoExpense = async (id: string) => {
+    setUndoBusyId(id);
+    playFeedback('press');
+    try {
+      const res = await fetch('/api/android/expense-confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pendingId: id, action: 'undo' }),
+      });
+      if (res.ok) {
+        triggerIslandNotification({
+          title: 'Gasto desfeito',
+          desc: 'Removido das suas despesas variáveis do mês.',
+          state: 'success',
+          durationMs: 3000,
+        });
+        await loadCockpit(true);
+      }
+    } finally {
+      setUndoBusyId(null);
+    }
+  };
+
   const dateFormatted = useMemo(() => {
-    const d = new Date();
-    return d.toLocaleDateString('pt-BR', {
+    return new Date().toLocaleDateString('pt-BR', {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
     });
   }, []);
 
+  const focusInfo = data?.attention.focus;
+  const focusLabel = focusInfo?.active
+    ? focusInfo.state === 'applied'
+      ? 'Foco ativo no celular ✓'
+      : 'Enviando foco pro celular...'
+    : 'Ligar Foco em tudo';
+
+  const waterPct = data
+    ? Math.min(100, Math.round((data.energy.waterMl / Math.max(1, data.energy.waterGoalMl)) * 100))
+    : 0;
+
   return (
     <main
-      className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
-      aria-label="Central de Contexto Hoje"
+      className="w-full pb-16 px-4 sm:px-7 max-w-5xl mx-auto flex flex-col gap-5 pt-5 flex-1 study-stage-enter"
+      aria-label="Central Hoje do Medusa"
     >
-      {/* 1. CABEÇALHO LIMPO + SUB-NAVEGAÇÃO ÚNICA COMPACTA (NUNCA SOBREPÕE O PAINEL LATERAL) */}
-      <header className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3 border-b border-border/60 pb-4">
-        <div className="flex items-baseline gap-2.5 shrink-0">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary capitalize whitespace-nowrap">
-            {dateFormatted}
-          </h1>
-          <span className="text-[11.5px] font-mono text-text-muted tabular-nums">
-            {ready ? formatMinutes(nowMinutes) : '--:--'}
-          </span>
+      {/* 1. CABEÇALHO VIVO (1 linha limpa com os 2 botões de ouro) */}
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-border/60">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
+              {data ? `${data.now.greeting}, Abimael` : 'Hoje'}
+            </h1>
+            {data?.now.dayContextLabel && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#94DFC8]/15 border border-[#94DFC8]/35 text-text-primary">
+                {data.now.dayContextLabel}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5 text-[12px] text-text-muted mt-1 flex-wrap">
+            <span className="capitalize">{dateFormatted}</span>
+            {weatherLabel && (
+              <>
+                <span>·</span>
+                <span>Jundiaí {weatherLabel}</span>
+              </>
+            )}
+            {data?.phone.connected && (
+              <>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1 text-text-secondary">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#94DFC8]" />
+                  {data.phone.placeLabel || 'Celular ativo'}
+                  {typeof data.phone.batteryPct === 'number' ? ` · ${data.phone.batteryPct}%` : ''}
+                </span>
+              </>
+            )}
+          </div>
         </div>
 
-        {/* Subnav compacta + botão Atalhos na MESMA linha, sem vazar sob o painel lateral */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <div className="flex items-center gap-0.5 p-1 rounded-xl bg-surface border border-border/70 shadow-subtle flex-wrap sm:flex-nowrap">
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('fluxo');
-                playFeedback('press');
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
-                subView === 'fluxo'
-                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[14px]">bolt</span>
-              <span>Hoje</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('conselho');
-                playFeedback('press');
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
-                subView === 'conselho'
-                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[14px]">psychology</span>
-              <span>Conselho</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('ferias');
-                playFeedback('press');
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
-                subView === 'ferias'
-                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[14px]">auto_stories</span>
-              <span>Férias</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('contexto');
-                playFeedback('press');
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
-                subView === 'contexto'
-                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[14px]">check_box</span>
-              <span>Tarefas</span>
-              {overdueTasksCount > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#C45B5B]" title="Tarefas atrasadas" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSubView('historico');
-                playFeedback('press');
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 flex items-center gap-1 whitespace-nowrap ${
-                subView === 'historico'
-                  ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                  : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[14px]">history</span>
-              <span>Histórico</span>
-              <span className="text-[10px] font-mono text-text-muted">({completedBlocksCount})</span>
-            </button>
-          </div>
+        {/* Apenas os 2 botões pílula principais */}
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleToggleBriefing()}
+            className={`btn-interactive px-3.5 py-2 rounded-2xl text-[12.5px] font-semibold flex items-center gap-1.5 transition-all ${
+              playingBriefing
+                ? 'bg-[#F0A8B0] text-[#14201C]'
+                : 'bg-[#C6B7F5]/20 hover:bg-[#C6B7F5]/30 border border-[#C6B7F5]/45 text-text-primary'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[17px]">
+              {playingBriefing ? 'stop_circle' : 'graphic_eq'}
+            </span>
+            <span>{playingBriefing ? 'Parar resumo' : 'Ouvir meu dia'}</span>
+          </button>
 
           <button
             type="button"
-            onClick={() => {
-              setShortcutsOpen((v) => !v);
-              playFeedback('press');
-            }}
-            aria-expanded={shortcutsOpen}
-            className={`px-2.5 py-1.5 rounded-xl border text-[11.5px] font-medium flex items-center gap-1 shadow-subtle transition-colors duration-75 shrink-0 whitespace-nowrap ${
-              shortcutsOpen
-                ? 'bg-surface-elevated border-medusa-primary/60 text-text-primary'
-                : 'bg-surface border-border/70 text-text-secondary hover:text-text-primary'
+            disabled={togglingFocus}
+            onClick={() => void handleToggleFocusAll()}
+            className={`btn-interactive px-3.5 py-2 rounded-2xl text-[12.5px] font-semibold flex items-center gap-1.5 transition-all ${
+              focusInfo?.active
+                ? 'bg-[#94DFC8] text-[#10201B] shadow-subtle'
+                : 'bg-surface border border-[#94DFC8]/45 hover:bg-[#94DFC8]/15 text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[15px]">apps</span>
-            <span>Atalhos</span>
+            <span className="material-symbols-outlined text-[17px]">
+              {focusInfo?.active ? 'verified_user' : 'do_not_disturb_on'}
+            </span>
+            <span>{focusLabel}</span>
           </button>
         </div>
       </header>
 
-      {shortcutsOpen && (
-        <div className="summary-item-rise flex items-center gap-2 flex-wrap p-3 rounded-2xl bg-surface/95 border border-border/70 shadow-subtle -mt-4">
-          {[
-            { label: 'Faculdade AVA', icon: 'school', url: 'https://novoportal.cruzeirodosul.edu.br/' },
-            { label: 'NotebookLM', icon: 'auto_stories', url: 'https://notebooklm.google.com/' },
-            { label: 'Gmail IA-Hub', icon: 'mail', url: 'https://mail.google.com/mail/u/0/#label/IA-Hub' },
-            { label: 'Google Drive', icon: 'folder', url: 'https://drive.google.com/' },
-            { label: 'ChatGPT', icon: 'forum', url: 'https://chatgpt.com/' },
-            { label: 'Claude', icon: 'psychology', url: 'https://claude.ai/' },
-            { label: 'Gemini', icon: 'auto_awesome', url: 'https://gemini.google.com/' },
-          ].map((s) => (
-            <a
-              key={s.label}
-              href={s.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-secondary/70 hover:bg-surface-elevated border border-border/60 hover:border-medusa-primary/50 text-[12px] font-medium text-text-primary whitespace-nowrap transition-all"
+      {/* Subnavegação minimalista */}
+      <nav className="flex items-center gap-1.5 flex-wrap">
+        {(
+          [
+            { id: 'visao', label: 'Visão Hoje', icon: 'wb_sunny' },
+            { id: 'conselho', label: 'Conselho de IAs', icon: 'forum' },
+            { id: 'tarefas', label: `Tarefas${data?.agenda.openTasks.length ? ` (${data.agenda.openTasks.length})` : ''}`, icon: 'checklist' },
+            { id: 'mapa', label: 'Trajeto & Mapa', icon: 'route' },
+          ] as Array<{ id: HojeTab; label: string; icon: string }>
+        ).map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                playFeedback('press');
+                setTab(item.id);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[12px] font-medium flex items-center gap-1.5 transition-all ${
+                active
+                  ? 'bg-surface-elevated border border-border/80 text-text-primary shadow-subtle font-semibold'
+                  : 'text-text-muted hover:text-text-primary hover:bg-surface/60'
+              }`}
             >
-              <span className="material-symbols-outlined text-[15px] text-[#2A7A73] dark:text-medusa-primary">{s.icon}</span>
-              <span>{s.label}</span>
-            </a>
-          ))}
-        </div>
-      )}
+              <span className="material-symbols-outlined text-[15px]">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      {/* 2. AÇÕES DO GUARDIAN EM FOCO (INTEGRAÇÃO REAL CROSS-DOMAIN) */}
-      {guardianNotices.filter((n) => n.status === 'active').length > 0 && (
-        <section aria-label="Ações Pendentes do Guardian" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[14px] text-[#71DBD2]">shield</span>
-              <span>Ações do Guardian Requeridas</span>
-            </span>
-            <span className="text-[11px] font-mono text-[#71DBD2]">
-              {guardianNotices.filter((n) => n.status === 'active').length} ativas
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {guardianNotices
-              .filter((n) => n.status === 'active')
-              .map((notice) => (
-                <div
-                  key={notice.id}
-                  className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col justify-between gap-3 transition-all hover:border-[#71DBD2]/60"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-surface-secondary/70 flex items-center justify-center text-text-primary flex-shrink-0 shadow-subtle">
-                      <span className="material-symbols-outlined text-[18px]">
-                        {notice.domainIcon}
-                      </span>
-                    </div>
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
-                          {notice.domainLabel}
-                        </span>
-                        <span className="text-[10px] font-mono font-bold text-[#71DBD2]">
-                          {notice.autonomyLevel}
-                        </span>
-                        {notice.isExample && <ProvenanceBadge kind="fixture" />}
-                      </div>
-                      <h4 className="text-[13px] font-bold text-text-primary truncate">
-                        {notice.title}
-                      </h4>
-                      <p className="text-[11px] text-text-secondary leading-snug line-clamp-2">
-                        {notice.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
-                    <button
-                      type="button"
-                      onClick={() => os.dismissNotice(notice.id)}
-                      className="px-2.5 py-1 text-[11px] font-mono text-text-muted hover:text-text-primary transition-colors"
-                    >
-                      Dispensar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleResolveNotice(notice)}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 text-[#1C2420] text-[12px] font-semibold transition-transform active:scale-95 shadow-subtle flex items-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[15px]">check</span>
-                      <span>{notice.actionLabel}</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-          </div>
-        </section>
-      )}
-
-      {/* SUBVIEWS UNIFICADAS DO HOJE (Fluxo, Conselho, Férias) */}
-      {(subView === 'fluxo' || subView === 'conselho' || subView === 'ferias') && (
-        <ConselhoHubContainer externalTab={subView} />
-      )}
-
-      {/* Subview legada de Agora preservada apenas se necessária */}
-      {subView === 'agora' && (
-        <div className="flex flex-col gap-8 animate-in fade-in duration-200">
-          {/* A. BLOCO PROTAGONISTA: AGORA */}
-          <section aria-label="Compromisso Atual" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                {activeEnded ? 'Pendente de conclusão' : 'Agora (Foco em Execução)'}
-              </span>
-              {activeItem && (
-                <span className="text-[11px] font-mono text-text-muted tabular-nums">
-                  {activeEnded ? `Encerrou há ${activeEndedMinutesAgo} min · marque como concluído` : `${minutesRemaining} min restantes`}
-                </span>
-              )}
-            </div>
-
-            {/* SE HOUVER BLOCO RECÉM-CONCLUÍDO E AINDA EXISTIR BLOCO ATIVO: exibe bloco anterior como concluído */}
-            {lastCompletedItem && activeItem && (
-              <div
-                data-testid="last-completed-summary"
-                className="p-4 rounded-2xl bg-surface-elevated border border-[#D0EAA3]/60 shadow-subtle flex items-center justify-between gap-4 transition-all animate-in fade-in slide-in-from-top-1 duration-300"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#D0EAA3] text-[#1C2420] flex items-center justify-center flex-shrink-0 shadow-subtle">
-                    <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                  </div>
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-mono uppercase text-text-muted">
-                        Bloco Anterior
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[#D0EAA3]/80 text-[#1C2420] flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[12px]">verified</span>
-                        <span>Concluído</span>
-                      </span>
-                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
-                        {CATEGORY_LABEL[lastCompletedItem.category]}
-                      </span>
-                    </div>
-                    <h4 className="text-[13px] font-bold text-text-primary truncate">
-                      {lastCompletedItem.title}
-                    </h4>
-                  </div>
-                </div>
-                <div className="text-right flex-shrink-0">
-                  <span className="text-[11px] font-mono text-text-muted tabular-nums">
-                    {formatMinutes(lastCompletedItem.startMinutes)} — {formatMinutes(nowMinutes)}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {activeItem ? (
-              <div
-                className="p-5 sm:p-7 rounded-2xl border transition-all duration-300 bg-surface-elevated border-[#71DBD2]/50 shadow-calm ring-1 ring-[#71DBD2]/20"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div className="flex items-start gap-4">
-                    <div
-                      className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 shadow-subtle transition-transform duration-300 bg-[#71DBD2] text-[#1C2420]"
-                    >
-                      <span className="material-symbols-outlined text-[24px]">
-                        {CATEGORY_ICON[activeItem.category]}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-surface-secondary/70 text-text-secondary">
-                          {CATEGORY_LABEL[activeItem.category]}
-                        </span>
-                        <span className="text-[11px] font-mono text-text-muted tabular-nums">
-                          {formatMinutes(activeItem.startMinutes)} —{' '}
-                          {formatMinutes(activeItem.startMinutes + activeItem.durationMinutes + extendedMinutes)}
-                        </span>
-                        {extendedMinutes > 0 && (
-                          <span className="text-[10px] font-mono text-[#71DBD2] bg-[#71DBD2]/10 px-1.5 py-0.5 rounded">
-                            +{extendedMinutes}m
-                          </span>
-                        )}
-                      </div>
-
-                      <h2 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">
-                        {activeItem.title}
-                      </h2>
-                    </div>
-                  </div>
-
-                  {/* Ações interativas diretas no Agora */}
-                  <div className="flex items-center gap-2 pt-2 sm:pt-0">
-                    <button
-                      type="button"
-                      onClick={handleExtendActive}
-                      className="px-3 py-2 rounded-xl bg-surface border border-border/70 hover:border-border text-[12px] font-medium text-text-secondary hover:text-text-primary transition-colors flex items-center gap-1.5 shadow-subtle"
-                      title="Estender bloco por 15 minutos"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">more_time</span>
-                      <span>+15 min</span>
-                    </button>
-                    <button
-                      type="button"
-                      id="btn-concluir-agora"
-                      data-testid="btn-concluir-agora"
-                      onClick={handleCompleteActive}
-                      className="px-4 py-2 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 text-[#1C2420] text-[12px] font-semibold transition-transform active:scale-95 flex items-center gap-1.5 shadow-subtle"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">done</span>
-                      <span>Concluir</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Barra de progresso orgânica do Agora */}
-                <div className="mt-5 space-y-1.5">
-                  <div className="w-full bg-surface-secondary/70 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-gradient-to-r from-[#71DBD2] to-[#ADE4B5] h-full rounded-full transition-all duration-500 ease-out"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] font-mono text-text-muted">
-                    <span>Iniciado</span>
-                    <span>{progressPercent}% decorrido</span>
-                    <span>Encerramento previsto</span>
-                  </div>
-                </div>
-              </div>
-            ) : todayItems.length === 0 ? (
-              /* ESTADO VAZIO VERDADEIRO: nada na Agenda hoje — nunca preenchido com blocos inventados */
-              <div data-testid="today-empty-state" className="p-6 sm:p-8 rounded-2xl bg-surface border border-border/70 shadow-calm text-center space-y-3">
-                <span className="material-symbols-outlined text-3xl text-text-muted">event_available</span>
-                <h2 className="text-lg sm:text-xl font-bold text-text-primary tracking-tight">Nenhum compromisso na sua Agenda hoje</h2>
-                <p className="text-[13px] text-text-secondary max-w-md mx-auto">
-                  {ready ? 'O Hoje mostra só o que existe de verdade. Adicione compromissos na Agenda ou tarefas aqui e o Medusa organiza o dia.' : 'Carregando o que está salvo neste navegador…'}
-                </p>
-                <div className="flex items-center justify-center gap-2 flex-wrap pt-1">
-                  <button type="button" onClick={() => setActiveRoute('agenda')} className="px-4 py-2 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 text-[#1C2420] text-[12px] font-semibold shadow-subtle">
-                    Abrir Agenda
-                  </button>
-                  <button type="button" onClick={() => setSubView('contexto')} className="px-4 py-2 rounded-xl bg-surface border border-border/80 text-[12px] font-medium text-text-primary shadow-subtle">
-                    Tarefas ({tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled').length})
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* ESTADO CALMO: QUANDO NÃO HÁ PRÓXIMO BLOCO, O BLOCO RECÉM-CONCLUÍDO PERMANECE REPRESENTADO E HÁ TRANSIÇÃO EXPLÍCITA */
-              <div className="flex flex-col gap-4 animate-in fade-in duration-300">
-                {/* 1. O BLOCO RECÉM-CONCLUÍDO PERMANECE PROMINENTEMENTE REPRESENTADO */}
-                {lastCompletedItem && (
-                  <div className="p-5 sm:p-6 rounded-2xl bg-surface-elevated border border-[#D0EAA3]/60 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-xl bg-[#D0EAA3] text-[#1C2420] flex items-center justify-center flex-shrink-0 shadow-subtle">
-                        <span className="material-symbols-outlined text-[24px]">verified</span>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#D0EAA3]/70 text-[#1C2420] font-bold">
-                            Último Bloco Realizado
-                          </span>
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[#D0EAA3] text-[#1C2420] flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[13px]">check</span>
-                            <span>Concluído</span>
-                          </span>
-                          <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
-                            {CATEGORY_LABEL[lastCompletedItem.category]}
-                          </span>
-                        </div>
-                        <h3 className="text-lg sm:text-xl font-bold text-text-primary tracking-tight">
-                          {lastCompletedItem.title}
-                        </h3>
-                        <p className="text-[11px] font-mono text-text-muted">
-                          Concluído com sucesso às {formatMinutes(nowMinutes)} • Duração registrada no histórico
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      <span className="px-3 py-1.5 rounded-xl bg-[#D0EAA3]/50 text-[#1C2420] text-[12px] font-medium font-mono flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[15px]">task_alt</span>
-                        <span>100% Cumprido</span>
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* 2. TRANSIÇÃO EXPLÍCITA PARA DIA/JANELA CONCLUÍDA OU ESTADO CALMO */}
-                <div
-                  data-testid="calm-state-card"
-                  className="p-6 sm:p-8 rounded-2xl bg-surface-elevated border border-[#71DBD2]/40 shadow-calm text-center space-y-4"
-                >
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#71DBD2]/30 to-[#ADE4B5]/40 text-[#1C2420] flex items-center justify-center mx-auto shadow-subtle ring-4 ring-[#71DBD2]/10">
-                    <span className="material-symbols-outlined text-[28px] text-[#2D6A5D]">spa</span>
-                  </div>
-                  <div className="space-y-1.5 max-w-lg mx-auto">
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-[#71DBD2] animate-pulse" />
-                      <span className="text-[11px] font-mono uppercase tracking-widest text-[#2D6A5D] font-bold">
-                        {allTodayDone ? 'Transição Concluída · Estado Calmo' : 'Sem mais compromissos hoje'}
-                      </span>
-                    </div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">
-                      {allTodayDone ? 'Janela do Dia Concluída' : 'Nada mais agendado para hoje'}
-                    </h2>
-                    <p className="text-[13px] text-text-secondary leading-relaxed">
-                      {allTodayDone
-                        ? 'Todos os blocos de hoje foram marcados como concluídos.'
-                        : `${completedItemIds.size} de ${todayItems.length} bloco(s) marcado(s) como concluído(s). Os demais já passaram sem confirmação.`}
-                    </p>
-                  </div>
-                  <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubView('historico');
-                        playFeedback('press');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-surface border border-border/80 hover:border-border text-[12px] font-medium text-text-primary transition-colors flex items-center gap-1.5 shadow-subtle"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">history</span>
-                      <span>Ver no Histórico ({completedBlocksCount})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubView('contexto');
-                        playFeedback('press');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-surface border border-border/80 hover:border-border text-[12px] font-medium text-text-primary transition-colors flex items-center gap-1.5 shadow-subtle"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">checklist</span>
-                      <span>Revisar Tarefas ({completedTasksCount}/{tasks.length})</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* B. PRÓXIMO BLOCO NA FILA */}
-          <section aria-label="Próximo Bloco" className="flex flex-col gap-3">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-              Próximo (Na Sequência)
-            </span>
-
-            {nextItem ? (
-              <div className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all hover:border-border">
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-surface-secondary/70 flex items-center justify-center flex-shrink-0 text-text-secondary shadow-subtle">
-                    <span className="material-symbols-outlined text-[20px]">
-                      {CATEGORY_ICON[nextItem.category]}
-                    </span>
-                  </div>
-
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
-                        {CATEGORY_LABEL[nextItem.category]}
-                      </span>
-                      <span className="text-[11px] font-mono text-text-muted tabular-nums">
-                        {formatMinutes(nextItem.startMinutes)} —{' '}
-                        {formatMinutes(nextItem.startMinutes + nextItem.durationMinutes)}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-bold text-text-primary tracking-tight">
-                      {nextItem.title}
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="text-[11px] font-mono text-text-secondary bg-surface-secondary/40 px-3 py-1.5 rounded-xl border border-border/50 self-start sm:self-auto">
-                  Em {Math.max(0, nextItem.startMinutes - nowMinutes)} min
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-surface border border-border/60 text-[12px] text-text-muted">
-                Sem novos compromissos agendados para a sequência imediata.
-              </div>
-            )}
-          </section>
-
-          {/* C. RITMO DO DIA (TIMELINE RIBBON INTERATIVO) */}
-          <section aria-label="Ritmo do Dia" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                Ritmo do Dia · Linha Contínua
-              </span>
-              <span className="text-[11px] font-mono text-text-muted">
-                Clique em um bloco para inspecionar
-              </span>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-4">
-              <div className="flex items-stretch gap-1.5 h-10 w-full overflow-x-auto pb-1">
-                {todayItems.map((item) => {
-                  const isDone = completedItemIds.has(item.id);
-                  const isItemActive = activeItem?.id === item.id;
-                  const isSelected = selectedRibbonItemId === item.id;
-
-                  let bgClass = 'bg-[#ADE4B5]/60 hover:bg-[#ADE4B5]';
-                  if (item.category === 'trabalho') bgClass = 'bg-[#71DBD2]/60 hover:bg-[#71DBD2]';
-                  else if (item.category === 'estudo') bgClass = 'bg-[#FFF18C]/70 hover:bg-[#FFF18C]';
-                  else if (item.category === 'saude') bgClass = 'bg-[#D0EAA3]/70 hover:bg-[#D0EAA3]';
-                  else if (item.category === 'descanso') bgClass = 'bg-surface-secondary hover:bg-surface-secondary/80';
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedRibbonItemId(selectedRibbonItemId === item.id ? null : item.id);
-                        playFeedback('press');
-                      }}
-                      className={`relative flex-1 rounded-lg transition-all duration-200 flex items-center justify-center text-[11px] font-mono font-semibold truncate px-1 text-text-primary ${bgClass} ${
-                        isSelected ? 'ring-2 ring-text-primary z-10 scale-[1.02]' : ''
-                      } ${isItemActive ? 'ring-2 ring-[#71DBD2]' : ''}`}
-                      title={`${item.title} (${formatMinutes(item.startMinutes)})`}
-                    >
-                      <span className="truncate">{formatMinutes(item.startMinutes)}</span>
-                      {isDone && (
-                        <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-green-700" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Inspetor de Bloco Selecionado */}
-              {selectedRibbonItemId && (
-                (() => {
-                  const inspected = todayItems.find((it) => it.id === selectedRibbonItemId);
-                  if (!inspected) return null;
-                  return (
-                    <div className="p-4 rounded-xl bg-surface-secondary/40 border border-border/60 flex items-center justify-between gap-4 animate-in fade-in duration-200">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-surface flex items-center justify-center flex-shrink-0 text-text-secondary shadow-subtle">
-                          <span className="material-symbols-outlined text-[17px]">
-                            {CATEGORY_ICON[inspected.category]}
-                          </span>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-mono uppercase text-text-muted">
-                              {CATEGORY_LABEL[inspected.category]}
-                            </span>
-                            <span className="text-text-muted/40">•</span>
-                            <span className="text-[11px] font-mono text-text-secondary">
-                              {formatMinutes(inspected.startMinutes)} ({inspected.durationMinutes} min)
-                            </span>
-                          </div>
-                          <h4 className="text-[14px] font-semibold text-text-primary truncate">
-                            {inspected.title}
-                          </h4>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRibbonItemId(null)}
-                        className="text-[12px] font-mono text-text-muted hover:text-text-primary px-2 py-1"
-                      >
-                        Fechar
-                      </button>
-                    </div>
-                  );
-                })()
-              )}
-            </div>
-          </section>
-
-          {/* D. EXPLORAÇÃO TEMPORAL (SEM DUPLICAR A AGENDA) */}
-          <section aria-label="Exploração Temporal do Contexto" className="flex flex-col gap-3">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-              Janelas do Dia · Interpretação de Contexto
-            </span>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 font-mono text-[11px]">
-              {(['agora', 'proximo', 'tarde', 'noite', 'amanha'] as TemporalWindow[]).map((win) => {
-                const labels: Record<TemporalWindow, string> = {
-                  agora: 'Agora',
-                  proximo: 'Próximo',
-                  tarde: 'Tarde',
-                  noite: 'Noite',
-                  amanha: 'Amanhã',
-                };
-                const isSelected = temporalWindow === win;
+      {/* ABA 1 — COCKPIT DE 3 SEGUNDOS (4 BLOCOS BENTO PASTÉIS) */}
+      {tab === 'visao' && (
+        <div className="flex flex-col gap-4">
+          {/* Inteligência Cruzada (só aparece quando existe um cruzamento real relevante) */}
+          {data && data.insights.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {data.insights.slice(0, 2).map((ins) => {
+                const palette =
+                  ins.tone === 'blush'
+                    ? 'bg-[#F0A8B0]/12 border-[#F0A8B0]/40'
+                    : ins.tone === 'peach'
+                      ? 'bg-[#F2CFA0]/12 border-[#F2CFA0]/40'
+                      : ins.tone === 'lavender'
+                        ? 'bg-[#C6B7F5]/12 border-[#C6B7F5]/40'
+                        : 'bg-[#94DFC8]/12 border-[#94DFC8]/40';
                 return (
-                  <button
-                    key={win}
-                    type="button"
-                    onClick={() => {
-                      setTemporalWindow(win);
-                      playFeedback('press');
-                    }}
-                    className={`p-3 rounded-xl border text-center transition-all ${
-                      isSelected
-                        ? 'bg-surface-elevated border-[#71DBD2] text-text-primary font-bold shadow-subtle ring-1 ring-[#71DBD2]/40'
-                        : 'bg-surface border-border/60 text-text-secondary hover:text-text-primary'
-                    }`}
-                  >
-                    <span>{labels[win]}</span>
-                  </button>
+                  <div key={ins.id} className={`p-3.5 rounded-2xl border ${palette} flex flex-col gap-0.5`}>
+                    <div className="text-[13px] font-semibold text-text-primary">{ins.title}</div>
+                    <p className="text-[12px] text-text-secondary leading-relaxed">{ins.detail}</p>
+                  </div>
                 );
               })}
             </div>
+          )}
 
-            {/* Descrição contextual da janela selecionada */}
-            <div className="p-4 rounded-xl bg-surface border border-border/60 text-[12px] text-text-secondary flex items-center justify-between">
-              {temporalWindow === 'agora' && (
-                <span>{activeItem ? (activeEnded ? `Pendente: ${activeItem.title} encerrou há ${activeEndedMinutesAgo} min e não foi marcado como concluído.` : `Agora: ${activeItem.title} (${minutesRemaining} min restantes).`) : 'Nenhum compromisso em andamento agora.'}</span>
-              )}
-              {temporalWindow === 'proximo' && (
-                <span>{nextItem ? `Próximo: ${nextItem.title} às ${formatMinutes(nextItem.startMinutes)}.` : 'Sem próximo compromisso hoje.'}</span>
-              )}
-              {temporalWindow === 'tarde' && (
-                <span>{windows.tarde}</span>
-              )}
-              {temporalWindow === 'noite' && (
-                <span>{windows.noite}</span>
-              )}
-              {temporalWindow === 'amanha' && (
-                <span>{windows.amanha}</span>
-              )}
-              <button
-                type="button"
-                onClick={() => setActiveRoute('agenda')}
-                className="text-[11px] font-mono text-[#71DBD2] hover:underline flex items-center gap-1 flex-shrink-0 ml-2"
-              >
-                <span>Ver na Agenda</span>
-                <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
-              </button>
-            </div>
-          </section>
-
-          {/* E. RECOMENDAÇÃO MEDUSA (PERSONAL OS) — Recommendation Engine sobre tarefas reais e tempo livre real */}
-          {recommendation && (
-            <section aria-label="Recomendação Medusa" className="flex flex-col gap-3">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                Recomendação Medusa · Personal OS
-              </span>
-
-              <div className="p-5 rounded-2xl bg-surface-elevated border border-[#71DBD2]/40 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#71DBD2] flex items-center justify-center flex-shrink-0 text-[#1C2420] shadow-subtle">
-                    <span className="material-symbols-outlined text-[19px]">psychology</span>
-                  </div>
-                  <div className="space-y-0.5">
-                    <h4 className="text-[14px] font-bold text-text-primary">
-                      {recommendation.title} · {recommendation.durationMinutes} min {recommendation.timing === 'agora' ? 'agora' : `às ${recommendation.window.startIso.slice(11, 16)}`}
-                    </h4>
-                    <p className="text-[12px] text-text-secondary">
-                      {recommendation.reasons.map((r) => r.detail).join(' · ')}
-                    </p>
-                  </div>
+          {/* GRADE 2×2 — OS 4 BLOCOS ESSENCIAIS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* BLOCO 1 — AGORA & TRAJETO (Céu #9ACBF5) */}
+            <section className="p-5 rounded-3xl bg-surface border border-[#9ACBF5]/35 shadow-calm flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-[#9ACBF5]/20 text-[#9ACBF5] flex items-center justify-center">
+                    <span className="material-symbols-outlined text-[18px]">schedule</span>
+                  </span>
+                  <span className="text-[12.5px] font-semibold text-text-secondary">Agora & Agenda</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveRoute('agenda')}
+                  className="text-[11.5px] font-medium text-[#9ACBF5] hover:underline"
+                >
+                  Ver agenda →
+                </button>
+              </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-auto">
+              {loading && !data ? (
+                <p className="text-[13px] text-text-muted">Carregando sua agenda de hoje...</p>
+              ) : data?.agenda.nextEvent ? (
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-[18px] font-bold text-text-primary leading-snug">
+                      {data.agenda.nextEvent.title}
+                    </h2>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#9ACBF5]/20 text-text-primary text-[12px] font-semibold shrink-0">
+                      {data.agenda.nextEvent.timeLabel}
+                    </span>
+                  </div>
+                  {data.agenda.nextEvent.location && (
+                    <p className="text-[12px] text-text-muted truncate">{data.agenda.nextEvent.location}</p>
+                  )}
+                  {data.agenda.todayEvents.length > 1 && (
+                    <div className="pt-2 border-t border-border/40 space-y-1">
+                      {data.agenda.todayEvents.slice(1, 3).map((ev) => (
+                        <div key={ev.id} className="flex items-center justify-between text-[12px] text-text-secondary">
+                          <span className="truncate pr-2">{ev.title}</span>
+                          <span className="text-text-muted shrink-0">{ev.timeLabel}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <h2 className="text-[16px] font-semibold text-text-primary">Dia livre de horários fixos</h2>
+                  <p className="text-[12.5px] text-text-muted">Nenhum compromisso marcado na sua agenda para hoje.</p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2 border-t border-border/40">
+                <span className="text-[11.5px] text-text-muted">
+                  {data?.phone.placeLabel ? `Você está em: ${data.phone.placeLabel}` : 'Local atualizado pelo celular'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTab('mapa')}
+                  className="px-3 py-1.5 rounded-xl bg-[#9ACBF5]/18 hover:bg-[#9ACBF5]/28 text-text-primary text-[12px] font-medium"
+                >
+                  Abrir trajeto
+                </button>
+              </div>
+            </section>
+
+            {/* BLOCO 2 — DINHEIRO VIVO (Menta #94DFC8 / Pêssego #F2CFA0) */}
+            <section className="p-5 rounded-3xl bg-surface border border-[#94DFC8]/35 shadow-calm flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-[#94DFC8]/20 text-[#94DFC8] flex items-center justify-center">
+                    <span className="material-symbols-outlined text-[18px]">account_balance_wallet</span>
+                  </span>
+                  <span className="text-[12.5px] font-semibold text-text-secondary">Dinheiro Vivo</span>
+                </div>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => os.dismissNotice(`rec:${recommendation.id}`)}
-                    className="px-3 py-1.5 rounded-xl text-[12px] font-medium text-text-muted hover:text-text-primary transition-colors"
+                    onClick={() => setHideMoney((v) => !v)}
+                    title={hideMoney ? 'Mostrar valores' : 'Ocultar valores'}
+                    className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-secondary"
                   >
-                    Dispensar
+                    <span className="material-symbols-outlined text-[16px]">
+                      {hideMoney ? 'visibility' : 'visibility_off'}
+                    </span>
                   </button>
                   <button
                     type="button"
-                    onClick={handleAcceptRecommendation}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 text-[#1C2420] text-[12px] font-semibold transition-colors shadow-subtle flex items-center gap-1"
+                    onClick={() => setActiveRoute('financas')}
+                    className="text-[11.5px] font-medium text-[#94DFC8] hover:underline"
                   >
-                    <span>Reservar na Agenda</span>
-                    <span className="material-symbols-outlined text-[14px]">event_available</span>
+                    Finanças →
                   </button>
                 </div>
               </div>
+
+              <div className="space-y-2">
+                <div className="text-[12px] text-text-muted">Livre até o fim do mês</div>
+                <div
+                  className={`text-[28px] font-bold tracking-tight tabular-nums ${
+                    data?.money.freeCash !== null && data?.money.freeCash !== undefined && data.money.freeCash < 0
+                      ? 'text-[#F0A8B0]'
+                      : 'text-[#94DFC8]'
+                  }`}
+                >
+                  {hideMoney
+                    ? 'R$ •••••'
+                    : data?.money.freeCash !== null && data?.money.freeCash !== undefined
+                      ? formatBrl(data.money.freeCash)
+                      : '—'}
+                </div>
+
+                {data && data.money.urgentInvoices.length > 0 && (
+                  <div className="px-3 py-2 rounded-xl bg-[#F2CFA0]/15 border border-[#F2CFA0]/40 text-[12px] text-text-primary">
+                    {data.money.urgentInvoices[0].cardName} ({hideMoney ? 'R$ •••' : formatBrl(data.money.urgentInvoices[0].amount)}) vence{' '}
+                    {data.money.urgentInvoices[0].daysLeft <= 0
+                      ? 'hoje'
+                      : `em ${data.money.urgentInvoices[0].daysLeft} dia(s)`}
+                    .
+                  </div>
+                )}
+
+                {data && data.money.recentPhoneExpenses.length > 0 && (
+                  <div className="pt-1 space-y-1.5">
+                    {data.money.recentPhoneExpenses.slice(0, 2).map((exp) => (
+                      <div
+                        key={exp.id}
+                        className="flex items-center justify-between gap-2 text-[12px] px-2.5 py-1.5 rounded-xl bg-surface-secondary/50"
+                      >
+                        <div className="min-w-0 truncate text-text-secondary">
+                          <span className="font-medium text-text-primary">{exp.merchant}</span> · {exp.bank_name}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-semibold text-[#F2CFA0]">
+                            {hideMoney ? '•••' : formatBrl(exp.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={undoBusyId === exp.id}
+                            onClick={() => void handleUndoExpense(exp.id)}
+                            className="text-[11px] text-text-muted hover:text-[#F0A8B0] underline"
+                          >
+                            {undoBusyId === exp.id ? '...' : 'Desfazer'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="text-[11.5px] text-text-muted pt-2 border-t border-border/40">
+                Compras do celular entram automaticamente com opção de desfazer.
+              </div>
             </section>
+
+            {/* BLOCO 3 — ATENÇÃO & ESTUDO (Lavanda #C6B7F5 / Blush #F0A8B0) */}
+            <section className="p-5 rounded-3xl bg-surface border border-[#C6B7F5]/35 shadow-calm flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-[#C6B7F5]/20 text-[#C6B7F5] flex items-center justify-center">
+                    <span className="material-symbols-outlined text-[18px]">school</span>
+                  </span>
+                  <span className="text-[12.5px] font-semibold text-text-secondary">Atenção & Estudo</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveRoute('educacao')}
+                  className="text-[11.5px] font-medium text-[#C6B7F5] hover:underline"
+                >
+                  Educação →
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[16px] font-bold text-text-primary">
+                      {data?.attention.studyMission.title || 'Próximo bloco de estudo'}
+                    </h2>
+                    <span className="text-[11px] px-2 py-0.5 rounded-lg bg-[#C6B7F5]/20 text-text-primary font-medium shrink-0">
+                      {data?.attention.studyMission.durationLabel || '25 min'}
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-text-muted mt-0.5">
+                    {data?.attention.studyMission.subtitle || 'Continue de onde parou nas aulas.'}
+                  </p>
+                </div>
+
+                {/* Tempo de Tela sincronizado do celular (TikTok · Instagram · YouTube) */}
+                <div className="p-3 rounded-2xl bg-surface-secondary/50 border border-border/50 space-y-2">
+                  <div className="flex items-center justify-between text-[11.5px]">
+                    <span className="font-medium text-text-secondary">Tempo em redes hoje (celular)</span>
+                    <span className="text-text-muted">
+                      {data?.attention.screenTime.hasData
+                        ? `Meta ${data.attention.screenTime.limitMinutes}m`
+                        : 'Atualize o app para sincronizar'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    {[
+                      { label: 'TikTok', min: data?.attention.screenTime.tiktokMinutes ?? 0 },
+                      { label: 'Instagram', min: data?.attention.screenTime.instagramMinutes ?? 0 },
+                      { label: 'YouTube', min: data?.attention.screenTime.youtubeMinutes ?? 0 },
+                    ].map((s) => {
+                      const limit = data?.attention.screenTime.limitMinutes ?? 60;
+                      const over = s.min >= limit;
+                      const near = s.min >= limit * 0.75;
+                      return (
+                        <div key={s.label} className="p-2 rounded-xl bg-surface border border-border/50">
+                          <div
+                            className={`text-[15px] font-bold tabular-nums ${
+                              over ? 'text-[#F0A8B0]' : near ? 'text-[#F2CFA0]' : 'text-text-primary'
+                            }`}
+                          >
+                            {data?.attention.screenTime.hasData ? `${s.min}m` : '—'}
+                          </div>
+                          <div className="text-[10.5px] text-text-muted">{s.label}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-border/40">
+                <span className="text-[11.5px] text-text-muted">
+                  {data?.attention.screenTime.shieldActive ? 'Escudo no celular ativo ✓' : 'Escudo pronto no app v1.6'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveRoute('educacao')}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#C6B7F5]/22 hover:bg-[#C6B7F5]/32 text-text-primary text-[12px] font-semibold"
+                >
+                  Começar agora
+                </button>
+              </div>
+            </section>
+
+            {/* BLOCO 4 — CORPO & ENERGIA (Menta #94DFC8 / Céu #9ACBF5) */}
+            <section className="p-5 rounded-3xl bg-surface border border-[#94DFC8]/30 shadow-calm flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-[#94DFC8]/20 text-[#94DFC8] flex items-center justify-center">
+                    <span className="material-symbols-outlined text-[18px]">watch</span>
+                  </span>
+                  <span className="text-[12.5px] font-semibold text-text-secondary">Corpo & Energia</span>
+                </div>
+                <span className="text-[11px] text-text-muted">
+                  {data?.energy.hasWatchData
+                    ? `Relógio · ${formatRelativeTime(data.energy.watchUpdatedAt)}`
+                    : 'Aguardando relógio'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-2xl bg-surface-secondary/50 border border-border/50">
+                  <div className="text-[18px] font-bold text-[#C6B7F5] tabular-nums">
+                    {data?.energy.hasWatchData ? formatSleep(data.energy.sleepMinutes) : '—'}
+                  </div>
+                  <div className="text-[11px] text-text-muted mt-0.5">sono</div>
+                </div>
+                <div className="p-3 rounded-2xl bg-surface-secondary/50 border border-border/50">
+                  <div className="text-[18px] font-bold text-[#94DFC8] tabular-nums">
+                    {data?.energy.hasWatchData ? data.energy.steps.toLocaleString('pt-BR') : '—'}
+                  </div>
+                  <div className="text-[11px] text-text-muted mt-0.5">passos</div>
+                </div>
+                <div className="p-3 rounded-2xl bg-surface-secondary/50 border border-border/50">
+                  <div className="text-[18px] font-bold text-[#F2CFA0] tabular-nums">
+                    {data?.energy.hasWatchData ? `${data.energy.activeCalories}` : '—'}
+                  </div>
+                  <div className="text-[11px] text-text-muted mt-0.5">kcal</div>
+                </div>
+              </div>
+
+              {/* Água persistida no banco */}
+              <div className="space-y-2 pt-2 border-t border-border/40">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[12px] text-text-secondary">
+                    Água hoje:{' '}
+                    <strong className="text-text-primary">
+                      {((data?.energy.waterMl ?? 0) / 1000).toFixed(2).replace('.', ',')} L
+                    </strong>{' '}
+                    <span className="text-text-muted">
+                      / {((data?.energy.waterGoalMl ?? 2500) / 1000).toFixed(1).replace('.', ',')} L
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={addingWater}
+                    onClick={() => void handleAddWater()}
+                    className="btn-interactive px-3 py-1 rounded-xl bg-[#9ACBF5]/22 hover:bg-[#9ACBF5]/35 text-text-primary text-[12px] font-semibold"
+                  >
+                    +250 ml
+                  </button>
+                </div>
+                <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] transition-all duration-300"
+                    style={{ width: `${waterPct}%` }}
+                  />
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* ABA 2 — CONSELHO DE IAS (com o botão automático de 4 IAs em paralelo!) */}
+      {tab === 'conselho' && <IaHubV2LivePanel />}
+
+      {/* ABA 3 — TAREFAS REAIS (Google Tasks + preservação segura de antigas do navegador) */}
+      {tab === 'tarefas' && (
+        <div className="flex flex-col gap-4">
+          <div className="p-5 rounded-3xl bg-surface border border-border/70 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[15px] font-bold text-text-primary">Suas tarefas reais</h2>
+              <span className="text-[11.5px] text-text-muted">Conectado ao Google Tasks</span>
+            </div>
+            {data && data.agenda.openTasks.length > 0 ? (
+              <div className="space-y-2">
+                {data.agenda.openTasks.map((t) => (
+                  <div
+                    key={t.id}
+                    className="p-3 rounded-2xl bg-surface-secondary/50 border border-border/50 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-[13px] text-text-primary">{t.title}</span>
+                    {t.due_iso && (
+                      <span className="text-[11px] text-text-muted shrink-0">
+                        {t.due_iso.slice(8, 10)}/{t.due_iso.slice(5, 7)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13px] text-text-muted">Nenhuma tarefa aberta no seu Google Tasks agora.</p>
+            )}
+          </div>
+
+          {legacyLocalTasks.length > 0 && (
+            <div className="p-4 rounded-2xl bg-[#F2CFA0]/12 border border-[#F2CFA0]/35 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-semibold text-text-primary">
+                  Anotações antigas guardadas neste navegador (preservadas pra você não perder)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      window.localStorage.removeItem('medusa_iahub_timeline_v1');
+                    } catch {}
+                    setLegacyLocalTasks([]);
+                  }}
+                  className="text-[11px] text-text-muted hover:text-text-primary underline"
+                >
+                  Limpar rascunhos antigos
+                </button>
+              </div>
+              <ul className="list-disc pl-5 text-[12px] text-text-secondary space-y-1">
+                {legacyLocalTasks.map((title, idx) => (
+                  <li key={`${idx}-${title}`}>{title}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* SUBVIEW 2: CONTEXTO / TAREFAS & PROJETOS DE HOJE         */}
-      {/* ========================================================= */}
-      {subView === 'contexto' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          {/* Barra de Filtros de Tarefas */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-4">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                Tarefas Operacionais
-              </span>
-              <span className="text-[11px] font-mono text-text-muted">
-                ({completedTasksCount}/{tasks.length} concluídas)
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-              {[
-                { id: 'all', label: 'Todas' },
-                { id: 'overdue', label: `Atrasadas (${overdueTasksCount})` },
-                { id: 'today', label: 'Hoje' },
-                { id: 'completed', label: 'Concluídas' },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => {
-                    setTaskFilter(f.id as any);
-                    playFeedback('press');
-                  }}
-                  className={`px-3 py-1 rounded-xl text-[11px] font-mono transition-all border ${
-                    taskFilter === f.id
-                      ? 'bg-surface-elevated border-[#71DBD2] text-text-primary font-bold shadow-subtle'
-                      : 'bg-surface border-border/60 text-text-muted hover:text-text-primary'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Nova tarefa (Personal OS · Tasks) — salva neste navegador */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleCreateTask();
-            }}
-            className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2"
-            aria-label="Nova tarefa"
-          >
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                value={newTaskTitle}
-                onChange={(e) => setNewTaskTitle(e.target.value)}
-                placeholder="Nova tarefa…"
-                aria-label="Título da tarefa"
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              />
-              <button type="submit" disabled={!newTaskTitle.trim()} className="px-4 py-2 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 disabled:opacity-50 text-[#1C2420] text-[12px] font-semibold shadow-subtle">
-                Adicionar
-              </button>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
-              <label className="flex flex-col gap-0.5 text-text-muted">
-                Prazo
-                <input type="datetime-local" value={newTaskDue} onChange={(e) => setNewTaskDue(e.target.value)} className="px-2 py-1.5 rounded-lg bg-surface-secondary/50 border border-border/60 text-text-primary" />
-              </label>
-              <label className="flex flex-col gap-0.5 text-text-muted">
-                Minutos
-                <input type="number" min={1} value={newTaskMinutes} onChange={(e) => setNewTaskMinutes(e.target.value)} placeholder="—" className="px-2 py-1.5 rounded-lg bg-surface-secondary/50 border border-border/60 text-text-primary" />
-              </label>
-              <label className="flex flex-col gap-0.5 text-text-muted">
-                Projeto
-                <select value={newTaskProject} onChange={(e) => setNewTaskProject(e.target.value)} className="px-2 py-1.5 rounded-lg bg-surface-secondary/50 border border-border/60 text-text-primary">
-                  <option value="">Nenhum</option>
-                  {projects.map((p) => (
-                    <option key={p.project.id} value={p.project.id}>
-                      {p.project.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-0.5 text-text-muted">
-                Depende de
-                <select value={newTaskDependsOn} onChange={(e) => setNewTaskDependsOn(e.target.value)} className="px-2 py-1.5 rounded-lg bg-surface-secondary/50 border border-border/60 text-text-primary">
-                  <option value="">Nada</option>
-                  {tasks
-                    .filter((t) => !t.isExample && t.status !== 'completed' && t.status !== 'cancelled')
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </div>
-            {formError && <p role="alert" className="text-[11px] text-[#C45B5B]">{formError}</p>}
-          </form>
-
-          {/* Lista de Tarefas Interativas */}
-          <div className="flex flex-col gap-3">
-            {filteredTasks.length > 0 ? (
-              filteredTasks.map((task) => {
-                const isCompleted = task.status === 'completed';
-
-                return (
-                  <div
-                    key={task.id}
-                    className={`p-4 rounded-2xl border transition-all duration-200 flex flex-col gap-2 ${
-                      isCompleted
-                        ? 'bg-surface/60 border-border/50 opacity-75'
-                        : task.isOverdue
-                        ? 'bg-surface-elevated border-[#C45B5B]/50 shadow-calm'
-                        : 'bg-surface border-border/70 shadow-calm hover:border-[#71DBD2]/60'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        {/* Checkbox interativo */}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleTask(task.id)}
-                          className={`w-6 h-6 rounded-lg border mt-0.5 flex items-center justify-center transition-all ${
-                            isCompleted
-                              ? 'bg-[#ADE4B5] border-[#ADE4B5] text-[#1C2420]'
-                              : 'bg-surface border-border/80 hover:border-[#71DBD2]'
-                          }`}
-                        >
-                          {isCompleted && (
-                            <span className="material-symbols-outlined text-[16px]">check</span>
-                          )}
-                        </button>
-
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {task.project && (
-                              <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-secondary text-text-secondary">
-                                {task.project}
-                              </span>
-                            )}
-                            <span
-                              className={`text-[10px] font-mono font-semibold ${
-                                task.isOverdue && !isCompleted
-                                  ? 'text-[#C45B5B]'
-                                  : 'text-text-muted'
-                              }`}
-                            >
-                              {task.dueLabel}
-                            </span>
-                            <span className="text-[10px] font-mono text-text-muted">
-                              ~{task.estimatedMinutes}m
-                            </span>
-                          </div>
-
-                          <h3
-                            className={`text-[14px] font-bold tracking-tight ${
-                              isCompleted
-                                ? 'line-through text-text-muted'
-                                : 'text-text-primary'
-                            }`}
-                          >
-                            {task.title}
-                          </h3>
-                          {task.blockedReason && !isCompleted && (
-                            <p className="text-[11px] text-text-muted">{task.status === 'delayed' ? `Bloqueada: ${task.blockedReason}` : `Ainda não executável — ${task.blockedReason}`}</p>
-                          )}
-                          {task.isExample && <ProvenanceBadge kind="fixture" />}
-                        </div>
-                      </div>
-
-                      {!task.isExample && (
-                        <div className="flex items-center gap-1 flex-shrink-0 text-[11px] font-mono">
-                          {task.status === 'delayed' || task.status === 'cancelled' ? (
-                            <button type="button" onClick={() => handleTaskStatus(task.id, 'todo')} className="px-2 py-1 rounded-lg text-text-secondary hover:text-text-primary">
-                              Retomar
-                            </button>
-                          ) : !isCompleted ? (
-                            <>
-                              <button type="button" onClick={() => handleTaskStatus(task.id, 'blocked')} className="px-2 py-1 rounded-lg text-text-muted hover:text-text-primary">
-                                Bloquear
-                              </button>
-                              <button type="button" onClick={() => handleTaskStatus(task.id, 'cancelled')} className="px-2 py-1 rounded-lg text-text-muted hover:text-text-primary">
-                                Cancelar
-                              </button>
-                            </>
-                          ) : null}
-                        </div>
-                      )}
-
-                      {/* Botão de detalhes / ação do Guardian */}
-                      {task.guardianActionRequired && !isCompleted && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveRoute('guardian')}
-                          className="px-2.5 py-1 rounded-lg bg-[#71DBD2]/20 border border-[#71DBD2]/40 text-[#1C2420] dark:text-[#71DBD2] text-[11px] font-mono font-semibold hover:bg-[#71DBD2]/30 transition-colors flex items-center gap-1 flex-shrink-0"
-                        >
-                          <span className="material-symbols-outlined text-[14px]">shield</span>
-                          <span>{task.guardianActionLabel || 'Guardian'}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="p-8 rounded-2xl bg-surface border border-border/60 text-center space-y-1 text-text-secondary">
-                <span className="material-symbols-outlined text-3xl text-text-muted">task_alt</span>
-                <p className="text-[13px] font-medium">{tasks.length === 0 ? 'Nenhuma tarefa ainda. Crie a primeira acima.' : 'Nenhuma tarefa correspondente ao filtro selecionado.'}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Projetos (Personal OS · Projects): objetivo, progresso e viabilidade do prazo contra o tempo livre real */}
-          <section aria-label="Projetos" className="flex flex-col gap-3">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">Projetos</span>
-            {projects.map((p) => {
-              const pct = Math.round(p.progress.completionRatio * 100);
-              const viab: Record<string, string> = { folgado: 'prazo folgado', apertado: 'prazo apertado', inviavel: 'prazo inviável com o tempo livre', sem_estimativa: 'falta estimativa de esforço', sem_prazo: 'sem prazo', vencido: 'prazo vencido' };
-              return (
-                <div key={p.project.id} className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <h4 className="text-[14px] font-bold text-text-primary truncate">{p.project.title}</h4>
-                      <p className="text-[11px] text-text-secondary truncate">{p.project.objective}</p>
-                    </div>
-                    <span className="text-[11px] font-mono text-text-muted flex-shrink-0">
-                      {p.progress.doneTasks}/{p.progress.totalTasks} · {viab[p.deadline.feasibility] ?? p.deadline.feasibility}
-                    </span>
-                  </div>
-                  <div className="w-full bg-surface-secondary/70 h-1.5 rounded-full overflow-hidden">
-                    <div className="bg-[#71DBD2] h-full rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
-                  </div>
-                  {p.deadline.deadline && (
-                    <p className="text-[11px] font-mono text-text-muted">
-                      {p.deadline.deadline.label}: {p.deadline.deadline.dueAt.slice(8, 10)}/{p.deadline.deadline.dueAt.slice(5, 7)} · faltam {p.progress.remainingMinutes} min de trabalho
-                      {p.deadline.availableMinutes !== undefined ? ` · ${p.deadline.availableMinutes} min livres na Agenda até lá` : ''}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleCreateProject();
-              }}
-              className="p-4 rounded-2xl bg-surface border border-dashed border-border/70 flex flex-col sm:flex-row gap-2"
-              aria-label="Novo projeto"
-            >
-              <input value={newProjectTitle} onChange={(e) => setNewProjectTitle(e.target.value)} placeholder="Novo projeto…" aria-label="Título do projeto" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[13px] text-text-primary placeholder:text-text-muted" />
-              <input value={newProjectObjective} onChange={(e) => setNewProjectObjective(e.target.value)} placeholder="Objetivo" aria-label="Objetivo do projeto" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[13px] text-text-primary placeholder:text-text-muted" />
-              <input type="date" value={newProjectDue} onChange={(e) => setNewProjectDue(e.target.value)} aria-label="Prazo do projeto" className="px-3 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[12px] text-text-primary" />
-              <button type="submit" disabled={!newProjectTitle.trim()} className="px-4 py-2 rounded-xl bg-surface border border-border/80 disabled:opacity-50 text-[12px] font-semibold text-text-primary shadow-subtle">
-                Criar projeto
-              </button>
-            </form>
-          </section>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* SUBVIEW 3: HISTÓRICO REALIZADO DO DIA                     */}
-      {/* ========================================================= */}
-      {subView === 'historico' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-border/50 pb-4">
-            <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Histórico Operacional de Hoje
-              </span>
-              <p className="text-[13px] text-text-secondary">
-                Registro fiel de blocos concluídos, pausas e compromissos cumpridos.
-              </p>
-            </div>
-
-            <div className="text-right">
-              <span className="text-2xl font-bold font-mono text-text-primary tabular-nums">
-                {completedBlocksCount}
-              </span>
-              <span className="text-[10px] font-mono uppercase text-text-muted block">
-                Blocos Executados
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {history.length === 0 && (
-              <div className="p-6 rounded-2xl bg-surface border border-border/60 text-center text-[13px] text-text-secondary">Nenhum bloco concluído hoje ainda.</div>
-            )}
-            {history.map((entry) => (
-              <div
-                key={entry.id}
-                className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-surface-secondary/70 flex items-center justify-center flex-shrink-0 text-text-primary shadow-subtle">
-                    <span className="material-symbols-outlined text-[17px]">
-                      {CATEGORY_ICON[entry.category]}
-                    </span>
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono uppercase text-text-muted">
-                        {entry.timeLabel}
-                      </span>
-                      <span className="text-text-muted/40">•</span>
-                      <span className="text-[10px] font-mono text-text-secondary">
-                        {entry.durationMinutes} min
-                      </span>
-                      <span
-                        className={`text-[9px] font-mono uppercase px-1.5 py-0.2 rounded font-semibold ${
-                          entry.status === 'completed'
-                            ? 'bg-[#ADE4B5]/50 text-[#1C2420]'
-                            : 'bg-[#FFF18C]/60 text-[#1C2420]'
-                        }`}
-                      >
-                        {entry.status === 'completed' ? 'Concluído' : 'Adiado'}
-                      </span>
-                    </div>
-                    <h4 className="text-[14px] font-semibold text-text-primary">
-                      {entry.title}
-                    </h4>
-                    {entry.resultSummary && (
-                      <p className="text-[11px] text-text-secondary">
-                        {entry.resultSummary}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* ABA 4 — MAPA & TRAJETO (GPS real do celular) */}
+      {tab === 'mapa' && <MapaTrajetoHojeCard />}
     </main>
   );
 }

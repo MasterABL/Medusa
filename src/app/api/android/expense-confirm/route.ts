@@ -14,12 +14,13 @@ interface PendingExpenseRow {
   bank_name: string;
   merchant: string;
   amount: number;
-  status: 'pending' | 'confirmed' | 'ignored';
+  finance_expense_id: string | null;
+  status: 'pending' | 'confirmed' | 'ignored' | 'auto_recorded' | 'undone';
 }
 
 /**
- * Confirma ou ignora uma compra detectada pelo Guardião "Quanto Me Sobra"
- * (acionado pelo botão [Confirmar gasto ✓] ou [Ignorar] na notificação do celular/relógio).
+ * Permite Desfazer (undo) um gasto registrado automaticamente (caso tenha sido estorno/teste),
+ * ou confirmar/ignorar qualquer item antigo pendente.
  */
 export async function POST(req: NextRequest) {
   const device = await authenticateAndroidDevice(req);
@@ -33,12 +34,12 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       pendingId?: string;
-      action?: 'confirm' | 'ignore';
+      action?: 'confirm' | 'ignore' | 'undo';
     };
 
     const pendingId = String(body.pendingId || '').trim();
     const action = body.action;
-    if (!pendingId || !action || !['confirm', 'ignore'].includes(action)) {
+    if (!pendingId || !action || !['confirm', 'ignore', 'undo'].includes(action)) {
       return NextResponse.json({ ok: false, error: 'pendingId e action são obrigatórios.' }, { status: 400, headers: NO_STORE });
     }
 
@@ -49,21 +50,44 @@ export async function POST(req: NextRequest) {
 
     const item = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
     if (!item) {
-      return NextResponse.json({ ok: false, error: 'Compra pendente não encontrada.' }, { status: 404, headers: NO_STORE });
+      return NextResponse.json({ ok: false, error: 'Registro não encontrado.' }, { status: 404, headers: NO_STORE });
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (action === 'undo') {
+      if (item.finance_expense_id) {
+        await sbRest(
+          `finance_variable_expenses?id=eq.${encodeURIComponent(item.finance_expense_id)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
+          { method: 'DELETE', prefer: 'return=minimal' },
+        ).catch(() => null);
+      }
+      await sbRest(
+        `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
+        {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { status: 'undone', resolved_at: nowIso },
+        },
+      );
+      return NextResponse.json(
+        { ok: true, status: 'undone', message: 'Gasto desfeito e removido de Finanças.' },
+        { headers: NO_STORE },
+      );
     }
 
     if (item.status !== 'pending') {
       return NextResponse.json({ ok: true, alreadyResolved: true, status: item.status }, { headers: NO_STORE });
     }
 
-    const nowIso = new Date().toISOString();
     const todayIso = nowIso.slice(0, 10);
     const refMonth = nowIso.slice(0, 7);
+    let financeExpenseId: string | null = item.finance_expense_id;
 
     if (action === 'confirm') {
-      await sbRest('finance_variable_expenses', {
+      const created = await sbRest<Array<{ id: string }>>('finance_variable_expenses', {
         method: 'POST',
-        prefer: 'return=minimal',
+        prefer: 'return=representation',
         body: {
           owner_key: ownerKey,
           name: `${item.merchant} (${item.bank_name})`.slice(0, 120),
@@ -72,9 +96,10 @@ export async function POST(req: NextRequest) {
           reference_month: refMonth,
           category: 'variavel',
           source: 'manual',
-          notes: 'Confirmado em 1 toque pelo Guardião Android v1.3',
+          notes: 'Confirmado pelo Radar Android',
         },
-      });
+      }).catch(() => []);
+      financeExpenseId = Array.isArray(created) ? created[0]?.id || null : null;
     }
 
     await sbRest(
@@ -84,6 +109,7 @@ export async function POST(req: NextRequest) {
         prefer: 'return=minimal',
         body: {
           status: action === 'confirm' ? 'confirmed' : 'ignored',
+          finance_expense_id: financeExpenseId,
           resolved_at: nowIso,
         },
       },
@@ -99,7 +125,7 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Erro ao confirmar gasto' },
+      { ok: false, error: err instanceof Error ? err.message : 'Erro ao atualizar gasto' },
       { status: 500, headers: NO_STORE },
     );
   }

@@ -7,15 +7,20 @@ import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.medusa.personalos.MainActivity
+import com.medusa.personalos.R
+import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.focus.FocusDndController
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * 1) Ritual da Tomada à noite: plugou pra carregar depois das 21h30 -> liga Não Perturbe + aviso suave.
- * 2) Modo Ônibus pelo Fone Bluetooth: conectou fone -> oferece 1 toque pra ouvir o resumo do dia.
+ * 1) Ritual da Tomada à noite: plugou pra carregar depois das 21h30 -> liga Não Perturbe + aviso suave preparando amanhã.
+ * 2) Gatilho de Virada de Turno (Modo Ônibus pelo Fone Bluetooth): conectou fone -> oferece 1 toque pra ouvir o resumo na voz Gemini.
  */
 class BluetoothAndPowerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -27,24 +32,40 @@ class BluetoothAndPowerReceiver : BroadcastReceiver() {
                     showSoftNotification(
                         context = context,
                         notifId = 6101,
-                        title = "Boa noite · Ritual de descanso",
+                        subText = "Ritual de descanso",
+                        title = "Boa noite · Hora de desacelerar",
                         body = if (dndOn) {
-                            "Celular na tomada: Não Perturbe ligado para você dormir tranquilo."
+                            "Celular na tomada: Não Perturbe ligado e amanhã preparado. Bom descanso!"
                         } else {
                             "Celular na tomada: hora de desacelerar e preparar amanhã."
                         },
+                        actionLabel = "Ouvir resumo",
                         autoSpeak = false,
+                        accentColor = 0xFFC6B7F5.toInt(),
                     )
                 }
             }
 
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                val now = LocalTime.now()
+                val place = MedusaPrefs.getActivePlace(context)
+                val dow = LocalDate.now().dayOfWeek
+                val isAfterToppan = place == "TOPPAN" || (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY && now.hour in 13..15)
+                val isMorningBus = now.hour in 6..8
+                val title = when {
+                    isAfterToppan -> "Saindo do turno · Modo Ônibus"
+                    isMorningBus -> "Bom trajeto · Resumo da manhã"
+                    else -> "Fone conectado · Modo Ônibus"
+                }
                 showSoftNotification(
                     context = context,
                     notifId = 6102,
-                    title = "Fone conectado · Modo Ônibus",
-                    body = "Toque para ouvir seu resumo falado do dia sem olhar a tela.",
+                    subText = "Voz Gemini PT-BR",
+                    title = title,
+                    body = "Toque para ouvir agenda, faturas e passos em 25s sem olhar a tela.",
+                    actionLabel = "Ouvir agora (25s)",
                     autoSpeak = true,
+                    accentColor = 0xFF9ACBF5.toInt(),
                 )
             }
         }
@@ -53,14 +74,17 @@ class BluetoothAndPowerReceiver : BroadcastReceiver() {
     private fun showSoftNotification(
         context: Context,
         notifId: Int,
+        subText: String,
         title: String,
         body: String,
+        actionLabel: String,
         autoSpeak: Boolean,
+        accentColor: Int,
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
-                "medusa_rituais",
+                "medusa_rituais_v2",
                 "Medusa · Rotina & Ônibus",
                 NotificationManager.IMPORTANCE_DEFAULT,
             )
@@ -76,13 +100,22 @@ class BluetoothAndPowerReceiver : BroadcastReceiver() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notif = NotificationCompat.Builder(context, "medusa_rituais")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        val largeIcon = try {
+            BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+        } catch (_: Exception) {
+            null
+        }
+        val builder = NotificationCompat.Builder(context, "medusa_rituais_v2")
+            .setSmallIcon(R.drawable.ic_medusa_notif)
+            .setColor(accentColor)
+            .setSubText(subText)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(pi)
+            .addAction(0, actionLabel, pi)
             .setAutoCancel(true)
-            .build()
-        nm.notify(notifId, notif)
+        if (largeIcon != null) builder.setLargeIcon(largeIcon)
+        nm.notify(notifId, builder.build())
     }
 }

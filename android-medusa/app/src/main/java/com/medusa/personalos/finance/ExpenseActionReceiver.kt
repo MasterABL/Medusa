@@ -52,6 +52,7 @@ class ExpenseActionReceiver : BroadcastReceiver() {
             pendingId: String,
             title: String,
             body: String,
+            autoRecorded: Boolean = true,
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -79,30 +80,6 @@ class ExpenseActionReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-            val confirmIntent = Intent(context, ExpenseActionReceiver::class.java).apply {
-                putExtra(EXTRA_PENDING_ID, pendingId)
-                putExtra(EXTRA_ACTION, "confirm")
-                putExtra(EXTRA_NOTIF_ID, notifId)
-            }
-            val confirmPi = PendingIntent.getBroadcast(
-                context,
-                notifId + 1,
-                confirmIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-
-            val ignoreIntent = Intent(context, ExpenseActionReceiver::class.java).apply {
-                putExtra(EXTRA_PENDING_ID, pendingId)
-                putExtra(EXTRA_ACTION, "ignore")
-                putExtra(EXTRA_NOTIF_ID, notifId)
-            }
-            val ignorePi = PendingIntent.getBroadcast(
-                context,
-                notifId + 2,
-                ignoreIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-
             val largeIcon = try {
                 BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
             } catch (_: Exception) {
@@ -112,7 +89,7 @@ class ExpenseActionReceiver : BroadcastReceiver() {
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_medusa_notif)
                 .setColor(PASTEL_MINT_ARGB)
-                .setSubText("Quanto Me Sobra")
+                .setSubText(if (autoRecorded) "Gasto registrado ✓" else "Simulação · Quanto Me Sobra")
                 .setContentTitle(title)
                 .setContentText(body)
                 .setContentIntent(openRadarPi)
@@ -124,9 +101,47 @@ class ExpenseActionReceiver : BroadcastReceiver() {
                 )
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .addAction(0, "Confirmar gasto ✓", confirmPi)
-                .addAction(0, "Ignorar", ignorePi)
                 .setAutoCancel(true)
+
+            if (autoRecorded) {
+                val undoIntent = Intent(context, ExpenseActionReceiver::class.java).apply {
+                    putExtra(EXTRA_PENDING_ID, pendingId)
+                    putExtra(EXTRA_ACTION, "undo")
+                    putExtra(EXTRA_NOTIF_ID, notifId)
+                }
+                val undoPi = PendingIntent.getBroadcast(
+                    context,
+                    notifId + 3,
+                    undoIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                builder.addAction(0, "Desfazer", undoPi)
+            } else {
+                val confirmIntent = Intent(context, ExpenseActionReceiver::class.java).apply {
+                    putExtra(EXTRA_PENDING_ID, pendingId)
+                    putExtra(EXTRA_ACTION, "confirm")
+                    putExtra(EXTRA_NOTIF_ID, notifId)
+                }
+                val confirmPi = PendingIntent.getBroadcast(
+                    context,
+                    notifId + 1,
+                    confirmIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val ignoreIntent = Intent(context, ExpenseActionReceiver::class.java).apply {
+                    putExtra(EXTRA_PENDING_ID, pendingId)
+                    putExtra(EXTRA_ACTION, "ignore")
+                    putExtra(EXTRA_NOTIF_ID, notifId)
+                }
+                val ignorePi = PendingIntent.getBroadcast(
+                    context,
+                    notifId + 2,
+                    ignoreIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                builder.addAction(0, "Confirmar gasto ✓", confirmPi)
+                builder.addAction(0, "Ignorar", ignorePi)
+            }
 
             if (largeIcon != null) {
                 builder.setLargeIcon(largeIcon)

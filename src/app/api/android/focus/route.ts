@@ -8,6 +8,16 @@ export const runtime = 'nodejs';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+interface FocusCmdRow {
+  id: string;
+  command: string;
+  duration_minutes: number | null;
+  reason: string | null;
+  status: string;
+  created_at: string;
+  acked_at: string | null;
+}
+
 export async function GET(req: NextRequest) {
   const device = await authenticateAndroidDevice(req);
   if (!device) {
@@ -18,6 +28,45 @@ export async function GET(req: NextRequest) {
   }
 
   const ownerKey = device?.owner_key || FINANCE_OWNER_KEY;
+  const mode = req.nextUrl.searchParams.get('mode');
+
+  if (mode === 'state') {
+    const latestRows = await sbRest<FocusCmdRow[]>(
+      `android_focus_commands?owner_key=eq.${encodeURIComponent(ownerKey)}&command=in.(enable_dnd,disable_dnd)&order=created_at.desc&limit=1`,
+    ).catch(() => []);
+    const last = Array.isArray(latestRows) && latestRows.length > 0 ? latestRows[0] : null;
+    if (!last) {
+      return NextResponse.json(
+        { ok: true, active: false, state: 'idle', reason: null, updatedAt: null, ackedAt: null },
+        { headers: NO_STORE },
+      );
+    }
+
+    const createdMs = Date.parse(last.created_at || '');
+    const durationMin = last.duration_minutes || 60;
+    const isExpired =
+      last.command === 'enable_dnd' &&
+      Number.isFinite(createdMs) &&
+      Date.now() > createdMs + durationMin * 60_000;
+
+    const active = last.command === 'enable_dnd' && !isExpired;
+    const state = !active ? 'idle' : last.status === 'acked' ? 'applied' : 'pending';
+
+    return NextResponse.json(
+      {
+        ok: true,
+        active,
+        state,
+        commandId: last.id,
+        reason: last.reason,
+        durationMinutes: last.duration_minutes,
+        updatedAt: last.created_at,
+        ackedAt: last.acked_at,
+      },
+      { headers: NO_STORE },
+    );
+  }
+
   const commands = await sbRest<Array<Record<string, unknown>>>(
     `android_focus_commands?owner_key=eq.${encodeURIComponent(ownerKey)}&status=eq.pending&order=created_at.asc&limit=10`,
   ).catch(() => []);
@@ -26,9 +75,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const owner = await requireOwnerSession(req, { checkCsrf: true, checkDbVersion: true });
-  if (!owner.ok) {
-    return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
+  const device = await authenticateAndroidDevice(req);
+  if (!device) {
+    const owner = await requireOwnerSession(req, { checkCsrf: true, checkDbVersion: true });
+    if (!owner.ok) {
+      return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
+    }
   }
 
   try {
@@ -43,17 +95,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Comando inválido.' }, { status: 400, headers: NO_STORE });
     }
 
+    const ownerKey = device?.owner_key || FINANCE_OWNER_KEY;
     const created = await sbRest<Array<{ id: string }>>('android_focus_commands', {
       method: 'POST',
       prefer: 'return=representation',
       body: {
-        owner_key: FINANCE_OWNER_KEY,
+        owner_key: ownerKey,
         command,
         duration_minutes:
           typeof body.durationMinutes === 'number' && Number.isFinite(body.durationMinutes)
             ? Math.max(1, Math.min(480, Math.round(body.durationMinutes)))
-            : null,
-        reason: body.reason ? String(body.reason).slice(0, 120) : 'Acionado pelo Medusa Web',
+            : 45,
+        reason: body.reason ? String(body.reason).slice(0, 120) : 'Acionado pelo Medusa',
         status: 'pending',
       },
     });

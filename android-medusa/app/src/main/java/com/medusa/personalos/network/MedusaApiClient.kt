@@ -11,6 +11,13 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+data class DetectedExpenseResult(
+    val pendingId: String,
+    val title: String,
+    val body: String,
+    val autoRecorded: Boolean,
+)
+
 data class PendingExpenseUi(
     val id: String,
     val bankName: String,
@@ -87,13 +94,15 @@ object MedusaApiClient {
         bankName: String,
         merchant: String,
         amount: Double,
-    ): Triple<String, String, String>? {
+        isTest: Boolean = false,
+    ): DetectedExpenseResult? {
         val token = MedusaPrefs.getToken(context)
         if (token.isBlank()) return null
         val body = JSONObject().apply {
             put("bankName", bankName)
             put("merchant", merchant)
             put("amount", amount)
+            put("isTest", isTest)
         }
         val req = Request.Builder()
             .url("${MedusaPrefs.getBaseUrl(context)}/api/android/expense-detect")
@@ -105,15 +114,38 @@ object MedusaApiClient {
                 if (!res.isSuccessful) return null
                 val obj = JSONObject(res.body?.string().orEmpty())
                 if (!obj.optBoolean("ok", false)) return null
-                Triple(
-                    obj.optString("pendingId"),
-                    obj.optString("notificationTitle"),
-                    obj.optString("notificationBody"),
+                DetectedExpenseResult(
+                    pendingId = obj.optString("pendingId"),
+                    title = obj.optString("notificationTitle"),
+                    body = obj.optString("notificationBody"),
+                    autoRecorded = obj.optBoolean("autoRecorded", !isTest),
                 )
             }
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun postScreenTime(
+        context: Context,
+        usageDate: String,
+        tiktokMinutes: Int,
+        instagramMinutes: Int,
+        youtubeMinutes: Int,
+        limitMinutes: Int,
+        shieldActive: Boolean,
+    ): Boolean {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return false
+        val body = JSONObject().apply {
+            put("usageDate", usageDate)
+            put("tiktokMinutes", tiktokMinutes)
+            put("instagramMinutes", instagramMinutes)
+            put("youtubeMinutes", youtubeMinutes)
+            put("limitMinutes", limitMinutes)
+            put("shieldActive", shieldActive)
+        }
+        return executePost("${MedusaPrefs.getBaseUrl(context)}/api/android/screen-time", token, body)
     }
 
     fun confirmPendingExpense(context: Context, pendingId: String, action: String): Boolean {

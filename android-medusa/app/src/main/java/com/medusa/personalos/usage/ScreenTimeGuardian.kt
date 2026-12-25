@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import com.medusa.personalos.MainActivity
 import com.medusa.personalos.R
 import com.medusa.personalos.data.MedusaPrefs
+import com.medusa.personalos.network.MedusaApiClient
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -122,7 +123,28 @@ object ScreenTimeGuardian {
                 showGentleLimitAlert(context, item)
             }
         }
+        syncToCloud(context, list)
         return list
+    }
+
+    fun syncToCloud(context: Context, cachedList: List<TrackedAppUsage>? = null) {
+        if (!hasUsageAccess(context)) return
+        val list = cachedList ?: getTodaySocialUsage(context)
+        val tiktok = list.find { it.key == "tiktok" }?.minutesToday ?: 0
+        val insta = list.find { it.key == "instagram" }?.minutesToday ?: 0
+        val yt = list.find { it.key == "youtube" }?.minutesToday ?: 0
+        val limit = MedusaPrefs.getSocialLimitMinutes(context)
+        val shieldOn = MedusaShieldAccessibilityService.isServiceEnabled(context) &&
+            !MedusaPrefs.isShieldPausedToday(context, LocalDate.now().toString())
+        MedusaApiClient.postScreenTime(
+            context = context,
+            usageDate = LocalDate.now().toString(),
+            tiktokMinutes = tiktok,
+            instagramMinutes = insta,
+            youtubeMinutes = yt,
+            limitMinutes = limit,
+            shieldActive = shieldOn,
+        )
     }
 
     private fun showGentleLimitAlert(context: Context, item: TrackedAppUsage) {

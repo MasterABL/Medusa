@@ -52,19 +52,21 @@ class MedusaNotificationListenerService : NotificationListenerService() {
 
         scope.launch {
             if (parsedPurchase != null) {
-                // Guardião "Quanto Me Sobra" em Tempo Real (v1.3): pergunta ao servidor quanto sobra e mostra notificação com [Confirmar ✓] e [Ignorar]
+                // Guardião "Quanto Me Sobra" v1.6: compra real do banco já entra automaticamente + botão Desfazer!
                 val detected = MedusaApiClient.detectExpense(
                     context = ctx,
                     bankName = parsedPurchase.bankName,
                     merchant = parsedPurchase.merchant,
                     amount = parsedPurchase.amount,
+                    isTest = false,
                 )
-                if (detected != null && detected.first.isNotBlank()) {
+                if (detected != null && detected.pendingId.isNotBlank()) {
                     ExpenseActionReceiver.showQuantoSobraNotification(
                         context = ctx,
-                        pendingId = detected.first,
-                        title = detected.second,
-                        body = detected.third,
+                        pendingId = detected.pendingId,
+                        title = detected.title,
+                        body = detected.body,
+                        autoRecorded = detected.autoRecorded,
                     )
                 }
             }

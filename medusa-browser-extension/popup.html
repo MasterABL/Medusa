@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Medusa Escudo</title>
+    <style>
+      body {
+        width: 310px;
+        margin: 0;
+        padding: 16px;
+        background: #0C1210;
+        color: #F0F6F3;
+        font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .brand img {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+      }
+      .pill {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(148, 223, 200, 0.16);
+        color: #94DFC8;
+        border: 1px solid rgba(148, 223, 200, 0.35);
+      }
+      .pill.off {
+        background: rgba(198, 183, 245, 0.14);
+        color: #C6B7F5;
+        border-color: rgba(198, 183, 245, 0.35);
+      }
+      .card {
+        background: #141D1A;
+        border: 1px solid #24342F;
+        border-radius: 16px;
+        padding: 12px;
+        margin-bottom: 12px;
+      }
+      button {
+        width: 100%;
+        border: none;
+        border-radius: 12px;
+        padding: 11px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .btn-focus {
+        background: #94DFC8;
+        color: #101D19;
+      }
+      .btn-stop {
+        background: #F0A8B0;
+        color: #101D19;
+      }
+      .btn-save {
+        background: #C6B7F5;
+        color: #101D19;
+        margin-top: 8px;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        background: #0C1210;
+        border: 1px solid #24342F;
+        border-radius: 10px;
+        padding: 9px 10px;
+        color: #F0F6F3;
+        font-size: 12px;
+      }
+      .muted {
+        font-size: 11.5px;
+        color: #8EA199;
+        line-height: 1.45;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div class="brand">
+        <img src="icon.png" alt="Medusa" />
+        <div>
+          <div style="font-weight:700;font-size:14px;">Medusa Escudo</div>
+          <div class="muted" style="font-size:11px;">Notebook + Celular</div>
+        </div>
+      </div>
+      <span id="statusPill" class="pill off">Livre</span>
+    </div>
+
+    <div class="card">
+      <div id="statusText" class="muted" style="margin-bottom:10px;">Verificando status do Modo Foco...</div>
+      <button id="toggleBtn" class="btn-focus">Ligar Foco em tudo</button>
+    </div>
+
+    <div class="card">
+      <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Chave pessoal do Medusa</div>
+      <input id="tokenInput" type="password" placeholder="Cole sua chave medusa_and_..." />
+      <button id="saveBtn" class="btn-save">Salvar e conectar</button>
+      <div id="saveMsg" class="muted" style="margin-top:6px;"></div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

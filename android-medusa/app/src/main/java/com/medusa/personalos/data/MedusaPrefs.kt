@@ -142,4 +142,46 @@ object MedusaPrefs {
             .putString("social_alert_$appKey", dateIso)
             .apply()
     }
+
+    fun isShieldPassActive(context: Context, appKey: String, nowMs: Long): Boolean {
+        val until = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong("shield_pass_until_$appKey", 0L)
+        return nowMs < until
+    }
+
+    fun getShieldPassesUsedToday(context: Context, dateIso: String): Int {
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return if (p.getString("shield_passes_date", "") == dateIso) {
+            p.getInt("shield_passes_count", 0)
+        } else 0
+    }
+
+    fun grantFiveMinutePass(context: Context, appKey: String, dateIso: String) {
+        val used = getShieldPassesUsedToday(context, dateIso)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("shield_passes_date", dateIso)
+            .putInt("shield_passes_count", used + 1)
+            .putLong("shield_pass_until_$appKey", System.currentTimeMillis() + 5 * 60_000L)
+            .apply()
+    }
+
+    fun isShieldPausedToday(context: Context, dateIso: String): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("shield_paused_date", "") == dateIso
+    }
+
+    fun pauseShieldForToday(context: Context, dateIso: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("shield_paused_date", dateIso)
+            .apply()
+    }
+
+    fun resumeShieldToday(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove("shield_paused_date")
+            .apply()
+    }
 }

@@ -141,5 +141,27 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Tela pastel de pausa respiratória de 10s (Escudo Anti-Distração v1.6) -->
+        <activity
+            android:name=".usage.DistractionShieldActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- Serviço leve do Escudo (apenas detecta abertura de TikTok/Instagram/YouTube, sem ler tela) -->
+        <service
+            android:name=".usage.MedusaShieldAccessibilityService"
+            android:label="Medusa OS · Escudo Anti-Distração"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/shield_accessibility_config" />
+        </service>
     </application>
 </manifest>
