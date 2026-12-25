@@ -41,7 +41,24 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
       setPluggyConfigured(Boolean(pluggy?.configured));
       if (push?.ok) {
         setPushConfigured(Boolean(push.configured));
-        setPushDevices(Number(push.activeDevices || 0));
+        const activeCount = Number(push.activeDevices || 0);
+        setPushDevices(activeCount);
+        // Se o navegador já deu permissão de Notificações, sincroniza a inscrição Push automaticamente!
+        if (
+          activeCount === 0 &&
+          push.configured &&
+          isBrowserPushSupported() &&
+          typeof Notification !== 'undefined' &&
+          Notification.permission === 'granted'
+        ) {
+          void subscribeDeviceToMedusaPush().then((res) => {
+            if (!alive) return;
+            if (res.ok) {
+              setPushDevices(1);
+              setPushFeedback('Aparelho sincronizado automaticamente para notificações 24/7.');
+            }
+          });
+        }
       }
       setLoading(false);
     });
@@ -64,44 +81,62 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
   const handleEnablePush = async () => {
     setPushBusy(true);
     setPushFeedback(null);
-    const res = await subscribeDeviceToMedusaPush();
-    if (res.ok) {
-      playFeedback('finance_confirm');
-      setPushDevices((c) => Math.max(1, c));
-      setPushFeedback('Notificações 24/7 ativadas neste aparelho.');
-    } else {
+    try {
+      const res = await subscribeDeviceToMedusaPush();
+      if (res.ok) {
+        playFeedback('finance_confirm');
+        setPushDevices((c) => Math.max(1, c));
+        setPushFeedback('Notificações 24/7 ativadas neste aparelho.');
+      } else {
+        playFeedback('error');
+        setPushFeedback(res.error || 'Não foi possível ativar.');
+      }
+    } catch (err) {
       playFeedback('error');
-      setPushFeedback(res.error || 'Não foi possível ativar.');
+      setPushFeedback(err instanceof Error ? err.message : 'Erro ao ativar notificações.');
+    } finally {
+      setPushBusy(false);
     }
-    setPushBusy(false);
   };
 
   const handleTestPush = async () => {
     setPushBusy(true);
     setPushFeedback(null);
-    const res = await sendImmediateTestPush();
-    if (res.ok) {
-      playFeedback('action');
-      setPushFeedback(`Notificação de teste enviada (${res.sent ?? 1} aparelho).`);
-    } else {
+    try {
+      const res = await sendImmediateTestPush();
+      if (res.ok) {
+        playFeedback('action');
+        setPushFeedback(`Notificação de teste enviada (${res.sent ?? 1} aparelho).`);
+      } else {
+        playFeedback('error');
+        setPushFeedback(res.error || 'Ative neste aparelho antes de testar.');
+      }
+    } catch (err) {
       playFeedback('error');
-      setPushFeedback(res.error || 'Ative neste aparelho antes de testar.');
+      setPushFeedback(err instanceof Error ? err.message : 'Erro ao enviar teste.');
+    } finally {
+      setPushBusy(false);
     }
-    setPushBusy(false);
   };
 
   const handleScheduleTest = async () => {
     setPushBusy(true);
     setPushFeedback(null);
-    const res = await scheduleCloudTestJob(1);
-    if (res.ok) {
-      playFeedback('action');
-      setPushFeedback('Job agendado na nuvem (~5 min). Pode fechar o navegador para testar.');
-    } else {
+    try {
+      const res = await scheduleCloudTestJob(1);
+      if (res.ok) {
+        playFeedback('action');
+        setPushFeedback('Job agendado na nuvem (~5 min). Pode fechar o navegador para testar.');
+      } else {
+        playFeedback('error');
+        setPushFeedback(res.error || 'Não foi possível agendar.');
+      }
+    } catch (err) {
       playFeedback('error');
-      setPushFeedback(res.error || 'Não foi possível agendar.');
+      setPushFeedback(err instanceof Error ? err.message : 'Erro ao agendar job.');
+    } finally {
+      setPushBusy(false);
     }
-    setPushBusy(false);
   };
 
   return createPortal(

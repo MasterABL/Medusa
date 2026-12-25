@@ -27,6 +27,10 @@ function getServiceConfig(): { url: string; serviceKey: string } {
   return { url, serviceKey };
 }
 
+export function normalizePostgrestPath(pathWithQuery: string): string {
+  return String(pathWithQuery || '').replace(/^\/?(?:rest\/v1\/)?/, '');
+}
+
 export async function sbRest<T>(
   pathWithQuery: string,
   options: {
@@ -45,7 +49,7 @@ export async function sbRest<T>(
     headers.Prefer = options.prefer;
   }
 
-  const res = await fetch(`${url}/rest/v1/${pathWithQuery.replace(/^\//, '')}`, {
+  const res = await fetch(`${url}/rest/v1/${normalizePostgrestPath(pathWithQuery)}`, {
     method: options.method || 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

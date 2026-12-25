@@ -8,6 +8,7 @@ import {
   computeRetryBackoffSeconds,
   sanitizeLockscreenNotification,
 } from '../notificationRouter';
+import { normalizePostgrestPath } from '@/lib/finance/supabaseRest';
 
 function makeOp(overrides: Partial<OutboxMutationOp> = {}): OutboxMutationOp {
   return {
@@ -79,5 +80,17 @@ describe('Personal OS Offline-First Sync Contract (Sprint 1)', () => {
     expect(computeRetryBackoffSeconds(1)).toBe(60);
     expect(computeRetryBackoffSeconds(2)).toBe(300);
     expect(computeRetryBackoffSeconds(3)).toBe(900);
+  });
+
+  it('normalizePostgrestPath evita duplicacao de /rest/v1/ em todas as rotas Supabase', () => {
+    expect(normalizePostgrestPath('/rest/v1/personal_push_subscriptions?limit=5')).toBe(
+      'personal_push_subscriptions?limit=5',
+    );
+    expect(normalizePostgrestPath('personal_os_jobs?status=eq.queued')).toBe(
+      'personal_os_jobs?status=eq.queued',
+    );
+    expect(normalizePostgrestPath('/rest/v1/rpc/claim_personal_os_jobs')).toBe(
+      'rpc/claim_personal_os_jobs',
+    );
   });
 });
