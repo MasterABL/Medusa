@@ -233,14 +233,14 @@ export function FinanceUploadPanel() {
           >
             <span className="material-symbols-outlined text-[28px] text-[#2E7D6A] dark:text-[#94DFC8]">cloud_upload</span>
             <span className="text-[13px] font-semibold text-text-primary text-center">
-              Arraste um CSV, PDF ou foto aqui
+              Arraste um CSV, OFX, PDF ou foto aqui
             </span>
             <span className="text-[11.5px] text-text-muted">
-              Nubank, Inter, PicPay, boleto ou comprovante · até 5 MB
+              Nubank, Inter, PicPay, extrato OFX, boleto ou comprovante · até 5 MB
             </span>
             <input
               type="file"
-              accept=".csv,text/csv,application/vnd.ms-excel,application/pdf,image/jpeg,image/png,image/webp"
+              accept=".csv,.ofx,text/csv,application/vnd.ms-excel,application/pdf,image/jpeg,image/png,image/webp"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void processFile(f);

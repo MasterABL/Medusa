@@ -9,6 +9,7 @@ import {
   parseBrazilianBankCsv,
   parseBrazilianMoney,
 } from '@/lib/finance/engine';
+import { parseBrazilianOfx } from '@/lib/finance/ofxParser';
 import type { ExtractedFinanceDocument } from '@/lib/finance/types';
 
 export const dynamic = 'force-dynamic';
@@ -191,14 +192,17 @@ export async function POST(req: NextRequest) {
     }
 
     const isCsvFile = lowerName.endsWith('.csv') || file.type.toLowerCase().includes('csv');
+    const isOfxFile = lowerName.endsWith('.ofx') || file.type.toLowerCase().includes('ofx');
     const rawMime = (file.type || '').toLowerCase();
     const mimeType = isCsvFile
       ? 'text/csv'
-      : rawMime || (lowerName.endsWith('.pdf') ? 'application/pdf' : '');
+      : isOfxFile
+        ? 'text/plain'
+        : rawMime || (lowerName.endsWith('.pdf') ? 'application/pdf' : '');
 
-    if (!ALLOWED_MIMES.has(mimeType) && !isCsvFile) {
+    if (!ALLOWED_MIMES.has(mimeType) && !isCsvFile && !isOfxFile) {
       return NextResponse.json(
-        { ok: false, error: 'Formato não suportado. Envie CSV (Nubank/Inter/PicPay), PDF, JPG, PNG ou WEBP.' },
+        { ok: false, error: 'Formato não suportado. Envie CSV, OFX (Nubank/Inter/PicPay), PDF, JPG, PNG ou WEBP.' },
         { status: 400, headers: NO_STORE },
       );
     }
@@ -237,7 +241,14 @@ export async function POST(req: NextRequest) {
     let pdfText = '';
     let extracted: ExtractedFinanceDocument | null = null;
 
-    if (isCsvFile) {
+    if (isOfxFile) {
+      const ofx = parseBrazilianOfx(buffer, safeFileName);
+      if (ofx.extracted.amount !== null && ofx.transactions.length > 0) {
+        extracted = ofx.extracted;
+      } else {
+        pdfText = buffer.toString('latin1').slice(0, 14000);
+      }
+    } else if (isCsvFile) {
       // Bancos BR frequentemente exportam em UTF-8 ou ISO-8859-1 (latin1)
       let csvText = buffer.toString('utf-8');
       if (csvText.includes('\uFFFD')) {

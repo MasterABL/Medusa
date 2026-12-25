@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
+import { autocompletePlacesPhoton, computeFreeOsmRoute, OPENFREEMAP_STYLES } from '@/lib/maps/hybridMaps';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -8,6 +9,23 @@ export const runtime = 'nodejs';
 // Cache simples em memória para poupar a cota diária do Google Maps
 const routeCache = new Map<string, { expiresAt: number; payload: unknown }>();
 const CACHE_TTL_MS = 15 * 60 * 1000;
+
+export async function GET(req: NextRequest) {
+  const auth = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: false });
+  if (!auth.ok) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status || 401 });
+  }
+  const q = req.nextUrl.searchParams.get('q') || '';
+  const suggestions = q.trim().length >= 3 ? await autocompletePlacesPhoton(q) : [];
+  return NextResponse.json(
+    {
+      ok: true,
+      suggestions,
+      mapStyles: OPENFREEMAP_STYLES,
+    },
+    { headers: { 'Cache-Control': 'private, max-age=300' } },
+  );
+}
 
 export async function POST(req: NextRequest) {
   const auth = await requireOwnerSession(req, { checkCsrf: true, checkDbVersion: true });
@@ -59,6 +77,28 @@ export async function POST(req: NextRequest) {
         { ...(cached.payload as Record<string, unknown>), cached: true },
         { headers: { 'Cache-Control': 'no-store' } },
       );
+    }
+
+    // Estratégia Híbrida (Frente 4):
+    // - DRIVE / WALK: tenta OSRM/OSM gratuito primeiro (zero custo na cota Google Maps).
+    // - TRANSIT (ônibus em Jundiaí): usa Google Maps Routes (horários GTFS reais).
+    if (allowedMode === 'DRIVE' || allowedMode === 'WALK') {
+      const freeRoute = await computeFreeOsmRoute(origin, destination, allowedMode);
+      if (freeRoute) {
+        const payload = {
+          ok: true,
+          configured: true,
+          provider: freeRoute.provider,
+          origin,
+          destination,
+          travelMode: allowedMode,
+          durationText: freeRoute.durationText,
+          distanceText: freeRoute.distanceText,
+          distanceMeters: freeRoute.distanceMeters,
+        };
+        routeCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, payload });
+        return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
+      }
     }
 
     const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
