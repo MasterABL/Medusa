@@ -1,55 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
+import { synthesizeMedusaVoice } from '@/lib/voice/medusaVoiceEngine';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-type MascotId = 'gemini' | 'gpt' | 'qwen' | 'claude' | 'antigravity' | 'zapia';
+type MascotId = 'gemini' | 'gpt' | 'qwen' | 'claude' | 'antigravity' | 'zapia' | 'medusa';
 
-interface ServerVoiceProfile {
-  edgeVoice: string;
-  rate: string;
-  pitch: string;
-}
-
-// Perfis de voz 100% controlados no servidor (nunca aceita nome de voz, URL ou SSML do cliente — auditoria Claude)
-const SERVER_VOICE_PROFILES: Record<MascotId, ServerVoiceProfile> = {
-  gemini: {
-    edgeVoice: 'pt-BR-FranciscaNeural',
-    rate: '0%',
-    pitch: '+0Hz',
-  },
-  gpt: {
-    edgeVoice: 'pt-BR-AntonioNeural',
-    rate: '-2%',
-    pitch: '-2Hz',
-  },
-  qwen: {
-    edgeVoice: 'pt-BR-AntonioNeural',
-    rate: '+5%',
-    pitch: '-7Hz',
-  },
-  claude: {
-    edgeVoice: 'pt-BR-AntonioNeural',
-    rate: '-8%',
-    pitch: '-12Hz',
-  },
-  antigravity: {
-    edgeVoice: 'pt-BR-AntonioNeural',
-    rate: '+6%',
-    pitch: '+4Hz',
-  },
-  zapia: {
-    edgeVoice: 'pt-BR-ThalitaNeural',
-    rate: '+6%',
-    pitch: '+6Hz',
-  },
+// Todos os assistentes e falas do site agora usam a mesma voz natural brasileira oficial do Medusa (Enceladus · Gemini TTS),
+// com nuances sutis de ritmo por contexto — 100% controlado no servidor (auditoria de segurança).
+const SERVER_VOICE_STYLES: Record<MascotId, string> = {
+  medusa: 'Natural, calm, warm partner tone.',
+  gemini: 'Warm, curious and calm conversational tone.',
+  gpt: 'Clear, structured and reassuring tone.',
+  qwen: 'Energetic, direct and friendly tone.',
+  claude: 'Thoughtful, grounded and sincere tone.',
+  antigravity: 'Proactive, upbeat engineering partner tone.',
+  zapia: 'Gentle, encouraging daily-routine companion tone.',
 };
 
-// Falas fixas aprovadas pelo Conselho (Gemini, ChatGPT, Zapia)
+// Falas fixas aprovadas pelo Conselho
 const PHRASE_BOOK: Record<string, string> = {
   coruja_hoje: 'Bom dia. Escolhemos só o essencial de hoje para você avançar com calma.',
   coruja_educacao: 'Quinze minutos leves no NotebookLM já mantêm seu ritmo nas férias sem pesar.',
@@ -66,15 +38,15 @@ const PHRASE_BOOK: Record<string, string> = {
   falcao_progresso: 'Passo a passo calmo hoje constrói consistência sem peso.',
 };
 
-const MAX_TEXT_CHARS = 300;
+const MAX_TEXT_CHARS = 600;
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT_PER_MIN = 20;
-const DAILY_CHAR_CAP = 50_000;
-const MAX_CACHE_BYTES = 50 * 1024 * 1024; // 50 MB LRU (auditoria Claude)
-const MAX_ENTRY_BYTES = 200 * 1024; // 200 KB por áudio
+const DAILY_CHAR_CAP = 80_000;
+const MAX_CACHE_BYTES = 60 * 1024 * 1024; // 60 MB LRU (suporta WAV 24kHz)
+const MAX_ENTRY_BYTES = 2 * 1024 * 1024; // até 2 MB por áudio
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-const audioCache = new Map<string, { buf: Buffer; ts: number }>();
+const audioCache = new Map<string, { buf: Buffer; contentType: 'audio/wav' | 'audio/mpeg'; engine: string; ts: number }>();
 let totalCacheBytes = 0;
 let dailyCharUsage = { date: '', chars: 0 };
 
@@ -101,7 +73,7 @@ function checkLimits(clientIp: string, charCount: number): string | null {
 
 function sanitizeText(raw: string): string {
   return String(raw || '')
-    .replace(/<[^>]*>/g, ' ') // remove qualquer tentativa de SSML/HTML
+    .replace(/<[^>]*>/g, ' ') // remove qualquer tentativa de SSML/HTML do cliente
     .replace(/https?:\/\/\S+/g, '')
     .replace(/[*_`#~[\]]/g, '')
     .replace(/\s+/g, ' ')
@@ -109,7 +81,7 @@ function sanitizeText(raw: string): string {
     .slice(0, MAX_TEXT_CHARS);
 }
 
-function setCacheEntry(key: string, buf: Buffer) {
+function setCacheEntry(key: string, buf: Buffer, contentType: 'audio/wav' | 'audio/mpeg', engine: string) {
   if (buf.length > MAX_ENTRY_BYTES) return;
   while (totalCacheBytes + buf.length > MAX_CACHE_BYTES && audioCache.size > 0) {
     const oldestKey = audioCache.keys().next().value;
@@ -118,35 +90,8 @@ function setCacheEntry(key: string, buf: Buffer) {
     if (old) totalCacheBytes -= old.buf.length;
     audioCache.delete(oldestKey);
   }
-  audioCache.set(key, { buf, ts: Date.now() });
+  audioCache.set(key, { buf, contentType, engine, ts: Date.now() });
   totalCacheBytes += buf.length;
-}
-
-async function synthesizeEdgeNeural(text: string, profile: ServerVoiceProfile): Promise<Buffer> {
-  let lastErr: unknown = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const tts = new MsEdgeTTS();
-    try {
-      await tts.setMetadata(profile.edgeVoice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const { audioStream } = tts.toStream(text, {
-        rate: profile.rate,
-        pitch: profile.pitch,
-      });
-      const chunks: Buffer[] = [];
-      for await (const chunk of audioStream) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      }
-      const buf = Buffer.concat(chunks);
-      if (buf.length >= 200) return buf;
-    } catch (err) {
-      lastErr = err;
-    } finally {
-      try {
-        tts.close();
-      } catch {}
-    }
-  }
-  throw lastErr instanceof Error ? lastErr : new Error('Falha na síntese neural.');
 }
 
 export async function POST(req: NextRequest) {
@@ -183,10 +128,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'JSON inválido.' }, { status: 400 });
     }
 
-    const mascotId = String(body.mascotId || '') as MascotId;
-    const profile = SERVER_VOICE_PROFILES[mascotId];
-    if (!profile) {
-      return NextResponse.json({ error: 'Mascote inválido.' }, { status: 400 });
+    const mascotId = (String(body.mascotId || 'medusa') as MascotId);
+    const styleHint = SERVER_VOICE_STYLES[mascotId];
+    if (!styleHint) {
+      return NextResponse.json({ error: 'Perfil de voz inválido.' }, { status: 400 });
     }
 
     const resolvedRaw =
@@ -198,7 +143,7 @@ export async function POST(req: NextRequest) {
 
     const cacheKey = crypto
       .createHash('sha256')
-      .update(`v3|${mascotId}|${profile.edgeVoice}|${profile.rate}|${profile.pitch}|${text}`)
+      .update(`v4_gemini_enceladus|${mascotId}|${text}`)
       .digest('hex');
 
     const cached = audioCache.get(cacheKey);
@@ -206,10 +151,11 @@ export async function POST(req: NextRequest) {
       return new NextResponse(new Uint8Array(cached.buf), {
         status: 200,
         headers: {
-          'Content-Type': 'audio/mpeg',
+          'Content-Type': cached.contentType,
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'private, max-age=3600',
           'X-TTS-Cache': 'HIT',
+          'X-Medusa-Voice-Engine': cached.engine,
         },
       });
     }
@@ -220,26 +166,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: limitErr }, { status: 429 });
     }
 
-    const mp3Buffer = await synthesizeEdgeNeural(text, profile);
-    if (mp3Buffer.length < 200) {
+    const audio = await synthesizeMedusaVoice(text, { styleHint });
+    if (audio.buffer.length < 200) {
       return NextResponse.json({ error: 'Áudio vazio.' }, { status: 502 });
     }
 
-    setCacheEntry(cacheKey, mp3Buffer);
+    setCacheEntry(cacheKey, audio.buffer, audio.contentType, audio.engine);
 
-    return new NextResponse(new Uint8Array(mp3Buffer), {
+    return new NextResponse(new Uint8Array(audio.buffer), {
       status: 200,
       headers: {
-        'Content-Type': 'audio/mpeg',
+        'Content-Type': audio.contentType,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, max-age=3600',
         'X-TTS-Cache': 'MISS',
+        'X-Medusa-Voice-Engine': audio.engine,
       },
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Falha na síntese neural.' },
-      { status: 500 }
+      { error: err instanceof Error ? err.message : 'Falha na síntese de voz.' },
+      { status: 500 },
     );
   }
 }

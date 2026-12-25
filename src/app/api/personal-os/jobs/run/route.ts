@@ -6,9 +6,11 @@ import {
   sendWebPushToOwnerDevices,
 } from '@/lib/personalOs/notificationRouter';
 import { getGoogleConnection, syncAllGoogleSources } from '@/lib/google/googleClient';
+import { callIaHubRpc } from '@/lib/iaHubV2';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -83,6 +85,31 @@ async function enqueueDailyMorningCheckIfDue(): Promise<boolean> {
   return true;
 }
 
+async function triggerIaHubWorkerIfTasksOpen(originUrl: string): Promise<{ triggered: boolean; openTasks: number; processedCount: number }> {
+  const cronSecret = (process.env.CRON_SECRET || '').trim();
+  if (!cronSecret) return { triggered: false, openTasks: 0, processedCount: 0 };
+
+  const list = await callIaHubRpc('list_tasks', 'orchestrator', { status: 'open', limit: 4 }).catch(() => ({ ok: false, tasks: [] }));
+  const openTasks = Array.isArray(list.tasks) ? list.tasks.length : 0;
+  if (openTasks === 0) return { triggered: false, openTasks: 0, processedCount: 0 };
+
+  try {
+    const res = await fetch(`${originUrl.replace(/\/$/, '')}/api/iahub/v2/worker`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cronSecret}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ process_all: true, allow_claude_fallback: true }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { processed_count?: number };
+    return { triggered: res.ok, openTasks, processedCount: Number(data.processed_count || 0) };
+  } catch {
+    return { triggered: false, openTasks, processedCount: 0 };
+  }
+}
+
 export async function POST(req: NextRequest) {
   const tokenAuth = isAuthorizedJobCaller(req);
   if (!tokenAuth) {
@@ -103,9 +130,12 @@ export async function POST(req: NextRequest) {
       body: { p_limit: 10, p_lease_seconds: 120 },
     });
 
+    const origin = req.nextUrl.origin || 'https://medusa-livid-iota.vercel.app';
+    const iaHubSync = await triggerIaHubWorkerIfTasksOpen(origin);
+
     if (!Array.isArray(claimed) || claimed.length === 0) {
       return NextResponse.json(
-        { ok: true, processed: 0, message: 'Nenhum job vencido agora.' },
+        { ok: true, processed: 0, message: 'Nenhum job vencido agora.', iaHub: iaHubSync },
         { headers: NO_STORE },
       );
     }
@@ -166,7 +196,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { ok: true, processed: claimed.length, done, retried, deadLettered },
+      { ok: true, processed: claimed.length, done, retried, deadLettered, iaHub: iaHubSync },
       { headers: NO_STORE },
     );
   } catch (err) {

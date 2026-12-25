@@ -174,6 +174,8 @@ export function IaHubV2LivePanel() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [runningWorker, setRunningWorker] = useState(false);
+  const [councilPrompt, setCouncilPrompt] = useState('');
+  const [consultingCouncil, setConsultingCouncil] = useState(false);
 
   const prevPendingCountRef = useRef<number>(0);
 
@@ -360,21 +362,22 @@ export function IaHubV2LivePanel() {
     setRunningWorker(true);
     setError(null);
     triggerIslandNotification({
-      title: 'Worker IA-Hub executando...',
+      title: 'Conselho rodando em paralelo...',
       tag: 'AUTÔNOMO',
-      desc: 'Buscando próxima tarefa aberta na fila',
+      desc: 'Acionando todas as tarefas abertas de uma vez',
       state: 'processing',
-      durationMs: 4000,
+      durationMs: 5000,
     });
     try {
       const res = await fetch('/api/iahub/v2/worker', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ process_all: true, allow_claude_fallback: true }),
       });
       const data = (await res.json()) as {
         ok: boolean;
         processed?: boolean;
+        processed_count?: number;
         task_code?: string;
         agent?: string;
         provider?: string;
@@ -382,26 +385,80 @@ export function IaHubV2LivePanel() {
         error?: string;
       };
       if (!data.ok) {
-        setError(data.error || 'Worker não conseguiu processar a tarefa');
+        setError(data.error || 'Worker não conseguiu processar a fila');
         playFeedback('error');
         return;
       }
       playFeedback('success');
       triggerIslandNotification({
         title: data.processed
-          ? `${(data.agent || 'Worker').toUpperCase()} concluiu ${data.task_code}`
-          : 'Fila sem tarefas elegíveis',
-        tag: 'WORKER 24/7',
-        desc: data.processed ? `Via ${data.provider}` : data.reason || 'Tudo em dia',
+          ? `${data.processed_count || 1} IA(s) responderam agora!`
+          : 'Fila sem tarefas abertas',
+        tag: 'CONSELHO 24/7',
+        desc: data.processed ? 'Respostas publicadas na aba Mensagens' : data.reason || 'Tudo em dia',
         state: 'success',
         durationMs: 5000,
       });
+      if (data.processed) setSection('mensagens');
       await loadOverview(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao acionar worker');
       playFeedback('error');
     } finally {
       setRunningWorker(false);
+    }
+  };
+
+  const handleConsultCouncil = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = councilPrompt.trim();
+    if (!q || consultingCouncil) return;
+    setConsultingCouncil(true);
+    setError(null);
+    triggerIslandNotification({
+      title: 'Chamando as 4 IAs em paralelo...',
+      tag: 'CONSELHO VIVO',
+      desc: 'Gemini, ChatGPT, Zapia e Revisor Crítico pensando juntos (~10s)',
+      state: 'processing',
+      durationMs: 12000,
+    });
+    try {
+      const res = await fetch('/api/iahub/v2/worker', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'consult_council',
+          topic: q,
+          domain: 'produto',
+        }),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        processed_count?: number;
+        thread_code?: string;
+        error?: string;
+      };
+      if (!data.ok) {
+        setError(data.error || 'Não foi possível consultar o Conselho agora.');
+        playFeedback('error');
+        return;
+      }
+      setCouncilPrompt('');
+      setSection('mensagens');
+      playFeedback('success');
+      triggerIslandNotification({
+        title: `${data.processed_count || 0} IAs responderam sozinhas!`,
+        tag: 'CONSELHO VIVO',
+        desc: `Salvo no protocolo ${data.thread_code || 'IA-Hub'}`,
+        state: 'success',
+        durationMs: 5500,
+      });
+      await loadOverview(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro de conexão com o Conselho');
+      playFeedback('error');
+    } finally {
+      setConsultingCouncil(false);
     }
   };
 
@@ -475,7 +532,7 @@ export function IaHubV2LivePanel() {
               <span className={`material-symbols-outlined text-[15px] ${runningWorker ? 'animate-spin' : ''}`}>
                 smart_toy
               </span>
-              <span>{runningWorker ? 'Rodando...' : 'Rodar Worker'}</span>
+              <span>{runningWorker ? 'Rodando fila...' : 'Rodar Fila (4x)'}</span>
             </button>
             <button
               type="button"
@@ -502,6 +559,31 @@ export function IaHubV2LivePanel() {
             </button>
           </div>
         )}
+
+        {/* Consulta Direta Automática (sem copiar/colar prompts!) */}
+        <form
+          onSubmit={handleConsultCouncil}
+          className="p-3.5 rounded-2xl bg-surface-secondary/50 border border-medusa-primary/35 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+        >
+          <input
+            type="text"
+            value={councilPrompt}
+            onChange={(e) => setCouncilPrompt(e.target.value)}
+            disabled={consultingCouncil}
+            placeholder="Pergunte algo para as 4 IAs responderem sozinhas agora (sem copiar/colar)..."
+            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface border border-border/70 text-[12.5px] text-text-primary placeholder:text-text-muted outline-none focus:border-medusa-primary"
+          />
+          <button
+            type="submit"
+            disabled={consultingCouncil || !councilPrompt.trim()}
+            className="btn-interactive px-4 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
+          >
+            <span className={`material-symbols-outlined text-[16px] ${consultingCouncil ? 'animate-spin' : ''}`}>
+              {consultingCouncil ? 'progress_activity' : 'forum'}
+            </span>
+            <span>{consultingCouncil ? 'Consultando 4 IAs...' : 'Consultar 4 IAs agora'}</span>
+          </button>
+        </form>
 
         {/* Grade compacta dos 6 agentes */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">

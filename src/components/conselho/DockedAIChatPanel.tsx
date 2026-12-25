@@ -155,7 +155,33 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
             ) : (
               msg.text && <div>{msg.text}</div>
             )}
-            {msg.meta && <span className="block text-[9.5px] font-mono text-text-muted mt-1.5">{msg.meta}</span>}
+            <div className="flex items-center justify-between gap-2 mt-1.5">
+              {msg.meta ? (
+                <span className="text-[9.5px] font-mono text-text-muted">{msg.meta}</span>
+              ) : (
+                <span />
+              )}
+              {msg.role === 'ai' && msg.text && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const msgKey = `docked-msg-${msg.id}`;
+                    if (speech.sourceInstanceId === msgKey) {
+                      stopMascotSpeech();
+                    } else {
+                      speakAsMascot('gemini', msg.text, undefined, msgKey);
+                    }
+                  }}
+                  title="Ouvir esta resposta na voz natural do Medusa"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] text-text-muted hover:text-text-primary hover:bg-surface/80 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[13px]">
+                    {speech.sourceInstanceId === `docked-msg-${msg.id}` ? 'stop_circle' : 'volume_up'}
+                  </span>
+                  <span>{speech.sourceInstanceId === `docked-msg-${msg.id}` ? 'Parar' : 'Ouvir'}</span>
+                </button>
+              )}
+            </div>
           </div>
         ))}
         {loading && (

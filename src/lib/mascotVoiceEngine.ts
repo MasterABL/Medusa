@@ -155,7 +155,7 @@ class MascotVoiceEngine {
    */
   public preload(item: { agentId: CouncilAgentId; text: string; phraseKey?: string }) {
     if (typeof window === 'undefined') return;
-    const cleanText = item.text.trim().slice(0, 300);
+    const cleanText = item.text.trim().slice(0, 600);
     const cacheKey = `${item.agentId}:${item.phraseKey || cleanText}`;
     if (this.blobUrlCache.has(cacheKey) || this.inflightPreloads.has(cacheKey)) return;
     this.inflightPreloads.add(cacheKey);
@@ -286,7 +286,7 @@ class MascotVoiceEngine {
   }
 
   private async getOrFetchBlobUrl(item: SpeechQueueItem): Promise<string | null> {
-    const cleanText = item.text.trim().slice(0, 300);
+    const cleanText = item.text.trim().slice(0, 600);
     const cacheKey = `${item.agentId}:${item.phraseKey || cleanText}`;
     const existing = this.blobUrlCache.get(cacheKey);
     if (existing) return existing;
