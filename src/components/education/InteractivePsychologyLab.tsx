@@ -9,8 +9,8 @@ import { playFeedback } from '@/lib/audioFeedback';
  * Aba 2: Teoria dos 2 Fatores de Herzberg (Higiênicos vs. Motivacionais independentes)
  * Aba 3: Grid Gerencial de Liderança (Blake & Mouton 9×9)
  */
-export function InteractivePsychologyLab() {
-  const [tab, setTab] = useState<'maslow' | 'herzberg' | 'grid'>('maslow');
+export function InteractivePsychologyLab({ initialTab = 'maslow' }: { initialTab?: 'maslow' | 'herzberg' | 'grid' }) {
+  const [tab, setTab] = useState<'maslow' | 'herzberg' | 'grid'>(initialTab);
 
   // --- Maslow ---
   const [maslowTier, setMaslowTier] = useState<number>(3);

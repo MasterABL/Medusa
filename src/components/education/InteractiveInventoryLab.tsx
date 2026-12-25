@@ -8,8 +8,8 @@ import { playFeedback } from '@/lib/audioFeedback';
  * Aba 1: Gráfico Dente de Serra (Ponto de Pedido, Estoque Mínimo e Ruptura ao vivo)
  * Aba 2: Avaliação de Estoques PEPS vs. UEPS vs. Custo Médio com lotes animados
  */
-export function InteractiveInventoryLab() {
-  const [tab, setTab] = useState<'sawtooth' | 'peps'>('sawtooth');
+export function InteractiveInventoryLab({ initialTab = 'sawtooth' }: { initialTab?: 'sawtooth' | 'peps' }) {
+  const [tab, setTab] = useState<'sawtooth' | 'peps'>(initialTab);
 
   // --- Estado Dente de Serra ---
   const [dailyDemand, setDailyDemand] = useState(12); // un/dia

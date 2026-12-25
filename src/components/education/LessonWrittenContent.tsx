@@ -4,10 +4,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TrackDefinition } from './types';
 import { getTrackAccent } from './trackAccent';
 import { getRealModuleLesson } from './admRealLessons';
-import { InteractiveOperationsLab } from './InteractiveOperationsLab';
-import { InteractiveInventoryLab } from './InteractiveInventoryLab';
-import { InteractiveFinanceLab } from './InteractiveFinanceLab';
-import { InteractivePsychologyLab } from './InteractivePsychologyLab';
+import { AdmProducaoUnitLab } from './labs/AdmProducaoLabs';
+import { AdmDemandaUnitLab } from './labs/AdmDemandaLabs';
+import { AdmFinancasUnitLab } from './labs/AdmFinancasLabs';
+import { AdmPsicologiaUnitLab } from './labs/AdmPsicologiaLabs';
 import { InteractiveTransversaisLab } from './InteractiveTransversaisLab';
 import { InteractiveBiologyEcologyLab } from './InteractiveBiologyEcologyLab';
 import { InteractiveWaveBlock } from './InteractiveWaveBlock';
@@ -95,23 +95,23 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const isVestibular = trackDef.id === 'vestibular';
   const isIngles = trackDef.id === 'ingles';
 
-  // Seleciona o Simulador SVG 60fps certo para cada disciplina real de ADM!
+  // Roteamento 1-para-1 por UNIDADE (zero repetição genérica entre aulas da mesma matéria!)
   const disciplineCode = realModule?.disciplineCode || 'ADM-PROD';
   const renderFaculdadeLab = () => {
     if (!isFaculdade) return null;
     if (disciplineCode === 'ADM-DEMANDA' || activeModuleId?.startsWith('dem-')) {
-      return <InteractiveInventoryLab />;
+      return <AdmDemandaUnitLab moduleId={activeModuleId} />;
     }
     if (disciplineCode === 'ADM-FIN' || activeModuleId?.startsWith('fin-')) {
-      return <InteractiveFinanceLab />;
+      return <AdmFinancasUnitLab moduleId={activeModuleId} />;
     }
     if (disciplineCode === 'ADM-PSIC' || activeModuleId?.startsWith('psic-')) {
-      return <InteractivePsychologyLab />;
+      return <AdmPsicologiaUnitLab moduleId={activeModuleId} />;
     }
     if (disciplineCode === 'ADM-TRANSV' || activeModuleId?.startsWith('transv-')) {
       return <InteractiveTransversaisLab />;
     }
-    return <InteractiveOperationsLab />;
+    return <AdmProducaoUnitLab moduleId={activeModuleId} />;
   };
 
   const togglePointMastered = (id: string) => {

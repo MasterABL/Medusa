@@ -8,8 +8,8 @@ import { playFeedback } from '@/lib/audioFeedback';
  * Aba 1: Balança Animada de Partidas Dobradas (Ativo = Passivo + Patrimônio Líquido)
  * Aba 2: Gráfico Cascata DRE (Competência) vs. DFC (Caixa Real)
  */
-export function InteractiveFinanceLab() {
-  const [tab, setTab] = useState<'balance' | 'dre'>('balance');
+export function InteractiveFinanceLab({ initialTab = 'balance' }: { initialTab?: 'balance' | 'dre' }) {
+  const [tab, setTab] = useState<'balance' | 'dre'>(initialTab);
 
   // --- Estado Balança de Partidas Dobradas ---
   const [caixa, setCaixa] = useState(50); // R$ mil
