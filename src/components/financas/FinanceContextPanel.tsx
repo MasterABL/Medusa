@@ -18,7 +18,6 @@ export function FinanceContextPanel() {
     projection2027,
     selectedMonth,
     setActiveTab,
-    agendaSyncedCount,
     intelligence,
   } = useFinance();
 
@@ -61,7 +60,7 @@ export function FinanceContextPanel() {
       {/* 1. MEDUSA AI CO-PILOT (EXPANSÍVEL / RECOLHÍVEL NO PAINEL LATERAL) */}
       <section
         aria-label="Medusa AI Co-pilot"
-        className="rounded-2xl border border-medusa-primary/35 dark:border-[#38BDF8]/30 bg-gradient-to-b from-surface-secondary/85 to-surface dark:from-[#101829] dark:to-[#0B101B] overflow-hidden shadow-subtle"
+        className="rounded-2xl border border-[#9ACBF5]/30 bg-gradient-to-b from-surface-secondary/85 to-surface dark:from-[#121923] dark:to-[#0E131B] overflow-hidden shadow-subtle"
       >
         <button
           type="button"
@@ -73,8 +72,8 @@ export function FinanceContextPanel() {
           aria-expanded={copilotOpen}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-medusa-primary/15 dark:bg-[#38BDF8]/15 border border-medusa-primary/35 dark:border-[#38BDF8]/35 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[17px] text-medusa-primary dark:text-[#38BDF8]">
+            <span className="w-8 h-8 rounded-xl bg-[#9ACBF5]/15 border border-[#9ACBF5]/30 flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[17px] text-[#3B74A6] dark:text-[#9ACBF5]">
                 auto_awesome
               </span>
             </span>
@@ -82,10 +81,10 @@ export function FinanceContextPanel() {
               <div className="text-[12.5px] font-semibold text-text-primary leading-tight truncate">
                 Medusa AI Co-pilot
               </div>
-              <div className="text-[10.5px] text-medusa-primary dark:text-[#38BDF8] truncate">
+              <div className="text-[10.5px] text-[#3B74A6] dark:text-[#9ACBF5] truncate">
                 {uncoveredInvoiceIds.size > 0
-                  ? `${uncoveredInvoiceIds.size} fatura sem caixa · ${copilotActions.length} ações`
-                  : `Otimização em tempo real · ${copilotActions.length} ações`}
+                  ? `${uncoveredInvoiceIds.size} fatura sem caixa`
+                  : `${copilotActions.length} sugestões`}
               </div>
             </div>
           </div>
@@ -109,29 +108,13 @@ export function FinanceContextPanel() {
               className="overflow-hidden border-t border-border/50 dark:border-white/10"
             >
               <div className="p-3 space-y-2.5">
-                <p className="text-[11.5px] text-text-secondary leading-snug">
-                  {uncoveredInvoiceIds.size > 0 ? (
-                    <>
-                      Detectamos{' '}
-                      <strong className="text-rose-500 dark:text-rose-300">
-                        {uncoveredInvoiceIds.size} fatura aberta sem cobertura
-                      </strong>{' '}
-                      em {formatYmLabel(selectedMonth)}. Aplique ações com 1 clique:
-                    </>
-                  ) : (
-                    <>
-                      Fluxo de {formatYmLabel(selectedMonth)} monitorado em tempo real. Atalhos inteligentes:
-                    </>
-                  )}
-                </p>
-
                 {copilotActions.map((act) => (
                   <div
                     key={act.id}
                     className={`p-3 rounded-xl border space-y-2 ${
                       act.severity === 'urgent'
-                        ? 'bg-rose-500/[0.06] border-rose-500/35'
-                        : 'bg-surface/80 dark:bg-[#141D2F]/80 border-border/60 dark:border-white/10'
+                        ? 'bg-[#F0A8B0]/[0.08] border-[#F0A8B0]/30'
+                        : 'bg-surface/80 dark:bg-[#151D29]/80 border-border/60 dark:border-white/10'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -139,17 +122,16 @@ export function FinanceContextPanel() {
                       <span
                         className={`material-symbols-outlined text-[16px] shrink-0 ${
                           act.severity === 'urgent'
-                            ? 'text-rose-400'
+                            ? 'text-[#B95C68] dark:text-[#F0A8B0]'
                             : act.severity === 'focus'
-                              ? 'text-violet-400'
-                              : 'text-[#38BDF8]'
+                              ? 'text-[#8B7AC9] dark:text-[#C6B7F5]'
+                              : 'text-[#3B74A6] dark:text-[#9ACBF5]'
                         }`}
                       >
                         {act.icon}
                       </span>
                     </div>
                     <p className="text-[11px] text-text-secondary leading-snug">{act.detail}</p>
-                    <p className="text-[10px] font-mono text-text-muted leading-tight">Por quê: {act.because}</p>
                     <motion.button
                       type="button"
                       whileTap={reduced ? undefined : { scale: 0.97 }}
@@ -163,8 +145,8 @@ export function FinanceContextPanel() {
                       }}
                       className={`w-full py-1.5 px-3 rounded-lg text-[11.5px] font-semibold transition-colors ${
                         act.severity === 'urgent'
-                          ? 'bg-[#38BDF8] text-[#09101D] hover:bg-[#56CCF9]'
-                          : 'bg-surface-secondary dark:bg-white/[0.08] border border-border/70 dark:border-white/10 text-text-primary hover:border-medusa-primary'
+                          ? 'bg-[#9ACBF5] text-[#111B26] hover:bg-[#B2D7F8]'
+                          : 'bg-surface-secondary dark:bg-white/[0.08] border border-border/70 dark:border-white/10 text-text-primary hover:border-[#94DFC8]'
                       }`}
                     >
                       {act.ctaLabel}
@@ -180,11 +162,11 @@ export function FinanceContextPanel() {
       {/* 2. SALDO REAL & RESUMO DO MÊS */}
       <div className="space-y-1 pb-3 border-b border-border/60">
         <span className="text-[11px] font-semibold text-text-primary">
-          Saldo Real · {formatYmLabel(selectedMonth)}
+          Saldo · {formatYmLabel(selectedMonth)}
         </span>
         <div
           className={`text-xl font-bold font-mono tabular-nums ${
-            equation.isNegative ? 'text-rose-500 dark:text-rose-400' : 'text-emerald-600 dark:text-[#34D399]'
+            equation.isNegative ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-[#2E7D6A] dark:text-[#94DFC8]'
           }`}
         >
           <AnimatedMoney value={equation.saldoReal} showSign />
@@ -197,12 +179,7 @@ export function FinanceContextPanel() {
         </div>
         {equation.vaAmount > 0 && (
           <div className="text-[10.5px] font-mono text-text-muted">
-            VA {formatBrl(equation.vaAmount)} {equation.vaPassThroughMother ? '→ Mãe (repasse)' : '· livre'}
-          </div>
-        )}
-        {agendaSyncedCount > 0 && (
-          <div className="text-[10.5px] font-mono text-medusa-primary">
-            ✓ {agendaSyncedCount} vencimento(s) na Agenda
+            VA {formatBrl(equation.vaAmount)} {equation.vaPassThroughMother ? '→ Mãe' : ''}
           </div>
         )}
       </div>
@@ -249,13 +226,13 @@ export function FinanceContextPanel() {
         </div>
       </div>
 
-      {/* 4. RADAR DE VENCIMENTOS (PRÓXIMOS 15 DIAS · SEMPRE VISÍVEL NA LATERAL) */}
+      {/* 4. RADAR DE VENCIMENTOS (PRÓXIMOS 15 DIAS) */}
       <div className="space-y-2 pb-3 border-b border-border/60 text-[12px]">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold text-text-primary">
-            Radar de vencimentos (15d)
+            Próximos vencimentos
           </span>
-          <span className="text-[10px] font-mono text-text-muted">{radar.length} item(ns)</span>
+          <span className="text-[10px] font-mono text-text-muted">{radar.length}</span>
         </div>
         {radar.length === 0 ? (
           <p className="text-[11.5px] text-text-muted">Nenhum vencimento nos próximos 15 dias.</p>
@@ -278,17 +255,17 @@ export function FinanceContextPanel() {
                     )
                   }
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-surface-secondary/60 border text-[11.5px] text-left transition-colors ${
-                    isUncovered ? 'finance-due-soon' : 'border-border/60 hover:border-medusa-primary/60'
+                    isUncovered ? 'finance-due-soon' : 'border-border/60 hover:border-[#94DFC8]/60'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="truncate font-medium text-text-primary">{item.title}</div>
-                    <div className={`text-[10px] font-mono ${item.isUrgent ? 'text-rose-500' : 'text-text-muted'}`}>
+                    <div className={`text-[10px] font-mono ${item.isUrgent ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-text-muted'}`}>
                       {item.daysUntilDue === 0
                         ? 'Vence hoje'
                         : item.daysUntilDue === 1
                           ? 'Amanhã'
-                          : `Em ${item.daysUntilDue}d (${item.dueDate.slice(8, 10)}/${item.dueDate.slice(5, 7)})`}
+                          : `Em ${item.daysUntilDue} dias (${item.dueDate.slice(8, 10)}/${item.dueDate.slice(5, 7)})`}
                     </div>
                   </div>
                   <span className="font-mono font-semibold text-text-primary shrink-0">{formatBrl(item.amount)}</span>
@@ -299,9 +276,9 @@ export function FinanceContextPanel() {
         )}
       </div>
 
-      {/* 5. METAS, DÍVIDAS & OPEN FINANCE */}
+      {/* 5. METAS & PLANO 2027 */}
       <div className="space-y-2 text-[12px]">
-        <span className="text-[11px] font-semibold text-text-primary block">Longo prazo &amp; Open Finance</span>
+        <span className="text-[11px] font-semibold text-text-primary block">Metas &amp; Dívidas</span>
         {activeDebts.map((d) => (
           <div key={d.id} className="space-y-0.5">
             <div className="flex justify-between text-text-secondary">
@@ -325,7 +302,7 @@ export function FinanceContextPanel() {
             </div>
             <div className="w-full h-1.5 rounded-full bg-surface-secondary overflow-hidden">
               <div
-                className="h-full bg-[#34D399] rounded-full"
+                className="h-full bg-[#94DFC8] rounded-full"
                 style={{
                   width: `${oculosGoal.target_amount > 0 ? Math.min(100, Math.round((oculosGoal.current_amount / oculosGoal.target_amount) * 100)) : 0}%`,
                 }}
@@ -350,9 +327,9 @@ export function FinanceContextPanel() {
           <button
             type="button"
             onClick={() => setActiveTab('insights')}
-            className="text-[10.5px] font-mono text-rose-500 hover:underline text-left"
+            className="text-[10.5px] font-mono text-[#B95C68] dark:text-[#F0A8B0] hover:underline text-left"
           >
-            ⚠ Juros no Raio-X: {formatBrl(intelligence.interestAndFeesTotal)} →
+            Juros no Raio-X: {formatBrl(intelligence.interestAndFeesTotal)} →
           </button>
         )}
       </div>

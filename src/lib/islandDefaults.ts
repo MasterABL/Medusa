@@ -70,8 +70,8 @@ export function routeIslandDefault(
         return {
           ...cleanBase,
           tag: 'Finanças',
-          desc: 'Sincronizando Supabase...',
-          timerBadge: 'SYNC',
+          desc: 'Carregando...',
+          timerBadge: '...',
           badgeType: 'muted',
         };
       }
@@ -101,8 +101,8 @@ export function routeIslandDefault(
         const dueDay = urgentInvoice.due_date ? Number(urgentInvoice.due_date.slice(8, 10)) : card?.due_day || 25;
         const payNote =
           card?.planned_pay_day && card.planned_pay_day !== dueDay
-            ? `vence d${dueDay} → pague d${card.planned_pay_day}`
-            : `vence d${dueDay}`;
+            ? `vence dia ${dueDay} → paga dia ${card.planned_pay_day}`
+            : `vence dia ${dueDay}`;
 
         return {
           ...cleanBase,
@@ -135,7 +135,7 @@ export function routeIslandDefault(
         tag: `Saldo ${brlShort(equation.saldoReal, true)}`,
         desc:
           cashflow?.tightestDay != null && cashflow.lowestBalance < 0
-            ? `Ponto crítico d${String(cashflow.tightestDay).padStart(2, '0')} (${brlShort(cashflow.lowestBalance)})`
+            ? `Menor saldo dia ${String(cashflow.tightestDay).padStart(2, '0')} (${brlShort(cashflow.lowestBalance)})`
             : 'Faturas do mês em dia',
         timerBadge: equation.isNegative ? 'DÉFICIT' : 'EM DIA',
         badgeType: equation.isNegative ? 'tertiary' : 'primary',

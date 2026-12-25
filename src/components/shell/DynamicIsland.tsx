@@ -142,25 +142,24 @@ export function DynamicIsland() {
   const getBadgeStyle = () => {
     switch (fixture.badgeType) {
       case 'primary':
-        return 'text-[#18534B] dark:text-[#34D399] bg-[#34D399]/15 border border-[#34D399]/35';
+        return 'text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/15 border border-[#94DFC8]/35';
       case 'secondary':
         return 'text-[#343A36] dark:text-[#EEFFDB] bg-[#EEFFDB]/60 dark:bg-white/[0.08] border border-border/70';
       case 'accent':
-        return 'text-[#7A5600] dark:text-[#FBBF24] bg-amber-500/15 border border-amber-500/35';
+        return 'text-[#9E6F32] dark:text-[#F2CFA0] bg-[#F2CFA0]/15 border border-[#F2CFA0]/35';
       case 'support':
         return 'text-[#1B502C] dark:text-[#ADE4B5] bg-[#ADE4B5]/20 border border-[#ADE4B5]/35';
       case 'tertiary':
-        return 'text-rose-600 dark:text-rose-300 bg-rose-500/15 border border-rose-500/40';
+        return 'text-[#B95C68] dark:text-[#F0A8B0] bg-[#F0A8B0]/15 border border-[#F0A8B0]/35';
       default:
         return 'text-text-muted bg-surface-secondary border border-border/60';
     }
   };
 
   const getIndicatorColor = () => {
-    if (effectiveState === 'processing' || effectiveState === 'attention') return 'bg-amber-400';
-    if (effectiveState === 'error' || fixture.badgeType === 'tertiary') return 'bg-rose-400';
-    if (effectiveState === 'success') return 'bg-[#34D399]';
-    return 'bg-[#34D399]';
+    if (effectiveState === 'processing' || effectiveState === 'attention') return 'bg-[#F2CFA0]';
+    if (effectiveState === 'error' || fixture.badgeType === 'tertiary') return 'bg-[#F0A8B0]';
+    return 'bg-[#94DFC8]';
   };
 
   const showDesc = Boolean(fixture.desc && !isFocusMode && !isCollapsed && !isMobile);
@@ -179,7 +178,7 @@ export function DynamicIsland() {
         aria-live="polite"
         aria-label={isVoiceActive ? 'Modo de voz ativo — clique para encerrar' : `Island: ${fixture.tag}`}
         title={isVoiceActive ? 'Encerrar modo de voz' : fixture.desc || fixture.tag}
-        className={`island-fluid-capsule flex items-center bg-surface/95 dark:bg-[#11161C]/95 backdrop-blur-md border border-border/70 dark:border-white/[0.1] rounded-full shadow-island dark:shadow-island-dark hover:border-[#34D399]/45 cursor-pointer select-none max-w-full overflow-hidden ${
+        className={`island-fluid-capsule flex items-center bg-surface/95 dark:bg-[#11161C]/95 backdrop-blur-md border border-border/70 dark:border-white/[0.1] rounded-full shadow-island dark:shadow-island-dark hover:border-[#94DFC8]/45 cursor-pointer select-none max-w-full overflow-hidden ${
           isVoiceActive
             ? 'w-11 h-11 min-w-[44px] justify-center p-0 gap-0 bg-medusa-primary/95 border-medusa-primary'
             : isCollapsed
@@ -261,7 +260,7 @@ export function DynamicIsland() {
                 <div aria-hidden="true" className="h-3.5 w-px bg-border/60 flex-shrink-0" />
                 <button
                   type="button"
-                  className="btn-interactive px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-surface-secondary dark:bg-white/[0.08] border border-border/70 dark:border-white/10 text-text-primary hover:border-[#34D399]/60 transition-colors flex items-center gap-1 flex-shrink-0"
+                  className="btn-interactive px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-surface-secondary dark:bg-white/[0.08] border border-border/70 dark:border-white/10 text-text-primary hover:border-[#94DFC8]/60 transition-colors flex items-center gap-1 flex-shrink-0"
                   onClick={(e) => {
                     e.stopPropagation();
                     fixture.realAction?.onClick();

@@ -1267,12 +1267,12 @@ html.theme-transitioning *::after {
    ========================================================================== */
 @keyframes financeDuePulse {
   0%, 100% {
-    border-color: rgba(245, 158, 11, 0.45);
-    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.16);
+    border-color: rgba(242, 207, 160, 0.42);
+    box-shadow: 0 0 0 1px rgba(242, 207, 160, 0.14);
   }
   50% {
-    border-color: rgba(244, 63, 94, 0.78);
-    box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.18);
+    border-color: rgba(240, 168, 176, 0.72);
+    box-shadow: 0 0 0 3px rgba(240, 168, 176, 0.16);
   }
 }
 
@@ -1306,7 +1306,7 @@ html.theme-transitioning *::after {
     animation: none !important;
   }
   .finance-due-soon {
-    border-color: rgba(244, 63, 94, 0.75);
-    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.28);
+    border-color: rgba(240, 168, 176, 0.68);
+    box-shadow: 0 0 0 1px rgba(240, 168, 176, 0.24);
   }
 }

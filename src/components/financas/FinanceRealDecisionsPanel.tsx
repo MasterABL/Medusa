@@ -31,30 +31,30 @@ const PLUGGY_STATUS_META: Record<
 > = {
   UPDATED: {
     label: 'Atualizado',
-    tone: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300',
-    hint: 'Saldos e lançamentos sincronizados com a instituição.',
+    tone: 'bg-[#94DFC8]/15 border-[#94DFC8]/35 text-[#2E7D6A] dark:text-[#94DFC8]',
+    hint: '',
   },
   UPDATING: {
     label: 'Sincronizando...',
-    tone: 'bg-sky-500/15 border-sky-500/35 text-sky-700 dark:text-sky-300',
-    hint: 'A instituição está processando a coleta. Clique em Atualizar em alguns segundos.',
+    tone: 'bg-[#9ACBF5]/15 border-[#9ACBF5]/35 text-[#3B74A6] dark:text-[#9ACBF5]',
+    hint: 'Coletando dados do banco...',
   },
   WAITING_USER_INPUT: {
     label: 'Aguardando código (MFA)',
-    tone: 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300',
-    hint: 'O banco pediu confirmação/token adicional. Clique em Reconectar para concluir.',
+    tone: 'bg-[#F2CFA0]/15 border-[#F2CFA0]/40 text-[#9E6F32] dark:text-[#F2CFA0]',
+    hint: 'O banco pediu confirmação. Clique em Reconectar.',
     needsReconnect: true,
   },
   LOGIN_ERROR: {
     label: 'Erro de acesso',
-    tone: 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300',
-    hint: 'Credencial expirada ou revogada no banco. Reconecte pelo widget oficial.',
+    tone: 'bg-[#F0A8B0]/15 border-[#F0A8B0]/40 text-[#B95C68] dark:text-[#F0A8B0]',
+    hint: 'Credencial expirada. Reconecte pelo botão abaixo.',
     needsReconnect: true,
   },
   OUTDATED: {
     label: 'Desatualizado',
-    tone: 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300',
-    hint: 'Última coleta falhou ou está antiga. Clique em Atualizar ou Reconectar.',
+    tone: 'bg-[#F2CFA0]/15 border-[#F2CFA0]/40 text-[#9E6F32] dark:text-[#F2CFA0]',
+    hint: 'Clique em Atualizar ou Reconectar.',
     needsReconnect: true,
   },
 };
@@ -280,16 +280,11 @@ export function FinanceRealDecisionsPanel() {
           pluggyHighlight ? 'medusa-breathe-focus' : 'border-border/70'
         }`}
       >
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-medusa-primary">account_balance</span>
-              Open Finance · Inter, Nubank &amp; PicPay
-            </h2>
-            <p className="text-[12px] text-text-muted mt-0.5">
-              Conexões e saldos salvos somente no Supabase (API key server-side renovada automaticamente · transações por cursor).
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px] text-[#2E7D6A] dark:text-[#94DFC8]">account_balance</span>
+            Open Finance · Inter, Nubank &amp; PicPay
+          </h2>
 
           <div className="flex items-center gap-2 flex-wrap">
             {connections.length > 0 && (
@@ -298,7 +293,7 @@ export function FinanceRealDecisionsPanel() {
                 whileTap={reduced ? undefined : { scale: 0.96 }}
                 disabled={syncingAll}
                 onClick={() => void handleSyncItem(undefined, false)}
-                className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-semibold text-text-primary disabled:opacity-50 flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-[#94DFC8]/60 text-[12px] font-semibold text-text-primary disabled:opacity-50 flex items-center gap-1.5"
               >
                 <span className={`material-symbols-outlined text-[15px] ${syncingAll ? 'animate-spin' : ''}`}>
                   sync
@@ -310,28 +305,19 @@ export function FinanceRealDecisionsPanel() {
               type="button"
               whileTap={reduced ? undefined : { scale: 0.96 }}
               onClick={() => setShowLinkById((v) => !v)}
-              className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-medium text-text-secondary hover:text-text-primary"
+              className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-[#94DFC8]/60 text-[12px] font-medium text-text-secondary hover:text-text-primary"
             >
-              {showLinkById ? 'Fechar link' : 'Vincular link Passport'}
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={reduced ? undefined : { scale: 0.96 }}
-              disabled={pluggyLoading}
-              onClick={() => void handleOpenConnect({ includeSandbox: true })}
-              className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary/60 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-50"
-            >
-              Testar Sandbox
+              {showLinkById ? 'Fechar link' : 'Vincular Passport'}
             </motion.button>
             <motion.button
               type="button"
               whileTap={reduced ? undefined : { scale: 0.96 }}
               disabled={pluggyLoading}
               onClick={() => void handleOpenConnect({ includeSandbox: false })}
-              className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60 flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-xl bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold disabled:opacity-60 flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[15px]">add_link</span>
-              {pluggyLoading ? 'Gerando token...' : 'Conectar Banco'}
+              {pluggyLoading ? 'Abrindo...' : 'Conectar Banco'}
             </motion.button>
           </div>
         </div>
@@ -422,9 +408,11 @@ export function FinanceRealDecisionsPanel() {
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-text-muted leading-snug">
-                        {conn.error_message || st.hint}
-                      </p>
+                      {(conn.error_message || st.hint) && (
+                        <p className="text-[11px] text-text-muted leading-snug">
+                          {conn.error_message || st.hint}
+                        </p>
+                      )}
 
                       {connAccounts.length > 0 && (
                         <div className="space-y-1.5 pt-1.5 border-t border-border/50">
@@ -433,7 +421,7 @@ export function FinanceRealDecisionsPanel() {
                               <span className="text-text-secondary truncate">
                                 {acc.subtype === 'SAVINGS_ACCOUNT' ? 'Poupança' : 'Conta'} · {acc.name}
                               </span>
-                              <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                              <span className="font-mono font-semibold text-[#2E7D6A] dark:text-[#94DFC8] shrink-0">
                                 {formatBrl(acc.balance)}
                               </span>
                             </div>
@@ -443,14 +431,14 @@ export function FinanceRealDecisionsPanel() {
                               <span className="text-text-secondary truncate">
                                 Cartão · {acc.name}
                               </span>
-                              <span className="font-mono font-semibold text-amber-600 dark:text-amber-300 shrink-0">
+                              <span className="font-mono font-semibold text-[#9E6F32] dark:text-[#F2CFA0] shrink-0">
                                 {formatBrl(acc.balance)}
                               </span>
                             </div>
                           ))}
                           <div className="flex items-center justify-between text-[11.5px] pt-1 border-t border-border/40 font-semibold">
                             <span className="text-text-muted">Em conta</span>
-                            <AnimatedMoney value={connBankTotal} className="font-mono text-[#2A7A73] dark:text-medusa-primary" />
+                            <AnimatedMoney value={connBankTotal} className="font-mono text-[#2E7D6A] dark:text-[#94DFC8]" />
                           </div>
                         </div>
                       )}
@@ -498,9 +486,9 @@ export function FinanceRealDecisionsPanel() {
                     Lançamentos recentes (Open Finance)
                   </span>
                   <span className="ml-2 text-[11.5px] font-mono text-text-muted">
-                    Em conta: <strong className="text-emerald-600 dark:text-emerald-400">{formatBrl(totalBankBalance)}</strong>
+                    Em conta: <strong className="text-[#2E7D6A] dark:text-[#94DFC8]">{formatBrl(totalBankBalance)}</strong>
                     {totalCreditUsage > 0 && (
-                      <> · Cartões: <strong className="text-amber-600 dark:text-amber-300">{formatBrl(totalCreditUsage)}</strong></>
+                      <> · Cartões: <strong className="text-[#9E6F32] dark:text-[#F2CFA0]">{formatBrl(totalCreditUsage)}</strong></>
                     )}
                   </span>
                 </div>
@@ -577,8 +565,8 @@ export function FinanceRealDecisionsPanel() {
                         <span
                           className={`font-mono font-semibold shrink-0 tabular-nums ${
                             displayAmount < 0
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-emerald-600 dark:text-emerald-400'
+                              ? 'text-[#B95C68] dark:text-[#F0A8B0]'
+                              : 'text-[#2E7D6A] dark:text-[#94DFC8]'
                           }`}
                         >
                           {formatBrl(displayAmount, true)}

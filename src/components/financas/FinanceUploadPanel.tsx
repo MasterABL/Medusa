@@ -176,15 +176,10 @@ export function FinanceUploadPanel() {
       className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-4"
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div>
-          <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px] text-medusa-primary">document_scanner</span>
-            Upload Inteligente · Fatura ou Comprovante
-          </h2>
-          <p className="text-[12px] text-text-muted mt-0.5">
-            Storage privado → leitura automática (CSV de banco, PDF nativo/escaneado ou foto) → prévia com diff → sua confirmação obrigatória.
-          </p>
-        </div>
+        <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
+          <span className="material-symbols-outlined text-[18px] text-[#2E7D6A] dark:text-[#94DFC8]">document_scanner</span>
+          Importar fatura ou comprovante
+        </h2>
 
         {/* Stepper da máquina de estados */}
         <div className="flex items-center gap-1 text-[10.5px] font-mono">
@@ -198,9 +193,9 @@ export function FinanceUploadPanel() {
                 key={step}
                 className={`px-2 py-0.5 rounded-full border ${
                   active
-                    ? 'bg-medusa-primary/20 border-medusa-primary/60 text-text-primary font-semibold'
+                    ? 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-text-primary font-semibold'
                     : done
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-300'
+                      ? 'bg-[#94DFC8]/10 border-[#94DFC8]/30 text-[#2E7D6A] dark:text-[#94DFC8]'
                       : 'border-border/50 text-text-muted'
                 }`}
               >
@@ -232,16 +227,16 @@ export function FinanceUploadPanel() {
             }}
             className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 cursor-pointer transition-colors ${
               dragging
-                ? 'border-medusa-primary bg-medusa-primary/10'
-                : 'border-border/70 bg-surface-secondary/35 hover:border-medusa-primary/60'
+                ? 'border-[#94DFC8] bg-[#94DFC8]/10'
+                : 'border-border/70 bg-surface-secondary/35 hover:border-[#94DFC8]/60'
             }`}
           >
-            <span className="material-symbols-outlined text-[28px] text-medusa-primary">cloud_upload</span>
+            <span className="material-symbols-outlined text-[28px] text-[#2E7D6A] dark:text-[#94DFC8]">cloud_upload</span>
             <span className="text-[13px] font-semibold text-text-primary text-center">
-              Arraste uma fatura, boleto ou comprovante aqui — ou clique para escolher
+              Arraste um CSV, PDF ou foto aqui
             </span>
             <span className="text-[11.5px] text-text-muted">
-              CSV (Nubank, Inter, PicPay), PDF (nativo ou escaneado), JPG, PNG ou WEBP · até 5 MB · nunca grava sem você revisar
+              Nubank, Inter, PicPay, boleto ou comprovante · até 5 MB
             </span>
             <input
               type="file"
@@ -499,14 +494,14 @@ export function FinanceUploadPanel() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
             transition={transition}
-            className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 flex items-center justify-between gap-3 flex-wrap"
+            className="rounded-2xl border border-[#94DFC8]/40 bg-[#94DFC8]/10 p-4 flex items-center justify-between gap-3 flex-wrap"
           >
             <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-[22px] text-emerald-500">task_alt</span>
+              <span className="material-symbols-outlined text-[22px] text-[#2E7D6A] dark:text-[#94DFC8]">task_alt</span>
               <div>
-                <p className="text-[13px] font-semibold text-text-primary">Documento gravado no Supabase ✓</p>
+                <p className="text-[13px] font-semibold text-text-primary">Salvo com sucesso ✓</p>
                 <p className="text-[11.5px] text-text-secondary">
-                  A equação do topo e o radar de vencimentos já foram recalculados.
+                  Saldo e vencimentos atualizados.
                 </p>
               </div>
             </div>

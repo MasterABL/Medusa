@@ -261,8 +261,8 @@ export function computeMonthlyCashflowIntelligence(
       amount: round2(inv.amount),
       note:
         card?.planned_pay_day && card.planned_pay_day !== officialDay
-          ? `Vence d${officialDay} · pago d${card.planned_pay_day}`
-          : `Vence d${officialDay}`,
+          ? `Vence dia ${officialDay} · pago dia ${card.planned_pay_day}`
+          : `Vence dia ${officialDay}`,
     });
   }
 
@@ -306,7 +306,7 @@ export function computeMonthlyCashflowIntelligence(
   const insights: MonthlyCashflowIntelligence['insights'] = [];
   const copilotActions: FinanceCopilotAction[] = [];
 
-  // 1. Alocação inteligente da Virada (R$ 736,60 -> Faculdade + Pai + Mãe)
+  // 1. Alocação inteligente da Virada (recalcula ao vivo conforme qualquer edição)
   if (eq.balanceAppliedThisMonth && eq.saldoInicial > 0) {
     const faculdade = bundle.fixedBills.find((b) => b.is_active && /facul/i.test(b.name))?.amount ?? 0;
     const aluguelMae = bundle.fixedBills.find((b) => b.is_active && /aluguel|m[aã]e/i.test(b.name))?.amount ?? 0;
@@ -316,12 +316,11 @@ export function computeMonthlyCashflowIntelligence(
     insights.push({
       id: 'ins-virada',
       tone: leftover >= 0 ? 'good' : 'warning',
-      title: `Virada de ${formatYmLabel(referenceMonth)} é alocação carimbada (não vaza p/ outros meses)`,
+      title: `Virada de ${formatYmLabel(referenceMonth)} (${formatBrlStr(eq.saldoInicial)})`,
       detail:
         leftover >= 0
-          ? `R$ ${eq.saldoInicial.toFixed(2).replace('.', ',')} cobrem Faculdade + Aluguel/Mãe + Pai (R$ ${priorityCore.toFixed(2).replace('.', ',')}) e liberam R$ ${leftover.toFixed(2).replace('.', ',')} para abater a fatura mais próxima.`
-          : `R$ ${eq.saldoInicial.toFixed(2).replace('.', ',')} cobrem quase tudo de Faculdade + Mãe + Pai (faltam R$ ${Math.abs(leftover).toFixed(2).replace('.', ',')}).`,
-      because: `Âncora exclusiva em ${formatYmLabel(referenceMonth)} · Faculdade R$ ${faculdade.toFixed(2).replace('.', ',')} + Mãe/Aluguel R$ ${aluguelMae.toFixed(2).replace('.', ',')} + Pai R$ ${pai.toFixed(2).replace('.', ',')}`,
+          ? `Cobre Faculdade, Mãe e Pai (${formatBrlStr(priorityCore)}) e libera ${formatBrlStr(leftover)} para abater a fatura mais próxima.`
+          : `Cobre quase tudo de Faculdade, Mãe e Pai (faltam ${formatBrlStr(Math.abs(leftover))}).`,
     });
 
     if (leftover > 0) {
@@ -329,10 +328,10 @@ export function computeMonthlyCashflowIntelligence(
         id: 'cop-virada',
         severity: 'focus',
         icon: 'savings',
-        title: `Destinar sobra da virada (${formatBrlStr(leftover)})`,
-        detail: `Após pagar Faculdade, Mãe e Pai, sobram ${formatBrlStr(leftover)} da virada de ${formatYmLabel(referenceMonth)} para aliviar faturas.`,
-        because: `Virada ${formatBrlStr(eq.saldoInicial)} − núcleo prioritário ${formatBrlStr(priorityCore)}`,
-        ctaLabel: 'Ver distribuição na IA',
+        title: `Usar sobra da virada (${formatBrlStr(leftover)})`,
+        detail: `Depois de pagar Faculdade, Mãe e Pai, sobram ${formatBrlStr(leftover)} em ${formatYmLabel(referenceMonth)} para aliviar faturas.`,
+        because: '',
+        ctaLabel: 'Ver sugestão na IA',
         actionKind: 'ai_prompt',
         aiPrompt: `Com a virada de ${formatYmLabel(referenceMonth)} (${formatBrlStr(eq.saldoInicial)}), depois de separar Faculdade + Aluguel/Mãe + Pai (${formatBrlStr(priorityCore)}), sobram ${formatBrlStr(leftover)}. Qual fatura devo amortizar primeiro neste mês e em qual dia?`,
       });
@@ -341,13 +340,12 @@ export function computeMonthlyCashflowIntelligence(
     insights.push({
       id: 'ins-isolamento',
       tone: 'info',
-      title: `Mês limpo: saldo de virada ficou só em ${formatYmLabel(eq.balanceAnchorMonth)}`,
-      detail: `Aqui entram apenas Salário (${formatBrlStr(eq.salaryDay15 + eq.salaryDay30)}) + Prêmio (${formatBrlStr(eq.monthlyPremium)}) + extras exclusivos de ${formatYmLabel(referenceMonth)}.`,
-      because: `Isolamento estrito de mês ativo (âncora em ${formatYmLabel(eq.balanceAnchorMonth)})`,
+      title: `Entradas recorrentes em ${formatYmLabel(referenceMonth)}`,
+      detail: `Salário (${formatBrlStr(eq.salaryDay15 + eq.salaryDay30)}) + Prêmio (${formatBrlStr(eq.monthlyPremium)})${eq.entradasExtras > 0 ? ` + Extras (${formatBrlStr(eq.entradasExtras)})` : ''}.`,
     });
   }
 
-  // 2. PicPay d25 -> pagamento planejado d30 (risco estrutural de 5 dias de multa/juros)
+  // 2. PicPay dia 25 -> pagamento planejado dia 30 (recalcula ao vivo)
   const picpayCard = bundle.creditCards.find((c) => c.slug === 'picpay');
   const picpayInv = picpayCard
     ? bundle.invoices.find((i) => i.card_id === picpayCard.id && i.reference_month === referenceMonth && i.status !== 'paga')
@@ -357,17 +355,16 @@ export function computeMonthlyCashflowIntelligence(
     insights.push({
       id: 'ins-picpay-d30',
       tone: 'warning',
-      title: `PicPay: vence d${picpayCard.due_day}, pagamento no d${picpayCard.planned_pay_day} (janela de +${gapDays} dias)`,
-      detail: `Pagar ${gapDays} dias depois do vencimento é a fonte estrutural de multas/juros. Trocar a data de vencimento no app PicPay para dia 01 ou 05 elimina esse vazamento todo mês.`,
-      because: `Vencimento oficial dia ${picpayCard.due_day} vs pagamento viável dia ${picpayCard.planned_pay_day} (${formatBrlStr(picpayInv.amount)})`,
+      title: `PicPay vence dia ${picpayCard.due_day} · pagamento dia ${picpayCard.planned_pay_day}`,
+      detail: `Pagar ${gapDays} dias após o vencimento (${formatBrlStr(picpayInv.amount)}) gera juros todo mês. Trocar o vencimento para dia 1 ou 5 no app elimina esse custo.`,
     });
     copilotActions.push({
       id: 'cop-picpay',
       severity: 'urgent',
       icon: 'bolt',
-      title: `Otimizar fluxo PicPay (${formatBrlStr(picpayInv.amount)})`,
-      detail: `Vence d${picpayCard.due_day}, mas seu caixa fecha no d${picpayCard.planned_pay_day}. Ajustar vencimento para d01/d05 zera multa.`,
-      because: `Janela de ${gapDays} dias entre vencimento oficial e 2ª parcela do salário`,
+      title: `Ajustar fatura PicPay (${formatBrlStr(picpayInv.amount)})`,
+      detail: `Vence dia ${picpayCard.due_day}, mas seu caixa fecha no dia ${picpayCard.planned_pay_day}. Mudar o vencimento para dia 1 ou 5 evita juros.`,
+      because: '',
       ctaLabel: 'Montar plano PicPay',
       actionKind: 'ai_prompt',
       aiPrompt: `Minha fatura PicPay de ${formatYmLabel(referenceMonth)} é ${formatBrlStr(picpayInv.amount)}, vence dia ${picpayCard.due_day}, mas só consigo pagar no dia ${picpayCard.planned_pay_day} quando cai o 2º salário (${formatBrlStr(eq.salaryDay30)}). Como evitar multa/juros este mês e qual a melhor nova data de vencimento?`,
@@ -379,9 +376,8 @@ export function computeMonthlyCashflowIntelligence(
     insights.push({
       id: 'ins-vale',
       tone: 'warning',
-      title: `Maior aperto do mês acontece no dia ${String(tightestDay).padStart(2, '0')} (${lowestBalance < 0 ? '−' : ''}${formatBrlStr(Math.abs(lowestBalance))})`,
-      detail: `Entre o pagamento dos cartões e a 2ª parcela do salário (dia ${bundle.settings.payday_2 || 30}), o caixa fica descoberto. Segure gastos variáveis até o dia 30.`,
-      because: `Simulação cronológica d01→d30 com entradas d${bundle.settings.payday_1 || 15}/d${bundle.settings.payday_2 || 30}`,
+      title: `Menor saldo no dia ${String(tightestDay).padStart(2, '0')} (${lowestBalance < 0 ? '−' : ''}${formatBrlStr(Math.abs(lowestBalance))})`,
+      detail: `Entre os cartões e o salário do dia ${bundle.settings.payday_2 || 30}, o caixa fica descoberto. Segure gastos variáveis até lá.`,
     });
   }
 
@@ -392,24 +388,23 @@ export function computeMonthlyCashflowIntelligence(
       insights.push({
         id: 'ins-openfinance-delta',
         tone: 'info',
-        title: `Open Finance hoje: ${formatBrlStr(openFinanceLiquidTotal)} vs. Virada planejada ${formatBrlStr(eq.saldoInicial)}`,
+        title: `Em conta hoje: ${formatBrlStr(openFinanceLiquidTotal)}`,
         detail:
           diff > 0
-            ? `Faltam entrar ${formatBrlStr(diff)} na conta bancária para bater com sua virada planejada.`
-            : `Você já tem ${formatBrlStr(Math.abs(diff))} a mais no banco do que o planejado.`,
-        because: `Soma das contas correntes Inter + Nubank + PicPay sincronizadas via Pluggy`,
+            ? `Faltam entrar ${formatBrlStr(diff)} para completar a virada de ${formatBrlStr(eq.saldoInicial)}.`
+            : `Você já tem ${formatBrlStr(Math.abs(diff))} acima da virada prevista.`,
       });
     }
   }
 
-  // 5. Teto seguro de variáveis + Contagem regressiva Dívida Pai + Meta Óculos (Kimi FININT4)
+  // 5. Teto seguro de variáveis + Contagem regressiva Dívida Pai + Meta Óculos
   const variableSafeCeiling = round2(Math.max(0, eq.saldoReal));
   const activeDebt = bundle.debts.find((d) => !d.is_paid_off && d.paid_installments < d.total_installments);
   const debtRemainingInstallments = activeDebt
     ? Math.max(0, activeDebt.total_installments - activeDebt.paid_installments)
     : 0;
   const debtCountdownText = activeDebt
-    ? `Faltam ${debtRemainingInstallments} parcela(s) de ${formatBrlStr(activeDebt.monthly_installment)} — livre em ${formatYmLabel(addMonthsYm(referenceMonth, Math.max(0, debtRemainingInstallments - 1)))}`
+    ? `Faltam ${debtRemainingInstallments} parcela(s) de ${formatBrlStr(activeDebt.monthly_installment)} · livre em ${formatYmLabel(addMonthsYm(referenceMonth, Math.max(0, debtRemainingInstallments - 1)))}`
     : null;
 
   const oculosGoal = bundle.goals.find((g) => g.slug === 'meta-oculos') || bundle.goals[0];
@@ -420,7 +415,7 @@ export function computeMonthlyCashflowIntelligence(
     goalOculosProjectionText =
       missing <= 0
         ? 'Meta atingida ✓'
-        : `Faltam ${formatBrlStr(missing)} · com corte de R$ 250/mês fecha em ~${monthsWithCut} ${monthsWithCut === 1 ? 'mês' : 'meses'}`;
+        : `Faltam ${formatBrlStr(missing)} · cerca de ${monthsWithCut} ${monthsWithCut === 1 ? 'mês' : 'meses'} economizando R$ 250/mês`;
   }
 
   // 6. Ação Co-pilot para Variáveis / Juros
@@ -434,9 +429,9 @@ export function computeMonthlyCashflowIntelligence(
         : 'Teto de variáveis zerado no mês',
     detail:
       variableSafeCeiling > 0
-        ? `Você ainda pode comprometer até ${formatBrlStr(variableSafeCeiling)} em ${formatYmLabel(referenceMonth)} sem fechar no vermelho.`
-        : `Déficit de ${formatBrlStr(Math.abs(eq.saldoReal))} no mês — evitar novos gastos variáveis até dia 30.`,
-    because: `Saldo Real atual ${formatBrlStr(eq.saldoReal)} já descontando fixos, faturas e dívida`,
+        ? `Você ainda pode gastar até ${formatBrlStr(variableSafeCeiling)} em ${formatYmLabel(referenceMonth)} sem fechar no vermelho.`
+        : `Faltam ${formatBrlStr(Math.abs(eq.saldoReal))} no mês — evite novos gastos variáveis até dia ${bundle.settings.payday_2 || 30}.`,
+    because: '',
     ctaLabel: 'Abrir Entradas & Gastos',
     actionKind: 'open_tab',
     targetTab: 'fluxo',
@@ -448,19 +443,17 @@ export function computeMonthlyCashflowIntelligence(
       severity: 'tip',
       icon: 'auto_awesome',
       title: 'Acelerar Meta Óculos + Plano 2027',
-      detail: goalOculosProjectionText || 'Acompanhe seu plano de corte para liberar R$ 250+/mês.',
-      because: `Alvo ${formatBrlStr(oculosGoal.target_amount)} · acumulado ${formatBrlStr(oculosGoal.current_amount)}`,
-      ctaLabel: 'Simular corte na IA',
+      detail: goalOculosProjectionText || 'Simule cortes para liberar R$ 250+/mês.',
+      because: '',
+      ctaLabel: 'Simular na IA',
       actionKind: 'ai_prompt',
       aiPrompt: `Com meus dados reais de ${formatYmLabel(referenceMonth)} (Saldo Real ${formatBrlStr(eq.saldoReal)}, teto livre ${formatBrlStr(variableSafeCeiling)}), monte um plano prático para eu zerar juros e fechar a Meta Óculos (${formatBrlStr(oculosGoal.target_amount)}) o mais rápido possível.`,
     });
   }
 
   const headlineVerdict = eq.isNegative
-    ? `Aperto no mês (${formatBrlStr(eq.saldoReal)}): priorize cobrir as faturas abertas e segure variáveis até o salário do dia ${bundle.settings.payday_2 || 30}.`
-    : tightestDay !== null && lowestBalance < 0
-      ? `Mês fecha positivo (${formatBrlStr(eq.saldoReal)}), mas há um vale de caixa no dia ${String(tightestDay).padStart(2, '0')} antes do 2º salário.`
-      : `Fluxo equilibrado em ${formatYmLabel(referenceMonth)}: saldo livre de ${formatBrlStr(eq.saldoReal)} com teto seguro de variáveis de ${formatBrlStr(variableSafeCeiling)}.`;
+    ? `Faltam ${formatBrlStr(Math.abs(eq.saldoReal))} no mês.`
+    : `Saldo livre de ${formatBrlStr(eq.saldoReal)} em ${formatYmLabel(referenceMonth)}.`;
 
   return {
     referenceMonth,

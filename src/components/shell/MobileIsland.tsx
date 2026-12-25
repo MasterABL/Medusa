@@ -98,11 +98,11 @@ export function MobileIsland() {
   const getBadgeStyle = () => {
     switch (fixture.badgeType) {
       case 'primary':
-        return 'text-[#18534B] dark:text-[#34D399] bg-[#34D399]/15 border border-[#34D399]/35';
+        return 'text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/15 border border-[#94DFC8]/35';
       case 'accent':
-        return 'text-[#7A5600] dark:text-[#FBBF24] bg-amber-500/15 border border-amber-500/35';
+        return 'text-[#9E6F32] dark:text-[#F2CFA0] bg-[#F2CFA0]/15 border border-[#F2CFA0]/35';
       case 'tertiary':
-        return 'text-rose-600 dark:text-rose-300 bg-rose-500/15 border border-rose-500/40';
+        return 'text-[#B95C68] dark:text-[#F0A8B0] bg-[#F0A8B0]/15 border border-[#F0A8B0]/35';
       default:
         return 'text-text-muted bg-surface-secondary border border-border/60';
     }
@@ -110,10 +110,10 @@ export function MobileIsland() {
 
   const dotColor =
     effectiveState === 'error' || fixture.badgeType === 'tertiary'
-      ? 'bg-rose-400'
+      ? 'bg-[#F0A8B0]'
       : effectiveState === 'processing' || effectiveState === 'attention'
-        ? 'bg-amber-400'
-        : 'bg-[#34D399]';
+        ? 'bg-[#F2CFA0]'
+        : 'bg-[#94DFC8]';
 
   return (
     <div className="w-full flex flex-col items-center select-none" id="mobile-island-container">
@@ -137,7 +137,7 @@ export function MobileIsland() {
         {isKeyboardActive ? (
           <div className="flex items-center gap-1.5 py-0.5">
             <span className={`w-2 h-2 rounded-full ${dotColor}`} />
-            <span className="text-[11px] font-mono text-[#34D399] font-bold tabular-nums">
+            <span className="text-[11px] font-mono text-[#94DFC8] font-bold tabular-nums">
               {fixture.timerBadge || fixture.tag}
             </span>
           </div>
@@ -159,7 +159,7 @@ export function MobileIsland() {
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  className="flex-1 h-10 rounded-xl bg-[#34D399] text-[#091310] text-[12px] font-semibold flex items-center justify-center gap-1.5"
+                  className="flex-1 h-10 rounded-xl bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold flex items-center justify-center gap-1.5"
                   onClick={(e) => {
                     e.stopPropagation();
                     setIsExpanded(false);

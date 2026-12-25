@@ -49,27 +49,19 @@ export function FinanceCategoryInsights() {
     <div className="space-y-5">
       {/* BLOCO PRINCIPAL: DONUT ANIMADO + BARRAS POR CATEGORIA */}
       <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-5">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div>
-            <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-medusa-primary">donut_large</span>
-              Raio-X de Gastos · Categorização Automática
-            </h2>
-            <p className="text-[12px] text-text-muted mt-0.5">
-              Classificado automaticamente sobre suas transações reais do Open Finance + variáveis
-              {intelligence.excludedInternalCount > 0 &&
-                ` (${intelligence.excludedInternalCount} transferências internas / pagamentos de fatura filtrados para não distorcer)`}
-              .
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="text-[15px] font-semibold text-text-primary flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px] text-[#2E7D6A] dark:text-[#94DFC8]">donut_large</span>
+            Raio-X de Gastos
+          </h2>
           <motion.button
             type="button"
             whileTap={reduced ? undefined : { scale: 0.96 }}
             onClick={handleAskAiPlan}
-            className="px-3.5 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold flex items-center gap-1.5 shadow-subtle"
+            className="px-3.5 py-2 rounded-xl bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold flex items-center gap-1.5 shadow-subtle"
           >
             <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
-            Pedir plano de corte à Medusa IA
+            Pedir plano de corte à IA
           </motion.button>
         </div>
 
@@ -206,17 +198,17 @@ export function FinanceCategoryInsights() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
           <h3 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px] text-amber-500">psychology</span>
-            Diagnóstico &amp; Conselhos Automáticos
+            <span className="material-symbols-outlined text-[18px] text-[#9E6F32] dark:text-[#F2CFA0]">psychology</span>
+            Diagnóstico &amp; Sugestões
           </h3>
           <div className="space-y-2.5">
             {intelligence.advices.map((adv) => {
               const tone =
                 adv.severity === 'urgent'
-                  ? 'border-rose-500/45 bg-rose-500/[0.07]'
+                  ? 'border-[#F0A8B0]/40 bg-[#F0A8B0]/[0.08]'
                   : adv.severity === 'warning'
-                    ? 'border-amber-500/40 bg-amber-500/[0.06]'
-                    : 'border-medusa-primary/35 bg-medusa-primary/[0.05]';
+                    ? 'border-[#F2CFA0]/40 bg-[#F2CFA0]/[0.08]'
+                    : 'border-[#94DFC8]/35 bg-[#94DFC8]/[0.07]';
               return (
                 <div key={adv.id} className={`p-3.5 rounded-xl border space-y-1.5 ${tone}`}>
                   <div className="text-[13px] font-semibold text-text-primary">{adv.title}</div>
@@ -232,9 +224,9 @@ export function FinanceCategoryInsights() {
                           adv.title,
                         );
                       }}
-                      className="text-[11px] font-semibold text-medusa-primary hover:underline pt-0.5"
+                      className="text-[11px] font-semibold text-[#2E7D6A] dark:text-[#94DFC8] hover:underline pt-0.5"
                     >
-                      Destacar bloco afetado →
+                      Destacar bloco →
                     </button>
                   )}
                 </div>
@@ -245,8 +237,8 @@ export function FinanceCategoryInsights() {
 
         <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm space-y-3">
           <h3 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
-            <span className="material-symbols-outlined text-[18px] text-purple-400">autorenew</span>
-            Assinaturas &amp; Cobranças Recorrentes Detectadas
+            <span className="material-symbols-outlined text-[18px] text-[#8B7AC9] dark:text-[#C6B7F5]">autorenew</span>
+            Assinaturas Recorrentes
           </h3>
           {intelligence.subscriptions.length === 0 ? (
             <p className="text-[12px] text-text-muted">Nenhuma assinatura recorrente detectada ainda.</p>

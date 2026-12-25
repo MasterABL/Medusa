@@ -37,15 +37,15 @@ export interface SpendingIntelligenceReport {
 }
 
 const CATEGORY_META: Record<string, { label: string; color: string; icon: string }> = {
-  alimentacao: { label: 'Alimentação & Delivery', color: '#F59E0B', icon: 'restaurant' },
-  transporte: { label: 'Transporte (99/Uber)', color: '#38BDF8', icon: 'directions_car' },
-  assinaturas: { label: 'Assinaturas & Streaming', color: '#A855F7', icon: 'subscriptions' },
-  educacao: { label: 'Educação & Faculdade', color: '#71DBD2', icon: 'school' },
-  compras: { label: 'Compras & Varejo', color: '#FB7185', icon: 'shopping_bag' },
-  juros_multas: { label: 'Juros, Multas & Taxas', color: '#EF4444', icon: 'warning' },
-  saude: { label: 'Saúde & Farmácia', color: '#10B981', icon: 'medical_services' },
-  lazer: { label: 'Lazer & Games', color: '#6366F1', icon: 'sports_esports' },
-  outros: { label: 'Outros gastos', color: '#94A3B8', icon: 'category' },
+  alimentacao: { label: 'Alimentação & Delivery', color: '#F2CFA0', icon: 'restaurant' },
+  transporte: { label: 'Transporte (99/Uber)', color: '#9ACBF5', icon: 'directions_car' },
+  assinaturas: { label: 'Assinaturas & Streaming', color: '#C6B7F5', icon: 'subscriptions' },
+  educacao: { label: 'Educação & Faculdade', color: '#94DFC8', icon: 'school' },
+  compras: { label: 'Compras & Varejo', color: '#F3B3C2', icon: 'shopping_bag' },
+  juros_multas: { label: 'Juros, Multas & Taxas', color: '#F0A8A8', icon: 'warning' },
+  saude: { label: 'Saúde & Farmácia', color: '#A8E0BC', icon: 'medical_services' },
+  lazer: { label: 'Lazer & Games', color: '#AEB8F5', icon: 'sports_esports' },
+  outros: { label: 'Outros gastos', color: '#B8C5CE', icon: 'category' },
 };
 
 const INTERNAL_OR_NON_CONSUMPTION_RE =
