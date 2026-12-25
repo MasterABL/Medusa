@@ -19,6 +19,8 @@ const EXACT_PUBLIC_PATHS = new Set([
   '/favicon.ico',
   '/icon.svg',
   '/manifest.json',
+  '/manifest.webmanifest',
+  '/sw.js',
   '/robots.txt',
 ]);
 
@@ -32,7 +34,14 @@ function isPublicStaticAsset(pathname: string): boolean {
 }
 
 function isMachineAuthenticatedApi(pathname: string): boolean {
-  return pathname === '/api/mcp' || pathname === '/api/iahub/v2' || pathname.startsWith('/api/iahub/v2/');
+  return (
+    pathname === '/api/mcp' ||
+    pathname === '/api/iahub/v2' ||
+    pathname.startsWith('/api/iahub/v2/') ||
+    pathname === '/api/personal-os/jobs/run' ||
+    pathname === '/api/health/keepalive' ||
+    pathname === '/api/google/sync'
+  );
 }
 
 export async function middleware(req: NextRequest) {

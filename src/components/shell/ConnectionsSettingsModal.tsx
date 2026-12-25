@@ -24,6 +24,23 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
   const [pushConfigured, setPushConfigured] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<{
+    configured: boolean;
+    connected: boolean;
+    status: string;
+    googleEmail: string | null;
+    counts: { events: number; emails: number; tasks: number };
+    lastError: string | null;
+  }>({
+    configured: false,
+    connected: false,
+    status: 'disconnected',
+    googleEmail: null,
+    counts: { events: 0, emails: 0, tasks: 0 },
+    lastError: null,
+  });
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleFeedback, setGoogleFeedback] = useState<string | null>(null);
   const supabase = getSupabaseConfig();
 
   useEffect(() => {
@@ -31,14 +48,30 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
     let alive = true;
     setLoading(true);
     setPushFeedback(null);
+    setGoogleFeedback(null);
     Promise.all([
       fetch('/api/ia').then((r) => r.json()).catch(() => null),
       fetch('/api/pluggy').then((r) => r.json()).catch(() => null),
       fetch('/api/push/subscribe').then((r) => r.json()).catch(() => null),
-    ]).then(([ia, pluggy, push]) => {
+      fetch('/api/google/status').then((r) => r.json()).catch(() => null),
+    ]).then(([ia, pluggy, push, google]) => {
       if (!alive) return;
       if (ia?.providers) setIaStatus(ia.providers);
       setPluggyConfigured(Boolean(pluggy?.configured));
+      if (google) {
+        setGoogleStatus({
+          configured: Boolean(google.configured),
+          connected: Boolean(google.connected),
+          status: String(google.status || 'disconnected'),
+          googleEmail: typeof google.googleEmail === 'string' ? google.googleEmail : null,
+          counts: {
+            events: Number(google.counts?.events || 0),
+            emails: Number(google.counts?.emails || 0),
+            tasks: Number(google.counts?.tasks || 0),
+          },
+          lastError: typeof google.lastError === 'string' ? google.lastError : null,
+        });
+      }
       if (push?.ok) {
         setPushConfigured(Boolean(push.configured));
         const activeCount = Number(push.activeDevices || 0);
@@ -76,7 +109,61 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
     { name: 'Pluggy Open Finance', ok: pluggyConfigured },
     { name: 'Supabase Postgres', ok: supabase.isConfigured },
     { name: `Notificações 24/7 (${pushDevices} aparelho${pushDevices === 1 ? '' : 's'})`, ok: pushConfigured && pushDevices > 0 },
+    { name: 'Google (Gmail · Agenda · Tasks)', ok: googleStatus.connected },
   ];
+
+  const handleGoogleSync = async () => {
+    setGoogleBusy(true);
+    setGoogleFeedback(null);
+    try {
+      const res = await fetch('/api/google/sync', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data) {
+        playFeedback('finance_confirm');
+        setGoogleStatus((prev) => ({
+          ...prev,
+          counts: {
+            events: Number(data.eventsSynced ?? prev.counts.events),
+            emails: Number(data.emailsSynced ?? prev.counts.emails),
+            tasks: Number(data.tasksSynced ?? prev.counts.tasks),
+          },
+        }));
+        setGoogleFeedback(
+          `Sincronizado: ${data.eventsSynced ?? 0} eventos, ${data.emailsSynced ?? 0} e-mails e ${data.tasksSynced ?? 0} tarefas.`,
+        );
+      } else {
+        playFeedback('error');
+        setGoogleFeedback(data?.error || 'Falha ao sincronizar conta Google.');
+      }
+    } catch (err) {
+      playFeedback('error');
+      setGoogleFeedback(err instanceof Error ? err.message : 'Erro ao sincronizar Google.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handleGoogleDisconnect = async () => {
+    setGoogleBusy(true);
+    setGoogleFeedback(null);
+    try {
+      const res = await fetch('/api/google/disconnect', { method: 'POST' });
+      if (res.ok) {
+        playFeedback('action');
+        setGoogleStatus((prev) => ({
+          ...prev,
+          connected: false,
+          status: 'disconnected',
+          googleEmail: null,
+        }));
+        setGoogleFeedback('Conta Google desconectada.');
+      }
+    } catch {
+      setGoogleFeedback('Erro ao desconectar conta Google.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
 
   const handleEnablePush = async () => {
     setPushBusy(true);
@@ -200,6 +287,63 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
           )}
           {pushFeedback && (
             <p className="text-[11.5px] text-[#2E7D6A] dark:text-[#94DFC8]">{pushFeedback}</p>
+          )}
+        </div>
+
+        {/* Seção Google OAuth Real (Fase 4: Gmail + Agenda + Tasks) */}
+        <div className="rounded-xl bg-surface-secondary/50 border border-border/60 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold text-text-primary">Google (Gmail · Agenda · Tasks)</span>
+            <span className="text-[10.5px] font-mono text-text-muted">
+              {googleStatus.connected
+                ? googleStatus.googleEmail || 'Conectado'
+                : googleStatus.status === 'needs_reauth'
+                  ? 'Reconectar'
+                  : 'Desconectado'}
+            </span>
+          </div>
+
+          {!googleStatus.configured ? (
+            <p className="text-[11.5px] text-text-muted">
+              Aguardando credenciais OAuth do Google na Vercel para liberar o login direto.
+            </p>
+          ) : googleStatus.connected ? (
+            <div className="space-y-2">
+              <div className="text-[11px] text-text-muted">
+                {googleStatus.counts.events} eventos · {googleStatus.counts.emails} e-mails · {googleStatus.counts.tasks} tarefas
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={googleBusy}
+                  onClick={() => void handleGoogleSync()}
+                  className="px-3 py-1.5 rounded-lg bg-[#94DFC8] text-[#14221E] text-[11.5px] font-semibold disabled:opacity-50"
+                >
+                  {googleBusy ? 'Sincronizando...' : 'Sincronizar agora'}
+                </button>
+                <button
+                  type="button"
+                  disabled={googleBusy}
+                  onClick={() => void handleGoogleDisconnect()}
+                  className="px-3 py-1.5 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary disabled:opacity-45"
+                >
+                  Desconectar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap">
+              <a
+                href="/api/google/oauth/start?returnTo=/"
+                className="px-3 py-1.5 rounded-lg bg-[#9ACBF5] text-[#14202C] text-[11.5px] font-semibold"
+              >
+                {googleStatus.status === 'needs_reauth' ? 'Reconectar Google' : 'Conectar conta Google'}
+              </a>
+            </div>
+          )}
+
+          {googleFeedback && (
+            <p className="text-[11.5px] text-[#2E7D6A] dark:text-[#94DFC8]">{googleFeedback}</p>
           )}
         </div>
 

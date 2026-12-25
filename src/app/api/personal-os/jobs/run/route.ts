@@ -5,6 +5,7 @@ import {
   computeRetryBackoffSeconds,
   sendWebPushToOwnerDevices,
 } from '@/lib/personalOs/notificationRouter';
+import { getGoogleConnection, syncAllGoogleSources } from '@/lib/google/googleClient';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -35,7 +36,13 @@ async function enqueueDailyMorningCheckIfDue(): Promise<boolean> {
   const todayIso = new Date().toISOString().slice(0, 10);
   const dailyKey = `daily-briefing-${todayIso}`;
 
-  const [dueFsrs, openInvoices] = await Promise.all([
+  // Se Google OAuth estiver conectado, faz sync fresco de Calendar + Gmail + Tasks antes do resumo das 08h
+  const gConn = await getGoogleConnection(FINANCE_OWNER_KEY).catch(() => null);
+  if (gConn?.status === 'connected') {
+    await syncAllGoogleSources(FINANCE_OWNER_KEY).catch(() => null);
+  }
+
+  const [dueFsrs, openInvoices, todayEvents, urgentEmails] = await Promise.all([
     sbRest<Array<{ id: string }>>(
       `/rest/v1/edu_fsrs_cards?owner_key=eq.${FINANCE_OWNER_KEY}&due=lte.${encodeURIComponent(new Date().toISOString())}&select=id&limit=30`,
     ).catch(() => []),
@@ -44,11 +51,19 @@ async function enqueueDailyMorningCheckIfDue(): Promise<boolean> {
         new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
       )}&select=id,due_date&limit=10`,
     ).catch(() => []),
+    sbRest<Array<{ id: string }>>(
+      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id&limit=20`,
+    ).catch(() => []),
+    sbRest<Array<{ id: string }>>(
+      `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&priority_bucket=eq.urgente&is_unread=eq.true&select=id&limit=20`,
+    ).catch(() => []),
   ]);
 
   const parts: string[] = [];
-  if (openInvoices.length > 0) parts.push(`${openInvoices.length} fatura(s) vencendo em breve`);
-  if (dueFsrs.length > 0) parts.push(`${dueFsrs.length} revisão(ões) FSRS pronta(s)`);
+  if (openInvoices.length > 0) parts.push(`${openInvoices.length} fatura(s) vencendo`);
+  if (todayEvents.length > 0) parts.push(`${todayEvents.length} evento(s) na Agenda`);
+  if (urgentEmails.length > 0) parts.push(`${urgentEmails.length} e-mail(s) urgente(s)`);
+  if (dueFsrs.length > 0) parts.push(`${dueFsrs.length} revisão(ões) FSRS`);
   if (parts.length === 0) return false;
 
   await sbRest('/rest/v1/personal_os_jobs?on_conflict=idempotency_key', {

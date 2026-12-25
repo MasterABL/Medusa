@@ -31,21 +31,30 @@
 
 ---
 
-## 3. Sprint 2 — Automação Cloud 24/7 & Notificações com App Fechado (Fase 3) — CONCLUÍDA
+## 3. Sprint 2 — Automação Cloud 24/7 & Notificações com App Fechado (Fase 3) — CONCLUÍDA & PROVADA (`6baaf89` + `f16cfa8`)
 
+- **Certificação real (25/12/2026):** Web Push 24/7 testado pelo Abimael em produção (`personal_push_subscriptions = 1 aparelho ativo`, `personal_notification_log = entrega registrada`, `pg_cron` 5 min ativo no Supabase).
 - **O que foi entregue:**
   1. Extensões **`pg_cron` (1.6.4)** e **`pg_net` (0.20.4)** ativadas no Supabase + segredo guardado no **`supabase_vault`**.
   2. Cron 24/7 `medusa-personal-os-jobs-5m` (`*/5 * * * *`) rodando no Postgres — dispara HTTP via `pg_net` **somente** quando há job vencido ou no check diário das 08h BRT.
   3. Tabelas `personal_os_jobs` (lease atômico `claim_personal_os_jobs` com `FOR UPDATE SKIP LOCKED`, retry exponencial e `dead_letter`), `personal_push_subscriptions` e `personal_notification_log`.
-  4. **Notification Router + Web Push (VAPID real configurado na Vercel):** rotas `/api/push/subscribe`, `/api/personal-os/jobs` e `/api/personal-os/jobs/run` + sanitização anti-PII na tela bloqueada + controles de ativação/teste nas Configurações.
+  4. **Notification Router + Web Push (VAPID real configurado na Vercel):** rotas `/api/push/subscribe`, `/api/personal-os/jobs` e `/api/personal-os/jobs/run` + sanitização anti-PII na tela bloqueada + auto-registro nas Configurações.
 
 ---
 
-## 4. Fases Futuras (O que ainda falta construir)
+## 4. Sprint 3 — Google OAuth Real (Gmail + Google Agenda + Google Tasks) (Fase 4) — IMPLEMENTADA
 
-### Fase 4 — Google OAuth Real (Gmail + Google Agenda + Google Tasks)
-- **Impacto:** e-mails importantes (faculdade, faturas, consultas, entrevistas) e eventos do Google Calendar entram direto no Radar de Compromissos com segurança (OAuth próprio com `state` anti-CSRF, refresh tokens criptografados no backend, `users.watch` + `history.list` / `events.watch` + `syncToken`, sem depender do gatilho frágil do Apps Script).
-- **Status:** `NÃO IMPLEMENTADO` (contratos locais já existem no domínio; falta OAuth próprio e webhooks reais).
+- **O que foi entregue:**
+  1. Migração `medusa_fase4_google_oauth` no Supabase (5 tabelas RLS fail-closed: `google_oauth_connections`, `google_oauth_states`, `google_synced_events`, `google_synced_emails`, `google_synced_tasks` + RPC atômica `consume_google_oauth_state`).
+  2. Criptografia **AES-256-GCM** (`src/lib/google/tokenCrypto.ts`) com chave dedicada `GOOGLE_OAUTH_TOKEN_KEY` (salva criptografada na Vercel) + fluxo OAuth 2.0 com **PKCE S256**, `state` anti-CSRF de uso único e refresh automático (`src/lib/google/googleClient.ts`).
+  3. Rotas reais: `/api/google/status`, `/api/google/oauth/start`, `/api/google/oauth/callback`, `/api/google/sync`, `/api/google/disconnect`, `/api/google/gmail/action` (ler corpo completo, arquivar e mover para lixeira direto na API do Gmail).
+  4. Integração nativa em **Configurações & Conexões**, **Radar de E-mail**, **Agenda** (eventos Google Calendar) e **Resumo matinal 08h BRT** (`pg_cron`).
+  5. Middleware ajustado para liberar rotas autenticadas por segredo de máquina (`/api/personal-os/jobs/run`, `/api/health/keepalive`, `/api/google/sync`) e assets PWA (`/manifest.webmanifest`, `/sw.js`).
+- **Status:** `PROVADO COM LIMITAÇÕES DECLARADAS` — backend, banco, criptografia, UI e testes prontos; falta apenas o Abimael criar o **OAuth Client ID** no Google Cloud Console (2 min) e colar `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` na Vercel para clicar em **Conectar conta Google**.
+
+---
+
+## 5. Fases Futuras (O que ainda falta construir)
 
 ### Fase 5 — App Android Nativo Completo (DECISÃO DO DONO: Caminho 5B)
 - **Decisão confirmada pelo Abimael (25/12/2026):** adotar o **Caminho Nativo Completo** (casca Android Kotlin/TWA reaproveitando 100% da nossa PWA + Dexie + Sync + Push) para ter controle real de:
@@ -69,6 +78,7 @@
 
 ---
 
-## 5. Checklist Rápido de Pendências Externas do Dono
-- [ ] **Google Apps Script (`Agente_Nuvem_24h.gs`):** mudar o gatilho de 1 min para **5–10 min** para não estourar a cota gratuita de 90 min/dia.
+## 6. Checklist Rápido de Pendências Externas do Dono
+- [ ] **Google Cloud Console (Fase 4 — 2 min):** criar um **ID do cliente OAuth 2.0 (Aplicativo da Web)** com URI de redirecionamento `https://medusa-livid-iota.vercel.app/api/google/oauth/callback` e enviar `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` (ou colar na Vercel) para liberar o botão **Conectar conta Google**.
+- [ ] **Google Apps Script (`Agente_Nuvem_24h.gs`):** após ativar o Google OAuth acima, o Apps Script deixa de ser necessário para o Gmail (ou mude o gatilho para 10 min enquanto usa no IA-Hub).
 - [ ] **Cloudflare Workers AI (opcional):** se quiser ativar o 4º fallback gratuito (10k Neurons/dia) no `/api/ia`, criar um API Token com permissão `Workers AI: Read` na Cloudflare e salvar como `CLOUDFLARE_API_TOKEN` na Vercel (`CLOUDFLARE_AI_GATEWAY_URL` e `CLOUDFLARE_ACCOUNT_ID` já estão configurados!).

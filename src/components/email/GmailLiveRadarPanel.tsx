@@ -124,6 +124,7 @@ export function GmailLiveRadarPanel() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [useDirectGoogle, setUseDirectGoogle] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Padrão = 'dashboard' (prioridades em destaque, NÃO lista crua de todos os e-mails)
@@ -133,6 +134,44 @@ export function GmailLiveRadarPanel() {
     setLoading(true);
     setIslandState('processing');
     try {
+      // 1. Tenta primeiro Google OAuth direto (Fase 4)
+      if (forcePulse) {
+        await fetch('/api/google/sync', { method: 'POST' }).catch(() => null);
+      }
+      const gRes = await fetch('/api/google/sync', { cache: 'no-store' }).catch(() => null);
+      const gData = gRes && gRes.ok ? await gRes.json().catch(() => null) : null;
+      if (gData?.ok && gData.connected && Array.isArray(gData.emails)) {
+        const mapped: ActionableEmail[] = gData.emails.map(
+          (row: {
+            message_id?: string;
+            thread_id?: string;
+            from_header?: string;
+            subject?: string;
+            snippet?: string;
+            received_at?: string;
+            gmail_url?: string;
+          }) => ({
+            id: String(row.message_id || ''),
+            threadId: String(row.thread_id || row.message_id || ''),
+            from: String(row.from_header || ''),
+            subject: String(row.subject || '(sem assunto)'),
+            snippet: String(row.snippet || ''),
+            date: row.received_at
+              ? new Date(row.received_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+              : '',
+            url: String(row.gmail_url || `https://mail.google.com/mail/u/0/#inbox/${row.thread_id || ''}`),
+          }),
+        );
+        setUseDirectGoogle(true);
+        setEmails(mapped);
+        setUpdatedAt(typeof gData.lastSyncAt === 'string' ? gData.lastSyncAt : new Date().toISOString());
+        setSource('Gmail OAuth direto');
+        if (forcePulse) setNotice(`Gmail sincronizado (${mapped.length} mensagens).`);
+        return;
+      }
+
+      // 2. Fallback para ponte legada enquanto Google OAuth não for conectado
+      setUseDirectGoogle(false);
       const r = await callIaHub({ action: forcePulse ? 'atualizar_pulse' : 'estado' });
       if (r && r.ok && Array.isArray(r.emailsAcionaveis)) {
         setEmails(r.emailsAcionaveis);
@@ -140,7 +179,7 @@ export function GmailLiveRadarPanel() {
         setSource(typeof r.source === 'string' ? r.source : null);
         if (forcePulse) setNotice(`Caixa atualizada (${r.emailsAcionaveis.length} mensagens classificadas).`);
       } else {
-        setNotice('Aguardando sincronização com a ponte do Gmail.');
+        setNotice('Conecte sua conta Google em Configurações para sincronizar o Gmail direto.');
       }
     } catch {
       setNotice('Não foi possível consultar o Gmail agora.');
@@ -237,14 +276,20 @@ Trecho: ${em.snippet}`,
     setBusyId(em.id);
     setIslandState('processing');
     try {
-      const r = await callIaHub({ action: 'gmail_acao', threadId: em.threadId, op });
+      const r = useDirectGoogle
+        ? await fetch('/api/google/gmail/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messageId: em.id, op }),
+          }).then((res) => res.json())
+        : await callIaHub({ action: 'gmail_acao', threadId: em.threadId, op });
       if (r && r.ok) {
         if (op === 'ler' && r.body) {
           setExpandedBody((prev) => ({ ...prev, [em.id]: r.body }));
         } else if (op === 'arquivar' || op === 'excluir') {
           setEmails((prev) => prev.filter((x) => x.id !== em.id));
           playFeedback('success');
-          setNotice(r.mensagem || 'Ação confirmada pelo Gmail.');
+          setNotice(r.message || r.mensagem || 'Ação confirmada pelo Gmail.');
         }
       } else if (op === 'arquivar' || op === 'excluir') {
         // Não esconde nem afirma sucesso: a mensagem continua na fila, sinalizada.

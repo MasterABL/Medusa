@@ -295,11 +295,59 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
-  // Sincroniza automaticamente eventos reais da Google Agenda salvos no Cloudflare D1
+  // Sincroniza automaticamente eventos reais da Google Agenda (Fase 4 OAuth direto + fallback legado)
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
+        // 1. Google Calendar via OAuth direto (Supabase google_synced_events)
+        const gRes = await fetch('/api/google/sync', { cache: 'no-store' }).catch(() => null);
+        const gData = gRes && gRes.ok ? await gRes.json().catch(() => null) : null;
+        if (alive && gData?.ok && gData.connected && Array.isArray(gData.events) && gData.events.length > 0) {
+          const nowIso = new Date().toISOString();
+          const oauthEvents: AgendaItem[] = gData.events.map(
+            (ev: {
+              id: string;
+              title: string;
+              start_iso: string;
+              end_iso?: string | null;
+              all_day?: boolean;
+              location?: string | null;
+              description?: string | null;
+            }) => {
+              const date = String(ev.start_iso || '').slice(0, 10) || formatDateISO(new Date());
+              const startTime = !ev.all_day && ev.start_iso?.includes('T') ? ev.start_iso.slice(11, 16) : undefined;
+              const endTime = !ev.all_day && ev.end_iso?.includes('T') ? ev.end_iso.slice(11, 16) : undefined;
+              return {
+                id: ev.id,
+                title: ev.title || 'Compromisso Google Agenda',
+                date,
+                startTime,
+                endTime,
+                allDay: Boolean(ev.all_day),
+                kind: 'event',
+                domain: 'personal' as AgendaDomain,
+                categoryId: 'cat-personal',
+                colorId: 'sky',
+                status: 'scheduled' as const,
+                location: ev.location || undefined,
+                description: ev.description || undefined,
+                source: {
+                  sourceType: 'external' as const,
+                  sourceId: ev.id,
+                  sourceLabel: 'Google Agenda',
+                },
+                createdAt: nowIso,
+                updatedAt: nowIso,
+              };
+            },
+          );
+          if (oauthEvents.length > 0) {
+            setItems((prev) => deduplicateAgendaItems([...prev, ...oauthEvents]));
+          }
+        }
+
+        // 2. Fallback legado (enquanto Google OAuth não estiver ativo)
         const res = await fetch('/api/iahub', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
