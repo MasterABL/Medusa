@@ -1,0 +1,83 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
+import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
+import { authenticateAndroidDevice } from '@/lib/android/androidBridge';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+export async function GET(req: NextRequest) {
+  const owner = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: true });
+  if (!owner.ok) {
+    return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
+  }
+
+  const snapshots = await sbRest<Array<Record<string, unknown>>>(
+    `android_health_snapshots?owner_key=eq.${FINANCE_OWNER_KEY}&order=snapshot_date.desc&limit=14`,
+  ).catch(() => []);
+
+  return NextResponse.json({ ok: true, snapshots }, { headers: NO_STORE });
+}
+
+export async function POST(req: NextRequest) {
+  const device = await authenticateAndroidDevice(req);
+  if (!device) {
+    return NextResponse.json({ ok: false, error: 'Token Android inválido ou revogado.' }, { status: 401, headers: NO_STORE });
+  }
+  if (!device.health_connect_enabled) {
+    return NextResponse.json({ ok: true, ignored: true, reason: 'health_connect_disabled' }, { headers: NO_STORE });
+  }
+
+  try {
+    const body = (await req.json()) as {
+      snapshotDate?: string;
+      stepsCount?: number;
+      sleepMinutes?: number;
+      avgHeartRate?: number | null;
+      restingHeartRate?: number | null;
+      activeCalories?: number;
+      exerciseMinutes?: number;
+      sourceApp?: string;
+      rawSummary?: Record<string, unknown>;
+    };
+
+    const dateStr =
+      body.snapshotDate && /^\d{4}-\d{2}-\d{2}$/.test(body.snapshotDate)
+        ? body.snapshotDate
+        : new Date().toISOString().slice(0, 10);
+
+    await sbRest('android_health_snapshots?on_conflict=owner_key,snapshot_date', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: {
+        owner_key: device.owner_key || FINANCE_OWNER_KEY,
+        device_id: device.id,
+        snapshot_date: dateStr,
+        steps_count: Math.max(0, Math.round(Number(body.stepsCount || 0))),
+        sleep_minutes: Math.max(0, Math.round(Number(body.sleepMinutes || 0))),
+        avg_heart_rate:
+          typeof body.avgHeartRate === 'number' && Number.isFinite(body.avgHeartRate)
+            ? Math.round(body.avgHeartRate)
+            : null,
+        resting_heart_rate:
+          typeof body.restingHeartRate === 'number' && Number.isFinite(body.restingHeartRate)
+            ? Math.round(body.restingHeartRate)
+            : null,
+        active_calories: Math.max(0, Math.round(Number(body.activeCalories || 0))),
+        exercise_minutes: Math.max(0, Math.round(Number(body.exerciseMinutes || 0))),
+        source_app: body.sourceApp ? String(body.sourceApp).slice(0, 80) : 'Health Connect',
+        raw_summary: body.rawSummary && typeof body.rawSummary === 'object' ? body.rawSummary : {},
+        updated_at: new Date().toISOString(),
+      },
+    });
+
+    return NextResponse.json({ ok: true, snapshotDate: dateStr }, { headers: NO_STORE });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : 'Erro ao salvar snapshot Health Connect' },
+      { status: 500, headers: NO_STORE },
+    );
+  }
+}

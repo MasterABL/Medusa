@@ -56,13 +56,13 @@
 
 ## 5. Fases Futuras (O que ainda falta construir)
 
-### Fase 5 — App Android Nativo Completo (DECISÃO DO DONO: Caminho 5B)
-- **Decisão confirmada pelo Abimael (25/12/2026):** adotar o **Caminho Nativo Completo** (casca Android Kotlin/TWA reaproveitando 100% da nossa PWA + Dexie + Sync + Push) para ter controle real de:
-  - Leitura seletiva de notificações de apps escolhidos (`NotificationListenerService`, filtrando OTPs/privacidade localmente);
-  - Controle de Não Perturbe / Modo Foco (`NotificationManager` / `ACCESS_NOTIFICATION_POLICY`);
-  - Integração direta com relógio/smartwatch e saúde via **`Health Connect`** (sono, passos, treinos alimentando Corpo e Painel "Agora").
-- **Nota sobre a PWA:** a PWA instalada continua essencial — funciona imediatamente no Windows (notebook) e serve como a interface oficial embarcada dentro do app Android nativo (zero retrabalho).
-- **Status:** `NÃO IMPLEMENTADO`.
+### Fase 5 — App Android Nativo Completo (DECISÃO DO DONO: Caminho 5B) — BASE ENTREGUE
+- **Decisão confirmada pelo Abimael (25/12/2026):** Caminho Nativo Completo (casca Android Kotlin + Compose + Custom Tabs/PWA + `NotificationListenerService` + Não Perturbe + `Health Connect`).
+- **O que foi entregue (25/12/2026):**
+  1. **Notificações Personalizadas das IAs (MCP + Medusa IA):** ferramenta `schedule_owner_notification` no `/api/mcp` + diretiva natural na Medusa IA (`/api/ia`), com 3 travas reais: anti-spam diário (`8/dia`), silêncio noturno (`22h–07h BRT`, salvo `critical`) e mascaramento anti-PII + valores `R$` na tela bloqueada.
+  2. **Backend Bridge Android no Supabase + Next.js:** migração `medusa_fase5b_android_bridge` (4 tabelas RLS fail-closed: `android_device_links`, `android_captured_notifications`, `android_health_snapshots`, `android_focus_commands`) + rotas `/api/android/{pair,notifications,health,focus}` (token revogável SHA-256 + filtro duplo anti-OTP) + UI de pareamento e controle Não Perturbe em **Configurações & Conexões**.
+  3. **App Android Nativo (`android-medusa/`):** projeto Kotlin/Compose/Gradle completo com `MedusaNotificationListenerService`, `FocusDndController`, `HealthConnectSyncWorker` (baseado na doc oficial do Health Connect MCP) e workflow gratuito **GitHub Actions** (`.github/workflows/android-apk.yml`) que compila o `.apk` na nuvem sem precisar instalar Android Studio no PC.
+- **Status:** `PROVADO COM LIMITAÇÕES DECLARADAS` — backend, testes Vitest, build Next.js e código Kotlin prontos; falta compilar o `.apk` pelo GitHub Actions (já configurado) e instalar/parear fisicamente no celular HyperOS para validar leitura real de Health Connect e DND.
 
 ### Fase 6 — App Desktop Windows (Tauri v2)
 - **Impacto:** atalho global no Windows (ex.: capturar tarefa/ideia de qualquer programa), ícone na bandeja e inicialização com o PC — só construir se depois da PWA instalada você sentir falta disso.

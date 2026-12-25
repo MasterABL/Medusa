@@ -41,6 +41,11 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
   });
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleFeedback, setGoogleFeedback] = useState<string | null>(null);
+  const [androidDevices, setAndroidDevices] = useState<Array<{ id: string; device_name: string; last_seen_at: string | null }>>([]);
+  const [androidHealth, setAndroidHealth] = useState<{ steps_count?: number; sleep_minutes?: number; snapshot_date?: string } | null>(null);
+  const [androidToken, setAndroidToken] = useState<string | null>(null);
+  const [androidBusy, setAndroidBusy] = useState(false);
+  const [androidFeedback, setAndroidFeedback] = useState<string | null>(null);
   const supabase = getSupabaseConfig();
 
   useEffect(() => {
@@ -49,15 +54,26 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
     setLoading(true);
     setPushFeedback(null);
     setGoogleFeedback(null);
+    setAndroidFeedback(null);
+    setAndroidToken(null);
     Promise.all([
       fetch('/api/ia').then((r) => r.json()).catch(() => null),
       fetch('/api/pluggy').then((r) => r.json()).catch(() => null),
       fetch('/api/push/subscribe').then((r) => r.json()).catch(() => null),
       fetch('/api/google/status').then((r) => r.json()).catch(() => null),
-    ]).then(([ia, pluggy, push, google]) => {
+      fetch('/api/android/pair').then((r) => r.json()).catch(() => null),
+    ]).then(([ia, pluggy, push, google, android]) => {
       if (!alive) return;
       if (ia?.providers) setIaStatus(ia.providers);
       setPluggyConfigured(Boolean(pluggy?.configured));
+      if (android?.ok) {
+        setAndroidDevices(Array.isArray(android.devices) ? android.devices : []);
+        setAndroidHealth(
+          Array.isArray(android.latestHealth) && android.latestHealth.length > 0
+            ? android.latestHealth[0]
+            : null,
+        );
+      }
       if (google) {
         setGoogleStatus({
           configured: Boolean(google.configured),
@@ -110,7 +126,56 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
     { name: 'Supabase Postgres', ok: supabase.isConfigured },
     { name: `Notificações 24/7 (${pushDevices} aparelho${pushDevices === 1 ? '' : 's'})`, ok: pushConfigured && pushDevices > 0 },
     { name: 'Google (Gmail · Agenda · Tasks)', ok: googleStatus.connected },
+    { name: `Android Nativo (${androidDevices.length} pareado${androidDevices.length === 1 ? '' : 's'})`, ok: androidDevices.length > 0 },
   ];
+
+  const handleCreateAndroidPair = async () => {
+    setAndroidBusy(true);
+    setAndroidFeedback(null);
+    try {
+      const res = await fetch('/api/android/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create', deviceName: 'Xiaomi HyperOS · Abimael' }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.pairingToken) {
+        playFeedback('finance_confirm');
+        setAndroidToken(String(data.pairingToken));
+        setAndroidDevices((prev) => [
+          { id: String(data.deviceId || 'new'), device_name: String(data.deviceName || 'Android'), last_seen_at: null },
+          ...prev,
+        ]);
+        setAndroidFeedback('Chave gerada! Cole no app Medusa Android (exibida só uma vez).');
+      } else {
+        playFeedback('error');
+        setAndroidFeedback(data?.error || 'Não foi possível gerar chave Android.');
+      }
+    } catch {
+      playFeedback('error');
+      setAndroidFeedback('Erro ao gerar pareamento Android.');
+    } finally {
+      setAndroidBusy(false);
+    }
+  };
+
+  const handleSendAndroidDnd = async (command: 'enable_dnd' | 'disable_dnd') => {
+    setAndroidBusy(true);
+    setAndroidFeedback(null);
+    try {
+      const res = await fetch('/api/android/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command, durationMinutes: 25, reason: 'Modo Foco Medusa' }),
+      });
+      if (res.ok) {
+        playFeedback('action');
+        setAndroidFeedback(command === 'enable_dnd' ? 'Comando Não Perturbe enviado ao celular.' : 'Comando para liberar notificações enviado.');
+      }
+    } finally {
+      setAndroidBusy(false);
+    }
+  };
 
   const handleGoogleSync = async () => {
     setGoogleBusy(true);
@@ -344,6 +409,74 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
 
           {googleFeedback && (
             <p className="text-[11.5px] text-[#2E7D6A] dark:text-[#94DFC8]">{googleFeedback}</p>
+          )}
+        </div>
+
+        {/* Seção App Android Nativo (Fase 5B: HyperOS · DND · Health Connect) */}
+        <div className="rounded-xl bg-surface-secondary/50 border border-border/60 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold text-text-primary">Android Nativo (HyperOS · Saúde)</span>
+            <span className="text-[10.5px] font-mono text-text-muted">
+              {androidDevices.length} aparelho(s)
+            </span>
+          </div>
+
+          {androidHealth && (
+            <p className="text-[11px] text-text-muted">
+              Saúde ({androidHealth.snapshot_date}): {androidHealth.steps_count ?? 0} passos ·{' '}
+              {Math.round(((androidHealth.sleep_minutes ?? 0) / 60) * 10) / 10}h sono
+            </p>
+          )}
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={androidBusy}
+              onClick={() => void handleCreateAndroidPair()}
+              className="px-3 py-1.5 rounded-lg bg-[#C6B7F5] text-[#1C1829] text-[11.5px] font-semibold disabled:opacity-50"
+            >
+              Gerar chave Android
+            </button>
+            {androidDevices.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  disabled={androidBusy}
+                  onClick={() => void handleSendAndroidDnd('enable_dnd')}
+                  className="px-3 py-1.5 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary disabled:opacity-45"
+                >
+                  Ativar Não Perturbe
+                </button>
+                <button
+                  type="button"
+                  disabled={androidBusy}
+                  onClick={() => void handleSendAndroidDnd('disable_dnd')}
+                  className="px-3 py-1.5 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary disabled:opacity-45"
+                >
+                  Liberar celular
+                </button>
+              </>
+            )}
+          </div>
+
+          {androidToken && (
+            <div className="p-2 rounded-lg bg-surface border border-border/80 flex items-center justify-between gap-2">
+              <code className="text-[10.5px] font-mono text-text-primary break-all">{androidToken}</code>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(androidToken);
+                  setAndroidFeedback('Chave copiada!');
+                }}
+                className="shrink-0 px-2 py-1 rounded-md bg-[#94DFC8] text-[#14221E] text-[10.5px] font-semibold"
+              >
+                Copiar
+              </button>
+            </div>
+          )}
+
+          {androidFeedback && (
+            <p className="text-[11.5px] text-[#2E7D6A] dark:text-[#94DFC8]">{androidFeedback}</p>
           )}
         </div>
 

@@ -43,12 +43,245 @@ export function computeRetryBackoffSeconds(attemptNumber: number): number {
 }
 
 /**
- * Garante que notificações na tela bloqueada NUNCA contenham CPF, conta, cartão, e-mail, telefone ou valores altos sensíveis.
+ * Garante que notificações na tela bloqueada NUNCA contenham CPF, conta, cartão, e-mail, telefone ou valores monetários exatos.
  */
-export function sanitizeLockscreenNotification(title: string, body: string): { title: string; body: string } {
-  const safeTitle = shieldSensitivePayload(String(title || 'Medusa').slice(0, 90)).shieldedText;
-  const safeBody = shieldSensitivePayload(String(body || 'Abra o Medusa para ver os detalhes.').slice(0, 180)).shieldedText;
+export function sanitizeLockscreenNotification(
+  title: string,
+  body: string,
+  opts: { maskCurrency?: boolean } = {},
+): { title: string; body: string } {
+  const maskMoney = (s: string) =>
+    opts.maskCurrency === false
+      ? s
+      : s.replace(/R\$\s*\d{1,3}(?:\.\d{3})*(?:,\d{2})?|R\$\s*\d+(?:[.,]\d{2})?/gi, 'R$ •••');
+
+  const safeTitle = maskMoney(shieldSensitivePayload(String(title || 'Medusa').slice(0, 90)).shieldedText);
+  const safeBody = maskMoney(
+    shieldSensitivePayload(String(body || 'Abra o Medusa para ver os detalhes.').slice(0, 180)).shieldedText,
+  );
   return { title: safeTitle, body: safeBody };
+}
+
+export type AiNotificationUrgency = 'normal' | 'high' | 'critical';
+
+export const AI_DAILY_NOTIFICATION_LIMIT = 8;
+export const AI_CRITICAL_DAILY_CAP = 10;
+
+/**
+ * Trava de silêncio noturno (22:00–07:00 America/Sao_Paulo = UTC-3).
+ * Notificações normais ou altas nesse intervalo são adiadas automaticamente para 07:15 BRT.
+ * Apenas urgency === 'critical' fura o silêncio noturno.
+ */
+export function adjustForQuietHoursBrt(
+  requested: Date,
+  urgency: AiNotificationUrgency = 'normal',
+): { scheduledAt: Date; deferredByQuietHours: boolean } {
+  if (urgency === 'critical') {
+    return { scheduledAt: requested, deferredByQuietHours: false };
+  }
+  // America/Sao_Paulo = UTC-3 (sem horário de verão)
+  const BRT_OFFSET_MS = -3 * 60 * 60 * 1000;
+  const brtMs = requested.getTime() + BRT_OFFSET_MS;
+  const brtDate = new Date(brtMs);
+  const brtHour = brtDate.getUTCHours();
+
+  if (brtHour >= 22 || brtHour < 7) {
+    const targetBrt = new Date(brtMs);
+    if (brtHour >= 22) {
+      targetBrt.setUTCDate(targetBrt.getUTCDate() + 1);
+    }
+    targetBrt.setUTCHours(7, 15, 0, 0);
+    return {
+      scheduledAt: new Date(targetBrt.getTime() - BRT_OFFSET_MS),
+      deferredByQuietHours: true,
+    };
+  }
+
+  return { scheduledAt: requested, deferredByQuietHours: false };
+}
+
+export interface ScheduleAiNotificationInput {
+  senderAgent: string;
+  title: string;
+  body: string;
+  targetUrl?: string;
+  runAtIso?: string;
+  delayMinutes?: number;
+  urgency?: AiNotificationUrgency;
+  sendNow?: boolean;
+}
+
+export interface ScheduleAiNotificationResult {
+  ok: boolean;
+  deliveredImmediately?: boolean;
+  deferredByQuietHours?: boolean;
+  scheduledAt?: string;
+  dailyCount?: number;
+  dailyLimit?: number;
+  title?: string;
+  body?: string;
+  blockedReason?: 'daily_limit_reached' | 'invalid_input';
+  error?: string;
+}
+
+/**
+ * Agenda ou dispara notificação personalizada de uma IA com 3 travas obrigatórias:
+ * 1) Anti-spam diário (máx. 8/dia; até 10 se critical)
+ * 2) Silêncio noturno (22h–07h BRT, salvo critical)
+ * 3) Mascaramento anti-PII e anti-valores na tela bloqueada
+ */
+export async function scheduleAiOwnerNotification(
+  input: ScheduleAiNotificationInput,
+): Promise<ScheduleAiNotificationResult> {
+  const rawTitle = String(input.title || '').trim();
+  const rawBody = String(input.body || '').trim();
+  if (!rawTitle || !rawBody) {
+    return { ok: false, blockedReason: 'invalid_input', error: 'Título e mensagem são obrigatórios.' };
+  }
+
+  const urgency: AiNotificationUrgency =
+    input.urgency === 'critical' || input.urgency === 'high' ? input.urgency : 'normal';
+  const sender = String(input.senderAgent || 'Medusa IA').slice(0, 32);
+  const safeTargetUrl =
+    typeof input.targetUrl === 'string' && input.targetUrl.startsWith('/') && !input.targetUrl.startsWith('//')
+      ? input.targetUrl
+      : '/';
+
+  // Trava 1: Anti-spam diário (últimas 24h em personal_os_jobs com job_type=ai_custom)
+  const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const recentAiJobs = await sbRest<Array<{ id: string }>>(
+    `personal_os_jobs?owner_key=eq.${FINANCE_OWNER_KEY}&job_type=eq.ai_custom&created_at=gte.${encodeURIComponent(sinceIso)}&select=id&limit=20`,
+  ).catch(() => []);
+  const usedCount = Array.isArray(recentAiJobs) ? recentAiJobs.length : 0;
+  const effectiveCap = urgency === 'critical' ? AI_CRITICAL_DAILY_CAP : AI_DAILY_NOTIFICATION_LIMIT;
+
+  if (usedCount >= effectiveCap) {
+    return {
+      ok: false,
+      blockedReason: 'daily_limit_reached',
+      dailyCount: usedCount,
+      dailyLimit: effectiveCap,
+      error: `Limite anti-spam diário atingido (${usedCount}/${effectiveCap} notificações de IA nas últimas 24h).`,
+    };
+  }
+
+  // Trava 2: Mascaramento anti-PII + valores monetários na tela bloqueada
+  const prefixedTitle = rawTitle.toLowerCase().includes(sender.toLowerCase())
+    ? rawTitle
+    : `${sender} · ${rawTitle}`;
+  const safe = sanitizeLockscreenNotification(prefixedTitle, rawBody, { maskCurrency: true });
+
+  // Calcula horário alvo
+  let baseDate = new Date();
+  if (input.runAtIso && !Number.isNaN(Date.parse(input.runAtIso))) {
+    baseDate = new Date(input.runAtIso);
+  } else if (typeof input.delayMinutes === 'number' && Number.isFinite(input.delayMinutes) && input.delayMinutes > 0) {
+    baseDate = new Date(Date.now() + Math.min(43200, Math.round(input.delayMinutes)) * 60_000);
+  } else if (!input.sendNow) {
+    baseDate = new Date(Date.now() + 60_000);
+  }
+
+  // Trava 3: Silêncio noturno (22:00–07:00 BRT)
+  const { scheduledAt, deferredByQuietHours } = adjustForQuietHoursBrt(baseDate, urgency);
+  const scheduledIso = scheduledAt.toISOString();
+  const idempotencyKey = `ai-${sender.toLowerCase().replace(/[^a-z0-9]+/g, '')}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
+
+  const shouldDeliverNow = Boolean(input.sendNow) && !deferredByQuietHours && scheduledAt.getTime() <= Date.now() + 5000;
+
+  if (shouldDeliverNow) {
+    const dispatch = await sendWebPushToOwnerDevices({
+      title: safe.title,
+      body: safe.body,
+      url: safeTargetUrl,
+    });
+    await sbRest('personal_os_jobs', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: {
+        owner_key: FINANCE_OWNER_KEY,
+        idempotency_key: idempotencyKey,
+        job_type: 'ai_custom',
+        title: safe.title,
+        body: safe.body,
+        target_url: safeTargetUrl,
+        run_at: scheduledIso,
+        status: dispatch.ok ? 'done' : 'queued',
+        completed_at: dispatch.ok ? new Date().toISOString() : null,
+      },
+    }).catch(() => null);
+
+    return {
+      ok: true,
+      deliveredImmediately: dispatch.ok,
+      deferredByQuietHours: false,
+      scheduledAt: scheduledIso,
+      dailyCount: usedCount + 1,
+      dailyLimit: effectiveCap,
+      title: safe.title,
+      body: safe.body,
+    };
+  }
+
+  await sbRest('personal_os_jobs', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      owner_key: FINANCE_OWNER_KEY,
+      idempotency_key: idempotencyKey,
+      job_type: 'ai_custom',
+      title: safe.title,
+      body: safe.body,
+      target_url: safeTargetUrl,
+      run_at: scheduledIso,
+      status: 'queued',
+    },
+  });
+
+  return {
+    ok: true,
+    deliveredImmediately: false,
+    deferredByQuietHours,
+    scheduledAt: scheduledIso,
+    dailyCount: usedCount + 1,
+    dailyLimit: effectiveCap,
+    title: safe.title,
+    body: safe.body,
+  };
+}
+
+const NOTIFY_DIRECTIVE_RE = /\[\[MEDUSA_NOTIFY:(\{[\s\S]*?\})\]\]/;
+
+/**
+ * Extrai e executa diretiva opcional `[[MEDUSA_NOTIFY:{...}]]` emitida pela Medusa IA
+ * quando o Abimael pede um lembrete/notificação push no chat. Remove a tag do texto visível.
+ */
+export async function processAiNotificationDirective(
+  rawText: string,
+  senderAgent = 'Medusa IA',
+): Promise<{ cleanText: string; notification?: ScheduleAiNotificationResult }> {
+  const match = rawText.match(NOTIFY_DIRECTIVE_RE);
+  if (!match) return { cleanText: rawText };
+
+  const cleanText = rawText.replace(NOTIFY_DIRECTIVE_RE, '').trim();
+  try {
+    const parsed = JSON.parse(match[1]) as Partial<ScheduleAiNotificationInput>;
+    if (!parsed.title || !parsed.body) return { cleanText };
+    const notification = await scheduleAiOwnerNotification({
+      senderAgent,
+      title: String(parsed.title),
+      body: String(parsed.body),
+      targetUrl: typeof parsed.targetUrl === 'string' ? parsed.targetUrl : '/',
+      runAtIso: typeof parsed.runAtIso === 'string' ? parsed.runAtIso : undefined,
+      delayMinutes: typeof parsed.delayMinutes === 'number' ? parsed.delayMinutes : undefined,
+      urgency: parsed.urgency || 'normal',
+      sendNow: Boolean(parsed.sendNow),
+    });
+    return { cleanText, notification };
+  } catch {
+    return { cleanText };
+  }
 }
 
 export async function sendWebPushToOwnerDevices(

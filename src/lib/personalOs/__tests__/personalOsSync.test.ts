@@ -5,6 +5,7 @@ import {
   type PersonalOsItemRecord,
 } from '../syncContract';
 import {
+  adjustForQuietHoursBrt,
   computeRetryBackoffSeconds,
   sanitizeLockscreenNotification,
 } from '../notificationRouter';
@@ -67,15 +68,33 @@ describe('Personal OS Offline-First Sync Contract (Sprint 1)', () => {
     expect(res).toEqual({ outcome: 'apply', nextVersion: 4 });
   });
 
-  it('Notification Router (Sprint 2): sanitiza PII antes da tela bloqueada e calcula backoff exponencial', () => {
+  it('Notification Router (Sprint 2 + Trava anti-PII/valores + Silêncio Noturno BRT): protege tela bloqueada e adia 22h-07h', () => {
     const safe = sanitizeLockscreenNotification(
       'Alerta CPF 123.456.789-00',
-      'Contato teste@medusa.app (11) 98765-4321 · Fatura vence hoje',
+      'Contato teste@medusa.app (11) 98765-4321 · Fatura R$ 1.706,89 vence hoje',
     );
     expect(safe.title).not.toContain('123.456.789-00');
     expect(safe.body).not.toContain('teste@medusa.app');
     expect(safe.body).not.toContain('98765-4321');
-    expect(safe.body).toContain('Fatura vence hoje');
+    expect(safe.body).not.toContain('1.706,89');
+    expect(safe.body).toContain('R$ •••');
+    expect(safe.body).toContain('vence hoje');
+
+    // 23:10 BRT (02:10 UTC do dia seguinte) -> adia para 07:15 BRT (10:15 UTC)
+    const lateNight = new Date('2026-12-26T02:10:00Z');
+    const deferred = adjustForQuietHoursBrt(lateNight, 'normal');
+    expect(deferred.deferredByQuietHours).toBe(true);
+    expect(deferred.scheduledAt.toISOString()).toBe('2026-12-26T10:15:00.000Z');
+
+    // Urgência critical fura o silêncio noturno
+    const critical = adjustForQuietHoursBrt(lateNight, 'critical');
+    expect(critical.deferredByQuietHours).toBe(false);
+    expect(critical.scheduledAt.toISOString()).toBe(lateNight.toISOString());
+
+    // 14:00 BRT (17:00 UTC) -> não adia
+    const afternoon = new Date('2026-12-25T17:00:00Z');
+    const daytime = adjustForQuietHoursBrt(afternoon, 'normal');
+    expect(daytime.deferredByQuietHours).toBe(false);
 
     expect(computeRetryBackoffSeconds(1)).toBe(60);
     expect(computeRetryBackoffSeconds(2)).toBe(300);

@@ -40,7 +40,10 @@ function isMachineAuthenticatedApi(pathname: string): boolean {
     pathname.startsWith('/api/iahub/v2/') ||
     pathname === '/api/personal-os/jobs/run' ||
     pathname === '/api/health/keepalive' ||
-    pathname === '/api/google/sync'
+    pathname === '/api/google/sync' ||
+    pathname === '/api/android/notifications' ||
+    pathname === '/api/android/health' ||
+    pathname === '/api/android/focus'
   );
 }
 

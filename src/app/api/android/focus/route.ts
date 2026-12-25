@@ -1,0 +1,102 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
+import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
+import { authenticateAndroidDevice } from '@/lib/android/androidBridge';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+export async function GET(req: NextRequest) {
+  const device = await authenticateAndroidDevice(req);
+  if (!device) {
+    const owner = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: true });
+    if (!owner.ok) {
+      return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
+    }
+  }
+
+  const ownerKey = device?.owner_key || FINANCE_OWNER_KEY;
+  const commands = await sbRest<Array<Record<string, unknown>>>(
+    `android_focus_commands?owner_key=eq.${encodeURIComponent(ownerKey)}&status=eq.pending&order=created_at.asc&limit=10`,
+  ).catch(() => []);
+
+  return NextResponse.json({ ok: true, commands }, { headers: NO_STORE });
+}
+
+export async function POST(req: NextRequest) {
+  const owner = await requireOwnerSession(req, { checkCsrf: true, checkDbVersion: true });
+  if (!owner.ok) {
+    return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
+  }
+
+  try {
+    const body = (await req.json()) as {
+      command?: 'enable_dnd' | 'disable_dnd' | 'sync_health_now';
+      durationMinutes?: number;
+      reason?: string;
+    };
+
+    const command = body.command;
+    if (!command || !['enable_dnd', 'disable_dnd', 'sync_health_now'].includes(command)) {
+      return NextResponse.json({ ok: false, error: 'Comando inválido.' }, { status: 400, headers: NO_STORE });
+    }
+
+    const created = await sbRest<Array<{ id: string }>>('android_focus_commands', {
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        owner_key: FINANCE_OWNER_KEY,
+        command,
+        duration_minutes:
+          typeof body.durationMinutes === 'number' && Number.isFinite(body.durationMinutes)
+            ? Math.max(1, Math.min(480, Math.round(body.durationMinutes)))
+            : null,
+        reason: body.reason ? String(body.reason).slice(0, 120) : 'Acionado pelo Medusa Web',
+        status: 'pending',
+      },
+    });
+
+    return NextResponse.json(
+      { ok: true, commandId: Array.isArray(created) ? created[0]?.id || null : null, command },
+      { headers: NO_STORE },
+    );
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : 'Erro ao enviar comando Android' },
+      { status: 500, headers: NO_STORE },
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const device = await authenticateAndroidDevice(req);
+  if (!device) {
+    return NextResponse.json({ ok: false, error: 'Token Android inválido ou revogado.' }, { status: 401, headers: NO_STORE });
+  }
+
+  try {
+    const body = (await req.json()) as { commandId?: string };
+    const commandId = String(body.commandId || '').trim();
+    if (!commandId) {
+      return NextResponse.json({ ok: false, error: 'commandId obrigatório.' }, { status: 400, headers: NO_STORE });
+    }
+
+    await sbRest(
+      `android_focus_commands?id=eq.${encodeURIComponent(commandId)}&owner_key=eq.${encodeURIComponent(device.owner_key)}`,
+      {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: { status: 'acked', acked_at: new Date().toISOString() },
+      },
+    );
+
+    return NextResponse.json({ ok: true, acked: true }, { headers: NO_STORE });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : 'Erro ao confirmar comando Android' },
+      { status: 500, headers: NO_STORE },
+    );
+  }
+}

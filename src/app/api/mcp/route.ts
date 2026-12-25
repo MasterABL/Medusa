@@ -7,6 +7,7 @@ import {
   CORS_HEADERS,
   type AuthenticatedCaller,
 } from '@/lib/iaHubV2';
+import { scheduleAiOwnerNotification, type AiNotificationUrgency } from '@/lib/personalOs/notificationRouter';
 
 export const dynamic = 'force-dynamic';
 
@@ -251,6 +252,24 @@ const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: 'schedule_owner_notification',
+    description:
+      'Agenda ou envia uma notificação push personalizada para o Abimael (PC e celular, mesmo com app fechado). Possui 3 travas automáticas: anti-spam diário (8/dia), silêncio noturno 22h-07h BRT (exceto urgency=critical) e mascaramento anti-PII/valores na tela bloqueada.',
+    inputSchema: {
+      type: 'object',
+      required: ['title', 'body'],
+      properties: {
+        title: { type: 'string', description: 'Título curto da notificação (máx. 80 chars).' },
+        body: { type: 'string', description: 'Mensagem prática e direta (máx. 160 chars; sem dados sensíveis).' },
+        target_url: { type: 'string', description: 'Rota interna do Medusa ao clicar (ex: /, /#financas, /#educacao).', default: '/' },
+        run_at_iso: { type: 'string', description: 'Data/hora ISO opcional para agendar (ex: 2026-12-26T12:00:00Z).' },
+        delay_minutes: { type: 'integer', minimum: 1, maximum: 43200, description: 'Opcional: atrasar X minutos a partir de agora.' },
+        urgency: { type: 'string', enum: ['normal', 'high', 'critical'], default: 'normal' },
+        send_now: { type: 'boolean', default: false, description: 'Se true, tenta disparar imediatamente (respeitando silêncio noturno salvo critical).' },
+      },
+    },
+  },
 ] as const;
 
 const TOOL_TO_RPC_ACTION: Record<string, string> = {
@@ -347,6 +366,28 @@ async function handleJsonRpcMessage(
 
     case 'tools/call': {
       const toolName = String(params.name || '');
+
+      if (toolName === 'schedule_owner_notification') {
+        const args = (params.arguments && typeof params.arguments === 'object'
+          ? params.arguments
+          : {}) as Record<string, unknown>;
+        const notifRes = await scheduleAiOwnerNotification({
+          senderAgent: caller.agentId,
+          title: String(args.title || ''),
+          body: String(args.body || ''),
+          targetUrl: typeof args.target_url === 'string' ? args.target_url : '/',
+          runAtIso: typeof args.run_at_iso === 'string' ? args.run_at_iso : undefined,
+          delayMinutes: typeof args.delay_minutes === 'number' ? args.delay_minutes : undefined,
+          urgency: (args.urgency as AiNotificationUrgency) || 'normal',
+          sendNow: Boolean(args.send_now),
+        });
+        return rpcOk(id, {
+          content: [{ type: 'text', text: JSON.stringify(notifRes, null, 2) }],
+          structuredContent: notifRes,
+          isError: !notifRes.ok,
+        });
+      }
+
       const rpcAction = TOOL_TO_RPC_ACTION[toolName];
       if (!rpcAction) {
         return rpcErr(id, -32602, `Ferramenta desconhecida ou restrita ao Guardian: ${toolName}`);
