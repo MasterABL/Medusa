@@ -27,18 +27,42 @@ export function Header() {
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
   const [themeDropdownOpen, setThemeDropdownOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
 
   const toolsRef = useRef<HTMLDivElement>(null);
   const modeRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
 
   useClickOutside(modeRef, () => setModeDropdownOpen(false));
   useClickOutside(themeRef, () => setThemeDropdownOpen(false));
+  useClickOutside(accountRef, () => setAccountMenuOpen(false), accountMenuOpen);
   useClickOutside(toolsRef, () => {
     setToolsExpanded(false);
     setModeDropdownOpen(false);
     setThemeDropdownOpen(false);
   }, toolsExpanded);
+
+  async function handleLockNow() {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      window.location.replace('/login');
+    }
+  }
+
+  async function handleRevokeAllSessions() {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await fetch('/api/auth/revoke-all', { method: 'POST' });
+    } finally {
+      window.location.replace('/login');
+    }
+  }
 
   const getThemeLabel = (t: Theme) => (t === 'dark' ? 'Escuro' : 'Claro');
   const getThemeIcon = (t: Theme) => (t === 'dark' ? 'dark_mode' : 'wb_sunny');
@@ -73,9 +97,9 @@ export function Header() {
       style={geometry.headerStyle}
       className="fixed top-0 h-14 bg-background/90 backdrop-blur-md border-b border-border/70 dark:border-border/50 z-30 panel-transition"
     >
-      <div className="relative w-full h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+      <div className="w-full h-full px-4 sm:px-6 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center">
         {/* ================= ZONA 1 (ESQUERDA): Breadcrumb & Drawer ================= */}
-        <div className="flex items-center gap-2.5 overflow-hidden min-w-0 z-10">
+        <div className="flex items-center gap-2.5 justify-self-start overflow-hidden min-w-0">
           {(mode === 'foco' || breakpoint !== 'desktop') && (
             <button
               type="button"
@@ -95,13 +119,13 @@ export function Header() {
           </nav>
         </div>
 
-        {/* ================= ZONA 2 (CENTRAL): DYNAMIC ISLAND MATHEMATICALLY CENTERED ================= */}
-        <div className="hidden md:flex items-center justify-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-auto">
+        {/* ================= ZONA 2 (CENTRAL): DYNAMIC ISLAND ================= */}
+        <div className="justify-self-center hidden md:flex">
           <DynamicIsland />
         </div>
 
         {/* ================= ZONA 3 (DIREITA): Limpa com barra recolhível ================= */}
-        <div className="flex items-center gap-1.5 shrink-0 z-10">
+        <div className="flex items-center gap-1.5 justify-self-end">
           {/* Quick Command ⌘K */}
           <button
             type="button"
@@ -269,9 +293,46 @@ export function Header() {
             <span className="material-symbols-outlined text-[16px]">dock_to_left</span>
           </button>
 
-          {/* Avatar */}
-          <div className="w-7 h-7 rounded-full bg-surface-secondary border border-border/60 flex items-center justify-center text-[#1C2420] dark:text-[#E5EDE8] font-medium text-[10px] select-none flex-shrink-0 shadow-subtle">
-            AM
+          {/* Avatar + Menu de Sessão Privada (Opção A) */}
+          <div ref={accountRef} className="relative flex-shrink-0">
+            <button
+              type="button"
+              id="btn-owner-session-menu"
+              onClick={() => setAccountMenuOpen((v) => !v)}
+              title="Sessão privada · Bloquear ou encerrar sessões"
+              aria-label="Menu da sessão privada"
+              aria-expanded={accountMenuOpen}
+              className="btn-interactive w-7 h-7 rounded-full bg-surface-secondary border border-border/60 hover:border-medusa-primary/60 flex items-center justify-center text-[#1C2420] dark:text-[#E5EDE8] font-medium text-[10px] select-none shadow-subtle"
+            >
+              AM
+            </button>
+
+            {accountMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-56 bg-surface/95 backdrop-blur-md border border-border/70 rounded-2xl shadow-calm p-1.5 flex flex-col gap-0.5 z-50 text-[12px]">
+                <div className="px-2.5 py-1.5 border-b border-border/50 mb-0.5">
+                  <p className="font-semibold text-text-primary text-[12px]">Cofre Medusa</p>
+                  <p className="text-[11px] text-text-secondary">Sessão ativa · Opção A</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={handleLockNow}
+                  className="flex items-center gap-2 w-full px-2.5 py-2 rounded-lg text-left hover:bg-surface-secondary text-text-primary transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px] text-medusa-primary">lock</span>
+                  <span>Bloquear agora (Sair)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={handleRevokeAllSessions}
+                  className="flex items-center gap-2 w-full px-2.5 py-2 rounded-lg text-left hover:bg-rose-500/10 text-rose-600 dark:text-rose-300 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">devices_off</span>
+                  <span>Encerrar todas as sessões</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

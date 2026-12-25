@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { usePathname } from 'next/navigation';
 import { useShell } from '@/context/ShellContext';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
@@ -10,7 +11,12 @@ import { MobileIsland } from './MobileIsland';
 import { GuiaMascotCompanion } from '@/components/conselho/GuiaMascotCompanion';
 
 export function ShellLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const { geometry } = useShell();
+
+  if (pathname === '/login') {
+    return <>{children}</>;
+  }
 
   return (
     <div className="min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">

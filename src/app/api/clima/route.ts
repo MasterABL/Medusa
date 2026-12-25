@@ -1,6 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
+import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 const WEATHER_LABELS: Record<number, string> = {
   0: 'Céu limpo',
@@ -23,7 +26,22 @@ const WEATHER_LABELS: Record<number, string> = {
   99: 'Temporal com granizo',
 };
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: false });
+  if (!auth.ok) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status || 401, headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  const rl = await checkAtomicRateLimit(req, {
+    scope: 'clima_get',
+    windowSeconds: 60,
+    maxHits: 30,
+    failClosed: false,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json({ ok: false, error: rl.error }, { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } });
+  }
+
   try {
     const url =
       'https://api.open-meteo.com/v1/forecast?latitude=-23.1864&longitude=-46.8842&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=1';

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 
 export type IaHubAgentId =
   | 'antigravity'
@@ -13,7 +14,7 @@ export type IaHubAgentId =
 
 export interface AuthenticatedCaller {
   agentId: IaHubAgentId;
-  authMode: 'db_token' | 'env_token' | 'bridge_secret' | 'same_origin_ui';
+  authMode: 'db_token' | 'env_token' | 'bridge_secret' | 'owner_session';
   scopes: string[];
 }
 
@@ -248,12 +249,16 @@ export async function authenticateIaHubCaller(
     return null;
   }
 
-  if (options.allowSameOriginUi && isTrustedSameOriginUiRequest(req)) {
-    return {
-      agentId: 'guardian',
-      authMode: 'same_origin_ui',
-      scopes: DEFAULT_SCOPES_BY_AGENT.guardian,
-    };
+  // P0.4 + P0.5: UI access requires cryptographically verified Option A owner cookie + live session_version + CSRF Origin check
+  if (options.allowSameOriginUi) {
+    const ownerAuth = await requireOwnerSession(req);
+    if (ownerAuth.ok) {
+      return {
+        agentId: 'guardian',
+        authMode: 'owner_session',
+        scopes: DEFAULT_SCOPES_BY_AGENT.guardian,
+      };
+    }
   }
 
   return null;

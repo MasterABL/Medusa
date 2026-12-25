@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
+import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbzQObom33aUy71Xf-klh7MzKS-NZdFpwaI1U4tlreqp5AsASj2mFvObPMQXUJ61thqu/exec';
@@ -117,6 +120,27 @@ async function callCloudflareD1(secret: string, payload: Record<string, unknown>
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireOwnerSession(req, { checkCsrf: true, checkDbVersion: true });
+  if (!auth.ok) {
+    return NextResponse.json(
+      { ok: false, error: auth.error },
+      { status: auth.status || 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  const rl = await checkAtomicRateLimit(req, {
+    scope: 'iahub_legacy',
+    windowSeconds: 60,
+    maxHits: 60,
+    failClosed: true,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: rl.error || 'Limite temporário de requisições atingido. Tente em instantes.' },
+      { status: rl.status, headers: { 'Retry-After': String(rl.retryAfter), 'Cache-Control': 'no-store' } },
+    );
+  }
+
   try {
     const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
     if (!checkRateLimit(clientIp)) {

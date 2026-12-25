@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
+import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -148,6 +150,26 @@ async function synthesizeEdgeNeural(text: string, profile: ServerVoiceProfile): 
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireOwnerSession(req, { checkCsrf: true, checkDbVersion: true });
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status || 401, headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  const rl = await checkAtomicRateLimit(req, {
+    scope: 'tts_synth',
+    windowSeconds: 60,
+    maxHits: 20,
+    globalMaxHits: 150,
+    globalWindowSeconds: 3600,
+    failClosed: true,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: rl.error },
+      { status: rl.status, headers: { 'Retry-After': String(rl.retryAfter), 'Cache-Control': 'no-store' } },
+    );
+  }
+
   try {
     const rawBody = await req.text();
     if (rawBody.length > 4096) {

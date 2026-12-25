@@ -3,13 +3,22 @@ import {
   authenticateIaHubCaller,
   callerHasScope,
   callIaHubRpc,
-  checkIaHubRateLimit,
   CORS_HEADERS,
 } from '@/lib/iaHubV2';
+import { callGuardianRpc } from '@/lib/security/ownerAuthDb';
+import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 const MAX_BODY_BYTES = 64 * 1024;
+
+const GUARDIAN_ONLY_ACTIONS = new Set([
+  'resolve_approval',
+  'revoke_token',
+  'approve_decision',
+  'supersede_decision',
+]);
 
 const ALLOWED_POST_ACTIONS = new Set([
   'get_overview',
@@ -23,6 +32,8 @@ const ALLOWED_POST_ACTIONS = new Set([
   'record_decision',
   'request_approval',
   'resolve_approval',
+  'approve_decision',
+  'supersede_decision',
   'verify_and_consume_approval',
   'list_approvals',
   'read_audit_events',
@@ -49,10 +60,16 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  if (!checkIaHubRateLimit(`rest:${caller.agentId}`)) {
+  const rlGet = await checkAtomicRateLimit(req, {
+    scope: `iahub_rest_get_${caller.agentId}`,
+    windowSeconds: 60,
+    maxHits: 90,
+    failClosed: false,
+  });
+  if (!rlGet.allowed) {
     return NextResponse.json(
-      { ok: false, error: 'Limite de requisições atingido.' },
-      { status: 429, headers: CORS_HEADERS },
+      { ok: false, error: rlGet.error || 'Limite de requisições atingido.' },
+      { status: 429, headers: { ...CORS_HEADERS, 'Retry-After': String(rlGet.retryAfter) } },
     );
   }
 
@@ -139,10 +156,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!checkIaHubRateLimit(`rest:${caller.agentId}`)) {
+  const rlPost = await checkAtomicRateLimit(req, {
+    scope: `iahub_rest_post_${caller.agentId}`,
+    windowSeconds: 60,
+    maxHits: 60,
+    failClosed: true,
+  });
+  if (!rlPost.allowed) {
     return NextResponse.json(
-      { ok: false, error: 'Limite de requisições atingido.' },
-      { status: 429, headers: CORS_HEADERS },
+      { ok: false, error: rlPost.error || 'Limite de requisições atingido.' },
+      { status: rlPost.status, headers: { ...CORS_HEADERS, 'Retry-After': String(rlPost.retryAfter) } },
     );
   }
 
@@ -170,6 +193,29 @@ export async function POST(req: NextRequest) {
       { ok: false, error: `Ação não suportada: ${action || '(vazia)'}` },
       { status: 400, headers: CORS_HEADERS },
     );
+  }
+
+  // P0.2: Human-only Guardian boundary — ONLY authenticated owner cookie session can resolve approvals, revoke tokens, or approve/supersede decisions
+  if (GUARDIAN_ONLY_ACTIONS.has(action)) {
+    if (caller.authMode !== 'owner_session') {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: 'Bloqueado (P0.2): esta ação exige sessão humana autenticada do dono no Medusa (não pode ser chamada por token de agente).',
+        },
+        { status: 403, headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' } },
+      );
+    }
+    const payload: Record<string, unknown> = { ...body };
+    delete payload.action;
+    const gRes = await callGuardianRpc(
+      action as 'resolve_approval' | 'revoke_token' | 'approve_decision' | 'supersede_decision',
+      payload,
+    );
+    return NextResponse.json(gRes, {
+      status: gRes.ok ? 200 : 400,
+      headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' },
+    });
   }
 
   if (!callerHasScope(caller, action)) {
@@ -218,7 +264,7 @@ export async function POST(req: NextRequest) {
   } else {
     delete payload.sender_override;
     if (action === 'send_message' && !payload.source_channel) {
-      payload.source_channel = caller.authMode === 'same_origin_ui' ? 'medusa_ui' : 'rest';
+      payload.source_channel = caller.authMode === 'owner_session' ? 'medusa_ui' : 'rest';
     }
   }
 

@@ -1,7 +1,10 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
+import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 export interface YouTubeLessonItem {
   videoId: string;
@@ -44,7 +47,7 @@ function formatDuration(secs: number): string {
 async function callYoutubeCache(action: 'get' | 'set', payload: Record<string, unknown>) {
   const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
   const serverKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
-  const dbSecret = (process.env.IAHUB_MCP_DB_SECRET || '').trim();
+  const dbSecret = (process.env.MEDUSA_EDU_DB_SECRET || process.env.IAHUB_MCP_DB_SECRET || '').trim();
   if (!supabaseUrl || !serverKey || !dbSecret) return null;
 
   try {
@@ -102,6 +105,29 @@ function scoreEducationalVideo(v: {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: true });
+  if (!auth.ok) {
+    return NextResponse.json(
+      { ok: false, error: auth.error, items: [] },
+      { status: auth.status || 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  const rl = await checkAtomicRateLimit(req, {
+    scope: 'youtube_search',
+    windowSeconds: 60,
+    maxHits: 15,
+    globalMaxHits: 120,
+    globalWindowSeconds: 86400,
+    failClosed: true,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: rl.error, items: [] },
+      { status: rl.status, headers: { 'Retry-After': String(rl.retryAfter), 'Cache-Control': 'no-store' } },
+    );
+  }
+
   const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
   if (!apiKey) {
     return NextResponse.json(
