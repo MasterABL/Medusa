@@ -108,9 +108,12 @@ function LoginInner() {
     <main className="min-h-screen w-full bg-[#0D1311] text-[#E6EFEA] flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-3xl border border-[#23332D] bg-[#131C19]/95 p-7 sm:p-8 shadow-2xl">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-2xl bg-[#71DBD2]/15 border border-[#71DBD2]/30 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[22px] text-[#71DBD2]">shield_lock</span>
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/icon-192.png"
+            alt="Medusa OS"
+            className="w-11 h-11 rounded-2xl border border-[#23332D] shadow-md"
+          />
           <div>
             <h1 className="text-[18px] font-semibold tracking-tight text-[#EEF5F1]">Medusa · Acesso Privado</h1>
             <p className="text-[12px] text-[#8DA59B]">

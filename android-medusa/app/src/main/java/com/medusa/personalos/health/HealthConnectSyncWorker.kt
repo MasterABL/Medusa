@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.network.MedusaApiClient
+import com.medusa.personalos.update.AppUpdateManager
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -39,6 +40,12 @@ class HealthConnectSyncWorker(
 
         // 2. Lê dados reais do Health Connect (se disponível e autorizado)
         syncHealthNow(applicationContext)
+
+        // 3. Verifica se saiu uma versão nova do Medusa OS e avisa por notificação
+        val update = AppUpdateManager.checkForUpdate(applicationContext)
+        if (update != null) {
+            AppUpdateManager.notifyUpdateAvailable(applicationContext, update)
+        }
         return Result.success()
     }
 

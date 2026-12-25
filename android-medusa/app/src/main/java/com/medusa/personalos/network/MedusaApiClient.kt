@@ -17,6 +17,31 @@ object MedusaApiClient {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    fun pingConnection(context: Context): Pair<Boolean, String> {
+        val token = MedusaPrefs.getToken(context)
+        if (token.isBlank()) return false to "Cole a chave primeiro."
+        val req = Request.Builder()
+            .url("${MedusaPrefs.getBaseUrl(context)}/api/android/ping")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        return try {
+            http.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                val obj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+                if (res.isSuccessful && obj.optBoolean("ok", false)) {
+                    val name = obj.optString("deviceName", "Celular conectado")
+                    true to "Conectado: $name"
+                } else {
+                    val err = obj.optString("error", "Chave recusada (HTTP ${res.code})")
+                    false to err
+                }
+            }
+        } catch (e: Exception) {
+            false to "Sem conexão com o Medusa: ${e.message ?: "erro de rede"}"
+        }
+    }
+
     fun postNotification(
         context: Context,
         packageName: String,
