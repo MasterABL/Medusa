@@ -12,12 +12,35 @@ android {
         applicationId = "com.medusa.personalos"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
+    }
+
+    signingConfigs {
+        create("medusaFixed") {
+            val ksPath = System.getenv("MEDUSA_KEYSTORE_PATH")
+            val ksPass = System.getenv("MEDUSA_KEYSTORE_PASS")
+            if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = "medusa"
+                keyPassword = ksPass
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            val ksPath = System.getenv("MEDUSA_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("medusaFixed")
+            }
+        }
         release {
+            val ksPath = System.getenv("MEDUSA_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("medusaFixed")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

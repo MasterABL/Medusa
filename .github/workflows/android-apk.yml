@@ -3,7 +3,7 @@ name: Build Medusa Android APK (Fase 5B)
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/ia-hub-conselho-vivo]
+    branches: [main]
     paths:
       - 'android-medusa/**'
       - '.github/workflows/android-apk.yml'
@@ -32,16 +32,26 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Restore persistent debug keystore (prevents package conflict on updates)
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: medusa-android-debug-keystore-v1
+      - name: Decode permanent signing keystore (zero package conflicts forever)
+        env:
+          MEDUSA_KEYSTORE_B64: ${{ secrets.MEDUSA_KEYSTORE_B64 }}
+          MEDUSA_KEYSTORE_PASS: ${{ secrets.MEDUSA_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$MEDUSA_KEYSTORE_B64" ] || [ -z "$MEDUSA_KEYSTORE_PASS" ]; then
+            echo "ERRO: Configure os segredos MEDUSA_KEYSTORE_B64 e MEDUSA_KEYSTORE_PASS no GitHub Actions para garantir assinatura fixa permanente."
+            exit 1
+          fi
+          echo "$MEDUSA_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/medusa-signing.p12"
+          keytool -list -keystore "$RUNNER_TEMP/medusa-signing.p12" -storetype PKCS12 -storepass "$MEDUSA_KEYSTORE_PASS"
+          echo "MEDUSA_KEYSTORE_PATH=$RUNNER_TEMP/medusa-signing.p12" >> "$GITHUB_ENV"
 
-      - name: Build Debug APK
+      - name: Build Signed APK (Permanent Signature)
+        env:
+          MEDUSA_KEYSTORE_PASS: ${{ secrets.MEDUSA_KEYSTORE_PASS }}
         run: |
           gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/medusa-android.apk
+          keytool -printcert -jarfile app/build/outputs/apk/debug/medusa-android.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload Medusa Android APK Artifact
         uses: actions/upload-artifact@v4
@@ -56,6 +66,6 @@ jobs:
         with:
           tag_name: android-latest
           name: Medusa OS Android (Última versão)
-          body: Download direto em 1 toque para instalar no celular Android / HyperOS.
+          body: Download direto em 1 toque com assinatura permanente (atualiza por cima sem conflito).
           make_latest: true
           files: android-medusa/app/build/outputs/apk/debug/medusa-android.apk
