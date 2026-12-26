@@ -124,7 +124,6 @@ import com.medusa.personalos.network.MedusaApiClient
 import com.medusa.personalos.network.PendingExpenseUi
 import com.medusa.personalos.update.AppUpdateInfo
 import com.medusa.personalos.update.AppUpdateManager
-import com.medusa.personalos.usage.MedusaShieldAccessibilityService
 import com.medusa.personalos.usage.ScreenTimeGuardian
 import com.medusa.personalos.usage.TrackedAppUsage
 import kotlinx.coroutines.Dispatchers
@@ -205,7 +204,13 @@ class MainActivity : FragmentActivity() {
                         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                     },
                     onOpenAccessibilityShield = {
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        // Abre o Bem-Estar Digital nativo do Android/Xiaomi (bloqueia TikTok/Insta sem usar Acessibilidade e sem conflitar com bancos!)
+                        val wellbeing = packageManager.getLaunchIntentForPackage("com.google.android.apps.wellbeing")
+                        if (wellbeing != null) {
+                            startActivity(wellbeing)
+                        } else {
+                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        }
                     },
                     onOpenXiaomiAutostart = {
                         val xiaomiIntent = Intent().apply {
@@ -414,7 +419,7 @@ private fun MedusaAppShell(
         dndActive = FocusDndController.isDoNotDisturbActive(context)
         gpsAllowed = MedusaLocationHelper.hasLocationPermission(context)
         usageAccessAllowed = ScreenTimeGuardian.hasUsageAccess(context)
-        shieldServiceEnabled = MedusaShieldAccessibilityService.isServiceEnabled(context)
+        shieldServiceEnabled = usageAccessAllowed
         socialLimitMin = MedusaPrefs.getSocialLimitMinutes(context)
         socialUsage = withContext(Dispatchers.IO) { ScreenTimeGuardian.checkAndNotifyIfLimitReached(context) }
         currentWifi = MedusaLocationHelper.getCurrentWifiSsid(context)
@@ -1216,20 +1221,20 @@ private fun HomeTabContent(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    if (shieldServiceEnabled) "Escudo Pastel 10s ativo ✓" else "Ativar Escudo Pastel (10s)",
-                                    color = if (shieldServiceEnabled) PastelMint else TextMain,
+                                    "Limitar apps no Bem-Estar Digital",
+                                    color = TextMain,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    if (shieldServiceEnabled) "Pausa respiratória armada p/ TikTok, Insta e YT" else "Pausa suave de 10s ao bater meta ou ligar Foco",
+                                    "Usa o bloqueio nativo do Android (100% compatível com Nubank e bancos)",
                                     color = TextMuted,
                                     fontSize = 11.sp,
                                 )
                             }
                             Text(
-                                if (shieldServiceEnabled) "Ajustar" else "Ligar",
-                                color = if (shieldServiceEnabled) PastelMint else PastelLavender,
+                                "Abrir",
+                                color = PastelLavender,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -1508,7 +1513,6 @@ private fun SettingsTabContent(
                 PermissionRow("Não Perturbe (Modo Foco)", dndAllowed, onOpenDnd)
                 PermissionRow("Localização exata (GPS)", gpsAllowed, onRequestGps)
                 PermissionRow("Tempo de Tela (TikTok · Insta · YT)", usageAccessAllowed, onOpenUsageAccess)
-                PermissionRow("Escudo Pastel 10s (Acessibilidade)", shieldServiceEnabled, onOpenAccessibilityShield)
                 PermissionRow("Relógio / Saúde ($healthGrantedCount)", healthGrantedCount > 0, onRequestHealth)
             }
         }

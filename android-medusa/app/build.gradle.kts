@@ -12,8 +12,8 @@ android {
         applicationId = "com.medusa.personalos"
         minSdk = 28
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.6.1"
+        versionCode = 10
+        versionName = "1.6.2"
     }
 
     signingConfigs {

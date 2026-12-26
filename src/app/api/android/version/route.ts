@@ -4,10 +4,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const ANDROID_LATEST_RELEASE = {
-  versionCode: 9,
-  versionName: '1.6.1',
+  versionCode: 10,
+  versionName: '1.6.2',
   downloadUrl: 'https://github.com/MasterABL/Medusa/releases/download/android-latest/medusa-android.apk',
-  notes: 'Onda 1 de Confiabilidade: leitor bancário blindado (zero falso gasto em fatura fechada/estorno/recusada), proteção TOPPAN no controlador de Foco, desligamento automático ao expirar/tirar da tomada, Modo Ônibus só em fones Bluetooth e Tempo de Tela que para ao apagar a tela.',
+  notes: 'Edição 100% compatível com Nubank e bancos: removido o Serviço de Acessibilidade que acionava bloqueio bancário, mantendo Tempo de Tela, alertas gentis, Relógio, Foco TOPPAN, Modo Ônibus e leitor de compras blindado.',
 };
 
 export async function GET() {

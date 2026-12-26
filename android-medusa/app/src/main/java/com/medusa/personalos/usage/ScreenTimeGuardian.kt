@@ -151,7 +151,7 @@ object ScreenTimeGuardian {
         val insta = list.find { it.key == "instagram" }?.minutesToday ?: 0
         val yt = list.find { it.key == "youtube" }?.minutesToday ?: 0
         val limit = MedusaPrefs.getSocialLimitMinutes(context)
-        val shieldOn = MedusaShieldAccessibilityService.isServiceEnabled(context) &&
+        val shieldOn = hasUsageAccess(context) &&
             !MedusaPrefs.isShieldPausedToday(context, LocalDate.now().toString())
         MedusaApiClient.postScreenTime(
             context = context,
