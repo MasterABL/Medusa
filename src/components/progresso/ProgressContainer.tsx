@@ -12,7 +12,7 @@ export function ProgressContainer() {
 
   const [mounted, setMounted] = useState(false);
   const [aguaMl, setAguaMl] = useState(0);
-  const [waterGoal, setWaterGoal] = useState(metaAguaMl || 2500);
+  const waterGoal = metaAguaMl || 2000;
   const [eduDoneCount, setEduDoneCount] = useState(0);
   const [spiritualCount, setSpiritualCount] = useState(0);
   const [checkInDates, setCheckInDates] = useState<string[]>([]);
@@ -50,13 +50,16 @@ export function ProgressContainer() {
       if (!alive) return;
       if (waterRes?.ok) {
         setAguaMl(Number(waterRes.waterMl || 0));
-        if (Number(waterRes.waterGoalMl) > 0) setWaterGoal(Number(waterRes.waterGoalMl));
         if (Array.isArray(waterRes.activeDates28d)) {
           waterRes.activeDates28d.forEach((iso: string) => dates.add(iso));
         }
       }
-      if (eduRes?.ok && Array.isArray(eduRes.completedModules)) {
-        setEduDoneCount(eduRes.completedModules.length);
+      const mods =
+        eduRes?.state?.completed_modules ||
+        eduRes?.state?.completedModules ||
+        eduRes?.completedModules;
+      if (eduRes?.ok && Array.isArray(mods)) {
+        setEduDoneCount(mods.length);
       }
       setCheckInDates(Array.from(dates).sort());
     });

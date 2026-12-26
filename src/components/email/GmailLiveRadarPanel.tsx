@@ -205,7 +205,7 @@ export function GmailLiveRadarPanel() {
       if (r && r.ok && Array.isArray(r.emailsAcionaveis)) {
         setEmails(r.emailsAcionaveis);
         setUpdatedAt(typeof r.emailsUpdatedAt === 'string' ? r.emailsUpdatedAt : null);
-        setSource(typeof r.source === 'string' ? r.source : null);
+        setSource('Gmail conectado');
         if (forcePulse) setNotice(`Caixa atualizada (${r.emailsAcionaveis.length} mensagens classificadas).`);
       } else {
         setNotice('Conecte sua conta Google em Configurações para sincronizar o Gmail direto.');
@@ -214,6 +214,7 @@ export function GmailLiveRadarPanel() {
       setNotice('Não foi possível consultar o Gmail agora.');
     } finally {
       setLoading(false);
+      setIslandState('active');
     }
   };
 
