@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     qs.set('updated_at', `gte.${since}`);
   }
 
-  const items = await sbRest<PersonalOsItemRecord[]>(`/rest/v1/personal_os_items?${qs.toString()}`);
+  const items = await sbRest<PersonalOsItemRecord[]>(`personal_os_items?${qs.toString()}`);
   return NextResponse.json(
     {
       ok: true,
@@ -61,13 +61,13 @@ export async function POST(req: NextRequest) {
 
       // 1. Check idempotency log
       const seen = await sbRest<Array<{ idempotency_key: string }>>(
-        `/rest/v1/personal_os_sync_ops?idempotency_key=eq.${encodeURIComponent(op.idempotencyKey)}&owner_key=eq.${FINANCE_OWNER_KEY}&limit=1`,
+        `personal_os_sync_ops?idempotency_key=eq.${encodeURIComponent(op.idempotencyKey)}&owner_key=eq.${FINANCE_OWNER_KEY}&limit=1`,
       );
       const alreadyProcessed = Boolean(seen[0]);
 
       // 2. Load current canonical item if it exists
       const existingRows = await sbRest<PersonalOsItemRecord[]>(
-        `/rest/v1/personal_os_items?id=eq.${encodeURIComponent(op.entityId)}&owner_key=eq.${FINANCE_OWNER_KEY}&limit=1`,
+        `personal_os_items?id=eq.${encodeURIComponent(op.entityId)}&owner_key=eq.${FINANCE_OWNER_KEY}&limit=1`,
       );
       const existing = existingRows[0] || null;
 
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
           },
           serverSnapshot: existing,
         });
-        await sbRest('/rest/v1/personal_os_sync_ops?on_conflict=idempotency_key', {
+        await sbRest('personal_os_sync_ops?on_conflict=idempotency_key', {
           method: 'POST',
           prefer: 'resolution=ignore-duplicates,return=minimal',
           body: {
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
       }
 
       // 3. Apply mutation atomically and record idempotency key
-      await sbRest('/rest/v1/personal_os_items?on_conflict=id', {
+      await sbRest('personal_os_items?on_conflict=id', {
         method: 'POST',
         prefer: 'resolution=merge-duplicates,return=minimal',
         body: {
@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      await sbRest('/rest/v1/personal_os_sync_ops?on_conflict=idempotency_key', {
+      await sbRest('personal_os_sync_ops?on_conflict=idempotency_key', {
         method: 'POST',
         prefer: 'resolution=ignore-duplicates,return=minimal',
         body: {
@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
     }
 
     const serverItems = await sbRest<PersonalOsItemRecord[]>(
-      `/rest/v1/personal_os_items?owner_key=eq.${FINANCE_OWNER_KEY}&order=updated_at.desc&limit=500`,
+      `personal_os_items?owner_key=eq.${FINANCE_OWNER_KEY}&order=updated_at.desc&limit=500`,
     );
 
     return NextResponse.json(

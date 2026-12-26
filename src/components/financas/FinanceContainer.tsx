@@ -24,6 +24,7 @@ import type {
 } from '@/lib/finance/types';
 import { AnimatedMoney, formatBrl } from './AnimatedMoney';
 import { FinanceUploadPanel } from './FinanceUploadPanel';
+import { AndroidPurchaseReviewStrip } from './AndroidPurchaseReviewStrip';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 import { FinanceCategoryInsights } from './FinanceCategoryInsights';
 
@@ -68,6 +69,7 @@ export function FinanceContainer() {
     radar,
     projection2027,
     intelligence,
+    refresh,
     updateSettings,
     createEntity,
     updateEntity,
@@ -1340,7 +1342,8 @@ export function FinanceContainer() {
                 </div>
               </section>
 
-              <div className="lg:col-span-7">
+              <div className="lg:col-span-7 space-y-4">
+                <AndroidPurchaseReviewStrip onChanged={() => void refresh()} />
                 <FinanceUploadPanel />
               </div>
             </div>

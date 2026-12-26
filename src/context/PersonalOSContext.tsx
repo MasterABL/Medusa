@@ -186,11 +186,14 @@ export function PersonalOSProvider({ children }: { children: React.ReactNode }) 
     });
   }, [os, items, addExternalItem]);
 
-  // relógio: lembretes vencidos, aprovações expiradas, virada do dia
+  // relógio: lembretes vencidos, aprovações expiradas, virada do dia (pausado com aba oculta)
   useEffect(() => {
     if (!ready) return;
     os.tick();
-    const id = setInterval(() => os.tick(), 30_000);
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      os.tick();
+    }, 30_000);
     return () => clearInterval(id);
   }, [os, ready]);
 

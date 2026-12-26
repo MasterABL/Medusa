@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   });
   if (domain) qs.set('domain', `eq.${domain}`);
 
-  const rows = await sbRest<EduFsrsCardRow[]>(`/rest/v1/edu_fsrs_cards?${qs.toString()}`);
+  const rows = await sbRest<EduFsrsCardRow[]>(`edu_fsrs_cards?${qs.toString()}`);
   const now = new Date();
   const dueCount = rows.filter((r) => new Date(r.due) <= now).length;
 
@@ -66,14 +66,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'cardId e rating são obrigatórios.' }, { status: 400, headers: NO_STORE });
       }
       const existing = await sbRest<EduFsrsCardRow[]>(
-        `/rest/v1/edu_fsrs_cards?id=eq.${encodeURIComponent(body.cardId)}&owner_key=eq.${FINANCE_OWNER_KEY}&limit=1`,
+        `edu_fsrs_cards?id=eq.${encodeURIComponent(body.cardId)}&owner_key=eq.${FINANCE_OWNER_KEY}&limit=1`,
       );
       if (!existing[0]) {
         return NextResponse.json({ ok: false, error: 'Cartão não encontrado.' }, { status: 404, headers: NO_STORE });
       }
       const patch = computeNextFsrsReview(existing[0], body.rating);
       const updated = await sbRest<EduFsrsCardRow[]>(
-        `/rest/v1/edu_fsrs_cards?id=eq.${encodeURIComponent(body.cardId)}&owner_key=eq.${FINANCE_OWNER_KEY}`,
+        `edu_fsrs_cards?id=eq.${encodeURIComponent(body.cardId)}&owner_key=eq.${FINANCE_OWNER_KEY}`,
         { method: 'PATCH', body: patch, prefer: 'return=representation' },
       );
       return NextResponse.json({ ok: true, card: updated[0] || null }, { headers: NO_STORE });
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
         .toLowerCase()
         .replace(/[^a-z0-9:_-]/g, '-');
 
-    const created = await sbRest<EduFsrsCardRow[]>('/rest/v1/edu_fsrs_cards?on_conflict=owner_key,card_key', {
+    const created = await sbRest<EduFsrsCardRow[]>('edu_fsrs_cards?on_conflict=owner_key,card_key', {
       method: 'POST',
       prefer: 'resolution=merge-duplicates,return=representation',
       body: {

@@ -3,6 +3,7 @@ import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
 import { parseBrazilianMoney } from '@/lib/finance/engine';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -71,13 +72,35 @@ export async function POST(req: NextRequest) {
   const safeDueDate =
     typeof body.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dueDate)
       ? body.dueDate
-      : new Date().toISOString().slice(0, 10);
+      : getTodayBrtIso();
   const safeRefMonth =
     typeof body.referenceMonth === 'string' && /^\d{4}-\d{2}$/.test(body.referenceMonth)
       ? body.referenceMonth
       : safeDueDate.slice(0, 7);
 
   try {
+    // Trava otimista de idempotência contra clique duplo no mesmo uploadId
+    if (UUID_RE.test(uploadId)) {
+      const locked = await sbRest<Array<{ id: string }>>(
+        `finance_document_uploads?id=eq.${uploadId}&${qOwner}&status=neq.confirmed`,
+        {
+          method: 'PATCH',
+          prefer: 'return=representation',
+          body: {
+            status: 'confirmed',
+            confirmed_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        },
+      );
+      if (!Array.isArray(locked) || locked.length === 0) {
+        const bundle = await loadFinanceBundle();
+        return NextResponse.json(
+          { ok: true, alreadyConfirmed: true, confirmed: true, bundle },
+          { status: 200, headers: NO_STORE },
+        );
+      }
+    }
     if ((operation === 'update_invoice' || operation === 'create_invoice') && body.cardId && UUID_RE.test(body.cardId)) {
       const status = body.invoiceStatus && ['aberta', 'fechada', 'paga'].includes(body.invoiceStatus)
         ? body.invoiceStatus
@@ -125,21 +148,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const bundle = await loadFinanceBundle();
+    return NextResponse.json({ ok: true, confirmed: true, bundle }, { status: 200, headers: NO_STORE });
+  } catch (err) {
+    // Reverte lock do upload se a gravação falhar
     if (UUID_RE.test(uploadId)) {
       await sbRest(`finance_document_uploads?id=eq.${uploadId}&${qOwner}`, {
         method: 'PATCH',
         prefer: 'return=minimal',
-        body: {
-          status: 'confirmed',
-          confirmed_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      });
+        body: { status: 'preview_ready', confirmed_at: null, updated_at: new Date().toISOString() },
+      }).catch(() => null);
     }
-
-    const bundle = await loadFinanceBundle();
-    return NextResponse.json({ ok: true, confirmed: true, bundle }, { status: 200, headers: NO_STORE });
-  } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : 'Erro ao confirmar gravação.' },
       { status: 500, headers: NO_STORE },

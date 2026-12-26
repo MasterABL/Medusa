@@ -23,6 +23,7 @@ import {
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 import { useMedusaChat } from '@/context/MedusaChatContext';
 import { openDockedAIChat, triggerReactiveHighlight } from '@/lib/aiPanelBus';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 
 interface LiveEmailAlert {
   id: string;
@@ -78,25 +79,30 @@ export function GuiaMascotCompanion() {
     });
   }, []);
 
-  // Lê água atual para ações úteis reais
+  // Lê água atual da fonte oficial (/api/hoje/water) em horário de Brasília
   useEffect(() => {
+    let alive = true;
     const readWater = () => {
-      try {
-        const today = new Date().toISOString().slice(0, 10);
-        if (localStorage.getItem('medusa_agua_date') === today) {
-          setAguaMlToday(Number(localStorage.getItem('medusa_agua_ml') || 0));
-        }
-      } catch {}
+      fetch('/api/hoje/water', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (alive && d?.ok && typeof d.waterMl === 'number') setAguaMlToday(d.waterMl);
+        })
+        .catch(() => null);
     };
     readWater();
-    window.addEventListener('medusa:sync-local', readWater);
-    return () => window.removeEventListener('medusa:sync-local', readWater);
+    window.addEventListener('medusa:water-updated', readWater);
+    return () => {
+      alive = false;
+      window.removeEventListener('medusa:water-updated', readWater);
+    };
   }, []);
 
-  // Checa silenciosamente se há e-mail real via Cloudflare D1
+  // Checa silenciosamente se há e-mail real (pausado quando aba está oculta)
   useEffect(() => {
     let alive = true;
     const checkGmail = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await fetch('/api/iahub', {
           method: 'POST',
@@ -136,14 +142,20 @@ export function GuiaMascotCompanion() {
   }, [islandState]);
 
   const addQuickWater = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayBrtIso();
     const next = Math.min(8000, aguaMlToday + 250);
     setAguaMlToday(next);
-    try {
-      localStorage.setItem('medusa_agua_date', today);
-      localStorage.setItem('medusa_agua_ml', String(next));
-      window.dispatchEvent(new Event('medusa:sync-local'));
-    } catch {}
+    void fetch('/api/hoje/water', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ addMl: 250, date: today }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.ok && typeof d.waterMl === 'number') setAguaMlToday(d.waterMl);
+        window.dispatchEvent(new Event('medusa:water-updated'));
+      })
+      .catch(() => null);
   };
 
   const hasFreshEmailAlert = Boolean(liveEmail && liveEmail.id !== dismissedEmailId);

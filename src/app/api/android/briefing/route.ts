@@ -3,6 +3,7 @@ import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import { authenticateAndroidDevice } from '@/lib/android/androidBridge';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { synthesizeMedusaVoice } from '@/lib/voice/medusaVoiceEngine';
+import { getNowBrtParts, getTodayBrtIso } from '@/lib/dateBrt';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -24,8 +25,9 @@ export async function GET(req: NextRequest) {
   }
 
   const ownerKey = device?.owner_key || FINANCE_OWNER_KEY;
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const brtHour = (new Date().getUTCHours() + 21) % 24;
+  const todayIso = getTodayBrtIso();
+  const in5DaysIso = getTodayBrtIso(new Date(Date.now() + 5 * 86400000));
+  const brtHour = getNowBrtParts().hour;
   const greeting = brtHour < 12 ? 'Bom dia' : brtHour < 18 ? 'Boa tarde' : 'Boa noite';
 
   const [events, openInvoices, urgentEmails, healthRows] = await Promise.all([
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest) {
       `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&order=start_iso.asc&select=title,start_iso&limit=5`,
     ).catch(() => []),
     sbRest<Array<{ amount: number; due_date: string }>>(
-      `finance_invoices?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.paga&due_date=lte.${new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10)}&select=amount,due_date&limit=5`,
+      `finance_invoices?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.paga&due_date=lte.${in5DaysIso}&select=amount,due_date&limit=5`,
     ).catch(() => []),
     sbRest<Array<{ subject: string }>>(
       `google_synced_emails?owner_key=eq.${encodeURIComponent(ownerKey)}&priority_bucket=eq.urgente&is_unread=eq.true&select=subject&limit=3`,

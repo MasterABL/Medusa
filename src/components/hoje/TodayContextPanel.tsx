@@ -89,6 +89,7 @@ export function TodayContextPanel() {
       setCockpit((prev) =>
         prev ? { ...prev, energy: { ...prev.energy, waterMl: json.waterMl } } : prev,
       );
+      window.dispatchEvent(new CustomEvent('medusa:water-updated', { detail: { waterMl: json.waterMl } }));
       triggerIslandNotification({
         title: '+250 ml registrados',
         desc: `Água hoje: ${(json.waterMl / 1000).toFixed(2).replace('.', ',')} L`,

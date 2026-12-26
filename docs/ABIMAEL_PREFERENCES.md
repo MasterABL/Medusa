@@ -13,11 +13,11 @@
 1. **Paleta pastel suave** (2026-12): usar sempre menta `#94DFC8`/`#2E7D6A`, blush `#F0A8B0`/`#B95C68`, pêssego `#F2CFA0`/`#9E6F32`, céu `#9ACBF5`/`#3B74A6` e lavanda `#C6B7F5`/`#8B7AC9` — nunca neon agressivo ou tela "tudo branco" sem contraste.
 2. **Zero jargão técnico na interface** (2026-12): proibido mostrar `Supabase`, `RLS`, `d15`/`d30`, `FSRS`, `HTTP`, `JSON`, `sync`, `Storage privado` ou textos explicativos óbvios. Usar português natural (`Dia 15`, `Dia 30`, `Salvo`, `Conectado`).
 3. **Zero dado bancário ou médico em `localStorage`** (2026-12): finanças e saúde ficam 100% no Supabase com RLS fechado (`service_role` só no servidor); `localStorage` guarda apenas preferência visual leve.
-4. **Confirmação humana obrigatória em finanças** (2026-12): upload de fatura (CSV/PDF/foto) e alertas nunca alteram saldo/fatura sozinhos sem prévia e confirmação explícita.
+4. **Confirmação humana em finanças + Opção B no celular** (2026-12): upload de fatura (CSV/PDF/foto) sempre exige prévia e confirmação explícita. Para compras reais detectadas no Android, o Abimael escolheu **Opção B**: gravar automático com filtro rígido + deduplicação + lista de conferência no site com botão **"Desfazer"**.
 5. **Privacidade sem capar a IA** (2026-12): mascarar dados pessoais (CPF, cartão, endereço, RG/nome) antes da IA via `aiPrivacyShield.ts`, mantendo intactos valores em R$, datas, exames e dosagens.
 6. **Fuso de Brasília em tudo** (2026-12): toda data, vencimento, água do dia e mês ativo usa `America/Sao_Paulo` — nunca virar o dia às 21h por UTC.
 7. **Verdade dos números & honestidade de status** (2026-12): mesmo número idêntico em todas as telas; ausência de leitura = "sem dado" (nunca `0` falso); classificar entregas sempre como `PROVADO`, `PROVADO COM LIMITAÇÕES DECLARADAS`, `PARCIAL` ou `NÃO IMPLEMENTADO`.
-8. **Compatibilidade total com bancos no Android** (2026-12): proibido usar Serviço de Acessibilidade (`BIND_ACCESSIBILITY_SERVICE`) no APK (dispara bloqueio no Nubank).
+8. **Compatibilidade total com bancos no Android** (2026-12): proibido usar Serviço de Acessibilidade (`BIND_ACCESSIBILITY_SERVICE`) no APK — v1.6.2 sem Acessibilidade **PROVADA** com Nubank abrindo normal.
 9. **Linguagem simples + impacto real na conversa** (2026-12): falar como parceiro brasileiro direto, sem papo de robô, sempre mostrando **Antes vs. Depois** e o ganho real no dia a dia.
 10. **Mentalidade de dono (ir além do pedido)** (2026-12): antecipar polimentos, conexões úteis e avisar na lata quando uma ideia for frágil, cara demais ou desnecessária.
 

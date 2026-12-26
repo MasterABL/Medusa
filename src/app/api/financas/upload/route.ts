@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest, sbStorageUpload } from '@/lib/finance/supabaseRest';
+import { shieldSensitivePayload } from '@/lib/security/aiPrivacyShield';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import {
   buildUploadDiffPreview,
   extractFinancialCandidateFromText,
@@ -59,9 +61,10 @@ REGRAS CRÍTICAS:
 
   const parts: Array<Record<string, unknown>> = [{ text: instruction }];
   if (params.pdfText.trim()) {
-    parts.push({ text: `[TEXTO EXTRAÍDO DO PDF]:\n${params.pdfText.slice(0, 14000)}` });
+    const shielded = shieldSensitivePayload(params.pdfText.slice(0, 14000));
+    parts.push({ text: `[TEXTO EXTRAÍDO DO PDF]:\n${shielded.shieldedText}` });
   }
-  // Send inline binary for images OR scanned PDFs with little/no native text
+  // Send inline binary ONLY for images OR scanned PDFs with little/no native text
   if (params.mimeType.startsWith('image/') || params.pdfText.trim().length < 120) {
     parts.push({
       inline_data: {
@@ -71,7 +74,7 @@ REGRAS CRÍTICAS:
     });
   }
 
-  for (const model of ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']) {
+  for (const model of ['gemini-2.5-flash', 'gemini-flash-latest']) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -217,7 +220,7 @@ export async function POST(req: NextRequest) {
     const arrayBuf = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuf);
     const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 80) || 'documento';
-    const objectPath = `${FINANCE_OWNER_KEY}/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}_${safeFileName}`;
+    const objectPath = `${FINANCE_OWNER_KEY}/${getTodayBrtIso()}/${crypto.randomUUID()}_${safeFileName}`;
 
     // 1. Upload strictly to private Supabase Storage bucket (service_role)
     await sbStorageUpload('finance-documents', objectPath, buffer, mimeType);

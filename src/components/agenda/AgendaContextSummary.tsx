@@ -24,12 +24,7 @@ interface SharedTimelineTask {
   deleted?: boolean;
 }
 
-const DEFAULT_TODAY_TASKS: SharedTimelineTask[] = [
-  { id: 't1', time: '06:20', title: 'Acordar e se arrumar · saída 07:05', tag: 'Rotina', done: false },
-  { id: 't2', time: '08:00', title: 'Expediente TOPPAN (saída 14:00)', tag: 'Trabalho', done: false },
-  { id: 't3', time: '14:50', title: 'Cancelar Smart Fit presencialmente (21/12)', tag: 'Pendência', done: false },
-  { id: 't4', time: '16:30', title: 'Revisão leve no NotebookLM', tag: 'Férias', done: false },
-];
+const DEFAULT_TODAY_TASKS: SharedTimelineTask[] = [];
 
 /**
  * Painel lateral da Agenda: "Ritmo de Hoje"
@@ -57,13 +52,32 @@ export function AgendaContextSummary({
         const raw = localStorage.getItem('medusa_iahub_timeline_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
+          if (Array.isArray(parsed) && parsed.length > 0) {
             setTasks(parsed.filter((t: SharedTimelineTask) => !t.deleted));
+            return;
           }
-        } else {
-          setTasks(DEFAULT_TODAY_TASKS);
         }
       } catch {}
+      // Carrega tarefas reais do Google Tasks quando não há itens locais personalizados
+      fetch('/api/hoje/cockpit', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const open = d?.agenda?.openTasks;
+          if (Array.isArray(open)) {
+            setTasks(
+              open.slice(0, 8).map((t: { id: string; title: string; due?: string | null }) => ({
+                id: String(t.id),
+                time: t.due ? String(t.due).slice(5, 10).split('-').reverse().join('/') : 'Hoje',
+                title: String(t.title),
+                tag: 'Google Tasks',
+                done: false,
+              })),
+            );
+          } else {
+            setTasks(DEFAULT_TODAY_TASKS);
+          }
+        })
+        .catch(() => setTasks(DEFAULT_TODAY_TASKS));
     };
 
     loadShared();

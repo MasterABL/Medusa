@@ -1,6 +1,9 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { getDefaultFinanceReferenceMonth, getTodayBrtIso } from '@/lib/dateBrt';
 import { classifyGmailPriorityBucket, isSecurityCodeEmail, sanitizeEmailText } from '@/lib/google/googleClient';
+import { shieldSensitivePayload } from '@/lib/security/aiPrivacyShield';
 import { buildDueRadar } from '@/lib/finance/engine';
 import type { FinanceBundle } from '@/lib/finance/types';
 
@@ -115,5 +118,26 @@ describe('Onda 1 — Fonte Única da Verdade, Fuso BRT, Radar Atrasado e Classif
     expect(radar[0].title).toContain('PicPay');
     expect(radar[0].daysUntilDue).toBe(-1);
     expect(radar[0].subtitle).toContain('Atrasada há 1 dia');
+  });
+
+  it('mascara CPF em texto extraído de fatura/laudo mantendo valores em R$ intactos', () => {
+    const raw = 'Paciente CPF 123.456.789-00 · Total da fatura R$ 810,10 vencimento 18/01/2027';
+    const shielded = shieldSensitivePayload(raw);
+    expect(shielded.shieldedText).not.toContain('123.456.789-00');
+    expect(shielded.shieldedText).toContain('R$ 810,10');
+    expect(shielded.redactedCount).toBeGreaterThan(0);
+  });
+
+  it('nunca embute nomes de exames pessoais no código público do cliente', () => {
+    const profileSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/context/MedusaLiveProfileContext.tsx'),
+      'utf-8',
+    );
+    const bodyPanelSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/corpo/BodyContextPanel.tsx'),
+      'utf-8',
+    );
+    expect(profileSrc).not.toMatch(/Espirometria|Seios da Face|Exame de Tórax/i);
+    expect(bodyPanelSrc).not.toMatch(/Espirometria|Seios da Face/i);
   });
 });

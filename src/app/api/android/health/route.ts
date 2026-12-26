@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import { authenticateAndroidDevice } from '@/lib/android/androidBridge';
 
 export const dynamic = 'force-dynamic';
@@ -43,28 +44,42 @@ export async function POST(req: NextRequest) {
       rawSummary?: Record<string, unknown>;
     };
 
+    const ownerKey = device.owner_key || FINANCE_OWNER_KEY;
     const dateStr =
       body.snapshotDate && /^\d{4}-\d{2}-\d{2}$/.test(body.snapshotDate)
         ? body.snapshotDate
-        : new Date().toISOString().slice(0, 10);
+        : getTodayBrtIso();
+
+    // Preserva leituras válidas anteriores se o sync parcial vier com 0 (sem leitura ≠ zero!)
+    const incomingSteps = Math.max(0, Math.round(Number(body.stepsCount || 0)));
+    const incomingSleep = Math.max(0, Math.round(Number(body.sleepMinutes || 0)));
+    const existingRows = await sbRest<Array<{ steps_count: number; sleep_minutes: number; avg_heart_rate: number | null; resting_heart_rate: number | null }>>(
+      `android_health_snapshots?owner_key=eq.${encodeURIComponent(ownerKey)}&snapshot_date=eq.${encodeURIComponent(dateStr)}&limit=1`,
+    ).catch(() => []);
+    const existing = Array.isArray(existingRows) && existingRows.length > 0 ? existingRows[0] : null;
+
+    const finalSteps = incomingSteps > 0 ? incomingSteps : Number(existing?.steps_count || 0);
+    const finalSleep = incomingSleep > 0 ? incomingSleep : Number(existing?.sleep_minutes || 0);
+    const finalAvgHr =
+      typeof body.avgHeartRate === 'number' && Number.isFinite(body.avgHeartRate)
+        ? Math.round(body.avgHeartRate)
+        : existing?.avg_heart_rate ?? null;
+    const finalRestHr =
+      typeof body.restingHeartRate === 'number' && Number.isFinite(body.restingHeartRate)
+        ? Math.round(body.restingHeartRate)
+        : existing?.resting_heart_rate ?? null;
 
     await sbRest('android_health_snapshots?on_conflict=owner_key,snapshot_date', {
       method: 'POST',
       prefer: 'resolution=merge-duplicates,return=minimal',
       body: {
-        owner_key: device.owner_key || FINANCE_OWNER_KEY,
+        owner_key: ownerKey,
         device_id: device.id,
         snapshot_date: dateStr,
-        steps_count: Math.max(0, Math.round(Number(body.stepsCount || 0))),
-        sleep_minutes: Math.max(0, Math.round(Number(body.sleepMinutes || 0))),
-        avg_heart_rate:
-          typeof body.avgHeartRate === 'number' && Number.isFinite(body.avgHeartRate)
-            ? Math.round(body.avgHeartRate)
-            : null,
-        resting_heart_rate:
-          typeof body.restingHeartRate === 'number' && Number.isFinite(body.restingHeartRate)
-            ? Math.round(body.restingHeartRate)
-            : null,
+        steps_count: finalSteps,
+        sleep_minutes: finalSleep,
+        avg_heart_rate: finalAvgHr,
+        resting_heart_rate: finalRestHr,
         active_calories: Math.max(0, Math.round(Number(body.activeCalories || 0))),
         exercise_minutes: Math.max(0, Math.round(Number(body.exerciseMinutes || 0))),
         source_app: body.sourceApp ? String(body.sourceApp).slice(0, 80) : 'Health Connect',

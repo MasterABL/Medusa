@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   }
 
   const subs = await sbRest<PushSubscriptionRow[]>(
-    `/rest/v1/personal_push_subscriptions?owner_key=eq.${FINANCE_OWNER_KEY}&is_active=eq.true&order=updated_at.desc&limit=20`,
+    `personal_push_subscriptions?owner_key=eq.${FINANCE_OWNER_KEY}&is_active=eq.true&order=updated_at.desc&limit=20`,
   );
 
   return NextResponse.json(
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
           ? 'Mac'
           : 'Navegador';
 
-    await sbRest('/rest/v1/personal_push_subscriptions?on_conflict=endpoint', {
+    await sbRest('personal_push_subscriptions?on_conflict=endpoint', {
       method: 'POST',
       prefer: 'resolution=merge-duplicates,return=minimal',
       body: {
@@ -105,7 +105,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Informe endpoint.' }, { status: 400, headers: NO_STORE });
   }
   await sbRest(
-    `/rest/v1/personal_push_subscriptions?endpoint=eq.${encodeURIComponent(body.endpoint)}&owner_key=eq.${FINANCE_OWNER_KEY}`,
+    `personal_push_subscriptions?endpoint=eq.${encodeURIComponent(body.endpoint)}&owner_key=eq.${FINANCE_OWNER_KEY}`,
     { method: 'PATCH', prefer: 'return=minimal', body: { is_active: false, updated_at: new Date().toISOString() } },
   );
   return NextResponse.json({ ok: true }, { headers: NO_STORE });

@@ -25,7 +25,7 @@ export function MobileIsland() {
 
   const baseFixture: ResolvedIslandView = React.useMemo(
     () =>
-      effectiveState === 'active'
+      effectiveState === 'active' || effectiveState === 'idle'
         ? routeIslandDefault(rawFixture, activeRoute, os, {
             finance: {
               bundle: finance.bundle,

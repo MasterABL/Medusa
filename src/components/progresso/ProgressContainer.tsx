@@ -89,7 +89,7 @@ export function ProgressContainer() {
   const activeDaysPct = Math.min(100, Math.round((checkInDates.length / 14) * 100));
   const lifeScore = Math.round(waterPct * 0.3 + eduPct * 0.3 + activeDaysPct * 0.2 + paidInvoicesPct * 0.2);
 
-  // Últimos 28 dias em horário de Brasília (nunca vira o dia às 21h!)
+  // Últimos 28 dias em horário de Brasília, alinhados ao dia real da semana (Dom=0 .. Sáb=6)
   const last28Days = mounted
     ? Array.from({ length: 28 }, (_, i) => {
         const d = new Date();
@@ -98,6 +98,8 @@ export function ProgressContainer() {
         return { iso, active: checkInDates.includes(iso) };
       })
     : [];
+  const leadingBlanks =
+    last28Days.length > 0 ? new Date(`${last28Days[0].iso}T12:00:00-03:00`).getDay() : 0;
 
   const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -234,6 +236,9 @@ Feche com 1 ajuste prático para a próxima semana.`,
             ))}
           </div>
           <div className="grid grid-cols-7 gap-2">
+            {Array.from({ length: leadingBlanks }).map((_, idx) => (
+              <div key={`blank-${idx}`} className="h-8" aria-hidden="true" />
+            ))}
             {last28Days.map((d) => (
               <div
                 key={d.iso}

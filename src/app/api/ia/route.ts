@@ -195,7 +195,7 @@ async function callGemini(
   attachments?: IaAttachment[],
   cfGatewayUrl = '',
 ): Promise<{ text: string; model: string }> {
-  const models = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
+  const models = ['gemini-2.5-flash', 'gemini-flash-latest'];
   const errs: string[] = [];
   for (const model of models) {
     const url = gatewayOrDirect(
@@ -436,11 +436,49 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
       : `${baseSystem}\n\n${notifyCapabilityHint}`;
 
     const history: IaHistoryMessage[] = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
-    // Blindagem PII reversível (Frente 1): protege CPF, CNPJ, conta, cartão, e-mail,
-    // telefone, endereço e prontuário SEM remover valores em R$, exames ou dosagens.
+    // Blindagem PII reversível (Frente 1 + Pacote 1):
+    // Extrai texto nativo de PDFs antes de enviar, mascara CPF/CNPJ/nome/endereço/conta
+    // e REMOVE o binário original do PDF quando há texto legível (>= 120 chars) para zero vazamento.
     const privacyVault = new Map<string, string>();
+    const safeAttachments: IaAttachment[] = [];
+    const extractedPdfBlocks: string[] = [];
+
+    if (Array.isArray(body.attachments)) {
+      for (const att of body.attachments.slice(0, 4)) {
+        if (!att?.base64 || !att?.mimeType) continue;
+        if (att.mimeType === 'application/pdf') {
+          let nativeText = '';
+          try {
+            const buf = Buffer.from(att.base64, 'base64');
+            const { extractText } = await import('unpdf');
+            const res = await extractText(new Uint8Array(buf), { mergePages: true });
+            nativeText =
+              typeof res?.text === 'string'
+                ? res.text
+                : Array.isArray(res?.text)
+                  ? (res.text as string[]).join('\n')
+                  : '';
+          } catch {
+            nativeText = '';
+          }
+          if (nativeText.trim().length >= 120) {
+            const shieldedPdf = shieldSensitivePayload(nativeText.slice(0, 16000), privacyVault);
+            extractedPdfBlocks.push(`[Conteúdo blindado do PDF "${att.name || 'documento.pdf'}"]:\n${shieldedPdf.shieldedText}`);
+            // Não envia o binário bruto quando o texto nativo foi extraído e blindado!
+            continue;
+          }
+        }
+        safeAttachments.push(att);
+      }
+    }
+
+    const effectivePrompt =
+      extractedPdfBlocks.length > 0
+        ? `${prompt}\n\n${extractedPdfBlocks.join('\n\n')}`
+        : prompt;
+
     const shieldedSystemRes = shieldSensitivePayload(system, privacyVault);
-    const shieldedPromptRes = shieldSensitivePayload(prompt, privacyVault);
+    const shieldedPromptRes = shieldSensitivePayload(effectivePrompt, privacyVault);
     const shieldedHistory = history.map((m) => ({
       role: m.role,
       content: shieldSensitivePayload(m.content, privacyVault).shieldedText,
@@ -458,7 +496,7 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
     };
 
     const keys = getKeys();
-    const hasBinaryImages = Array.isArray(body.attachments) && body.attachments.some((a) => a.mimeType.startsWith('image/'));
+    const hasBinaryImages = safeAttachments.some((a) => a.mimeType.startsWith('image/'));
     // Cascata resiliente: se houver imagem/anexo multimodal, Gemini vai em 1º; senão Groq/Gemini -> OpenRouter -> Workers AI -> OpenAI
     const defaultOrder: ProviderId[] = hasBinaryImages
       ? ['gemini', 'openrouter', 'groq', 'cloudflare', 'openai']
@@ -516,7 +554,7 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
             shieldedHistory,
             shieldedPromptRes.shieldedText,
             { 'HTTP-Referer': 'https://medusa-livid-iota.vercel.app', 'X-Title': 'Medusa Life OS' },
-            body.attachments,
+            safeAttachments,
           );
           return finishReply(
             'openrouter',
@@ -532,7 +570,7 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
             shieldedSystemRes.shieldedText,
             shieldedHistory,
             shieldedPromptRes.shieldedText,
-            body.attachments,
+            safeAttachments,
             keys.cfGatewayUrl,
           );
           return finishReply('gemini', out.model, out.text, Boolean(keys.cfGatewayUrl));

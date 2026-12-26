@@ -180,7 +180,13 @@
     }, 1000);
   }
 
+  let passExpireTimer = null;
+
   function evaluate() {
+    if (passExpireTimer) {
+      clearTimeout(passExpireTimer);
+      passExpireTimer = null;
+    }
     try {
       chrome.runtime.sendMessage({ type: 'GET_TAB_SHIELD', site: getSiteLabel() }, (res) => {
         if (chrome.runtime.lastError || !res) return;
@@ -188,6 +194,10 @@
           showShield(res.reason || '', typeof res.passesRemaining === 'number' ? res.passesRemaining : 2);
         } else {
           removeShield();
+          // Re-bloqueia automaticamente a aba aberta no segundo em que o passe de 5 min expirar!
+          if (res.focusActive && res.passActive && typeof res.passRemainingMs === 'number' && res.passRemainingMs > 0) {
+            passExpireTimer = setTimeout(evaluate, res.passRemainingMs + 350);
+          }
         }
       });
     } catch {}

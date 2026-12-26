@@ -82,6 +82,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (action === 'confirm' && item.status === 'auto_recorded') {
+      // Opção B: compra já lançada automaticamente -> marca como conferida pelo Abimael sem duplicar despesa!
+      await sbRest(
+        `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
+        {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { status: 'confirmed', resolved_at: nowIso },
+        },
+      );
+      return NextResponse.json(
+        { ok: true, status: 'confirmed', message: 'Compra conferida.' },
+        { headers: NO_STORE },
+      );
+    }
+
     if (item.status !== 'pending') {
       return NextResponse.json({ ok: true, alreadyResolved: true, status: item.status }, { headers: NO_STORE });
     }

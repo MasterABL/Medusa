@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { usePathname } from 'next/navigation';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useAgenda } from '@/context/AgendaContext';
-import { getDefaultFinanceReferenceMonth } from '@/lib/dateBrt';
+import { getDefaultFinanceReferenceMonth, getTodayBrtIso } from '@/lib/dateBrt';
 import {
   buildDueRadar,
   computeMonthlyCashflowIntelligence,
@@ -267,7 +267,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [mutate],
   );
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => getTodayBrtIso(), []);
 
   const equation = useMemo(
     () => (bundle ? computeRealEquation(bundle, selectedMonth) : null),

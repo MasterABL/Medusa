@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -94,7 +95,7 @@ export async function POST(req: NextRequest) {
         }
         const receivedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.received_date || ''))
           ? String(data.received_date)
-          : new Date().toISOString().slice(0, 10);
+          : getTodayBrtIso();
         const refMonth = /^\d{4}-\d{2}$/.test(String(data.reference_month || ''))
           ? String(data.reference_month)
           : receivedDate.slice(0, 7);
@@ -142,7 +143,7 @@ export async function POST(req: NextRequest) {
         }
         const committedDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.committed_date || ''))
           ? String(data.committed_date)
-          : new Date().toISOString().slice(0, 10);
+          : getTodayBrtIso();
         const refMonth = /^\d{4}-\d{2}$/.test(String(data.reference_month || ''))
           ? String(data.reference_month)
           : committedDate.slice(0, 7);

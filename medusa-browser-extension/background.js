@@ -87,10 +87,25 @@ async function toggleFocus(enable) {
   }
 }
 
+function ensureFocusPollAlarm() {
+  chrome.alarms.get('medusa_focus_poll', (existing) => {
+    if (!existing) {
+      chrome.alarms.create('medusa_focus_poll', { periodInMinutes: 0.5 });
+    }
+  });
+}
+
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create('medusa_focus_poll', { periodInMinutes: 0.5 });
+  ensureFocusPollAlarm();
   void syncFocusState();
 });
+
+chrome.runtime.onStartup.addListener(() => {
+  ensureFocusPollAlarm();
+  void syncFocusState();
+});
+
+ensureFocusPollAlarm();
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'medusa_focus_poll') {
@@ -117,10 +132,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const usedToday = st.passCountDate === today ? Number(st.passCountToday || 0) : 0;
         const map = st.passUntilBySite && typeof st.passUntilBySite === 'object' ? st.passUntilBySite : {};
         const siteUntil = Number(map[site] || 0);
+        const passRemainingMs = Math.max(0, siteUntil - Date.now());
         sendResponse({
           focusActive: Boolean(st.focusActive),
           reason: st.focusReason || '',
-          passActive: Date.now() < siteUntil,
+          passActive: passRemainingMs > 0,
+          passRemainingMs,
           passesRemaining: Math.max(0, MAX_DAILY_PASSES - usedToday),
         });
       });

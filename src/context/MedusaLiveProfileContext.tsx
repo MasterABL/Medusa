@@ -64,11 +64,13 @@ export interface MedusaLiveProfile {
   updatedAt?: string;
 }
 
+// Zero dado pessoal/financeiro/médico hardcoded no bundle público do cliente!
+// Tudo é hidratado estritamente do perfil autenticado na nuvem (/api/iahub) e /api/financas.
 const DEFAULT_PROFILE: MedusaLiveProfile = {
-  saldoAtual: 282.76,
-  salarioMensal: 1518,
-  diasPagamento: 'Dias 15 e 30',
-  dividaPai: 292,
+  saldoAtual: 0,
+  salarioMensal: 0,
+  diasPagamento: 'Dia 15 e Dia 30',
+  dividaPai: 0,
   dividaPaiPaid: false,
   oculosMin: 600,
   oculosMax: 800,
@@ -79,75 +81,9 @@ const DEFAULT_PROFILE: MedusaLiveProfile = {
   aacHoras: 0,
   gastosVariaveis: [],
   pluggyItemIds: [],
-  faturas: [
-    {
-      id: 'picpay',
-      card: 'PicPay',
-      dueDay: 'Dia 25 (paga dia 30)',
-      months: [
-        { m: 'Jan', v: 309.0, paid: false },
-        { m: 'Fev', v: 309.0, paid: false },
-        { m: 'Mar', v: 309.0, paid: false },
-        { m: 'Abr', v: 309.0, paid: false },
-        { m: 'Mai', v: 0, paid: true },
-      ],
-    },
-    {
-      id: 'nubank',
-      card: 'Nubank',
-      dueDay: 'Fatura mensal',
-      months: [
-        { m: 'Jan', v: 547.86, paid: false },
-        { m: 'Fev', v: 332.67, paid: false },
-        { m: 'Mar', v: 133.65, paid: false },
-        { m: 'Abr', v: 36.8, paid: false },
-        { m: 'Mai', v: 36.8, paid: false },
-      ],
-    },
-    {
-      id: 'inter',
-      card: 'Banco Inter',
-      dueDay: 'Fatura mensal',
-      months: [
-        { m: 'Jan', v: 750.8, paid: false },
-        { m: 'Fev', v: 401.05, paid: false },
-        { m: 'Mar', v: 306.34, paid: false },
-        { m: 'Abr', v: 0, paid: true },
-        { m: 'Mai', v: 0, paid: true },
-      ],
-    },
-  ],
-  fixos: [
-    { id: 'fix-facul', title: 'Faculdade (ADM)', amount: 270, due: 'Todo dia 10', active: true, tag: 'essencial' },
-    { id: 'fix-aluguel', title: 'Aluguel', amount: 150, due: 'Final do mês', active: true, tag: 'essencial' },
-    { id: 'fix-net', title: 'Internet', amount: 70, due: 'Todo dia 15', active: true, tag: 'essencial' },
-    { id: 'fix-assin', title: 'Assinaturas', amount: 100, due: 'Mensal', active: true, tag: 'revisar' },
-    { id: 'fix-acad', title: 'Smart Fit (Academia)', amount: 150, due: 'Cancelada em 21/12 (taxa/última R$ 87,35)', active: false, tag: 'cortar' },
-    { id: 'fix-cab', title: 'Cabeleireiro', amount: null, due: 'Variável', active: true, tag: 'variavel' },
-  ],
-  exames: [
-    {
-      id: 'ex-espiro',
-      name: 'Prova de função pulmonar completa (Espirometria)',
-      status: 'a_agendar',
-      dateLabel: 'A agendar',
-      notes: 'Tentando agendar hoje (21/12).',
-    },
-    {
-      id: 'ex-seios',
-      name: 'Raio-X Seios da Face',
-      status: 'retirar_resultado',
-      dateLabel: 'Retirar em 23/12/2026',
-      notes: 'Exame já realizado; resultado sai dia 23/12.',
-    },
-    {
-      id: 'ex-torax',
-      name: 'Exame de Tórax',
-      status: 'agendado',
-      dateLabel: '06/01/2027 às 16:00',
-      notes: 'Chegar às 15:50 (10 min antes).',
-    },
-  ],
+  faturas: [],
+  fixos: [],
+  exames: [],
 };
 
 const STORAGE_KEY = 'medusa_live_profile_v1';
@@ -167,9 +103,9 @@ interface MedusaLiveProfileContextValue {
 
 const MedusaLiveProfileContext = createContext<MedusaLiveProfileContextValue | undefined>(undefined);
 
-// R2: ZERO dado bancário, saldo, fatura ou transação em localStorage!
-// Persistimos em localStorage apenas preferências/perfil não-financeiro (peso, altura, sono, exames, timeline de estudo).
-function pickNonFinancialProfile(p: MedusaLiveProfile) {
+// R2 estrita: ZERO dado bancário, fatura OU exame médico em localStorage!
+// Persistimos no localStorage apenas preferências leves de UI/estudo; exames ficam somente na nuvem autenticada.
+function pickCloudProfile(p: MedusaLiveProfile) {
   return {
     pesoKg: p.pesoKg,
     alturaM: p.alturaM,
@@ -177,6 +113,17 @@ function pickNonFinancialProfile(p: MedusaLiveProfile) {
     aacHoras: p.aacHoras,
     studyTimeline: p.studyTimeline,
     exames: p.exames,
+    updatedAt: p.updatedAt,
+  };
+}
+
+function pickLocalUiOnlyProfile(p: MedusaLiveProfile) {
+  return {
+    pesoKg: p.pesoKg,
+    alturaM: p.alturaM,
+    dormirMeta: p.dormirMeta,
+    aacHoras: p.aacHoras,
+    studyTimeline: p.studyTimeline,
     updatedAt: p.updatedAt,
   };
 }
@@ -197,7 +144,7 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
-          const clean = pickNonFinancialProfile({ ...DEFAULT_PROFILE, ...parsed });
+          const clean = pickLocalUiOnlyProfile({ ...DEFAULT_PROFILE, ...parsed });
           setProfile((prev) => ({ ...prev, ...clean }));
           localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
         }
@@ -225,10 +172,10 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
           setProfile((prev) => {
             const localTs = Date.parse(prev.updatedAt || '1970-01-01T00:00:00Z') || 0;
             const remoteTs = Date.parse(data.liveProfile.updatedAt || '1970-01-01T00:00:00Z') || 0;
-            const cleanRemote = pickNonFinancialProfile({ ...prev, ...data.liveProfile });
+            const cleanRemote = pickCloudProfile({ ...prev, ...data.liveProfile });
             const merged = remoteTs >= localTs ? { ...prev, ...cleanRemote } : prev;
-            if (!Array.isArray(merged.exames) || merged.exames.length === 0) {
-              merged.exames = DEFAULT_PROFILE.exames;
+            if (Array.isArray(data.liveProfile.exames) && data.liveProfile.exames.length > 0 && (!merged.exames || merged.exames.length === 0)) {
+              merged.exames = data.liveProfile.exames;
             }
             return merged;
           });
@@ -252,7 +199,7 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
   useEffect(() => {
     if (!hydratedRef.current) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(pickNonFinancialProfile(profile)));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pickLocalUiOnlyProfile(profile)));
     } catch {}
     if (!cloudLoadedRef.current) return;
     if (typeof window !== 'undefined' && window.location.pathname === '/login') return;
@@ -261,7 +208,7 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
       fetch('/api/iahub', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'medusa_profile_save', profile: pickNonFinancialProfile(profile) }),
+        body: JSON.stringify({ action: 'medusa_profile_save', profile: pickCloudProfile(profile) }),
       })
         .then((r) => r.json())
         .then((d) => {
