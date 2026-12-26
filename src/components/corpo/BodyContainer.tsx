@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import { CopoAguaAnimado } from '@/components/conselho/CopoAguaAnimado';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 
@@ -89,17 +90,22 @@ export function BodyContainer() {
     exercise_minutes: number;
   } | null>(null);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayBrtIso();
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/android/health', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!alive || !data?.ok || !Array.isArray(data.snapshots) || data.snapshots.length === 0) return;
-        setWatchHealth(data.snapshots[0]);
-      })
-      .catch(() => null);
+    Promise.all([
+      fetch('/api/android/health', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/hoje/water', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([healthData, waterData]) => {
+      if (!alive) return;
+      if (healthData?.ok && Array.isArray(healthData.snapshots) && healthData.snapshots.length > 0) {
+        setWatchHealth(healthData.snapshots[0]);
+      }
+      if (waterData?.ok && typeof waterData.waterMl === 'number') {
+        setAguaMl(waterData.waterMl);
+      }
+    });
     return () => {
       alive = false;
     };
@@ -108,13 +114,6 @@ export function BodyContainer() {
   useEffect(() => {
     const syncLocal = () => {
       try {
-        const savedDate = localStorage.getItem('medusa_agua_date');
-        if (savedDate === todayIso) {
-          setAguaMl(Number(localStorage.getItem('medusa_agua_ml') || 0));
-        } else {
-          setAguaMl(0);
-        }
-
         const rawLogs = localStorage.getItem(CHECKIN_STORAGE_KEY);
         if (rawLogs) {
           const parsed = JSON.parse(rawLogs);
@@ -143,15 +142,21 @@ export function BodyContainer() {
 
   const addWater = (amount: number) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
-    const nextMl = Math.min(8000, aguaMl + Math.round(amount));
+    const rounded = Math.round(amount);
+    const nextMl = Math.min(8000, aguaMl + rounded);
     setAguaMl(nextMl);
     setSplashKey((k) => k + 1);
     playFeedback('action');
-    try {
-      localStorage.setItem('medusa_agua_date', todayIso);
-      localStorage.setItem('medusa_agua_ml', String(nextMl));
-      window.dispatchEvent(new Event('medusa:sync-local'));
-    } catch {}
+    void fetch('/api/hoje/water', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ addMl: rounded }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.ok && typeof d.waterMl === 'number') setAguaMl(d.waterMl);
+      })
+      .catch(() => null);
   };
 
   const handleSaveCheckin = (e: React.FormEvent) => {

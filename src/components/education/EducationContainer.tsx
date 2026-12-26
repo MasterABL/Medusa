@@ -53,63 +53,50 @@ export function EducationContainer() {
   } = useEducationPanel();
   const { openChat } = useMedusaChat();
 
-  // Trilha ativa no Learning OS (Faculdade, Inglês, Vestibular)
-  const [currentTrack, setCurrentTrack] = useState<StudyTrack>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('medusa_education_track') as StudyTrack | null;
-        if (saved && ['vestibular', 'ingles', 'faculdade'].includes(saved)) {
-          return saved;
-        }
-      } catch {}
-    }
-    return 'faculdade';
-  });
+  // Trilha ativa no Learning OS (Faculdade, Inglês, Vestibular) — inicialização determinística SSR-safe!
+  const [currentTrack, setCurrentTrack] = useState<StudyTrack>('faculdade');
 
   // Máquina de estados canônica do fluxo de Educação / Study Mode
   const [sessionState, setSessionState] = useState<StudySessionState>('dashboard');
   const [isSimulateFailureActive, setIsSimulateFailureActive] = useState(false);
   const [previousShellMode, setPreviousShellMode] = useState(mode);
 
-  // Persistência real (Lote A P0): rascunho instantâneo em localStorage + espelho no Supabase
-  // (/api/educacao/state) para nunca perder notas, aula interrompida ou progresso ao dar F5.
-  const [notes, setNotes] = useState<StudyNote[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = localStorage.getItem('medusa_edu_notes_v2');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+  // Persistência real: hidrata rascunho local dentro de useEffect (zero hydration mismatch #418/#425) + espelho no Supabase
+  const [notes, setNotes] = useState<StudyNote[]>([]);
   const [isSessionCompleted, setIsSessionCompleted] = useState(false);
   const [sessionResult, setSessionResult] = useState<SessionResult | null>(null);
-  const [completedModules, setCompletedModules] = useState<string[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = localStorage.getItem('medusa_edu_completed_modules_v2');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+  const [completedModules, setCompletedModules] = useState<string[]>([]);
 
   const [interruptedSession, setInterruptedSession] = useState<{
     track: StudyTrack;
     moduleId?: string | null;
     currentTimeSeconds: number;
     viewMode: LessonViewMode;
-  } | null>(() => {
-    if (typeof window === 'undefined') return null;
+  } | null>(null);
+
+  useEffect(() => {
     try {
-      const raw = localStorage.getItem('medusa_edu_interrupted_v2');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
+      const savedTrack = localStorage.getItem('medusa_education_track') as StudyTrack | null;
+      if (savedTrack && ['vestibular', 'ingles', 'faculdade'].includes(savedTrack)) {
+        setCurrentTrack(savedTrack);
+      }
+      const rawNotes = localStorage.getItem('medusa_edu_notes_v2');
+      if (rawNotes) {
+        const parsed = JSON.parse(rawNotes);
+        if (Array.isArray(parsed)) setNotes(parsed);
+      }
+      const rawMods = localStorage.getItem('medusa_edu_completed_modules_v2');
+      if (rawMods) {
+        const parsed = JSON.parse(rawMods);
+        if (Array.isArray(parsed)) setCompletedModules(parsed);
+      }
+      const rawInt = localStorage.getItem('medusa_edu_interrupted_v2');
+      if (rawInt) {
+        const parsed = JSON.parse(rawInt);
+        if (parsed && typeof parsed === 'object') setInterruptedSession(parsed);
+      }
+    } catch {}
+  }, []);
   const [activeResumeTimeSeconds, setActiveResumeTimeSeconds] = useState<number | null>(null);
   const [activeResumeViewMode, setActiveResumeViewMode] = useState<LessonViewMode | null>(null);
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null);

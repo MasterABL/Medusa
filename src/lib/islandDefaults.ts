@@ -3,6 +3,7 @@
  * Regra T4: mostra APENAS dados reais do domínio ativo (zero fixture falsa, zero botão "Concluir" falso).
  */
 import type { IslandFixture } from '@/types/shell';
+import { getNowBrtParts } from '@/lib/dateBrt';
 import type { PersonalOS } from '@/foundation/runtime/personalOS';
 import type {
   DueRadarItem,
@@ -196,21 +197,32 @@ export function routeIslandDefault(
     }
 
     default: {
-      // Hoje, Agenda, Progresso: lê primeiro a Agenda real do dia (inclui Radar de Finanças!)
-      const todayIso = new Date().toISOString().slice(0, 10);
+      // Hoje, Agenda, Progresso: lê primeiro a Agenda real do dia em horário de Brasília (inclui Radar de Finanças!)
+      const brt = getNowBrtParts();
+      const todayIso = brt.todayIso;
+      const nowHHMM = brt.hhmm;
       const liveToday = (ctx?.agendaItems || [])
         .filter((it) => it.date === todayIso && it.status !== 'cancelled' && it.status !== 'completed')
         .sort((a, b) => (a.startTime || '99:99').localeCompare(b.startTime || '99:99'));
 
       if (liveToday.length > 0) {
-        const next = liveToday[0];
-        return {
-          ...cleanBase,
-          tag: next.title.length > 26 ? `${next.title.slice(0, 26)}…` : next.title,
-          desc: `${liveToday.length} compromisso(s) hoje`,
-          timerBadge: next.startTime || 'HOJE',
-          badgeType: next.domain === 'finance' ? 'accent' : 'primary',
-        };
+        const upcoming =
+          liveToday.find((it) => !it.allDay && (it.endTime ? it.endTime >= nowHHMM : (it.startTime || '00:00') >= nowHHMM)) ||
+          liveToday.find((it) => it.allDay) ||
+          null;
+
+        if (upcoming) {
+          const remainingCount = liveToday.filter(
+            (it) => it.allDay || (it.endTime ? it.endTime >= nowHHMM : (it.startTime || '00:00') >= nowHHMM),
+          ).length;
+          return {
+            ...cleanBase,
+            tag: upcoming.title.length > 26 ? `${upcoming.title.slice(0, 26)}…` : upcoming.title,
+            desc: `${remainingCount} compromisso(s) restante(s) hoje`,
+            timerBadge: upcoming.startTime || 'HOJE',
+            badgeType: upcoming.domain === 'finance' ? 'accent' : 'primary',
+          };
+        }
       }
 
       const today = os.todayContext();

@@ -1,10 +1,11 @@
-﻿'use client';
+'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useFinance, type FinanceTabId } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useReactiveHighlight } from '@/lib/aiPanelBus';
+import { getDefaultFinanceReferenceMonth, getTodayBrtIso } from '@/lib/dateBrt';
 import {
   addMonthsYm,
   computeInvoiceCycleProgress,
@@ -40,7 +41,7 @@ function parseInputNum(raw: string): number {
 }
 
 function defaultDateForMonth(ym: string): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayBrtIso();
   if (today.startsWith(ym)) return today;
   return `${ym}-15`;
 }
@@ -186,33 +187,41 @@ export function FinanceContainer() {
   const [planMonthlyDraft, setPlanMonthlyDraft] = useState('450');
   const [planStartDraft, setPlanStartDraft] = useState('2027-01');
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const monthOptions = useMemo(
-    () => [-1, 0, 1, 2, 3, 4].map((offset) => addMonthsYm('2027-01', offset)),
-    [],
-  );
+  const todayIso = useMemo(() => getTodayBrtIso(), []);
+  const monthOptions = useMemo(() => {
+    const anchor = getDefaultFinanceReferenceMonth();
+    return [-1, 0, 1, 2, 3, 4].map((offset) => addMonthsYm(anchor, offset));
+  }, []);
 
   const transition = reduced ? { duration: 0.01 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const };
   const tapScale = reduced ? undefined : { scale: 0.97 };
 
-  // 5 marcos resumidos da Linha do Caixa (estilo visual Modelo 1)
+  // 5 marcos resumidos da Linha do Caixa (com transparência quando 2+ contas caem no mesmo dia)
   const keyMilestones = useMemo(() => {
     if (!cashflow) return [];
-    const grouped = new Map<number, { day: number; label: string; net: number; hasOut: boolean; hasIn: boolean }>();
+    const grouped = new Map<
+      number,
+      { day: number; label: string; count: number; details: string[]; net: number; hasOut: boolean; hasIn: boolean }
+    >();
     for (const ev of cashflow.events) {
       if (ev.kind === 'info') continue;
       const existing = grouped.get(ev.day);
       const delta = ev.kind === 'in' ? ev.amount : -ev.amount;
+      const detailLine = `${ev.label} (${formatBrl(delta, true)})`;
       if (!existing) {
         grouped.set(ev.day, {
           day: ev.day,
           label: ev.label,
+          count: 1,
+          details: [detailLine],
           net: delta,
           hasIn: ev.kind === 'in',
           hasOut: ev.kind === 'out',
         });
       } else {
         existing.net = Math.round((existing.net + delta) * 100) / 100;
+        existing.count += 1;
+        existing.details.push(detailLine);
         existing.hasIn = existing.hasIn || ev.kind === 'in';
         existing.hasOut = existing.hasOut || ev.kind === 'out';
         if (Math.abs(delta) > 250) existing.label = ev.label;
@@ -858,11 +867,13 @@ export function FinanceContainer() {
                                 : 'bg-surface dark:bg-[#0B0E11] text-text-muted'
                             }`}
                           >
-                            {item.daysUntilDue === 0
-                              ? 'HOJE'
-                              : item.daysUntilDue === 1
-                                ? 'AMANHÃ'
-                                : `EM ${item.daysUntilDue} DIAS`}
+                            {item.daysUntilDue < 0
+                              ? `ATRASADA ${Math.abs(item.daysUntilDue)}D`
+                              : item.daysUntilDue === 0
+                                ? 'HOJE'
+                                : item.daysUntilDue === 1
+                                  ? 'AMANHÃ'
+                                  : `EM ${item.daysUntilDue} DIAS`}
                           </span>
                           <span className="text-[10px] font-mono text-text-muted">
                             {item.dueDate.slice(8, 10)}/{item.dueDate.slice(5, 7)}
@@ -922,6 +933,7 @@ export function FinanceContainer() {
                         return (
                           <div
                             key={m.day}
+                            title={m.details.join(' · ')}
                             className={`flex flex-col items-center text-center gap-1.5 rounded-xl p-1.5 transition-colors ${
                               isCriticalDay ? 'bg-[#F0A8B0]/[0.09] border border-[#F0A8B0]/30' : ''
                             }`}
@@ -945,7 +957,7 @@ export function FinanceContainer() {
                               Dia {String(m.day).padStart(2, '0')}
                             </div>
                             <div className="text-[11px] font-semibold text-text-primary truncate max-w-full">
-                              {m.label}
+                              {m.count > 1 ? `${m.label} (+${m.count - 1})` : m.label}
                             </div>
                             <div
                               className={`text-[11px] font-mono font-semibold tabular-nums ${

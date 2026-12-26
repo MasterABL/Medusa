@@ -38,7 +38,7 @@ export function DynamicIsland() {
   const baseFixture = ISLAND_FIXTURES[effectiveState] || ISLAND_FIXTURES.active;
 
   const domainDefaultFixture: ResolvedIslandView = React.useMemo(() => {
-    if (effectiveState !== 'active') {
+    if (effectiveState !== 'active' && effectiveState !== 'idle') {
       return { ...baseFixture, primaryAction: undefined, secondaryAction: undefined };
     }
     return routeIslandDefault(baseFixture, activeRoute, os, {

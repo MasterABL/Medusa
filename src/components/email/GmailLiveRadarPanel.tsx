@@ -63,46 +63,74 @@ const BUCKET_META: Record<
   },
 };
 
+function isSecurityCodeEmailClient(em: ActionableEmail): boolean {
+  const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
+  return /(security code|verification code|c[óo]digo de verifica|c[óo]digo de seguran|one-time|otp|2fa|sign-?in code|vercel.*code|openai.*code)/.test(
+    hay,
+  );
+}
+
+function maskSecurityCodeText(text: string, isSec: boolean): string {
+  if (!isSec) return text;
+  return text.replace(/\b\d{4,8}\b/g, '[código oculto]');
+}
+
 function classifyEmailBucket(em: ActionableEmail): PriorityBucket {
+  const subjectLower = (em.subject || '').toLowerCase();
   const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
 
-  if (
-    /(toppan|\brh\b|ciee|cruzeiro do sul|m[eé]dico|laudo|exame|consulta|retorno|holerite|efetiva[çc][ãa]o|gest[ãa]o|prova|matr[íi]cula|oportunidade|vaga|processo seletivo|urgente|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\])/.test(
-      hay
-    )
-  ) {
-    return 'urgente';
+  // 1. Mensagens internas [IA-HUB] nunca poluem o topo como Urgente
+  if (/\[ia-?hub\]/.test(subjectLower) || /ia-hub\s*2\.?1/.test(subjectLower)) {
+    return 'arquivar';
   }
 
+  // 2. Códigos de segurança / OTP são avisos descartáveis, nunca ação nem IA
+  if (isSecurityCodeEmailClient(em)) {
+    return 'arquivar';
+  }
+
+  // 3. Promoções e newsletters
   if (
-    /(promo[çc][ãa]o|oferta|desconto|cupom|black friday|unsubscribe|descadastrar|newsletter|vagas? recomendadas|linkedin.*alert)/.test(
-      hay
+    /(pinterest|chess\.com|prime video|promo[çc][ãa]o|oferta|desconto|cupom|black friday|unsubscribe|descadastrar|newsletter|vagas? recomendadas|linkedin.*alert)/.test(
+      hay,
     )
   ) {
     return 'excluir';
   }
 
+  // 4. Urgente real
   if (
-    /(inter|nubank|picpay|fatura|boleto|vencimento)/.test(hay)
+    /(toppan|\brh\b|\bciee\b|cruzeiro do sul|\bunicid\b|m[eé]dico|laudo|exame|consulta|holerite|efetiva[çc][ãa]o|\bprova\b|matr[íi]cula|processo seletivo|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\])/.test(
+      hay,
+    )
   ) {
+    return 'urgente';
+  }
+
+  // 5. Financeiro real (com fronteira de palavra \binter\b!)
+  if (/(\bbanco inter\b|\binter\b|nubank|picpay|\bfatura\b|\bboleto\b|vencimento|\bpix\b|comprovante)/.test(hay)) {
     return 'acao';
   }
 
-  return 'acao';
+  return 'arquivar';
 }
 
 function explainBucketReason(em: ActionableEmail, bucket: PriorityBucket): string {
   const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
+  if (isSecurityCodeEmailClient(em)) return 'Código de segurança ocultado por privacidade — seguro para arquivar.';
+  if (/\[ia-?hub\]/.test((em.subject || '').toLowerCase())) return 'Registro do Conselho — já disponível na aba Conselho.';
   if (bucket === 'urgente') {
-    if (/(m[eé]dico|laudo|exame|consulta)/.test(hay)) return 'Motivo: envolve saúde, exame ou consulta médica.';
-    if (/(toppan|\brh\b|ciee|efetiva)/.test(hay)) return 'Motivo: assunto direto de trabalho (TOPPAN/CIEE/RH).';
-    if (/(cruzeiro do sul|prova|matr[íi]cula)/.test(hay)) return 'Motivo: prazo ou aviso acadêmico da faculdade.';
-    return 'Motivo: contém prazo crítico ou decisão prioritária.';
+    if (/(m[eé]dico|laudo|exame|consulta)/.test(hay)) return 'Envolve saúde, exame ou consulta médica.';
+    if (/(toppan|\brh\b|\bciee\b|efetiva)/.test(hay)) return 'Assunto direto de trabalho (TOPPAN/CIEE/RH).';
+    if (/(cruzeiro do sul|\bprova\b|matr[íi]cula)/.test(hay)) return 'Prazo ou aviso acadêmico da faculdade.';
+    return 'Contém prazo crítico ou decisão prioritária.';
   }
-  if (bucket === 'excluir') return 'Motivo: padrão promocional/newsletter — seguro para descartar.';
-  if (bucket === 'arquivar') return 'Motivo: informativo já resolvido — seguro para arquivar.';
-  if (/(inter|nubank|picpay|fatura|boleto|vencimento)/.test(hay)) return 'Motivo: movimentação bancária ou fatura para conferir em Finanças.';
-  return 'Motivo: pode exigir uma resposta curta ou registro na Agenda.';
+  if (bucket === 'excluir') return 'Padrão promocional ou newsletter — seguro para descartar.';
+  if (bucket === 'arquivar') return 'Informativo — seguro para arquivar.';
+  if (/(\bbanco inter\b|\binter\b|nubank|picpay|\bfatura\b|\bboleto\b|vencimento|\bpix\b)/.test(hay)) {
+    return 'Movimentação bancária ou fatura para conferir em Finanças.';
+  }
+  return 'Pode exigir resposta curta ou registro na Agenda.';
 }
 
 async function callIaHub(payload: Record<string, unknown>) {
@@ -185,7 +213,6 @@ export function GmailLiveRadarPanel() {
       setNotice('Não foi possível consultar o Gmail agora.');
     } finally {
       setLoading(false);
-      setIslandState('idle');
     }
   };
 
@@ -498,7 +525,9 @@ Trecho: ${em.snippet}`,
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {displayedList.map(({ em, bucket }) => (
+            {displayedList.map(({ em, bucket }) => {
+              const isSecCode = isSecurityCodeEmailClient(em);
+              return (
               <div
                 key={em.id}
                 className="summary-item-rise p-4 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col gap-2.5"
@@ -518,8 +547,12 @@ Trecho: ${em.snippet}`,
                       {BUCKET_META[bucket].label}
                     </span>
                   </div>
-                  <h4 className="text-[13.5px] font-semibold text-text-primary mt-1">{em.subject}</h4>
-                  <p className="text-[12px] text-text-secondary mt-0.5 line-clamp-2">{em.snippet}</p>
+                  <h4 className="text-[13.5px] font-semibold text-text-primary mt-1">
+                    {maskSecurityCodeText(em.subject, isSecCode)}
+                  </h4>
+                  <p className="text-[12px] text-text-secondary mt-0.5 line-clamp-2">
+                    {maskSecurityCodeText(em.snippet, isSecCode)}
+                  </p>
                   <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary mt-1">
                     {explainBucketReason(em, bucket)}
                   </p>
@@ -527,7 +560,7 @@ Trecho: ${em.snippet}`,
 
                 {expandedBody[em.id] && (
                   <div className="summary-item-rise p-3 rounded-xl bg-surface border border-border/60 text-[12px] text-text-secondary whitespace-pre-line max-h-52 overflow-y-auto">
-                    {expandedBody[em.id]}
+                    {maskSecurityCodeText(expandedBody[em.id], isSecCode)}
                   </div>
                 )}
 
@@ -539,38 +572,53 @@ Trecho: ${em.snippet}`,
                 )}
 
                 <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                  <button
-                    type="button"
-                    disabled={busyId === em.id}
-                    onClick={() => handleAction(em, 'analisar_ia')}
-                    className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-primary/20 border border-medusa-primary/45 text-[11.5px] font-semibold text-text-primary"
-                  >
-                    {busyId === em.id ? 'Analisando...' : 'Explicar & Rascunho IA'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        const raw = localStorage.getItem('medusa_guardian_queue_v1');
-                        const list = raw ? JSON.parse(raw) : [];
-                        const item = {
-                          id: `g-mail-${em.id}`,
-                          domain: 'E-mail',
-                          title: `Decidir ação: ${em.subject}`,
-                          detail: `${em.from.replace(/<.*>/, '').trim()} · ${explainBucketReason(em, bucket)}`,
-                          status: 'pending',
-                          createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-                        };
-                        const next = [item, ...(Array.isArray(list) ? list.filter((x: { id: string }) => x.id !== item.id) : [])];
-                        localStorage.setItem('medusa_guardian_queue_v1', JSON.stringify(next));
-                        playFeedback('success');
-                        setNotice('Enviado para a fila de aprovação do Guardian.');
-                      } catch {}
-                    }}
-                    className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
-                  >
-                    Enviar p/ Guardian
-                  </button>
+                  {!isSecCode && (
+                    <button
+                      type="button"
+                      disabled={busyId === em.id}
+                      onClick={() => handleAction(em, 'analisar_ia')}
+                      className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-primary/20 border border-medusa-primary/45 text-[11.5px] font-semibold text-text-primary"
+                    >
+                      {busyId === em.id ? 'Analisando...' : 'Explicar & Rascunho IA'}
+                    </button>
+                  )}
+                  {!isSecCode && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch('/api/guardian/approvals', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              action: 'create',
+                              idempotencyKey: `email:${em.id}`,
+                              domain: 'E-mail',
+                              actionType: 'email_decision',
+                              title: `Decidir ação: ${em.subject}`.slice(0, 140),
+                              payload: {
+                                emailId: em.id,
+                                from: em.from.replace(/<.*>/, '').trim(),
+                                reason: explainBucketReason(em, bucket),
+                                url: em.url,
+                              },
+                            }),
+                          });
+                          if (res.ok) {
+                            playFeedback('success');
+                            setNotice('Enviado para a fila real de aprovação do Guardian.');
+                          } else {
+                            setNotice('Não foi possível enviar para o Guardian agora.');
+                          }
+                        } catch {
+                          setNotice('Erro ao conectar ao Guardian.');
+                        }
+                      }}
+                      className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
+                    >
+                      Enviar p/ Guardian
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busyId === em.id}
@@ -605,7 +653,8 @@ Trecho: ${em.snippet}`,
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -78,8 +78,23 @@ object ScreenTimeGuardian {
         try {
             val events = usm.queryEvents(startMs, nowMs)
             val event = UsageEvents.Event()
+            val maxSessionMs = 4L * 60L * 60L * 1000L // teto de sanidade (4h contínuas)
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
+                // Ao apagar ou travar a tela, fecha TODAS as sessões abertas para nunca contar horas dormindo!
+                if (
+                    event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE ||
+                    event.eventType == UsageEvents.Event.KEYGUARD_SHOWN
+                ) {
+                    for ((openPkg, started) in foregroundStart) {
+                        val delta = (event.timeStamp - started).coerceIn(0L, maxSessionMs)
+                        if (delta > 0L) {
+                            totalMsByPkg[openPkg] = (totalMsByPkg[openPkg] ?: 0L) + delta
+                        }
+                    }
+                    foregroundStart.clear()
+                    continue
+                }
                 val pkg = event.packageName ?: continue
                 if (pkg !in allTrackedPackages) continue
                 when (event.eventType) {
@@ -90,15 +105,17 @@ object ScreenTimeGuardian {
                     UsageEvents.Event.ACTIVITY_STOPPED -> {
                         val started = foregroundStart.remove(pkg)
                         if (started != null && event.timeStamp > started) {
-                            totalMsByPkg[pkg] = (totalMsByPkg[pkg] ?: 0L) + (event.timeStamp - started)
+                            val delta = (event.timeStamp - started).coerceAtMost(maxSessionMs)
+                            totalMsByPkg[pkg] = (totalMsByPkg[pkg] ?: 0L) + delta
                         }
                     }
                 }
             }
-            // Se algum app ainda estiver aberto agora, soma até o momento atual
+            // Se algum app ainda estiver aberto agora (limitado ao teto de sanidade), soma até agora
             for ((pkg, started) in foregroundStart) {
                 if (nowMs > started) {
-                    totalMsByPkg[pkg] = (totalMsByPkg[pkg] ?: 0L) + (nowMs - started)
+                    val delta = (nowMs - started).coerceAtMost(maxSessionMs)
+                    totalMsByPkg[pkg] = (totalMsByPkg[pkg] ?: 0L) + delta
                 }
             }
         } catch (_: Exception) {

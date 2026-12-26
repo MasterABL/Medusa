@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getDefaultFinanceReferenceMonth, getNowBrtParts } from '@/lib/dateBrt';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
 import { computeRealEquation, diffDaysIso } from '@/lib/finance/engine';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
@@ -94,11 +95,11 @@ export async function GET(req: NextRequest) {
 
   const ownerKey = FINANCE_OWNER_KEY;
   const nowUtc = new Date();
-  const nowBrt = new Date(nowUtc.getTime() - 3 * 3600 * 1000);
-  const todayIso = nowBrt.toISOString().slice(0, 10);
-  const currentMonth = todayIso.slice(0, 7);
-  const brtHour = nowBrt.getUTCHours();
-  const brtDow = nowBrt.getUTCDay(); // 0=Dom, 1=Seg ... 5=Sex, 6=Sab
+  const brt = getNowBrtParts(nowUtc);
+  const todayIso = brt.todayIso;
+  const currentMonth = getDefaultFinanceReferenceMonth(nowUtc);
+  const brtHour = brt.hour;
+  const brtDow = brt.dayOfWeek; // 0=Dom, 1=Seg ... 5=Sex, 6=Sab
 
   const [
     bundle,
@@ -114,7 +115,7 @@ export async function GET(req: NextRequest) {
   ] = await Promise.all([
     loadFinanceBundle().catch(() => null),
     sbRest<GoogleEventRow[]>(
-      `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lte.${todayIso}T23:59:59&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=10`,
+      `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lte.${todayIso}T23:59:59&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=50`,
     ).catch(() => []),
     sbRest<GoogleTaskRow[]>(
       `google_synced_tasks?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.completed&order=due_iso.asc.nullslast&select=id,title,notes,due_iso,status,tasklist_id&limit=60`,
@@ -156,8 +157,8 @@ export async function GET(req: NextRequest) {
     dayContextLabel = brtHour < 14 ? 'TOPPAN · saída às 14h' : 'Pós-TOPPAN · foco na faculdade e metas';
   }
 
-  // 2. Agenda real
-  const nowHHMM = `${String(brtHour).padStart(2, '0')}:${String(nowBrt.getUTCMinutes()).padStart(2, '0')}`;
+  // 2. Agenda real (prioriza compromisso futuro com hora marcada; nunca exibe evento já passado!)
+  const nowHHMM = brt.hhmm;
   const cleanEvents = (Array.isArray(events) ? events : []).map((ev) => ({
     id: ev.id,
     title: ev.title,
@@ -165,8 +166,9 @@ export async function GET(req: NextRequest) {
     location: ev.location || null,
     allDay: Boolean(ev.all_day),
   }));
-  const nextEvent =
-    cleanEvents.find((ev) => ev.allDay || ev.timeLabel >= nowHHMM) || cleanEvents[0] || null;
+  const nextTimed = cleanEvents.find((ev) => !ev.allDay && ev.timeLabel >= nowHHMM) || null;
+  const nextAllDay = cleanEvents.find((ev) => ev.allDay) || null;
+  const nextEvent = nextTimed || nextAllDay || null;
 
   // 3. Finanças reais + faturas ≤ 5 dias
   const eq = bundle ? computeRealEquation(bundle, currentMonth) : null;
@@ -232,16 +234,26 @@ export async function GET(req: NextRequest) {
 
   if (eq && (eq.saldoReal < 0 || urgentInvoices.length > 0)) {
     const firstInv = urgentInvoices[0];
+    const overdueCount = urgentInvoices.filter((i) => i.daysLeft < 0).length;
+    const duePhrase = firstInv
+      ? firstInv.daysLeft < 0
+        ? `está atrasada há ${Math.abs(firstInv.daysLeft)} dia(s)`
+        : firstInv.daysLeft === 0
+          ? 'vence hoje'
+          : `vence em ${firstInv.daysLeft} dia(s)`
+      : '';
     insights.push({
       id: 'caixa-faturas',
-      tone: eq.saldoReal < 0 ? 'blush' : 'peach',
+      tone: eq.saldoReal < 0 || overdueCount > 0 ? 'blush' : 'peach',
       urgent: true,
       title:
-        eq.saldoReal < 0
-          ? `Atenção no mês: faltam R$ ${Math.abs(eq.saldoReal).toFixed(2).replace('.', ',')}`
-          : `${urgentInvoices.length} fatura(s) vencendo nos próximos dias`,
+        overdueCount > 0
+          ? `${overdueCount} fatura(s) atrasada(s) — conferir agora`
+          : eq.saldoReal < 0
+            ? `Atenção no mês: faltam R$ ${Math.abs(eq.saldoReal).toFixed(2).replace('.', ',')}`
+            : `${urgentInvoices.length} fatura(s) vencendo nos próximos dias`,
       detail: firstInv
-        ? `${firstInv.cardName} vence ${firstInv.daysLeft <= 0 ? 'hoje' : `em ${firstInv.daysLeft} dia(s)`}. Segure extras até o próximo salário.`
+        ? `${firstInv.cardName} ${duePhrase}. Segure extras até o próximo salário.`
         : 'Revise seus gastos variáveis antes de novas compras.',
     });
   }

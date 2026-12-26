@@ -3,6 +3,7 @@ package com.medusa.personalos.commute
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -28,14 +29,15 @@ class BluetoothAndPowerReceiver : BroadcastReceiver() {
             Intent.ACTION_POWER_CONNECTED -> {
                 val now = LocalTime.now()
                 if (now.isAfter(LocalTime.of(21, 30)) || now.isBefore(LocalTime.of(5, 0))) {
-                    val dndOn = FocusDndController.setDoNotDisturb(context, true)
+                    // Ritual de descanso com expiração máxima às 06:20 (~8h) e desligamento ao tirar da tomada
+                    val dndOn = FocusDndController.setDoNotDisturb(context, true, durationMinutes = 510)
                     showSoftNotification(
                         context = context,
                         notifId = 6101,
                         subText = "Ritual de descanso",
                         title = "Boa noite · Hora de desacelerar",
                         body = if (dndOn) {
-                            "Celular na tomada: Não Perturbe ligado e amanhã preparado. Bom descanso!"
+                            "Celular na tomada: Não Perturbe ligado (desliga ao tirar da tomada). Bom descanso!"
                         } else {
                             "Celular na tomada: hora de desacelerar e preparar amanhã."
                         },
@@ -46,7 +48,32 @@ class BluetoothAndPowerReceiver : BroadcastReceiver() {
                 }
             }
 
+            Intent.ACTION_POWER_DISCONNECTED -> {
+                // Desliga o Não Perturbe apenas se foi ligado pelo próprio Medusa (nunca mexe no DND manual)
+                if (FocusDndController.isMedusaFocusOwned(context)) {
+                    val now = LocalTime.now()
+                    if (now.isAfter(LocalTime.of(5, 0)) && now.isBefore(LocalTime.of(10, 0))) {
+                        FocusDndController.setDoNotDisturb(context, false)
+                    }
+                }
+            }
+
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                // Só oferece Modo Ônibus para fones/áudio Bluetooth — ignora relógio, teclado ou periféricos!
+                val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                }
+                val isAudioDevice = try {
+                    val major = device?.bluetoothClass?.majorDeviceClass
+                    major == BluetoothClass.Device.Major.AUDIO_VIDEO
+                } catch (_: SecurityException) {
+                    false
+                }
+                if (!isAudioDevice) return
+
                 val now = LocalTime.now()
                 val place = MedusaPrefs.getActivePlace(context)
                 val dow = LocalDate.now().dayOfWeek

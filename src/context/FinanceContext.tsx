@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { usePathname } from 'next/navigation';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useAgenda } from '@/context/AgendaContext';
+import { getDefaultFinanceReferenceMonth } from '@/lib/dateBrt';
 import {
   buildDueRadar,
   computeMonthlyCashflowIntelligence,
@@ -61,11 +62,7 @@ interface FinanceContextValue {
 const FinanceContext = createContext<FinanceContextValue | undefined>(undefined);
 
 function getDefaultReferenceMonth(): string {
-  const now = new Date();
-  if (now.getFullYear() === 2026 && now.getMonth() === 11 && now.getDate() >= 20) {
-    return '2027-01';
-  }
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return getDefaultFinanceReferenceMonth();
 }
 
 function applyOptimisticPatch(

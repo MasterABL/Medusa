@@ -212,11 +212,11 @@ async function callGeminiApi(
   userPrompt: string,
   preferredModel?: string,
 ): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
-  const apiKey = (process.env.GEMIENI_API_KEY || process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
   const models = Array.from(
-    new Set([preferredModel, 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'].filter(Boolean) as string[]),
+    new Set([preferredModel, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest'].filter(Boolean) as string[]),
   );
   let lastErr = 'Gemini falhou';
   for (const model of models) {

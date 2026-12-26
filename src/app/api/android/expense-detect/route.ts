@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
 import { computeRealEquation } from '@/lib/finance/engine';
+import { getDefaultFinanceReferenceMonth, getTodayBrtIso } from '@/lib/dateBrt';
 import { authenticateAndroidDevice } from '@/lib/android/androidBridge';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 
@@ -30,11 +31,12 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * Guardião "Quanto Me Sobra" v1.6 (Regra direta do Abimael):
- * Se a notificação do banco chegou, a compra JÁ ACONTECEU!
- * - Compras reais (isTest !== true): registra automaticamente em `finance_variable_expenses`
- *   (evitando confirmação repetitiva) e envia notificação clara com quanto ainda sobra + botão [Desfazer] caso precise reverter!
- * - Simulações do botão "Testar Compra" (isTest === true): não poluem os gastos reais do mês.
+ * Guardião "Quanto Me Sobra" v1.6.1 (Onda 1 — Atômico, Deduplicado e Sem Silenciamento de Erro):
+ * - Compras reais aprovadas (isTest !== true):
+ *   1. Deduplica notificações repetidas do mesmo banco/loja/valor em janela de 3 min;
+ *   2. Grava primeiro em `finance_variable_expenses` (se falhar, aborta com 502 — nunca mente "registrado");
+ *   3. Grava histórico em `android_pending_expenses` com `finance_expense_id`; se falhar, faz rollback do gasto!
+ * - Simulações do botão "Testar Compra" (isTest === true): não alteram `finance_variable_expenses`.
  */
 export async function POST(req: NextRequest) {
   const device = await authenticateAndroidDevice(req);
@@ -55,21 +57,49 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Valor inválido.' }, { status: 400, headers: NO_STORE });
     }
 
-    const bankName = String(body.bankName || 'Banco').slice(0, 40);
-    const merchant = String(body.merchant || 'Compra no cartão/Pix').slice(0, 80);
+    const bankName = String(body.bankName || 'Banco').trim().slice(0, 40) || 'Banco';
+    const merchant = String(body.merchant || 'Compra no cartão/Pix').trim().slice(0, 80) || 'Compra no cartão/Pix';
     const isTest = Boolean(body.isTest);
     const roundedAmount = Math.round(amount * 100) / 100;
     const ownerKey = device.owner_key || FINANCE_OWNER_KEY;
-    const nowBrt = new Date(Date.now() - 3 * 3600 * 1000);
-    const todayIso = nowBrt.toISOString().slice(0, 10);
-    const currentMonth = todayIso.slice(0, 7);
+    const todayIso = getTodayBrtIso();
+    const referenceMonth = getDefaultFinanceReferenceMonth();
+    const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-    // 1. Calcula Equação Viva real antes de registrar
+    // 1. Deduplicação em janela de 3 minutos para evitar lançamento duplicado por reenvio de notificação
+    if (!isTest) {
+      const sinceIso = new Date(Date.now() - 3 * 60_000).toISOString();
+      const recent = await sbRest<Array<{ id: string; finance_expense_id: string | null; remaining_free_cash: number | null }>>(
+        `android_pending_expenses?owner_key=eq.${encodeURIComponent(ownerKey)}&bank_name=eq.${encodeURIComponent(bankName)}&merchant=eq.${encodeURIComponent(merchant)}&amount=eq.${roundedAmount}&status=in.(auto_recorded,confirmed,pending)&detected_at=gte.${encodeURIComponent(sinceIso)}&order=detected_at.desc&limit=1`,
+      );
+      if (Array.isArray(recent) && recent.length > 0) {
+        const dup = recent[0];
+        const rem = Number(dup.remaining_free_cash ?? 0);
+        return NextResponse.json(
+          {
+            ok: true,
+            deduplicated: true,
+            pendingId: dup.id,
+            autoRecorded: true,
+            financeExpenseId: dup.finance_expense_id,
+            bankName,
+            merchant,
+            amount: roundedAmount,
+            remainingFreeCash: rem,
+            notificationTitle: `${bankName} · ${brl(roundedAmount)} (${merchant})`,
+            notificationBody: `Compra já registrada há pouco. Restam ${brl(rem)} livres no mês.`,
+          },
+          { headers: NO_STORE },
+        );
+      }
+    }
+
+    // 2. Calcula Equação Viva real antes de registrar (usando o mesmo mês-referência da guia Finanças)
     const bundle = await loadFinanceBundle();
-    const eqBefore = computeRealEquation(bundle, currentMonth);
+    const eqBefore = computeRealEquation(bundle, referenceMonth);
     const remainingAfterPurchase = Math.round((eqBefore.saldoReal - roundedAmount) * 100) / 100;
 
-    // 2. Se for compra real do banco, já registra automaticamente em Finanças!
+    // 3. Compra real: grava em Finanças sem engolir erro!
     let financeExpenseId: string | null = null;
     if (!isTest) {
       const createdExp = await sbRest<Array<{ id: string }>>('finance_variable_expenses', {
@@ -80,35 +110,51 @@ export async function POST(req: NextRequest) {
           name: `${merchant} (${bankName})`.slice(0, 120),
           amount: roundedAmount,
           committed_date: todayIso,
-          reference_month: currentMonth,
+          reference_month: referenceMonth,
           category: 'variavel',
           source: 'manual',
-          notes: 'Registrado automaticamente pela notificação bancária (Android v1.6)',
+          notes: 'Registrado automaticamente pela notificação bancária (Android v1.6.1)',
         },
-      }).catch(() => []);
+      });
       financeExpenseId = Array.isArray(createdExp) ? createdExp[0]?.id || null : null;
+      if (!financeExpenseId) {
+        return NextResponse.json(
+          { ok: false, error: 'Não foi possível confirmar o lançamento em Finanças.' },
+          { status: 502, headers: NO_STORE },
+        );
+      }
     }
 
-    // 3. Salva o histórico no Radar com referência ao lançamento (permite Desfazer em 1 toque!)
+    // 4. Salva histórico no Radar (se falhar após criar despesa, desfaz a despesa para manter consistência!)
     const status = isTest ? 'pending' : 'auto_recorded';
-    const inserted = await sbRest<Array<{ id: string }>>('android_pending_expenses', {
-      method: 'POST',
-      prefer: 'return=representation',
-      body: {
-        owner_key: ownerKey,
-        device_id: device.id,
-        bank_name: bankName,
-        merchant,
-        amount: roundedAmount,
-        remaining_free_cash: remainingAfterPurchase,
-        finance_expense_id: financeExpenseId,
-        status,
-        resolved_at: isTest ? null : new Date().toISOString(),
-      },
-    });
-
-    const pendingId = Array.isArray(inserted) ? inserted[0]?.id || '' : '';
-    const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    let pendingId = '';
+    try {
+      const inserted = await sbRest<Array<{ id: string }>>('android_pending_expenses', {
+        method: 'POST',
+        prefer: 'return=representation',
+        body: {
+          owner_key: ownerKey,
+          device_id: device.id,
+          bank_name: bankName,
+          merchant,
+          amount: roundedAmount,
+          remaining_free_cash: remainingAfterPurchase,
+          finance_expense_id: financeExpenseId,
+          status,
+          resolved_at: isTest ? null : new Date().toISOString(),
+        },
+      });
+      pendingId = Array.isArray(inserted) ? inserted[0]?.id || '' : '';
+      if (!pendingId) throw new Error('Falha ao gravar histórico no Radar.');
+    } catch (historyErr) {
+      if (financeExpenseId) {
+        await sbRest(
+          `finance_variable_expenses?id=eq.${encodeURIComponent(financeExpenseId)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
+          { method: 'DELETE', prefer: 'return=minimal' },
+        ).catch(() => null);
+      }
+      throw historyErr;
+    }
 
     const balanceLine =
       remainingAfterPurchase >= 0
@@ -122,7 +168,7 @@ export async function POST(req: NextRequest) {
           ? ' Meta 2027 segue no trilho, mas vale segurar extras.'
           : '';
 
-    const prefix = isTest ? 'Simulação · ' : 'Já registrado em Finanças! ';
+    const prefix = isTest ? 'Simulação · ' : 'Registrado em Finanças! ';
 
     return NextResponse.json(
       {

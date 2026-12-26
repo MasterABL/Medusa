@@ -21,8 +21,8 @@ export const ISLAND_FIXTURES: Record<IslandState, IslandFixture> = {
     label: 'Idle',
     signature: '[ • Hoje ]',
     tag: 'Hoje',
-    desc: 'Ciclo 03 · Tudo em dia',
-    timerBadge: 'Pronto',
+    desc: '',
+    timerBadge: '',
     badgeType: 'primary',
     primaryAction: {
       label: 'Iniciar',

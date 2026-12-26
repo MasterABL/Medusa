@@ -4,10 +4,10 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const ANDROID_LATEST_RELEASE = {
-  versionCode: 8,
-  versionName: '1.6.0',
+  versionCode: 9,
+  versionName: '1.6.1',
   downloadUrl: 'https://github.com/MasterABL/Medusa/releases/download/android-latest/medusa-android.apk',
-  notes: 'Registro automático de compras bancárias com botão Desfazer, Escudo Pastel de 10s contra TikTok/Insta/YT, sincronização do Tempo de Tela com a nova guia HOJE, gatilho de fone na saída da TOPPAN e atalhos de blindagem HyperOS.',
+  notes: 'Onda 1 de Confiabilidade: leitor bancário blindado (zero falso gasto em fatura fechada/estorno/recusada), proteção TOPPAN no controlador de Foco, desligamento automático ao expirar/tirar da tomada, Modo Ônibus só em fones Bluetooth e Tempo de Tela que para ao apagar a tela.',
 };
 
 export async function GET() {

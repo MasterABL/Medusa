@@ -2,12 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
+import { useFinance } from '@/context/FinanceContext';
+import { formatYmShortPt, getTodayBrtIso } from '@/lib/dateBrt';
 import { playFeedback } from '@/lib/audioFeedback';
 
 export function ProgressContainer() {
-  const { profile, metaAguaMl, janCardsOpen, smartFitActive } = useMedusaLiveProfile();
+  const { profile, metaAguaMl, smartFitActive } = useMedusaLiveProfile();
+  const finance = useFinance();
 
+  const [mounted, setMounted] = useState(false);
   const [aguaMl, setAguaMl] = useState(0);
+  const [waterGoal, setWaterGoal] = useState(metaAguaMl || 2500);
   const [eduDoneCount, setEduDoneCount] = useState(0);
   const [spiritualCount, setSpiritualCount] = useState(0);
   const [checkInDates, setCheckInDates] = useState<string[]>([]);
@@ -15,59 +20,89 @@ export function ProgressContainer() {
   const [retroText, setRetroText] = useState<string | null>(null);
 
   useEffect(() => {
+    setMounted(true);
+    let alive = true;
+
+    const dates = new Set<string>();
     try {
-      const today = new Date().toISOString().slice(0, 10);
-      if (localStorage.getItem('medusa_agua_date') === today) {
-        setAguaMl(Number(localStorage.getItem('medusa_agua_ml') || 0));
-      }
-      const eduRaw = localStorage.getItem('medusa_edu_timeline_v1');
-      if (eduRaw) {
-        const parsed = JSON.parse(eduRaw);
-        if (Array.isArray(parsed)) setEduDoneCount(parsed.length);
-      }
       const spRaw = localStorage.getItem('medusa_spiritual_studies_v1');
       if (spRaw) {
         const parsed = JSON.parse(spRaw);
         if (Array.isArray(parsed)) setSpiritualCount(parsed.length);
       }
-      const dates = new Set<string>();
       const nightRaw = localStorage.getItem('medusa_night_checkins_v1');
       if (nightRaw) {
         const arr = JSON.parse(nightRaw);
         if (Array.isArray(arr)) arr.forEach((x: { date?: string }) => x?.date && dates.add(x.date));
       }
-      const bodyRaw = localStorage.getItem('medusa_body_checkins_v1');
+      // Corrigido typo: BodyContainer salva em medusa_body_checkin_v1 (singular)
+      const bodyRaw = localStorage.getItem('medusa_body_checkin_v1') || localStorage.getItem('medusa_body_checkins_v1');
       if (bodyRaw) {
         const arr = JSON.parse(bodyRaw);
         if (Array.isArray(arr)) arr.forEach((x: { date?: string }) => x?.date && dates.add(x.date));
       }
-      if (localStorage.getItem('medusa_agua_date') === today && Number(localStorage.getItem('medusa_agua_ml') || 0) > 0) {
-        dates.add(today);
-      }
-      setCheckInDates(Array.from(dates));
     } catch {}
+
+    Promise.all([
+      fetch('/api/hoje/water', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/educacao/state', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([waterRes, eduRes]) => {
+      if (!alive) return;
+      if (waterRes?.ok) {
+        setAguaMl(Number(waterRes.waterMl || 0));
+        if (Number(waterRes.waterGoalMl) > 0) setWaterGoal(Number(waterRes.waterGoalMl));
+        if (Array.isArray(waterRes.activeDates28d)) {
+          waterRes.activeDates28d.forEach((iso: string) => dates.add(iso));
+        }
+      }
+      if (eduRes?.ok && Array.isArray(eduRes.completedModules)) {
+        setEduDoneCount(eduRes.completedModules.length);
+      }
+      setCheckInDates(Array.from(dates).sort());
+    });
+
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  const waterPct = Math.min(100, Math.round((aguaMl / Math.max(1, metaAguaMl)) * 100));
-  const eduPct = Math.min(100, Math.round((eduDoneCount / 5) * 100));
+  // Faturas reais do mês ativo direto do Supabase (nunca o número antigo 1608!)
+  const monthInvoices = (finance.bundle?.invoices || []).filter(
+    (inv) => inv.reference_month === finance.selectedMonth && inv.amount > 0,
+  );
+  const totalInvoicesMonth = monthInvoices.reduce((acc, inv) => acc + Number(inv.amount || 0), 0);
+  const openInvoicesMonth = monthInvoices
+    .filter((inv) => inv.status !== 'paga')
+    .reduce((acc, inv) => acc + Number(inv.amount || 0), 0);
+  const paidInvoicesPct =
+    totalInvoicesMonth > 0
+      ? Math.max(0, Math.min(100, Math.round(((totalInvoicesMonth - openInvoicesMonth) / totalInvoicesMonth) * 100)))
+      : 100;
+
+  const waterPct = Math.min(100, Math.round((aguaMl / Math.max(1, waterGoal)) * 100));
+  const eduPct = Math.min(100, Math.round((eduDoneCount / 6) * 100));
   const examsTotal = (profile.exames || []).length || 1;
   const examsDone = (profile.exames || []).filter((e) => e.status === 'concluido').length;
-  const financeWins = (smartFitActive ? 0 : 1) + (profile.dividaPaiPaid ? 1 : 0) + (profile.oculosBought ? 1 : 0);
-  const lifeScore = Math.round(waterPct * 0.3 + eduPct * 0.3 + Math.min(100, spiritualCount * 25) * 0.2 + Math.min(100, financeWins * 34) * 0.2);
+  const activeDaysPct = Math.min(100, Math.round((checkInDates.length / 14) * 100));
+  const lifeScore = Math.round(waterPct * 0.3 + eduPct * 0.3 + activeDaysPct * 0.2 + paidInvoicesPct * 0.2);
 
-  // Últimos 28 dias para mapa de calor real
-  const last28Days = Array.from({ length: 28 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (27 - i));
-    const iso = d.toISOString().slice(0, 10);
-    return { iso, active: checkInDates.includes(iso) };
-  });
+  // Últimos 28 dias em horário de Brasília (nunca vira o dia às 21h!)
+  const last28Days = mounted
+    ? Array.from({ length: 28 }, (_, i) => {
+        const d = new Date();
+        d.setDate(d.getDate() - (27 - i));
+        const iso = getTodayBrtIso(d);
+        return { iso, active: checkInDates.includes(iso) };
+      })
+    : [];
+
+  const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   const goals2027 = [
     {
-      label: 'Zerar faturas de Janeiro',
-      detail: janCardsOpen > 0 ? `Falta R$ ${janCardsOpen.toFixed(2).replace('.', ',')}` : 'Quitado ✓',
-      pct: Math.max(0, Math.min(100, Math.round(((1608 - janCardsOpen) / 1608) * 100))),
+      label: `Faturas de ${formatYmShortPt(finance.selectedMonth)}`,
+      detail: openInvoicesMonth > 0 ? `Faltam ${brl(openInvoicesMonth)}` : 'Quitado ✓',
+      pct: paidInvoicesPct,
     },
     {
       label: 'Cortes de fixos (Smart Fit)',
@@ -95,13 +130,12 @@ export function ProgressContainer() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: 'auto',
-          prompt: `Faça uma retrospectiva semanal curta (5 linhas diretas) para o Abimael com base apenas nestes números reais:
-- Life Score hoje: ${lifeScore}/100
-- Água hoje: ${aguaMl}ml / ${metaAguaMl}ml (${waterPct}%)
-- Estudos concluídos na linha do tempo: ${eduDoneCount}/5
-- Estudos de Apocalipse concluídos: ${spiritualCount}
-- Smart Fit: ${smartFitActive ? 'ativa' : 'cancelada (-R$ 150/mês)'}
-- Cartões Jan em aberto: R$ ${janCardsOpen.toFixed(2)}
+          prompt: `Faça uma retrospectiva semanal curta (5 linhas diretas) para o Abimael com base apenas nestes números reais do banco:
+- Índice real hoje: ${lifeScore}/100
+- Água hoje: ${aguaMl}ml / ${waterGoal}ml (${waterPct}%)
+- Módulos concluídos em Educação: ${eduDoneCount}
+- Dias ativos nos últimos 28 dias: ${checkInDates.length}
+- Faturas abertas em ${formatYmShortPt(finance.selectedMonth)}: ${brl(openInvoicesMonth)}
 - Exames concluídos: ${examsDone}/${examsTotal}
 Feche com 1 ajuste prático para a próxima semana.`,
         }),
@@ -109,14 +143,14 @@ Feche com 1 ajuste prático para a próxima semana.`,
       const data = await res.json();
       setRetroText(data?.ok && data.text ? String(data.text) : data?.error || 'Não foi possível gerar a retrospectiva.');
     } catch {
-      setRetroText('Erro ao conectar em /api/ia.');
+      setRetroText('Erro ao conectar à IA.');
     } finally {
       setRetroLoading(false);
     }
   };
 
   return (
-    <main className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-6 pt-6 flex-1">
+    <main className="w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">Progresso</h1>
         <button
@@ -138,15 +172,15 @@ Feche com 1 ajuste prático para a próxima semana.`,
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Hidratação</span>
           <div className="text-2xl font-bold font-mono text-text-primary mt-1">{waterPct}%</div>
-          <span className="text-[11px] text-text-secondary">{aguaMl} / {metaAguaMl} ml</span>
+          <span className="text-[11px] text-text-secondary">{aguaMl} / {waterGoal} ml</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
-          <span className="text-[11px] font-mono text-text-muted uppercase">Linha Estudos</span>
-          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{eduDoneCount}/5</div>
-          <span className="text-[11px] text-text-secondary">blocos concluídos</span>
+          <span className="text-[11px] font-mono text-text-muted uppercase">Educação</span>
+          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{eduDoneCount}</div>
+          <span className="text-[11px] text-text-secondary">módulos concluídos</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
-          <span className="text-[11px] font-mono text-text-muted uppercase">Apocalipse</span>
+          <span className="text-[11px] font-mono text-text-muted uppercase">Espiritual</span>
           <div className="text-2xl font-bold font-mono text-text-primary mt-1">{spiritualCount}</div>
           <span className="text-[11px] text-text-secondary">estudos concluídos</span>
         </div>

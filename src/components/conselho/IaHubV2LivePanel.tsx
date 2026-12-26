@@ -208,7 +208,10 @@ export function IaHubV2LivePanel() {
 
   useEffect(() => {
     void loadOverview(false);
-    const id = setInterval(() => void loadOverview(true), 30_000);
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void loadOverview(true);
+    }, 30_000);
     return () => clearInterval(id);
   }, [loadOverview]);
 

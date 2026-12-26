@@ -215,7 +215,7 @@ export function SpiritualContainer() {
       triggerIslandNotification({
         title: 'Reflexão Registrada',
         tag: 'ESCRITURA VIVA',
-        description: `Nota salva no versículo ${verseNum}. Cifragem local mantida.`,
+        description: `Nota salva nesta sessão para o versículo ${verseNum}.`,
         badge: 'PRIVADO',
         state: 'active',
         durationMs: 3000,
@@ -309,7 +309,9 @@ export function SpiritualContainer() {
       {/* Cabeçalho limpo + subnav que adapta sem cortar em 720px/390px */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-4">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-          {subView === 'escritura'
+          {subView === 'estudo_diario'
+            ? 'Apocalipse · 15 min'
+            : subView === 'escritura'
             ? passage.reference
             : subView === 'planos'
             ? 'Planos de Leitura'

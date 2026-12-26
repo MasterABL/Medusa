@@ -238,41 +238,69 @@ export async function getValidGoogleAccessToken(
   };
 }
 
+export function isSecurityCodeEmail(subject: string, snippet: string, from: string): boolean {
+  const hay = `${from} ${subject} ${snippet}`.toLowerCase();
+  return /(security code|verification code|c[óo]digo de verifica|c[óo]digo de seguran|one-time|otp|2fa|sign-?in code|vercel.*code|openai.*code)/.test(
+    hay,
+  );
+}
+
+export function sanitizeEmailText(text: string, isSecCode: boolean): string {
+  if (!isSecCode) return text;
+  return text.replace(/\b\d{4,8}\b/g, '[código oculto]');
+}
+
 export function classifyGmailPriorityBucket(input: {
   from: string;
   subject: string;
   snippet: string;
   labels?: string[];
 }): EmailPriorityBucket {
+  const subjectLower = (input.subject || '').toLowerCase();
   const hay = `${input.from} ${input.subject} ${input.snippet}`.toLowerCase();
   const labels = input.labels || [];
 
-  if (
-    /(toppan|\brh\b|ciee|cruzeiro do sul|unicid|m[eé]dico|laudo|exame|consulta|retorno|holerite|efetiva[çc][ãa]o|gest[ãa]o|prova|matr[íi]cula|oportunidade|vaga|processo seletivo|urgente|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\])/.test(
-      hay,
-    )
-  ) {
-    return 'urgente';
+  // 1. Mensagens internas do Conselho [IA-HUB] nunca poluem o balde Urgente
+  if (/\[ia-?hub\]/.test(subjectLower) || /ia-hub\s*2\.?1/.test(subjectLower)) {
+    return 'arquivar';
   }
 
+  // 2. Códigos de segurança/OTP (Vercel, OpenAI, GitHub, Google) são avisos descartáveis, nunca ação/urgente
+  if (isSecurityCodeEmail(input.subject, input.snippet, input.from)) {
+    return 'arquivar';
+  }
+
+  // 3. Promoções e newsletters (respeita labels reais do Gmail primeiro!)
   if (
     labels.includes('CATEGORY_PROMOTIONS') ||
-    /(promo[çc][ãa]o|oferta|desconto|cupom|black friday|unsubscribe|descadastrar|newsletter|vagas? recomendadas|linkedin.*alert)/.test(
+    labels.includes('CATEGORY_SOCIAL') ||
+    /(pinterest|chess\.com|prime video|promo[çc][ãa]o|oferta|desconto|cupom|black friday|unsubscribe|descadastrar|newsletter|vagas? recomendadas|linkedin.*alert)/.test(
       hay,
     )
   ) {
     return 'excluir';
   }
 
-  if (/(inter|nubank|picpay|fatura|boleto|vencimento|pix|comprovante)/.test(hay)) {
+  // 4. Urgente real (saúde, trabalho, faculdade, prazos críticos)
+  if (
+    /(toppan|\brh\b|\bciee\b|cruzeiro do sul|\bunicid\b|m[eé]dico|laudo|exame|consulta|holerite|efetiva[çc][ãa]o|\bprova\b|matr[íi]cula|processo seletivo|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\])/.test(
+      hay,
+    )
+  ) {
+    return 'urgente';
+  }
+
+  // 5. Financeiro real (com fronteira de palavra \binter\b para nunca casar Pinterest/internet!)
+  if (/(\bbanco inter\b|\binter\b|nubank|picpay|\bfatura\b|\bboleto\b|vencimento|\bpix\b|comprovante)/.test(hay)) {
     return 'acao';
   }
 
-  if (labels.includes('CATEGORY_UPDATES') && !labels.includes('UNREAD')) {
+  if (labels.includes('CATEGORY_UPDATES') || labels.includes('CATEGORY_FORUMS')) {
     return 'arquivar';
   }
 
-  return 'acao';
+  // Default seguro: informativo/arquivar (nunca despejar tudo em "Precisa de ação")
+  return 'arquivar';
 }
 
 export async function syncGoogleCalendar(
@@ -282,7 +310,7 @@ export async function syncGoogleCalendar(
 ): Promise<{ synced: number; nextSyncToken: string | null }> {
   const fetchCalendarPage = async (syncToken?: string | null) => {
     const url = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events');
-    url.searchParams.set('maxResults', '100');
+    url.searchParams.set('maxResults', '250');
     if (syncToken) {
       url.searchParams.set('syncToken', syncToken);
     } else {

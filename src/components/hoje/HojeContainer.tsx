@@ -95,16 +95,16 @@ const CATEGORY_META: Record<Exclude<TaskCategory, 'todas' | 'atrasadas'>, { labe
 
 function classifyTask(title: string, notes?: string | null): Exclude<TaskCategory, 'todas' | 'atrasadas'> {
   const hay = `${title} ${notes || ''}`.toLowerCase();
-  if (/(enem|prova|faculdade|cruzeiro|fgv|senac|senai|coursera|ciee|est[aá]gio|mackenzie|objetivo|redaç|psicologia|gest[aã]o|adm|estudo)/.test(hay)) {
-    return 'estudo';
-  }
-  if (/(toppan|inapel|akson|reuni[aã]o|ordem de servi[çc]o|fiscal|holerite|trabalho)/.test(hay)) {
+  if (/(toppan|inapel|akson|est[aá]gio|vaga|candidatar|entrevista|reuni[aã]o|ordem de servi[çc]o|fiscal|holerite|trabalho|ciee)/.test(hay)) {
     return 'trabalho';
+  }
+  if (/(enem|prova|faculdade|cruzeiro|fgv|senac|senai|coursera|mackenzie|objetivo|reda[çc]|psicologia|gest[aã]o|\badm\b|estudo)/.test(hay)) {
+    return 'estudo';
   }
   if (/(exame|m[eé]dico|[aá]gua|garrafa|deus|ora[çc][aã]o|treino|academia|sono|sa[uú]de|hplus)/.test(hay)) {
     return 'saude';
   }
-  if (/(fatura|banco|inter|nubank|picpay|boleto|pagar|dinheiro|sal[aá]rio|tim|d[ií]vida|conta)/.test(hay)) {
+  if (/(\bfatura\b|\bbanco\b|\binter\b|nubank|picpay|\bboleto\b|\bpagar\b|dinheiro|sal[aá]rio|\btim\b|d[ií]vida|\bconta\b)/.test(hay)) {
     return 'financas';
   }
   return 'pessoal';
@@ -178,8 +178,18 @@ export function HojeContainer() {
 
   useEffect(() => {
     void loadCockpit(false);
-    const timer = setInterval(() => void loadCockpit(true), 25_000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void loadCockpit(true);
+    }, 30_000);
+    const onVisible = () => {
+      if (!document.hidden) void loadCockpit(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [loadCockpit]);
 
   useEffect(() => {
@@ -193,21 +203,9 @@ export function HojeContainer() {
     return () => window.removeEventListener('medusa:open-route', onOpenRoute);
   }, []);
 
-  // Pré-carregamento silencioso da voz Gemini
+  // Limpeza de áudio ao desmontar (gerado sob demanda no clique — sem gastar cota TTS à toa!)
   useEffect(() => {
-    let alive = true;
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch('/api/android/briefing?format=audio', { cache: 'no-store' });
-        if (!alive || !res.ok) return;
-        const blob = await res.blob();
-        if (!alive || blob.size < 500) return;
-        preloadedAudioUrlRef.current = URL.createObjectURL(blob);
-      } catch {}
-    }, 1200);
     return () => {
-      alive = false;
-      clearTimeout(t);
       if (preloadedAudioUrlRef.current) {
         URL.revokeObjectURL(preloadedAudioUrlRef.current);
         preloadedAudioUrlRef.current = null;

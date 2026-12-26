@@ -103,6 +103,7 @@ class HealthConnectSyncWorker(
             var activeKcal = 0L
             var exerciseMin = 0L
             var sleepMin = 0L
+            var anyReadSucceeded = false
 
             try {
                 val dayAgg = client.aggregate(
@@ -120,6 +121,7 @@ class HealthConnectSyncWorker(
                 avgHr = dayAgg[HeartRateRecord.BPM_AVG]
                 activeKcal = dayAgg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories?.toLong() ?: 0L
                 exerciseMin = dayAgg[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.toMinutes() ?: 0L
+                anyReadSucceeded = true
             } catch (_: Exception) {
                 // Alguma permissão parcial pode não ter sido concedida
             }
@@ -132,8 +134,17 @@ class HealthConnectSyncWorker(
                     ),
                 )
                 sleepMin = sleepAgg[SleepSessionRecord.SLEEP_DURATION_TOTAL]?.toMinutes() ?: 0L
+                anyReadSucceeded = true
             } catch (_: Exception) {
                 // Permissão de sono opcional
+            }
+
+            // Nunca sobrescreve dados reais com tudo zerado quando a leitura falhou por falta de permissão
+            if (!anyReadSucceeded) {
+                return "Falha ao ler Health Connect — dados anteriores preservados."
+            }
+            if (steps == 0L && activeKcal == 0L && sleepMin == 0L && avgHr == null && exerciseMin == 0L) {
+                return "Aguardando novos dados do relógio (sem sobrescrever leitura anterior)."
             }
 
             val sent = MedusaApiClient.postHealthSnapshot(

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
+import { getDefaultFinanceReferenceMonth, getTodayBrtIso } from '@/lib/dateBrt';
 import { authenticateAndroidDevice } from '@/lib/android/androidBridge';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 
@@ -19,8 +20,8 @@ interface PendingExpenseRow {
 }
 
 /**
- * Permite Desfazer (undo) um gasto registrado automaticamente (caso tenha sido estorno/teste),
- * ou confirmar/ignorar qualquer item antigo pendente.
+ * Permite Desfazer (undo) um gasto registrado automaticamente ou confirmar/ignorar item pendente.
+ * Onda 1: ZERO silenciamento de erro — nunca declara sucesso/desfeito sem confirmação real do banco!
  */
 export async function POST(req: NextRequest) {
   const device = await authenticateAndroidDevice(req);
@@ -56,12 +57,17 @@ export async function POST(req: NextRequest) {
     const nowIso = new Date().toISOString();
 
     if (action === 'undo') {
+      if (item.status === 'undone') {
+        return NextResponse.json({ ok: true, alreadyResolved: true, status: 'undone', message: 'Gasto já estava desfeito.' }, { headers: NO_STORE });
+      }
+      // 1. Primeiro remove de Finanças sem engolir erro!
       if (item.finance_expense_id) {
         await sbRest(
           `finance_variable_expenses?id=eq.${encodeURIComponent(item.finance_expense_id)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
           { method: 'DELETE', prefer: 'return=minimal' },
-        ).catch(() => null);
+        );
       }
+      // 2. Só marca undone após a exclusão real no banco
       await sbRest(
         `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
         {
@@ -80,47 +86,76 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, alreadyResolved: true, status: item.status }, { headers: NO_STORE });
     }
 
-    const todayIso = nowIso.slice(0, 10);
-    const refMonth = nowIso.slice(0, 7);
+    const todayIso = getTodayBrtIso();
+    const refMonth = getDefaultFinanceReferenceMonth();
     let financeExpenseId: string | null = item.finance_expense_id;
 
     if (action === 'confirm') {
-      const created = await sbRest<Array<{ id: string }>>('finance_variable_expenses', {
-        method: 'POST',
-        prefer: 'return=representation',
-        body: {
-          owner_key: ownerKey,
-          name: `${item.merchant} (${item.bank_name})`.slice(0, 120),
-          amount: Number(item.amount),
-          committed_date: todayIso,
-          reference_month: refMonth,
-          category: 'variavel',
-          source: 'manual',
-          notes: 'Confirmado pelo Radar Android',
+      // Trava otimista: só confirma se ainda estiver pending (evita clique duplo)
+      const locked = await sbRest<Array<{ id: string }>>(
+        `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}&status=eq.pending`,
+        {
+          method: 'PATCH',
+          prefer: 'return=representation',
+          body: { status: 'confirmed', resolved_at: nowIso },
         },
-      }).catch(() => []);
-      financeExpenseId = Array.isArray(created) ? created[0]?.id || null : null;
+      );
+      if (!Array.isArray(locked) || locked.length === 0) {
+        return NextResponse.json({ ok: true, alreadyResolved: true, status: 'confirmed' }, { headers: NO_STORE });
+      }
+
+      try {
+        const created = await sbRest<Array<{ id: string }>>('finance_variable_expenses', {
+          method: 'POST',
+          prefer: 'return=representation',
+          body: {
+            owner_key: ownerKey,
+            name: `${item.merchant} (${item.bank_name})`.slice(0, 120),
+            amount: Number(item.amount),
+            committed_date: todayIso,
+            reference_month: refMonth,
+            category: 'variavel',
+            source: 'manual',
+            notes: 'Confirmado pelo Radar Android',
+          },
+        });
+        financeExpenseId = Array.isArray(created) ? created[0]?.id || null : null;
+        if (!financeExpenseId) throw new Error('Falha ao gravar despesa confirmada.');
+      } catch (err) {
+        // Reverte para pending se a gravação financeira falhar
+        await sbRest(
+          `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
+          { method: 'PATCH', prefer: 'return=minimal', body: { status: 'pending', resolved_at: null } },
+        ).catch(() => null);
+        throw err;
+      }
+
+      await sbRest(
+        `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
+        {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { finance_expense_id: financeExpenseId },
+        },
+      );
+
+      return NextResponse.json(
+        { ok: true, status: 'confirmed', financeExpenseId, message: 'Gasto confirmado em Finanças!' },
+        { headers: NO_STORE },
+      );
     }
 
     await sbRest(
-      `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}`,
+      `android_pending_expenses?id=eq.${encodeURIComponent(pendingId)}&owner_key=eq.${encodeURIComponent(ownerKey)}&status=eq.pending`,
       {
         method: 'PATCH',
         prefer: 'return=minimal',
-        body: {
-          status: action === 'confirm' ? 'confirmed' : 'ignored',
-          finance_expense_id: financeExpenseId,
-          resolved_at: nowIso,
-        },
+        body: { status: 'ignored', resolved_at: nowIso },
       },
     );
 
     return NextResponse.json(
-      {
-        ok: true,
-        status: action === 'confirm' ? 'confirmed' : 'ignored',
-        message: action === 'confirm' ? 'Gasto confirmado em Finanças!' : 'Compra ignorada.',
-      },
+      { ok: true, status: 'ignored', message: 'Compra ignorada.' },
       { headers: NO_STORE },
     );
   } catch (err) {

@@ -6,11 +6,11 @@ import { useShell } from '@/context/ShellContext';
 import { trackMedusaSignal } from '@/lib/learning/medusaLearner';
 import { speakAsMascot } from '@/components/conselho/MascotesIA';
 
-const HOME_ADDRESS = 'Rua Pastor Luís Gonçalves Albano, Parque Residencial Jundiaí, Jundiaí - SP';
+// Endereço residencial carregado apenas do Supabase autenticado (/api/maps/places) — nunca hardcoded no bundle cliente!
+const HOME_ADDRESS = 'Jundiaí - SP';
 
 const DEFAULT_PLACES = [
-  { label: 'Casa', address: HOME_ADDRESS },
-  { label: 'TOPPAN', address: 'Inapel Jundiaí, Jundiaí - SP' },
+  { label: 'TOPPAN', address: 'TOPPAN Jundiaí, Jundiaí - SP' },
   { label: 'Faculdade', address: 'Universidade Cruzeiro do Sul, Jundiaí - SP' },
   { label: 'Maxi Shopping', address: 'Maxi Shopping Jundiaí, Av. Antônio Frederico Ozanan, 6000, Jundiaí - SP' },
 ];

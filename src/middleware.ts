@@ -51,8 +51,7 @@ function isMachineAuthenticatedApi(pathname: string): boolean {
     pathname === '/api/android/expense-confirm' ||
     pathname === '/api/android/location' ||
     pathname === '/api/android/briefing' ||
-    pathname === '/api/android/screen-time' ||
-    pathname === '/api/audit/pack'
+    pathname === '/api/android/screen-time'
   );
 }
 

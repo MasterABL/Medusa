@@ -538,19 +538,20 @@ export function buildDueRadar(
     }
   }
 
-  // 3. Faturas não pagas com vencimento dentro do horizonte
+  // 3. Faturas não pagas vencendo no horizonte OU atrasadas (até 30 dias — nunca somem do Radar até pagar!)
   for (const inv of bundle.invoices) {
     if (inv.status === 'paga' || inv.amount <= 0) continue;
     const card = cardById.get(inv.card_id);
     const [y, m] = inv.reference_month.split('-').map(Number);
     const dueDate = inv.due_date || clampDayInMonth(y || today.year, m || today.month, card?.due_day || 25);
     const days = diffDaysIso(todayIso, dueDate);
-    if (days >= 0 && days <= horizonDays) {
+    if (days >= -30 && days <= horizonDays) {
+      const overdueNote = days < 0 ? `Atrasada há ${Math.abs(days)} dia(s) · ` : '';
       items.push({
         id: `inv-${inv.id}`,
         kind: 'invoice',
         title: `Fatura ${card?.name || 'Cartão'}`,
-        subtitle: `${inv.status === 'fechada' ? 'Fechada' : 'Aberta'} · ${formatYmLabel(inv.reference_month)}`,
+        subtitle: `${overdueNote}${inv.status === 'fechada' ? 'Fechada' : 'Aberta'} · ${formatYmLabel(inv.reference_month)}`,
         amount: round2(inv.amount),
         dueDate,
         daysUntilDue: days,

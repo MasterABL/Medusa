@@ -217,7 +217,7 @@ export function TodayContextPanel() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveRoute('agenda')}
+            onClick={() => setActiveRoute('hoje')}
             className="w-full px-3 py-2 rounded-xl bg-surface-secondary/70 hover:bg-surface-secondary border border-border/60 text-left text-[12px] font-medium text-text-primary flex items-center justify-between"
           >
             <span>Tarefas abertas (Google)</span>

@@ -40,53 +40,81 @@ export function GuardianContainer() {
   // Estados do Radar
   const [radarItems, setRadarItems] = useState<GuardianRadarItem[]>(GUARDIAN_RADAR_ITEMS);
 
-  // Fila real de propostas do Medusa (E-mail, Finanças, Agenda) com Advogado do Diabo IA
+  // Fila REAL de aprovações persistida no Supabase (/api/guardian/approvals) — ZERO lista local fake!
   interface LiveGuardianProposal {
     id: string;
     domain: string;
     title: string;
     detail: string;
-    status: 'pending' | 'approved' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'executed';
     createdAt: string;
     riskNote?: string;
   }
 
-  const DEFAULT_LIVE_QUEUE: LiveGuardianProposal[] = [
-    {
-      id: 'g-tim-claro',
-      domain: 'Finanças',
-      title: 'Avaliar portabilidade TIM → Claro Controle',
-      detail: 'Checar multa de fidelidade no Meu TIM antes de aprovar portabilidade.',
-      status: 'pending',
-      createdAt: 'Hoje',
-    },
-    {
-      id: 'g-exame-esp',
-      domain: 'Corpo',
-      title: 'Agendar Espirometria (Prova de Função Pulmonar)',
-      detail: 'Exame solicitado pelo médico · Tórax já agendado para 06/01 às 16:00.',
-      status: 'pending',
-      createdAt: 'Hoje',
-    },
-  ];
-
-  const [liveQueue, setLiveQueue] = useState<LiveGuardianProposal[]>(DEFAULT_LIVE_QUEUE);
+  const [liveQueue, setLiveQueue] = useState<LiveGuardianProposal[]>([]);
+  const [loadingLiveQueue, setLoadingLiveQueue] = useState(true);
   const [riskLoadingId, setRiskLoadingId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadRealGuardianQueue = useCallback(async () => {
     try {
-      const raw = localStorage.getItem('medusa_guardian_queue_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) setLiveQueue(parsed);
+      const res = await fetch('/api/guardian/approvals', { cache: 'no-store' });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        approvals?: Array<{
+          id: string;
+          domain?: string;
+          title?: string;
+          payload?: Record<string, unknown>;
+          status?: string;
+          created_at?: string;
+        }>;
+      };
+      if (res.ok && data.ok && Array.isArray(data.approvals)) {
+        setLiveQueue(
+          data.approvals.map((row) => {
+            const p = row.payload || {};
+            const detail = String(p.reason || p.detail || p.from || 'Aguardando sua decisão');
+            const dt = row.created_at ? new Date(row.created_at) : null;
+            const createdAt =
+              dt && !Number.isNaN(dt.getTime())
+                ? dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                : 'Recente';
+            const st = row.status === 'approved' || row.status === 'rejected' || row.status === 'executed' ? row.status : 'pending';
+            return {
+              id: row.id,
+              domain: row.domain || 'Geral',
+              title: row.title || 'Ação pendente',
+              detail,
+              status: st,
+              createdAt,
+            };
+          }),
+        );
       }
-    } catch {}
+    } catch {
+      // mantém estado atual
+    } finally {
+      setLoadingLiveQueue(false);
+    }
   }, []);
 
-  const persistLiveQueue = (next: LiveGuardianProposal[]) => {
-    setLiveQueue(next);
+  useEffect(() => {
+    void loadRealGuardianQueue();
+  }, [loadRealGuardianQueue]);
+
+  const handleResolveLiveProposal = async (id: string, decision: 'approve' | 'reject') => {
+    playFeedback(decision === 'approve' ? 'success' : 'press');
     try {
-      localStorage.setItem('medusa_guardian_queue_v1', JSON.stringify(next));
+      const res = await fetch('/api/guardian/approvals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: decision, id }),
+      });
+      if (res.ok) {
+        setLiveQueue((prev) =>
+          prev.map((q) => (q.id === id ? { ...q, status: decision === 'approve' ? 'approved' : 'rejected' } : q)),
+        );
+      }
     } catch {}
   };
 
@@ -99,14 +127,12 @@ export function GuardianContainer() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: 'auto',
-          prompt: `Aja como Advogado do Diabo (Corvo) em 2 linhas objetivas: quais os 2 maiores riscos ou pegadinhas de "${item.title}" (${item.detail})?`,
+          prompt: `Aja como Advogado do Diabo em 2 linhas objetivas: quais os 2 maiores riscos ou pegadinhas de "${item.title}" (${item.detail})?`,
         }),
       });
       const data = await res.json();
       if (data?.ok && data.text) {
-        persistLiveQueue(
-          liveQueue.map((q) => (q.id === item.id ? { ...q, riskNote: String(data.text) } : q)),
-        );
+        setLiveQueue((prev) => prev.map((q) => (q.id === item.id ? { ...q, riskNote: String(data.text) } : q)));
       }
     } finally {
       setRiskLoadingId(null);
@@ -716,16 +742,23 @@ export function GuardianContainer() {
                 Controle Operacional de Ações
               </span>
               <p className="text-[13px] text-text-secondary">
-                Aprovações pendentes de confirmação humana (L2) e histórico recente de execuções.
+                Aprovações reais que aguardam sua confirmação e histórico recente de decisões.
               </p>
             </div>
             <span className="text-[12px] font-mono text-text-muted">
-              {displayedActions.filter((a) => a.status === 'pending').length} aguardando decisão
+              {liveQueue.filter((q) => q.status === 'pending').length +
+                displayedActions.filter((a) => a.status === 'pending').length}{' '}
+              aguardando decisão
             </span>
           </div>
 
           <div className="flex flex-col gap-3.5">
-            {/* Fila Real do Medusa (propostas vivas com Advogado do Diabo IA) */}
+            {loadingLiveQueue && liveQueue.length === 0 && (
+              <div className="p-4 rounded-2xl bg-surface border border-border/60 text-[12px] text-text-muted">
+                Verificando fila de aprovações...
+              </div>
+            )}
+            {/* Fila Real do Medusa persistida no Supabase (/api/guardian/approvals) */}
             {liveQueue.map((item) => (
               <div
                 key={item.id}
@@ -764,35 +797,23 @@ export function GuardianContainer() {
                       <>
                         <button
                           type="button"
-                          onClick={() => {
-                            playFeedback('success');
-                            persistLiveQueue(liveQueue.map((q) => (q.id === item.id ? { ...q, status: 'approved' } : q)));
-                          }}
+                          onClick={() => void handleResolveLiveProposal(item.id, 'approve')}
                           className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
                         >
                           Aprovar
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            playFeedback('press');
-                            persistLiveQueue(liveQueue.map((q) => (q.id === item.id ? { ...q, status: 'rejected' } : q)));
-                          }}
+                          onClick={() => void handleResolveLiveProposal(item.id, 'reject')}
                           className="px-2.5 py-1.5 rounded-xl bg-medusa-alert/15 border border-medusa-alert/35 text-medusa-alert text-[11.5px] font-medium"
                         >
                           Recusar
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          persistLiveQueue(liveQueue.map((q) => (q.id === item.id ? { ...q, status: 'pending' } : q)))
-                        }
-                        className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-muted hover:text-text-primary"
-                      >
-                        Desfazer
-                      </button>
+                      <span className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/60 text-[11px] text-text-muted">
+                        Decisão registrada
+                      </span>
                     )}
                   </div>
                 </div>

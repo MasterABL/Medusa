@@ -95,6 +95,13 @@ function ContextPanelBody({
             <SpiritualContextPanel />
           ) : activeRoute === 'email' ? (
             <EmailContextPanel />
+          ) : activeRoute === 'progresso' ? (
+            <div className="space-y-3 text-[12px] text-text-secondary">
+              <p className="font-medium text-text-primary">Resumo de consistência</p>
+              <p className="leading-relaxed">
+                Os números de hidratação, educação e faturas nesta tela vêm direto do banco em tempo real.
+              </p>
+            </div>
           ) : (
             <TodayContextPanel />
           )}

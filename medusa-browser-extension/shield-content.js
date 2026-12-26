@@ -22,7 +22,7 @@
     if (el) el.remove();
   }
 
-  function showShield(reason) {
+  function showShield(reason, passesRemaining) {
     if (document.getElementById(OVERLAY_ID)) return;
     pauseAllVideos();
 
@@ -35,8 +35,8 @@
       position: 'fixed',
       inset: '0',
       zIndex: '2147483647',
-      background: 'linear-gradient(160deg, #0E1614 0%, #151722 55%, #1A1419 100%)',
-      color: '#F0F6F3',
+      background: 'linear-gradient(160deg, #F6FBF8 0%, #F4F1FC 55%, #FDF4F6 100%)',
+      color: '#1C2420',
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
@@ -46,45 +46,119 @@
       textAlign: 'center',
     });
 
-    root.innerHTML = `
-      <div style="padding:6px 14px;border-radius:999px;background:rgba(198,183,245,0.16);border:1px solid rgba(198,183,245,0.4);color:#C6B7F5;font-size:12px;font-weight:600;margin-bottom:24px;">
-        Medusa OS · Modo Foco ativo
-      </div>
-      <div id="medusa-shield-circle" style="width:128px;height:128px;border-radius:50%;background:radial-gradient(circle, rgba(198,183,245,0.45), rgba(148,223,200,0.14));display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700;margin-bottom:24px;transition:transform 2s ease-in-out;">
-        10s
-      </div>
-      <h1 id="medusa-shield-title" style="font-size:24px;font-weight:700;margin:0 0 10px 0;">
-        Respire fundo por 10 segundos
-      </h1>
-      <p style="max-width:440px;font-size:14px;line-height:1.55;color:#A7B7B0;margin:0 0 28px 0;">
-        ${reason ? `${reason}. ` : ''}Seu Modo Foco está ligado no Medusa. Você realmente quer abrir o ${siteName} agora?
-      </p>
-      <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px;">
-        <button id="medusa-btn-back" style="height:46px;border:none;border-radius:14px;background:#94DFC8;color:#101D19;font-size:14px;font-weight:700;cursor:pointer;">
-          Voltar pro Medusa
-        </button>
-        <button id="medusa-btn-pass" style="display:none;height:40px;border:1px solid rgba(240,168,176,0.4);border-radius:12px;background:transparent;color:#F0A8B0;font-size:13px;font-weight:600;cursor:pointer;">
-          Liberar por 5 minutos
-        </button>
-      </div>
-    `;
+    // Construção 100% via DOM + textContent (ZERO innerHTML — elimina risco de XSS!)
+    const badge = document.createElement('div');
+    Object.assign(badge.style, {
+      padding: '6px 14px',
+      borderRadius: '999px',
+      background: 'rgba(198,183,245,0.28)',
+      border: '1px solid rgba(155,137,217,0.55)',
+      color: '#5D499E',
+      fontSize: '12px',
+      fontWeight: '700',
+      marginBottom: '24px',
+    });
+    badge.textContent = 'Medusa OS · Modo Foco ativo';
 
-    document.documentElement.appendChild(root);
+    const circle = document.createElement('div');
+    circle.id = 'medusa-shield-circle';
+    Object.assign(circle.style, {
+      width: '128px',
+      height: '128px',
+      borderRadius: '50%',
+      background: 'radial-gradient(circle, rgba(148,223,200,0.55), rgba(198,183,245,0.22))',
+      color: '#16352C',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      fontSize: '34px',
+      fontWeight: '700',
+      marginBottom: '24px',
+      transition: 'transform 2s ease-in-out',
+    });
+    circle.textContent = '10s';
 
-    const circle = root.querySelector('#medusa-shield-circle');
-    const title = root.querySelector('#medusa-shield-title');
-    const btnBack = root.querySelector('#medusa-btn-back');
-    const btnPass = root.querySelector('#medusa-btn-pass');
+    const title = document.createElement('h1');
+    title.id = 'medusa-shield-title';
+    Object.assign(title.style, {
+      fontSize: '24px',
+      fontWeight: '700',
+      margin: '0 0 10px 0',
+      color: '#1C2420',
+    });
+    title.textContent = 'Respire fundo por 10 segundos';
 
-    btnBack?.addEventListener('click', () => {
+    const desc = document.createElement('p');
+    Object.assign(desc.style, {
+      maxWidth: '440px',
+      fontSize: '14px',
+      lineHeight: '1.55',
+      color: '#4B5751',
+      margin: '0 0 28px 0',
+    });
+    const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+    desc.textContent = `${cleanReason ? `${cleanReason}. ` : ''}Seu Modo Foco está ligado no Medusa. Você realmente quer abrir o ${siteName} agora?`;
+
+    const actions = document.createElement('div');
+    Object.assign(actions.style, {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '10px',
+      width: '100%',
+      maxWidth: '320px',
+    });
+
+    const btnBack = document.createElement('button');
+    btnBack.type = 'button';
+    Object.assign(btnBack.style, {
+      height: '46px',
+      border: 'none',
+      borderRadius: '14px',
+      background: '#94DFC8',
+      color: '#10201B',
+      fontSize: '14px',
+      fontWeight: '700',
+      cursor: 'pointer',
+    });
+    btnBack.textContent = 'Voltar pro Medusa';
+    btnBack.addEventListener('click', () => {
       window.location.href = 'https://medusa-livid-iota.vercel.app';
     });
 
-    btnPass?.addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'GRANT_PASS_5M' }, () => {
-        removeShield();
+    const btnPass = document.createElement('button');
+    btnPass.type = 'button';
+    Object.assign(btnPass.style, {
+      display: 'none',
+      height: '40px',
+      border: '1px solid rgba(185,92,104,0.45)',
+      borderRadius: '12px',
+      background: 'rgba(240,168,176,0.18)',
+      color: '#8E3A45',
+      fontSize: '13px',
+      fontWeight: '600',
+      cursor: passesRemaining > 0 ? 'pointer' : 'not-allowed',
+      opacity: passesRemaining > 0 ? '1' : '0.55',
+    });
+    btnPass.disabled = passesRemaining <= 0;
+    btnPass.textContent =
+      passesRemaining > 0
+        ? `Liberar ${siteName} por 5 min (restam ${passesRemaining}/2 hoje)`
+        : 'Limite diário de 2 pausas atingido hoje';
+    btnPass.addEventListener('click', () => {
+      if (passesRemaining <= 0) return;
+      chrome.runtime.sendMessage({ type: 'GRANT_PASS_5M', site: siteName }, (resp) => {
+        if (resp?.ok) removeShield();
       });
     });
+
+    actions.appendChild(btnBack);
+    actions.appendChild(btnPass);
+    root.appendChild(badge);
+    root.appendChild(circle);
+    root.appendChild(title);
+    root.appendChild(desc);
+    root.appendChild(actions);
+    document.documentElement.appendChild(root);
 
     let grow = true;
     const interval = setInterval(() => {
@@ -93,14 +167,14 @@
         return;
       }
       pauseAllVideos();
-      if (circle) circle.style.transform = grow ? 'scale(1.1)' : 'scale(0.92)';
+      circle.style.transform = grow ? 'scale(1.1)' : 'scale(0.92)';
       grow = !grow;
       if (seconds > 0) {
         seconds -= 1;
-        if (circle) circle.textContent = seconds > 0 ? `${seconds}s` : '✓';
+        circle.textContent = seconds > 0 ? `${seconds}s` : '✓';
         if (seconds === 0) {
-          if (title) title.textContent = `O que você veio buscar no ${siteName}?`;
-          if (btnPass) btnPass.style.display = 'block';
+          title.textContent = `O que você veio buscar no ${siteName}?`;
+          btnPass.style.display = 'block';
         }
       }
     }, 1000);
@@ -108,10 +182,10 @@
 
   function evaluate() {
     try {
-      chrome.runtime.sendMessage({ type: 'GET_TAB_SHIELD' }, (res) => {
+      chrome.runtime.sendMessage({ type: 'GET_TAB_SHIELD', site: getSiteLabel() }, (res) => {
         if (chrome.runtime.lastError || !res) return;
         if (res.focusActive && !res.passActive) {
-          showShield(res.reason || '');
+          showShield(res.reason || '', typeof res.passesRemaining === 'number' ? res.passesRemaining : 2);
         } else {
           removeShield();
         }
@@ -119,6 +193,14 @@
     } catch {}
   }
 
+  // Reage a mudanças no storage central sem fazer polling de rede por aba!
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && (changes.focusActive || changes.passUntilBySite)) {
+        evaluate();
+      }
+    });
+  } catch {}
+
   evaluate();
-  setInterval(evaluate, 15000);
 })();
