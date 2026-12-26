@@ -216,7 +216,7 @@ async function callGeminiApi(
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
   const models = Array.from(
-    new Set([preferredModel, 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'].filter(Boolean) as string[]),
+    new Set([preferredModel, 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'].filter(Boolean) as string[]),
   );
   let lastErr = 'Gemini falhou';
   for (const model of models) {
@@ -361,6 +361,7 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
 async function processSingleTask(
   chosenTask: TaskRow,
   targetAgent: IaHubAgentId,
+  alreadyClaimed = false,
 ): Promise<{
   ok: boolean;
   processed: boolean;
@@ -372,21 +373,28 @@ async function processSingleTask(
   error?: string;
   reason?: string;
 }> {
-  const claimRes = await callIaHubRpc('claim_task', targetAgent, {
-    task_code: chosenTask.task_code,
-    lease_minutes: 10,
-  });
-  if (!claimRes.ok || !claimRes.task) {
-    return {
-      ok: true,
-      processed: false,
-      task_code: chosenTask.task_code,
-      agent: targetAgent,
-      reason: claimRes.error || 'Tarefa já assumida por outro agente.',
-    };
-  }
+  let claimedTask: TaskRow = chosenTask;
+  const skipClaim =
+    alreadyClaimed ||
+    (chosenTask.status === 'claimed' &&
+      String(chosenTask.assigned_to || '').toLowerCase() === targetAgent);
 
-  const claimedTask = claimRes.task as TaskRow;
+  if (!skipClaim) {
+    const claimRes = await callIaHubRpc('claim_task', targetAgent, {
+      task_code: chosenTask.task_code,
+      lease_minutes: 10,
+    });
+    if (!claimRes.ok || !claimRes.task) {
+      return {
+        ok: true,
+        processed: false,
+        task_code: chosenTask.task_code,
+        agent: targetAgent,
+        reason: claimRes.error || 'Tarefa já assumida por outro agente.',
+      };
+    }
+    claimedTask = claimRes.task as TaskRow;
+  }
 
   const [inboxRes, decRes] = await Promise.all([
     callIaHubRpc('read_inbox', targetAgent, {
@@ -618,7 +626,7 @@ async function handleConsultCouncilNow(body: Record<string, unknown>) {
       if (!task) {
         return { ok: false, processed: false, task_code: '', agent, error: 'Falha ao criar tarefa.' };
       }
-      return processSingleTask(task, agent);
+      return processSingleTask(task, agent, true);
     }),
   );
 

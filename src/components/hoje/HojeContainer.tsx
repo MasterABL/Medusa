@@ -8,6 +8,15 @@ import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 import { trackMedusaSignal, useDomainDwell } from '@/lib/learning/medusaLearner';
 
 type HojeTab = 'visao' | 'conselho' | 'tarefas';
+type TaskCategory = 'todas' | 'atrasadas' | 'estudo' | 'trabalho' | 'saude' | 'financas' | 'pessoal';
+
+interface GoogleTaskItem {
+  id: string;
+  title: string;
+  notes?: string | null;
+  due_iso: string | null;
+  status: string;
+}
 
 interface CockpitData {
   ok: boolean;
@@ -21,7 +30,7 @@ interface CockpitData {
   agenda: {
     nextEvent: { id: string; title: string; timeLabel: string; location: string | null; allDay: boolean } | null;
     todayEvents: Array<{ id: string; title: string; timeLabel: string; location: string | null; allDay: boolean }>;
-    openTasks: Array<{ id: string; title: string; notes?: string | null; due_iso: string | null; status: string }>;
+    openTasks: GoogleTaskItem[];
   };
   money: {
     freeCash: number | null;
@@ -76,15 +85,38 @@ interface CockpitData {
   }>;
 }
 
+const CATEGORY_META: Record<Exclude<TaskCategory, 'todas' | 'atrasadas'>, { label: string; color: string }> = {
+  estudo: { label: 'Estudo', color: 'bg-[#C6B7F5]/25 text-[#5D499E] dark:text-[#C6B7F5]' },
+  trabalho: { label: 'Trabalho', color: 'bg-[#9ACBF5]/25 text-[#2A5E8A] dark:text-[#9ACBF5]' },
+  saude: { label: 'Saúde & Hábitos', color: 'bg-[#94DFC8]/25 text-[#246657] dark:text-[#94DFC8]' },
+  financas: { label: 'Finanças', color: 'bg-[#F2CFA0]/30 text-[#8A5D24] dark:text-[#F2CFA0]' },
+  pessoal: { label: 'Pessoal', color: 'bg-surface-secondary text-text-secondary' },
+};
+
+function classifyTask(title: string, notes?: string | null): Exclude<TaskCategory, 'todas' | 'atrasadas'> {
+  const hay = `${title} ${notes || ''}`.toLowerCase();
+  if (/(enem|prova|faculdade|cruzeiro|fgv|senac|senai|coursera|ciee|est[aá]gio|mackenzie|objetivo|redaç|psicologia|gest[aã]o|adm|estudo)/.test(hay)) {
+    return 'estudo';
+  }
+  if (/(toppan|inapel|akson|reuni[aã]o|ordem de servi[çc]o|fiscal|holerite|trabalho)/.test(hay)) {
+    return 'trabalho';
+  }
+  if (/(exame|m[eé]dico|[aá]gua|garrafa|deus|ora[çc][aã]o|treino|academia|sono|sa[uú]de|hplus)/.test(hay)) {
+    return 'saude';
+  }
+  if (/(fatura|banco|inter|nubank|picpay|boleto|pagar|dinheiro|sal[aá]rio|tim|d[ií]vida|conta)/.test(hay)) {
+    return 'financas';
+  }
+  return 'pessoal';
+}
+
 function formatBrl(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 function formatSleep(minutes: number): string {
   if (!minutes || minutes <= 0) return '—';
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h}h${String(m).padStart(2, '0')}`;
+  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
 }
 
 function formatRelativeTime(iso: string | null): string {
@@ -102,6 +134,8 @@ export function HojeContainer() {
 
   const [tab, setTab] = useState<HojeTab>('visao');
   const [mapStageOpen, setMapStageOpen] = useState(false);
+  const [mapInitialDest, setMapInitialDest] = useState<string | undefined>(undefined);
+
   const [data, setData] = useState<CockpitData | null>(null);
   const [loading, setLoading] = useState(true);
   const [weatherTemp, setWeatherTemp] = useState<number | null>(null);
@@ -109,16 +143,25 @@ export function HojeContainer() {
   const [hideMoney, setHideMoney] = useState(false);
   const [dismissedInsights, setDismissedInsights] = useState<Set<string>>(new Set());
 
-  // Pré-carregamento silencioso da voz natural Gemini para tocar em 0.1s ao clicar!
+  // Google Tasks 2-vias (adicionar, editar, concluir, excluir e categorizar!)
+  const [taskCat, setTaskCat] = useState<TaskCategory>('todas');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDue, setNewTaskDue] = useState('');
+  const [creatingTask, setCreatingTask] = useState(false);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDue, setEditDue] = useState('');
+
+  // Voz pré-carregada instantânea
   const [playingBriefing, setPlayingBriefing] = useState(false);
-  const [briefingReady, setBriefingReady] = useState(false);
   const preloadedAudioUrlRef = useRef<string | null>(null);
   const briefingAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [togglingFocus, setTogglingFocus] = useState(false);
   const [addingWater, setAddingWater] = useState(false);
   const [undoBusyId, setUndoBusyId] = useState<string | null>(null);
-  const [legacyLocalTasks, setLegacyLocalTasks] = useState<string[]>([]);
+  const [quickDestInput, setQuickDestInput] = useState('');
 
   const loadCockpit = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -139,17 +182,18 @@ export function HojeContainer() {
     return () => clearInterval(timer);
   }, [loadCockpit]);
 
-  // Escuta evento do Painel Lateral para abrir Trajeto direto no palco principal!
   useEffect(() => {
-    const onOpenRoute = () => {
+    const onOpenRoute = (ev: Event) => {
+      const custom = ev as CustomEvent<{ destination?: string }>;
       setTab('visao');
+      if (custom.detail?.destination) setMapInitialDest(custom.detail.destination);
       setMapStageOpen(true);
     };
     window.addEventListener('medusa:open-route', onOpenRoute);
     return () => window.removeEventListener('medusa:open-route', onOpenRoute);
   }, []);
 
-  // Pré-carrega o áudio do resumo em segundo plano 1.2s após entrar na guia HOJE
+  // Pré-carregamento silencioso da voz Gemini
   useEffect(() => {
     let alive = true;
     const t = setTimeout(async () => {
@@ -158,9 +202,7 @@ export function HojeContainer() {
         if (!alive || !res.ok) return;
         const blob = await res.blob();
         if (!alive || blob.size < 500) return;
-        const url = URL.createObjectURL(blob);
-        preloadedAudioUrlRef.current = url;
-        setBriefingReady(true);
+        preloadedAudioUrlRef.current = URL.createObjectURL(blob);
       } catch {}
     }, 1200);
     return () => {
@@ -190,18 +232,134 @@ export function HojeContainer() {
       .catch(() => null);
   }, []);
 
-  useEffect(() => {
+  // Operações 2-vias reais no Google Tasks!
+  const handleCreateGoogleTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim() || creatingTask) return;
+    setCreatingTask(true);
+    playFeedback('action');
     try {
-      const raw = window.localStorage.getItem('medusa_iahub_timeline_v1');
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Array<{ title?: string; done?: boolean; deleted?: boolean }>;
-      if (Array.isArray(parsed)) {
-        setLegacyLocalTasks(
-          parsed.filter((t) => t?.title && !t.done && !t.deleted).map((t) => String(t.title)).slice(0, 6),
-        );
+      const res = await fetch('/api/google/tasks/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create',
+          title: newTaskTitle.trim(),
+          dueDate: newTaskDue || null,
+        }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        triggerIslandNotification({
+          title: 'Erro ao criar no Google Tasks',
+          desc: json.error || 'Verifique sua conexão Google.',
+          state: 'error',
+          durationMs: 4000,
+        });
+        return;
       }
-    } catch {}
-  }, []);
+      setNewTaskTitle('');
+      setNewTaskDue('');
+      playFeedback('success');
+      trackMedusaSignal('click', 'hoje', 'google_task_create');
+      triggerIslandNotification({
+        title: 'Salvo no Google Tasks ✓',
+        desc: newTaskTitle.trim(),
+        state: 'success',
+        durationMs: 3000,
+      });
+      await loadCockpit(true);
+    } finally {
+      setCreatingTask(false);
+    }
+  };
+
+  const handleToggleGoogleTask = async (task: GoogleTaskItem) => {
+    setBusyTaskId(task.id);
+    playFeedback('success');
+    try {
+      const res = await fetch('/api/google/tasks/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'toggle_complete', taskId: task.id }),
+      });
+      if (res.ok) {
+        trackMedusaSignal('accept', 'hoje', 'google_task_complete');
+        setData((prev) =>
+          prev
+            ? { ...prev, agenda: { ...prev.agenda, openTasks: prev.agenda.openTasks.filter((t) => t.id !== task.id) } }
+            : prev,
+        );
+        triggerIslandNotification({
+          title: 'Concluída no Google Tasks ✓',
+          desc: task.title,
+          state: 'success',
+          durationMs: 2500,
+        });
+      }
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
+
+  const handleSaveEditGoogleTask = async (taskId: string) => {
+    if (!editTitle.trim()) return;
+    setBusyTaskId(taskId);
+    playFeedback('action');
+    try {
+      const res = await fetch('/api/google/tasks/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'edit',
+          taskId,
+          title: editTitle.trim(),
+          dueDate: editDue || null,
+        }),
+      });
+      if (res.ok) {
+        setEditingTaskId(null);
+        playFeedback('success');
+        triggerIslandNotification({
+          title: 'Alterada no Google Tasks ✓',
+          desc: editTitle.trim(),
+          state: 'success',
+          durationMs: 2500,
+        });
+        await loadCockpit(true);
+      }
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
+
+  const handleDeleteGoogleTask = async (task: GoogleTaskItem) => {
+    setBusyTaskId(task.id);
+    playFeedback('press');
+    try {
+      const res = await fetch('/api/google/tasks/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete', taskId: task.id }),
+      });
+      if (res.ok) {
+        trackMedusaSignal('dismiss', 'hoje', 'google_task_delete');
+        setData((prev) =>
+          prev
+            ? { ...prev, agenda: { ...prev.agenda, openTasks: prev.agenda.openTasks.filter((t) => t.id !== task.id) } }
+            : prev,
+        );
+        triggerIslandNotification({
+          title: 'Excluída do Google Tasks',
+          desc: task.title,
+          state: 'active',
+          durationMs: 2500,
+        });
+      }
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
 
   const handleToggleBriefing = async () => {
     if (playingBriefing) {
@@ -210,7 +368,6 @@ export function HojeContainer() {
       setPlayingBriefing(false);
       return;
     }
-
     playFeedback('press');
     trackMedusaSignal('voice_play', 'hoje', 'ouvir_meu_dia');
     setPlayingBriefing(true);
@@ -220,11 +377,9 @@ export function HojeContainer() {
       if (!url) {
         const res = await fetch('/api/android/briefing?format=audio', { cache: 'no-store' });
         if (!res.ok) throw new Error('Áudio indisponível.');
-        const blob = await res.blob();
-        url = URL.createObjectURL(blob);
+        url = URL.createObjectURL(await res.blob());
         shouldRevoke = true;
       }
-
       const audio = new Audio(url);
       briefingAudioRef.current = audio;
       audio.onended = () => {
@@ -238,12 +393,6 @@ export function HojeContainer() {
       await audio.play();
     } catch {
       setPlayingBriefing(false);
-      triggerIslandNotification({
-        title: 'Não consegui tocar o resumo agora',
-        desc: 'Tente novamente em alguns segundos.',
-        state: 'attention',
-        durationMs: 3500,
-      });
     }
   };
 
@@ -253,20 +402,13 @@ export function HojeContainer() {
     setTogglingFocus(true);
     playFeedback(nextOn ? 'success' : 'press');
     trackMedusaSignal('focus_start', 'hoje', nextOn ? 'focus_on' : 'focus_off');
-
     try {
       toggleQuiet(nextOn);
-      if (nextOn) {
-        setIslandActivity({
-          title: 'Foco ligado em tudo',
-          desc: 'Site, celular e extensão blindados',
-          badge: 'FOCO',
-          state: 'active',
-        });
-      } else {
-        setIslandActivity(null);
-      }
-
+      setIslandActivity(
+        nextOn
+          ? { title: 'Foco ligado em tudo', desc: 'Site, celular e extensão blindados', badge: 'FOCO', state: 'active' }
+          : null,
+      );
       await fetch('/api/android/focus', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -275,14 +417,6 @@ export function HojeContainer() {
           durationMinutes: 45,
           reason: nextOn ? 'Foco em tudo · Guia Hoje' : 'Foco encerrado · Guia Hoje',
         }),
-      });
-
-      triggerIslandNotification({
-        title: nextOn ? 'Foco em tudo ativado!' : 'Modo Foco encerrado',
-        desc: nextOn ? 'Celular e extensão do navegador sendo blindados.' : 'Celular e navegador liberados.',
-        badge: nextOn ? 'FOCO' : 'LIVRE',
-        state: nextOn ? 'success' : 'active',
-        durationMs: 3500,
       });
       await loadCockpit(true);
     } finally {
@@ -313,26 +447,39 @@ export function HojeContainer() {
   const handleUndoExpense = async (id: string) => {
     setUndoBusyId(id);
     playFeedback('press');
-    trackMedusaSignal('dismiss', 'financas', `undo_expense_${id}`);
     try {
       const res = await fetch('/api/android/expense-confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pendingId: id, action: 'undo' }),
       });
-      if (res.ok) {
-        triggerIslandNotification({
-          title: 'Gasto desfeito',
-          desc: 'Removido das despesas variáveis do mês.',
-          state: 'success',
-          durationMs: 3000,
-        });
-        await loadCockpit(true);
-      }
+      if (res.ok) await loadCockpit(true);
     } finally {
       setUndoBusyId(null);
     }
   };
+
+  const todayIso = data?.now.todayIso || new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+
+  const categorizedTasks = useMemo(() => {
+    const raw = data?.agenda.openTasks || [];
+    return raw.map((t) => {
+      const cat = classifyTask(t.title, t.notes);
+      const dueDay = t.due_iso ? t.due_iso.slice(0, 10) : null;
+      const isOverdue = Boolean(dueDay && dueDay < todayIso);
+      return { ...t, category: cat, dueDay, isOverdue };
+    });
+  }, [data?.agenda.openTasks, todayIso]);
+
+  const filteredTasks = useMemo(() => {
+    return categorizedTasks.filter((t) => {
+      if (taskCat === 'todas') return true;
+      if (taskCat === 'atrasadas') return t.isOverdue;
+      return t.category === taskCat;
+    });
+  }, [categorizedTasks, taskCat]);
+
+  const overdueCount = useMemo(() => categorizedTasks.filter((t) => t.isOverdue).length, [categorizedTasks]);
 
   const dateFormatted = useMemo(() => {
     return new Date().toLocaleDateString('pt-BR', {
@@ -355,12 +502,121 @@ export function HojeContainer() {
 
   const visibleInsights = (data?.insights || []).filter((i) => !dismissedInsights.has(i.id));
 
+  const renderTaskRow = (t: (typeof categorizedTasks)[number]) => {
+    const meta = CATEGORY_META[t.category];
+    const isEditing = editingTaskId === t.id;
+    const isBusy = busyTaskId === t.id;
+
+    if (isEditing) {
+      return (
+        <div
+          key={t.id}
+          className="p-2.5 rounded-xl bg-surface-secondary/70 border border-[#94DFC8]/60 flex items-center gap-2 flex-wrap"
+        >
+          <input
+            type="text"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            className="flex-1 min-w-[180px] px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[12.5px] text-text-primary outline-none"
+          />
+          <input
+            type="date"
+            value={editDue}
+            onChange={(e) => setEditDue(e.target.value)}
+            className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] text-text-primary"
+          />
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void handleSaveEditGoogleTask(t.id)}
+            className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[11.5px] font-semibold"
+          >
+            Salvar
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingTaskId(null)}
+            className="px-2 py-1 text-[11.5px] text-text-muted hover:text-text-primary"
+          >
+            Cancelar
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key={t.id}
+        className={`group px-3 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+          t.isOverdue
+            ? 'bg-[#F0A8B0]/12 border-[#D67280]/40'
+            : 'bg-surface-secondary/45 border-border/50 hover:border-border'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void handleToggleGoogleTask(t)}
+            title="Marcar como concluída no Google Tasks"
+            className="w-4.5 h-4.5 w-[18px] h-[18px] rounded-md border border-border-strong hover:border-[#2E7D6A] hover:bg-[#94DFC8]/25 flex items-center justify-center shrink-0 transition-colors"
+          >
+            <span className="material-symbols-outlined text-[13px] opacity-0 group-hover:opacity-100 text-[#2E7D6A] dark:text-[#94DFC8]">
+              check
+            </span>
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="text-[12.5px] font-medium text-text-primary truncate">{t.title}</div>
+            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+              <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${meta.color}`}>{meta.label}</span>
+              {t.dueDay && (
+                <span
+                  className={`text-[10.5px] tabular-nums ${
+                    t.isOverdue ? 'text-[#B95C68] dark:text-[#F0A8B0] font-semibold' : 'text-text-muted'
+                  }`}
+                >
+                  {t.isOverdue ? 'Atrasada · ' : ''}
+                  {t.dueDay.slice(8, 10)}/{t.dueDay.slice(5, 7)}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0 opacity-80 group-hover:opacity-100">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => {
+              setEditingTaskId(t.id);
+              setEditTitle(t.title);
+              setEditDue(t.dueDay || '');
+            }}
+            title="Editar no Google Tasks"
+            className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface"
+          >
+            <span className="material-symbols-outlined text-[15px]">edit</span>
+          </button>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void handleDeleteGoogleTask(t)}
+            title="Excluir do Google Tasks"
+            className="p-1 rounded-lg text-text-muted hover:text-[#B95C68] dark:hover:text-[#F0A8B0] hover:bg-surface"
+          >
+            <span className="material-symbols-outlined text-[15px]">delete</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <main
-      className="w-full pb-14 px-4 sm:px-6 max-w-4xl mx-auto flex flex-col gap-4 pt-4 flex-1 study-stage-enter"
+      className="w-full pb-12 px-4 sm:px-6 max-w-[1440px] mx-auto flex flex-col gap-4 pt-4 flex-1 study-stage-enter"
       aria-label="Central Hoje do Medusa"
     >
-      {/* 1. CABEÇALHO COMPACTO E VIVO */}
+      {/* 1. CABEÇALHO VIVO */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-3 border-b border-border/60">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -407,7 +663,7 @@ export function HojeContainer() {
             <span className="material-symbols-outlined text-[16px]">
               {playingBriefing ? 'stop_circle' : 'graphic_eq'}
             </span>
-            <span>{playingBriefing ? 'Parar' : briefingReady ? 'Ouvir meu dia' : 'Ouvir meu dia'}</span>
+            <span>{playingBriefing ? 'Parar' : 'Ouvir meu dia'}</span>
           </button>
 
           <button
@@ -428,7 +684,7 @@ export function HojeContainer() {
         </div>
       </header>
 
-      {/* Subnavegação compacta + botão Trajeto direto no palco */}
+      {/* Navegação compacta + botão Trajeto */}
       <nav className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1 flex-wrap">
           {(
@@ -437,7 +693,7 @@ export function HojeContainer() {
               { id: 'conselho', label: 'Conselho', icon: 'forum' },
               {
                 id: 'tarefas',
-                label: `Tarefas${data?.agenda.openTasks.length ? ` (${data.agenda.openTasks.length})` : ''}`,
+                label: `Tarefas${categorizedTasks.length ? ` (${categorizedTasks.length})` : ''}`,
                 icon: 'checklist',
               },
             ] as Array<{ id: HojeTab; label: string; icon: string }>
@@ -469,7 +725,6 @@ export function HojeContainer() {
           type="button"
           onClick={() => {
             playFeedback('press');
-            trackMedusaSignal('click', 'maps', 'toggle_stage_map');
             setTab('visao');
             setMapStageOpen((v) => !v);
           }}
@@ -484,28 +739,28 @@ export function HojeContainer() {
         </button>
       </nav>
 
-      {/* ABA 1 — COCKPIT MINIMALISTA COMPACTO */}
+      {/* ABA 1 — COCKPIT COMPLETO SEM ESPAÇOS VAZIOS */}
       {tab === 'visao' && (
-        <div className="flex flex-col gap-3">
-          {/* TRAJETO NO PALCO PRINCIPAL QUANDO ATIVADO */}
+        <div className="flex flex-col gap-3.5">
           {mapStageOpen && (
             <MapaTrajetoHojeCard
               prominent
               weatherTemp={weatherTemp}
+              initialDestination={mapInitialDest}
               onClose={() => setMapStageOpen(false)}
             />
           )}
 
-          {/* ALERTAS REAIS COM CONTRASTE PASTEL REAL + PULSO BEM LEVE SÓ EM URGÊNCIAS */}
+          {/* Alertas urgentes com contraste pastel real + pulso bem leve */}
           {visibleInsights.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {visibleInsights.slice(0, 2).map((ins) => {
                 const isUrgent = Boolean(ins.urgent || ins.tone === 'blush');
                 const palette =
                   ins.tone === 'blush'
-                    ? 'bg-[#F0A8B0]/22 dark:bg-[#F0A8B0]/14 border-[#D67280]/55'
+                    ? 'bg-[#F0A8B0]/24 dark:bg-[#F0A8B0]/14 border-[#D67280]/60'
                     : ins.tone === 'peach'
-                      ? 'bg-[#F2CFA0]/26 dark:bg-[#F2CFA0]/14 border-[#C9964F]/55'
+                      ? 'bg-[#F2CFA0]/28 dark:bg-[#F2CFA0]/14 border-[#C9964F]/60'
                       : ins.tone === 'lavender'
                         ? 'bg-[#C6B7F5]/22 dark:bg-[#C6B7F5]/14 border-[#9C88DB]/50'
                         : 'bg-[#94DFC8]/20 dark:bg-[#94DFC8]/12 border-[#5EB89C]/50';
@@ -518,9 +773,7 @@ export function HojeContainer() {
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        {isUrgent && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#C45565] dark:bg-[#F0A8B0] shrink-0" />
-                        )}
+                        {isUrgent && <span className="w-1.5 h-1.5 rounded-full bg-[#C45565] dark:bg-[#F0A8B0] shrink-0" />}
                         <span className="text-[12.5px] font-semibold text-text-primary">{ins.title}</span>
                       </div>
                       <p className="text-[11.5px] text-text-secondary leading-snug mt-0.5">{ins.detail}</p>
@@ -531,7 +784,6 @@ export function HojeContainer() {
                         setDismissedInsights((prev) => new Set(prev).add(ins.id));
                         trackMedusaSignal('dismiss', 'hoje', `insight_${ins.id}`);
                       }}
-                      title="Dispensar"
                       className="text-text-muted hover:text-text-primary p-0.5 shrink-0"
                     >
                       <span className="material-symbols-outlined text-[15px]">close</span>
@@ -542,300 +794,383 @@ export function HojeContainer() {
             </div>
           )}
 
-          {/* GRADE 2×2 COMPACTA & MINIMALISTA */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* 1. AGORA & AGENDA */}
-            <section className="p-3.5 sm:p-4 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2.5">
+          {/* FAIXA 1 — 4 CARDS COMPACTOS LADO A LADO EM WIDESCREEN */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {/* 1. AGORA */}
+            <section className="p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#3B74A6] dark:text-[#9ACBF5]">schedule</span>
-                  <span className="text-[12px] font-semibold text-text-secondary">Agora</span>
+                  <span className="text-[11.5px] font-semibold text-text-secondary">Agora</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMapStageOpen(true)}
-                    className="text-[11px] font-medium text-[#3B74A6] dark:text-[#9ACBF5] hover:underline"
-                  >
-                    Trajeto
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveRoute('agenda')}
-                    className="text-[11px] text-text-muted hover:text-text-primary"
-                  >
-                    Agenda →
-                  </button>
-                </div>
+                <button type="button" onClick={() => setActiveRoute('agenda')} className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5] hover:underline">
+                  Agenda →
+                </button>
               </div>
-
               {loading && !data ? (
                 <p className="text-[12px] text-text-muted">Carregando...</p>
               ) : data?.agenda.nextEvent ? (
-                <div className="space-y-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="text-[15px] font-bold text-text-primary leading-snug truncate">
-                      {data.agenda.nextEvent.title}
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-md bg-[#9ACBF5]/22 text-[#2A5E8A] dark:text-[#9ACBF5] text-[11px] font-semibold shrink-0">
-                      {data.agenda.nextEvent.timeLabel}
-                    </span>
-                  </div>
-                  {data.agenda.nextEvent.location && (
-                    <p className="text-[11px] text-text-muted truncate">{data.agenda.nextEvent.location}</p>
-                  )}
+                <div>
+                  <div className="text-[14px] font-bold text-text-primary leading-snug truncate">{data.agenda.nextEvent.title}</div>
+                  <div className="text-[11px] text-[#2A5E8A] dark:text-[#9ACBF5] font-medium mt-0.5">{data.agenda.nextEvent.timeLabel}</div>
                 </div>
               ) : (
-                <p className="text-[13px] font-medium text-text-primary">Sem horários fixos hoje.</p>
+                <div className="text-[13px] font-medium text-text-primary">Dia livre</div>
               )}
             </section>
 
-            {/* 2. DINHEIRO VIVO */}
+            {/* 2. LIVRE NO MÊS */}
             <section
-              className={`p-3.5 sm:p-4 rounded-2xl bg-surface border shadow-subtle flex flex-col justify-between gap-2.5 ${
+              className={`p-3.5 rounded-2xl bg-surface border shadow-subtle flex flex-col justify-between gap-2 ${
                 data?.money.freeCash !== null && data?.money.freeCash !== undefined && data.money.freeCash < 0
-                  ? 'border-[#D67280]/55 medusa-gentle-urgent'
+                  ? 'border-[#D67280]/60 medusa-gentle-urgent'
                   : 'border-[#94DFC8]/45'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#2E7D6A] dark:text-[#94DFC8]">account_balance_wallet</span>
-                  <span className="text-[12px] font-semibold text-text-secondary">Livre no mês</span>
+                  <span className="text-[11.5px] font-semibold text-text-secondary">Livre no mês</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setHideMoney((v) => !v)}
-                    title={hideMoney ? 'Mostrar' : 'Ocultar'}
-                    className="p-0.5 rounded text-text-muted hover:text-text-primary"
-                  >
-                    <span className="material-symbols-outlined text-[15px]">
-                      {hideMoney ? 'visibility' : 'visibility_off'}
-                    </span>
+                  <button type="button" onClick={() => setHideMoney((v) => !v)} className="text-text-muted hover:text-text-primary">
+                    <span className="material-symbols-outlined text-[14px]">{hideMoney ? 'visibility' : 'visibility_off'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveRoute('financas')}
-                    className="text-[11px] font-medium text-[#2E7D6A] dark:text-[#94DFC8] hover:underline"
-                  >
+                  <button type="button" onClick={() => setActiveRoute('financas')} className="text-[11px] text-[#2E7D6A] dark:text-[#94DFC8] hover:underline">
                     Finanças →
                   </button>
                 </div>
               </div>
-
-              <div className="flex items-baseline justify-between gap-2 flex-wrap">
-                <div
-                  className={`text-[22px] font-bold tracking-tight tabular-nums ${
+              <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
+                <span
+                  className={`text-[20px] font-bold tracking-tight tabular-nums ${
                     data?.money.freeCash !== null && data?.money.freeCash !== undefined && data.money.freeCash < 0
                       ? 'text-[#B95C68] dark:text-[#F0A8B0]'
                       : 'text-[#2E7D6A] dark:text-[#94DFC8]'
                   }`}
                 >
-                  {hideMoney
-                    ? 'R$ •••••'
-                    : data?.money.freeCash !== null && data?.money.freeCash !== undefined
-                      ? formatBrl(data.money.freeCash)
-                      : '—'}
-                </div>
+                  {hideMoney ? 'R$ ••••' : data?.money.freeCash !== null && data?.money.freeCash !== undefined ? formatBrl(data.money.freeCash) : '—'}
+                </span>
                 {data && data.money.urgentInvoices.length > 0 && (
-                  <span className="px-2 py-0.5 rounded-md bg-[#F2CFA0]/30 text-[#8A5D24] dark:text-[#F2CFA0] text-[11px] font-medium">
-                    {data.money.urgentInvoices[0].cardName} vence{' '}
-                    {data.money.urgentInvoices[0].daysLeft <= 0 ? 'hoje' : `em ${data.money.urgentInvoices[0].daysLeft}d`}
+                  <span className="px-1.5 py-0.5 rounded bg-[#F2CFA0]/35 text-[#8A5D24] dark:text-[#F2CFA0] text-[10.5px] font-semibold">
+                    {data.money.urgentInvoices[0].cardName} {data.money.urgentInvoices[0].daysLeft <= 0 ? 'hoje' : `${data.money.urgentInvoices[0].daysLeft}d`}
                   </span>
                 )}
               </div>
-
-              {data && data.money.recentPhoneExpenses.length > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[11.5px] px-2.5 py-1 rounded-xl bg-surface-secondary/60">
-                  <span className="truncate text-text-secondary">
-                    <strong className="text-text-primary">{data.money.recentPhoneExpenses[0].merchant}</strong> ·{' '}
-                    {hideMoney ? '•••' : formatBrl(data.money.recentPhoneExpenses[0].amount)}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={undoBusyId === data.money.recentPhoneExpenses[0].id}
-                    onClick={() => void handleUndoExpense(data.money.recentPhoneExpenses[0].id)}
-                    className="text-[11px] text-[#B95C68] dark:text-[#F0A8B0] hover:underline shrink-0"
-                  >
-                    Desfazer
-                  </button>
-                </div>
-              )}
             </section>
 
-            {/* 3. ESTUDO & TEMPO EM REDES */}
-            <section className="p-3.5 sm:p-4 rounded-2xl bg-surface border border-[#C6B7F5]/45 shadow-subtle flex flex-col justify-between gap-2.5">
+            {/* 3. ESTUDO & REDES */}
+            <section className="p-3.5 rounded-2xl bg-surface border border-[#C6B7F5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#7663B8] dark:text-[#C6B7F5]">school</span>
-                  <span className="text-[12px] font-semibold text-text-secondary">Estudo & Redes</span>
+                  <span className="text-[11.5px] font-semibold text-text-secondary">Estudo & Redes</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    trackMedusaSignal('click', 'educacao', 'hoje_start_study');
-                    setActiveRoute('educacao');
-                  }}
-                  className="text-[11px] font-medium text-[#7663B8] dark:text-[#C6B7F5] hover:underline"
-                >
+                <button type="button" onClick={() => setActiveRoute('educacao')} className="text-[11px] text-[#7663B8] dark:text-[#C6B7F5] hover:underline">
                   Começar →
                 </button>
               </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13.5px] font-bold text-text-primary truncate">
-                  {data?.attention.studyMission.title || 'Bloco de estudo'}
-                </span>
-                <span className="text-[10.5px] px-2 py-0.5 rounded-md bg-[#C6B7F5]/22 text-text-primary shrink-0">
-                  {data?.attention.studyMission.durationLabel || '25m'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 text-center">
-                {[
-                  { label: 'TikTok', min: data?.attention.screenTime.tiktokMinutes ?? 0 },
-                  { label: 'Insta', min: data?.attention.screenTime.instagramMinutes ?? 0 },
-                  { label: 'YouTube', min: data?.attention.screenTime.youtubeMinutes ?? 0 },
-                ].map((s) => {
-                  const limit = data?.attention.screenTime.limitMinutes ?? 60;
-                  const over = s.min >= limit;
-                  return (
-                    <div key={s.label} className="px-2 py-1 rounded-xl bg-surface-secondary/60 flex items-baseline justify-between">
-                      <span className="text-[10.5px] text-text-muted">{s.label}</span>
-                      <span
-                        className={`text-[12px] font-bold tabular-nums ${
-                          over ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-text-primary'
-                        }`}
-                      >
-                        {data?.attention.screenTime.hasData ? `${s.min}m` : '—'}
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="text-[13px] font-bold text-text-primary truncate">{data?.attention.studyMission.title || 'Bloco de estudo'}</div>
+              <div className="flex items-center gap-2 text-[11px] text-text-muted">
+                <span>TT {data?.attention.screenTime.hasData ? `${data.attention.screenTime.tiktokMinutes}m` : '—'}</span>
+                <span>·</span>
+                <span>IG {data?.attention.screenTime.hasData ? `${data.attention.screenTime.instagramMinutes}m` : '—'}</span>
+                <span>·</span>
+                <span>YT {data?.attention.screenTime.hasData ? `${data.attention.screenTime.youtubeMinutes}m` : '—'}</span>
               </div>
             </section>
 
             {/* 4. CORPO & ÁGUA */}
-            <section className="p-3.5 sm:p-4 rounded-2xl bg-surface border border-[#94DFC8]/40 shadow-subtle flex flex-col justify-between gap-2.5">
+            <section className="p-3.5 rounded-2xl bg-surface border border-[#94DFC8]/40 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
-                  <span className="text-[12px] font-semibold text-text-secondary">Corpo</span>
+                  <span className="text-[11.5px] font-semibold text-text-secondary">Corpo</span>
                 </div>
                 <span className="text-[10.5px] text-text-muted">
-                  {data?.energy.hasWatchData ? formatRelativeTime(data.energy.watchUpdatedAt) : 'Aguardando relógio'}
+                  {data?.energy.hasWatchData ? formatRelativeTime(data.energy.watchUpdatedAt) : 'Relógio'}
                 </span>
               </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[15px] font-bold text-[#7663B8] dark:text-[#C6B7F5] tabular-nums">
-                    {data?.energy.hasWatchData ? formatSleep(data.energy.sleepMinutes) : '—'}
-                  </div>
-                  <div className="text-[10px] text-text-muted">sono</div>
-                </div>
-                <div>
-                  <div className="text-[15px] font-bold text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
-                    {data?.energy.hasWatchData ? data.energy.steps.toLocaleString('pt-BR') : '—'}
-                  </div>
-                  <div className="text-[10px] text-text-muted">passos</div>
-                </div>
-                <div>
-                  <div className="text-[15px] font-bold text-[#9E6F32] dark:text-[#F2CFA0] tabular-nums">
-                    {data?.energy.hasWatchData ? `${data.energy.activeCalories}` : '—'}
-                  </div>
-                  <div className="text-[10px] text-text-muted">kcal</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[12.5px] font-bold text-text-primary tabular-nums">
+                  {data?.energy.hasWatchData ? `${formatSleep(data.energy.sleepMinutes)} · ${data.energy.steps.toLocaleString('pt-BR')}p` : '—'}
                 </div>
                 <button
                   type="button"
                   disabled={addingWater}
                   onClick={() => void handleAddWater()}
-                  className="btn-interactive px-2.5 py-1.5 rounded-xl bg-[#9ACBF5]/25 hover:bg-[#9ACBF5]/38 text-text-primary text-[11.5px] font-semibold shrink-0"
+                  className="btn-interactive px-2 py-1 rounded-lg bg-[#9ACBF5]/28 text-text-primary text-[11px] font-semibold"
                 >
                   +250ml
                 </button>
               </div>
-
               <div className="flex items-center gap-2">
                 <div className="flex-1 h-1.5 rounded-full bg-surface-secondary overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] transition-all duration-300"
-                    style={{ width: `${waterPct}%` }}
-                  />
+                  <div className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] transition-all duration-300" style={{ width: `${waterPct}%` }} />
                 </div>
-                <span className="text-[10.5px] text-text-muted tabular-nums">
-                  {((data?.energy.waterMl ?? 0) / 1000).toFixed(2).replace('.', ',')}L
-                </span>
+                <span className="text-[10.5px] text-text-muted tabular-nums">{((data?.energy.waterMl ?? 0) / 1000).toFixed(2).replace('.', ',')}L</span>
               </div>
             </section>
+          </div>
+
+          {/* FAIXA 2 — PREENCHIMENTO INTELIGENTE DA TELA (ZERO VAZIO!) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+            {/* ESQUERDA (7 cols): TAREFAS INTERATIVAS GOOGLE TASKS 2-VIAS */}
+            <section className="lg:col-span-7 p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[14px] font-bold text-text-primary">Tarefas do Google</h2>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary text-text-muted font-medium">
+                    {filteredTasks.length}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 flex-wrap">
+                  {(
+                    [
+                      { id: 'todas', label: 'Todas' },
+                      { id: 'atrasadas', label: `Atrasadas (${overdueCount})` },
+                      { id: 'estudo', label: 'Estudo' },
+                      { id: 'trabalho', label: 'Trabalho' },
+                      { id: 'saude', label: 'Saúde' },
+                      { id: 'financas', label: 'Finanças' },
+                    ] as Array<{ id: TaskCategory; label: string }>
+                  ).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setTaskCat(c.id)}
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors ${
+                        taskCat === c.id
+                          ? 'bg-[#94DFC8] text-[#10201B] font-semibold'
+                          : 'bg-surface-secondary/70 text-text-secondary hover:text-text-primary'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Criar tarefa direto no Google Tasks */}
+              <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+                <input
+                  type="text"
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                  placeholder="Adicionar tarefa direto no seu Google Tasks..."
+                  className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-[#94DFC8]"
+                />
+                <input
+                  type="date"
+                  value={newTaskDue}
+                  onChange={(e) => setNewTaskDue(e.target.value)}
+                  className="px-2 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] text-text-secondary"
+                />
+                <button
+                  type="submit"
+                  disabled={creatingTask || !newTaskTitle.trim()}
+                  className="btn-interactive px-3 py-1.5 rounded-xl bg-[#94DFC8] text-[#10201B] text-[12px] font-semibold disabled:opacity-45 shrink-0"
+                >
+                  {creatingTask ? '...' : '+ Adicionar'}
+                </button>
+              </form>
+
+              <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-1">
+                {filteredTasks.length === 0 ? (
+                  <p className="text-[12.5px] text-text-muted py-4 text-center">Nenhuma tarefa nesta categoria.</p>
+                ) : (
+                  filteredTasks.slice(0, 12).map((t) => renderTaskRow(t))
+                )}
+              </div>
+
+              {filteredTasks.length > 12 && (
+                <button
+                  type="button"
+                  onClick={() => setTab('tarefas')}
+                  className="self-start text-[11.5px] font-semibold text-[#2E7D6A] dark:text-[#94DFC8] hover:underline"
+                >
+                  Ver todas as {filteredTasks.length} tarefas →
+                </button>
+              )}
+            </section>
+
+            {/* DIREITA (5 cols): LINHA DO DIA + ATALHO DE TRAJETO + GASTOS RECENTES */}
+            <div className="lg:col-span-5 flex flex-col gap-3.5">
+              {/* Cronograma Real de Hoje */}
+              <section className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[13.5px] font-bold text-text-primary">Compromissos de Hoje</h2>
+                  <span className="text-[11px] text-text-muted">{data?.agenda.todayEvents.length ?? 0} na Agenda</span>
+                </div>
+                {data && data.agenda.todayEvents.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {data.agenda.todayEvents.slice(0, 5).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="px-2.5 py-1.5 rounded-xl bg-surface-secondary/50 flex items-center justify-between gap-2 text-[12px]"
+                      >
+                        <span className="font-medium text-text-primary truncate">{ev.title}</span>
+                        <span className="text-[11px] text-text-muted tabular-nums shrink-0">{ev.timeLabel}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[12px] text-text-muted">Sem compromissos marcados para hoje.</p>
+                )}
+              </section>
+
+              {/* Atalho Rápido de Trajeto (abre o Trajeto Ao Vivo direto no palco!) */}
+              <section className="p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[13.5px] font-bold text-text-primary">Ir para algum lugar?</h2>
+                  <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Jundiaí · GPS</span>
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!quickDestInput.trim()) return;
+                    setMapInitialDest(quickDestInput.trim());
+                    setMapStageOpen(true);
+                    setQuickDestInput('');
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={quickDestInput}
+                    onChange={(e) => setQuickDestInput(e.target.value)}
+                    placeholder='Ex.: "Maxi Shopping", "TOPPAN"...'
+                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-[#9ACBF5]"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-xl bg-[#9ACBF5]/30 hover:bg-[#9ACBF5]/45 text-text-primary text-[12px] font-semibold shrink-0"
+                  >
+                    Abrir
+                  </button>
+                </form>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {[
+                    { label: 'Maxi Shopping', addr: 'Maxi Shopping Jundiaí, Jundiaí - SP' },
+                    { label: 'TOPPAN', addr: 'Inapel Jundiaí, Jundiaí - SP' },
+                    { label: 'Faculdade', addr: 'Universidade Cruzeiro do Sul, Jundiaí - SP' },
+                  ].map((p) => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => {
+                        setMapInitialDest(p.addr);
+                        setMapStageOpen(true);
+                      }}
+                      className="px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border/60 hover:border-[#9ACBF5] text-[11px] text-text-secondary hover:text-text-primary"
+                    >
+                      → {p.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* Compras Recentes do Celular (com Desfazer) */}
+              {data && data.money.recentPhoneExpenses.length > 0 && (
+                <section className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2">
+                  <h2 className="text-[13px] font-bold text-text-primary">Últimas compras no celular</h2>
+                  <div className="space-y-1.5">
+                    {data.money.recentPhoneExpenses.slice(0, 3).map((exp) => (
+                      <div key={exp.id} className="flex items-center justify-between gap-2 text-[12px] px-2.5 py-1.5 rounded-xl bg-surface-secondary/50">
+                        <span className="truncate text-text-secondary">
+                          <strong className="text-text-primary">{exp.merchant}</strong> · {exp.bank_name}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-semibold text-[#9E6F32] dark:text-[#F2CFA0]">
+                            {hideMoney ? '•••' : formatBrl(exp.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={undoBusyId === exp.id}
+                            onClick={() => void handleUndoExpense(exp.id)}
+                            className="text-[11px] text-[#B95C68] dark:text-[#F0A8B0] hover:underline"
+                          >
+                            Desfazer
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {/* ABA 2 — CONSELHO DE IAS */}
+      {/* ABA 2 — CONSELHO DE IAS (1 ÚNICA CAIXA!) */}
       {tab === 'conselho' && <IaHubV2LivePanel />}
 
-      {/* ABA 3 — TAREFAS REAIS DO GOOGLE TASKS (AGORA MOSTRANDO TODAS AS 50!) */}
+      {/* ABA 3 — TODAS AS TAREFAS DO GOOGLE TASKS (CATEGORIZADAS + EDITÁVEIS EM 2 VIAS!) */}
       {tab === 'tarefas' && (
-        <div className="flex flex-col gap-3">
-          <div className="p-4 rounded-2xl bg-surface border border-border/70 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[14px] font-bold text-text-primary">
-                Suas tarefas ({data?.agenda.openTasks.length ?? 0})
-              </h2>
-              <span className="text-[11px] text-text-muted">Google Tasks</span>
+        <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-[15px] font-bold text-text-primary">
+              Google Tasks ({filteredTasks.length} de {categorizedTasks.length})
+            </h2>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(
+                [
+                  { id: 'todas', label: 'Todas' },
+                  { id: 'atrasadas', label: `Atrasadas (${overdueCount})` },
+                  { id: 'estudo', label: 'Estudo' },
+                  { id: 'trabalho', label: 'Trabalho' },
+                  { id: 'saude', label: 'Saúde' },
+                  { id: 'financas', label: 'Finanças' },
+                  { id: 'pessoal', label: 'Pessoal' },
+                ] as Array<{ id: TaskCategory; label: string }>
+              ).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setTaskCat(c.id)}
+                  className={`px-2.5 py-1 rounded-xl text-[11.5px] font-medium transition-colors ${
+                    taskCat === c.id
+                      ? 'bg-[#94DFC8] text-[#10201B] font-semibold'
+                      : 'bg-surface-secondary/70 text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
             </div>
-            {data && data.agenda.openTasks.length > 0 ? (
-              <div className="space-y-1.5">
-                {data.agenda.openTasks.map((t) => (
-                  <div
-                    key={t.id}
-                    className="px-3 py-2 rounded-xl bg-surface-secondary/50 border border-border/50 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-medium text-text-primary truncate">{t.title}</div>
-                      {t.notes && <div className="text-[11px] text-text-muted truncate">{t.notes}</div>}
-                    </div>
-                    {t.due_iso && (
-                      <span className="text-[11px] text-text-muted shrink-0 tabular-nums">
-                        {t.due_iso.slice(8, 10)}/{t.due_iso.slice(5, 7)}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[12.5px] text-text-muted">Nenhuma tarefa aberta no Google Tasks agora.</p>
-            )}
           </div>
 
-          {legacyLocalTasks.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-[#F2CFA0]/16 border border-[#F2CFA0]/45 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-text-primary">
-                  Rascunhos antigos preservados neste navegador
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      window.localStorage.removeItem('medusa_iahub_timeline_v1');
-                    } catch {}
-                    setLegacyLocalTasks([]);
-                  }}
-                  className="text-[11px] text-text-muted hover:text-text-primary underline"
-                >
-                  Limpar
-                </button>
-              </div>
-              <ul className="list-disc pl-5 text-[11.5px] text-text-secondary space-y-0.5">
-                {legacyLocalTasks.map((title, idx) => (
-                  <li key={`${idx}-${title}`}>{title}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            <input
+              type="text"
+              value={newTaskTitle}
+              onChange={(e) => setNewTaskTitle(e.target.value)}
+              placeholder="Nova tarefa (salva direto no seu Google Tasks)..."
+              className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-[#94DFC8]"
+            />
+            <input
+              type="date"
+              value={newTaskDue}
+              onChange={(e) => setNewTaskDue(e.target.value)}
+              className="px-2.5 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-secondary"
+            />
+            <button
+              type="submit"
+              disabled={creatingTask || !newTaskTitle.trim()}
+              className="btn-interactive px-4 py-2 rounded-xl bg-[#94DFC8] text-[#10201B] text-[12px] font-semibold disabled:opacity-45 shrink-0"
+            >
+              {creatingTask ? 'Salvando...' : '+ Criar no Google Tasks'}
+            </button>
+          </form>
+
+          <div className="space-y-1.5">
+            {filteredTasks.length === 0 ? (
+              <p className="text-[13px] text-text-muted py-6 text-center">Nenhuma tarefa nesta categoria.</p>
+            ) : (
+              filteredTasks.map((t) => renderTaskRow(t))
+            )}
+          </div>
         </div>
       )}
     </main>

@@ -117,7 +117,7 @@ export async function GET(req: NextRequest) {
       `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lte.${todayIso}T23:59:59&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=10`,
     ).catch(() => []),
     sbRest<GoogleTaskRow[]>(
-      `google_synced_tasks?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.completed&order=due_iso.asc.nullslast&select=id,title,notes,due_iso,status,tasklist_id&limit=25`,
+      `google_synced_tasks?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.completed&order=due_iso.asc.nullslast&select=id,title,notes,due_iso,status,tasklist_id&limit=60`,
     ).catch(() => []),
     sbRest<HealthRow[]>(
       `android_health_snapshots?owner_key=eq.${encodeURIComponent(ownerKey)}&order=snapshot_date.desc&select=snapshot_date,steps_count,sleep_minutes,active_calories,avg_heart_rate,updated_at&limit=1`,

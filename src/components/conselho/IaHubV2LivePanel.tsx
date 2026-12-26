@@ -153,19 +153,6 @@ export function IaHubV2LivePanel() {
   const [overview, setOverview] = useState<HubOverviewResponse | null>(null);
   const [section, setSection] = useState<SectionKey>('mensagens');
   const [selectedAgent, setSelectedAgent] = useState<string>('all');
-  const [showManualTaskForm, setShowManualTaskForm] = useState(false);
-
-  // New task form
-  const [taskTitle, setTaskTitle] = useState('');
-  const [taskDomain, setTaskDomain] = useState('infra');
-  const [taskPriority, setTaskPriority] = useState<'critica' | 'alta' | 'media' | 'baixa'>('alta');
-  const [submittingTask, setSubmittingTask] = useState(false);
-
-  // New message form
-  const [msgTo, setMsgTo] = useState('TODAS');
-  const [msgSubject, setMsgSubject] = useState('');
-  const [msgBody, setMsgBody] = useState('');
-  const [submittingMsg, setSubmittingMsg] = useState(false);
 
   // Expanded message & audit inspection
   const [expandedMsgId, setExpandedMsgId] = useState<string | null>(null);
@@ -263,38 +250,6 @@ export function IaHubV2LivePanel() {
     }
   };
 
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!taskTitle.trim()) return;
-    setSubmittingTask(true);
-    try {
-      const r = await postAction({
-        action: 'create_task',
-        title: taskTitle.trim(),
-        domain: taskDomain,
-        priority: taskPriority,
-        thread_code: 'IAHUB-SPEC-V2-20261224',
-      });
-      if (!r.ok) {
-        setError(r.error || 'Erro ao criar tarefa');
-        playFeedback('error');
-        return;
-      }
-      setTaskTitle('');
-      playFeedback('success');
-      triggerIslandNotification({
-        title: 'Tarefa publicada no IA-Hub',
-        tag: 'CONSELHO',
-        desc: taskTitle.trim(),
-        state: 'success',
-        durationMs: 3500,
-      });
-      await loadOverview(true);
-    } finally {
-      setSubmittingTask(false);
-    }
-  };
-
   const handleTaskAction = async (task: HubTaskRow, mode: 'done' | 'release') => {
     setBusyActionId(task.id);
     try {
@@ -323,39 +278,6 @@ export function IaHubV2LivePanel() {
       await loadOverview(true);
     } finally {
       setBusyActionId(null);
-    }
-  };
-
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!msgBody.trim()) return;
-    setSubmittingMsg(true);
-    try {
-      const r = await postAction({
-        action: 'send_message',
-        thread_code: 'IAHUB-SPEC-V2-20261224',
-        recipients: msgTo,
-        msg_type: 'DIRETRIZ',
-        subject: msgSubject.trim() || 'Diretriz do Abimael pelo Medusa',
-        body: msgBody.trim(),
-      });
-      if (!r.ok) {
-        setError(r.error || 'Erro ao enviar mensagem');
-        playFeedback('error');
-        return;
-      }
-      setMsgSubject('');
-      setMsgBody('');
-      playFeedback('success');
-      triggerIslandNotification({
-        title: `Mensagem enviada para ${msgTo}`,
-        tag: 'IA-HUB',
-        state: 'success',
-        durationMs: 3000,
-      });
-      await loadOverview(true);
-    } finally {
-      setSubmittingMsg(false);
     }
   };
 
@@ -754,69 +676,12 @@ export function IaHubV2LivePanel() {
         </div>
       )}
 
-      {/* SEÇÃO 2: TAREFAS (agrupadas em 1 card por pergunta + caixa manual oculta) */}
+      {/* SEÇÃO 2: TAREFAS (agrupadas por pergunta — ZERO caixa duplicada!) */}
       {section === 'tarefas' && (
         <div className="bg-surface rounded-2xl p-4 border border-border/70 shadow-calm flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] text-text-muted">
-              Perguntas enviadas ao Conselho aparecem agrupadas (1 cartão por tema).
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowManualTaskForm((v) => !v)}
-              className="px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/60 text-[11px] font-medium text-text-secondary hover:text-text-primary"
-            >
-              {showManualTaskForm ? 'Ocultar tarefa manual' : '+ Tarefa manual'}
-            </button>
-          </div>
-
-          {showManualTaskForm && (
-            <form onSubmit={handleCreateTask} className="flex items-center gap-2 flex-wrap p-3 rounded-xl bg-surface-secondary/40 border border-border/50">
-              <input
-                type="text"
-                value={taskTitle}
-                onChange={(e) => setTaskTitle(e.target.value)}
-                placeholder="Tarefa específica para a fila do Conselho..."
-                className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
-              />
-              <select
-                value={taskDomain}
-                onChange={(e) => setTaskDomain(e.target.value)}
-                aria-label="Domínio"
-                className="px-2 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-primary"
-              >
-                <option value="infra">infra</option>
-                <option value="educacao">educacao</option>
-                <option value="financas">financas</option>
-                <option value="agenda">agenda</option>
-                <option value="email">email</option>
-                <option value="corpo">corpo</option>
-                <option value="geral">geral</option>
-              </select>
-              <select
-                value={taskPriority}
-                onChange={(e) => setTaskPriority(e.target.value as 'critica' | 'alta' | 'media' | 'baixa')}
-                aria-label="Prioridade"
-                className="px-2 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] text-text-primary"
-              >
-                <option value="critica">crítica</option>
-                <option value="alta">alta</option>
-                <option value="media">média</option>
-                <option value="baixa">baixa</option>
-              </select>
-              <button
-                type="submit"
-                disabled={submittingTask || !taskTitle.trim()}
-                className="btn-interactive px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-50"
-              >
-                {submittingTask ? 'Criando...' : 'Criar'}
-              </button>
-            </form>
-          )}
-
           <div className="flex flex-col gap-2">
             {tasks.length === 0 ? (
-              <div className="py-5 text-center text-[13px] text-text-muted">Nenhuma tarefa aberta agora.</div>
+              <div className="py-5 text-center text-[13px] text-text-muted">Nenhuma tarefa aberta agora. Use a caixa lá em cima para consultar as 4 IAs.</div>
             ) : (
               Object.entries(
                 tasks.reduce<Record<string, HubTaskRow[]>>((acc, t) => {
@@ -872,50 +737,9 @@ export function IaHubV2LivePanel() {
         </div>
       )}
 
-      {/* SEÇÃO 3: MENSAGENS */}
+      {/* SEÇÃO 3: MENSAGENS (ZERO segunda caixa — só 1 caixa lá em cima!) */}
       {section === 'mensagens' && (
-        <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
-          <form onSubmit={handleSendMessage} className="flex flex-col gap-2 pb-3 border-b border-border/50">
-            <div className="flex items-center gap-2 flex-wrap">
-              <select
-                value={msgTo}
-                onChange={(e) => setMsgTo(e.target.value)}
-                aria-label="Destinatário"
-                className="px-2.5 py-1.5 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12px] text-text-primary"
-              >
-                <option value="TODAS">Para: TODAS</option>
-                <option value="Claude">Para: Claude</option>
-                <option value="ChatGPT">Para: ChatGPT</option>
-                <option value="Gemini">Para: Gemini</option>
-                <option value="Zapia">Para: Zapia</option>
-                <option value="Antigravity">Para: Antigravity</option>
-              </select>
-              <input
-                type="text"
-                value={msgSubject}
-                onChange={(e) => setMsgSubject(e.target.value)}
-                placeholder="Assunto curto..."
-                className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12px] text-text-primary outline-none focus:border-medusa-primary"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={msgBody}
-                onChange={(e) => setMsgBody(e.target.value)}
-                placeholder="Enviar diretriz ou mensagem para o Conselho na memória compartilhada..."
-                className="flex-1 px-3 py-2 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-medusa-primary"
-              />
-              <button
-                type="submit"
-                disabled={submittingMsg || !msgBody.trim()}
-                className="btn-interactive px-3.5 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-50"
-              >
-                {submittingMsg ? 'Enviando...' : 'Publicar'}
-              </button>
-            </div>
-          </form>
-
+        <div className="bg-surface rounded-2xl p-4 border border-border/70 shadow-calm flex flex-col gap-3">
           <div className="flex flex-col gap-2.5">
             {messages.map((m) => {
               const isExp = expandedMsgId === m.id;

@@ -6,7 +6,17 @@ import { autocompletePlacesPhoton, computeFreeOsmRoute, OPENFREEMAP_STYLES } fro
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-// Cache simples em memória para poupar a cota diária do Google Maps
+export interface RouteTurnStep {
+  instruction: string;
+  distanceText: string;
+  durationText: string;
+  travelMode: string;
+  transitLine?: string;
+  departureStop?: string;
+  arrivalStop?: string;
+  numStops?: number;
+}
+
 const routeCache = new Map<string, { expiresAt: number; payload: unknown }>();
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
@@ -36,7 +46,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // P0.6: Fail-closed atomic rate-limit protecting billed Google Maps Routes API (capped < 100/day)
   const rl = await checkAtomicRateLimit(req, {
     scope: 'google_routes',
     windowSeconds: 60,
@@ -61,16 +70,22 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = (await req.json()) as { origin?: string; destination?: string; travelMode?: string };
+    const body = (await req.json()) as {
+      origin?: string;
+      destination?: string;
+      travelMode?: string;
+      includeSteps?: boolean;
+    };
     const origin = String(body?.origin || 'Parque Residencial Jundiaí, Jundiaí - SP').trim().slice(0, 240);
     const destination = String(body?.destination || '').trim().slice(0, 240);
     const travelMode = String(body?.travelMode || 'TRANSIT').toUpperCase();
+    const includeSteps = body?.includeSteps !== false;
     if (!destination) {
       return NextResponse.json({ ok: false, error: 'Destino obrigatório.' }, { status: 400 });
     }
 
     const allowedMode = ['TRANSIT', 'DRIVE', 'WALK'].includes(travelMode) ? travelMode : 'TRANSIT';
-    const cacheKey = `${allowedMode}:${origin.toLowerCase()}->${destination.toLowerCase()}`;
+    const cacheKey = `v2:${allowedMode}:${includeSteps ? 'steps' : 'basic'}:${origin.toLowerCase()}->${destination.toLowerCase()}`;
     const cached = routeCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       return NextResponse.json(
@@ -79,34 +94,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Estratégia Híbrida (Frente 4):
-    // - DRIVE / WALK: tenta OSRM/OSM gratuito primeiro (zero custo na cota Google Maps).
-    // - TRANSIT (ônibus em Jundiaí): usa Google Maps Routes (horários GTFS reais).
-    if (allowedMode === 'DRIVE' || allowedMode === 'WALK') {
-      const freeRoute = await computeFreeOsmRoute(origin, destination, allowedMode);
-      if (freeRoute) {
-        const payload = {
-          ok: true,
-          configured: true,
-          provider: freeRoute.provider,
-          origin,
-          destination,
-          travelMode: allowedMode,
-          durationText: freeRoute.durationText,
-          distanceText: freeRoute.distanceText,
-          distanceMeters: freeRoute.distanceMeters,
-        };
-        routeCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, payload });
-        return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
-      }
-    }
-
+    // Google Routes API v2 com instruções passo a passo (ônibus/linhas/paradas + curvas de carro/a pé)!
     const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': apiKey,
-        'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.localizedValues',
+        'X-Goog-FieldMask': includeSteps
+          ? 'routes.duration,routes.distanceMeters,routes.localizedValues,routes.legs.steps.navigationInstruction,routes.legs.steps.localizedValues,routes.legs.steps.travelMode,routes.legs.steps.transitDetails'
+          : 'routes.duration,routes.distanceMeters,routes.localizedValues',
       },
       body: JSON.stringify({
         origin: { address: origin },
@@ -119,17 +115,95 @@ export async function POST(req: NextRequest) {
     });
 
     if (!res.ok) {
+      // Fallback gratuito OSRM para carro/a pé caso Google Routes oscile
+      if (allowedMode === 'DRIVE' || allowedMode === 'WALK') {
+        const freeRoute = await computeFreeOsmRoute(origin, destination, allowedMode);
+        if (freeRoute) {
+          const payload = {
+            ok: true,
+            configured: true,
+            provider: freeRoute.provider,
+            origin,
+            destination,
+            travelMode: allowedMode,
+            durationText: freeRoute.durationText,
+            distanceText: freeRoute.distanceText,
+            distanceMeters: freeRoute.distanceMeters,
+            steps: [] as RouteTurnStep[],
+          };
+          routeCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, payload });
+          return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
+        }
+      }
       return NextResponse.json(
         { ok: false, configured: true, error: `Google Routes HTTP ${res.status}` },
         { status: 502, headers: { 'Cache-Control': 'no-store' } },
       );
     }
 
-    const data = await res.json();
+    const data = (await res.json()) as {
+      routes?: Array<{
+        duration?: string;
+        distanceMeters?: number;
+        localizedValues?: {
+          duration?: { text?: string };
+          distance?: { text?: string };
+        };
+        legs?: Array<{
+          steps?: Array<{
+            travelMode?: string;
+            navigationInstruction?: { instructions?: string };
+            localizedValues?: {
+              distance?: { text?: string };
+              staticDuration?: { text?: string };
+            };
+            transitDetails?: {
+              stopDetails?: {
+                departureStop?: { name?: string };
+                arrivalStop?: { name?: string };
+              };
+              transitLine?: {
+                nameShort?: string;
+                name?: string;
+              };
+              stopCount?: number;
+            };
+          }>;
+        }>;
+      }>;
+    };
+
     const route = data?.routes?.[0];
     if (!route) {
       return NextResponse.json({ ok: false, configured: true, error: 'Nenhuma rota encontrada.' }, { status: 404 });
     }
+
+    const rawSteps = route.legs?.[0]?.steps || [];
+    const steps: RouteTurnStep[] = rawSteps
+      .map((st) => {
+        const line = st.transitDetails?.transitLine?.nameShort || st.transitDetails?.transitLine?.name || undefined;
+        const depStop = st.transitDetails?.stopDetails?.departureStop?.name || undefined;
+        const arrStop = st.transitDetails?.stopDetails?.arrivalStop?.name || undefined;
+        const rawInstr = st.navigationInstruction?.instructions?.trim();
+        const fallbackInstr = line
+          ? `Pegue a linha ${line}${depStop ? ` em ${depStop}` : ''}${arrStop ? ` até ${arrStop}` : ''}`
+          : st.travelMode === 'WALK'
+            ? 'Caminhe seguindo a rota'
+            : 'Siga pela via indicada';
+
+        return {
+          instruction: rawInstr || fallbackInstr,
+          distanceText: st.localizedValues?.distance?.text || '',
+          durationText: st.localizedValues?.staticDuration?.text || '',
+          travelMode: st.travelMode || allowedMode,
+          transitLine: line,
+          departureStop: depStop,
+          arrivalStop: arrStop,
+          numStops: st.transitDetails?.stopCount,
+        };
+      })
+      .filter((s) => s.instruction.length > 0)
+      .slice(0, 18);
 
     const payload = {
       ok: true,
@@ -140,6 +214,7 @@ export async function POST(req: NextRequest) {
       durationText: route?.localizedValues?.duration?.text || route?.duration || '',
       distanceText: route?.localizedValues?.distance?.text || '',
       distanceMeters: route?.distanceMeters ?? null,
+      steps,
     };
 
     routeCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, payload });
