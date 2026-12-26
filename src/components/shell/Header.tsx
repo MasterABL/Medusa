@@ -5,6 +5,7 @@ import { useShell } from '@/context/ShellContext';
 import { DynamicIsland } from './DynamicIsland';
 import { SpotifyMusicWidget } from './SpotifyMusicWidget';
 import { AudioSettingsWidget } from './AudioSettingsWidget';
+import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { ConnectionsSettingsModal } from './ConnectionsSettingsModal';
 import { Theme } from '@/types/shell';
 import { useClickOutside } from '@/lib/useClickOutside';
@@ -280,6 +281,19 @@ export function Header() {
               </span>
             </button>
           </div>
+
+          {/* Botão fixo Medusa IA no Header (desktop) — elimina o flutuante sobrepondo cards! */}
+          <button
+            type="button"
+            id="btn-header-medusa-ia"
+            onClick={() => openDockedAIChat()}
+            title="Abrir conversa com a Medusa IA"
+            aria-label="Abrir Medusa IA"
+            className="btn-interactive hidden sm:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full bg-[#94DFC8]/22 hover:bg-[#94DFC8]/35 border border-[#5EB89C]/45 text-[11.5px] font-semibold text-text-primary shadow-subtle flex-shrink-0 transition-colors"
+          >
+            <span className="material-symbols-outlined text-[15px] text-[#2E7D6A] dark:text-[#94DFC8]">auto_awesome</span>
+            <span>Medusa IA</span>
+          </button>
 
           {/* Toggle Context Panel */}
           <button

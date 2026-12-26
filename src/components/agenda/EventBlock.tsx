@@ -28,35 +28,14 @@ interface EventBlockProps {
   isNarrow?: boolean;
 }
 
-// Inteligência de título para visualização compacta / estreita:
-// Remove ruído de prefixos redundantes para evidenciar o núcleo da atividade
-// e evitar que títulos de eventos virem ruído cortado em colunas com sobreposição.
+// Limpa apenas prefixos redundantes sem listas hardcoded — truncagem real via CSS ellipsis!
 function formatAdaptiveTitle(title: string, compact?: boolean, isNarrow?: boolean, isShort?: boolean): string {
   if (!title) return '';
   if (!compact && !isNarrow && !isShort) return title;
-
-  let clean = title.trim();
-
-  // Limpeza de prefixos categóricos comuns que consomem largura preciosa
-  if (clean.startsWith('Estudo: ')) clean = clean.slice(8);
-  else if (clean.startsWith('Estudo — ')) clean = clean.slice(9);
-  else if (clean.startsWith('Revisão — ')) clean = clean.replace('Revisão — ', 'Rev. ');
-  else if (clean.startsWith('Trabalho — ')) clean = clean.replace('Trabalho — ', '');
-  else if (clean.startsWith('Seminário de Pesquisa Acadêmica e Extensão Universitária')) {
-    clean = 'Seminário Pesquisa';
-  } else if (clean.startsWith('Trabalho de Direito Constitucional')) {
-    clean = 'Dir. Constitucional';
-  } else if (clean.startsWith('Mentoria de Redação e Argumentação ENEM')) {
-    clean = 'Mentoria Redação';
-  } else if (clean.startsWith('Plantão de Dúvidas ENEM')) {
-    clean = 'Plantão Dúvidas';
-  } else if (clean.startsWith('Alinhamento Arquitetural Medusa')) {
-    clean = 'Alinhamento Medusa';
-  } else if (clean.startsWith('Sessão de Leitura & Síntese')) {
-    clean = 'Leitura & Síntese';
-  }
-
-  return clean;
+  return title
+    .trim()
+    .replace(/^(Estudo|Trabalho)\s*[:—-]\s*/i, '')
+    .replace(/^Revisão\s*—\s*/i, 'Rev. ');
 }
 
 function formatAdaptiveTime(startTime?: string, endTime?: string, compact?: boolean, isNarrow?: boolean, isShort?: boolean): string {
@@ -109,6 +88,7 @@ export function EventBlock({
     }
   };
 
+  const isMicro = compact && Boolean(item.durationMinutes && item.durationMinutes <= 15);
   const isShort = compact && Boolean(item.durationMinutes && item.durationMinutes <= 45);
 
   return (
@@ -132,6 +112,7 @@ export function EventBlock({
       onPointerDown={onPointerDown}
       style={{
         ...style,
+        minHeight: isMicro ? '22px' : style?.minHeight,
         backgroundColor: colorStyle.bg,
         borderColor: isSelected ? colorStyle.accent : colorStyle.border,
         color: colorStyle.text,
@@ -162,13 +143,30 @@ export function EventBlock({
       />
 
       <div className="flex flex-col h-full justify-between pl-1 min-w-0">
-        {/* Topo do Bloco: Horário, Alerta e Título */}
+        {isMicro ? (
+          /* Eventos curtos (<=15 min): faixa compacta de 1 única linha — nunca corta texto nem sobrepõe ícone! */
+          <div className="flex items-center gap-1 min-w-0 h-full pr-1">
+            {item.startTime && (
+              <span className="font-mono text-[8.5px] tabular-nums opacity-80 shrink-0">{item.startTime}</span>
+            )}
+            <span className="text-[9.5px] font-semibold truncate min-w-0 flex-1" style={{ color: colorStyle.text }}>
+              {formatAdaptiveTitle(item.title, true, true, true)}
+            </span>
+            {conflict && (
+              <span
+                className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"
+                title={`Conflito: ${conflict.durationLabel}`}
+              />
+            )}
+          </div>
+        ) : (
+        /* Topo do Bloco: Horário, Alerta e Título */
         <div className="flex flex-col min-w-0 flex-1 overflow-hidden group-hover:overflow-visible">
           {/* Linha de Horário e Status */}
           {compact && item.startTime && (
             <div className="flex items-center justify-between gap-1 pb-0.5 min-w-0">
               <span
-                className={`font-mono tabular-nums leading-none tracking-tight block ${
+                className={`font-mono tabular-nums leading-none tracking-tight block truncate ${
                   isNarrow || isShort
                     ? 'text-[8.5px] sm:text-[9px] opacity-80 group-hover:opacity-100 group-hover:font-semibold'
                     : 'text-[9px] sm:text-[9.5px] opacity-80'
@@ -184,43 +182,41 @@ export function EventBlock({
                 )}
               </span>
 
-              {/* Tag de conflito discreta no topo direito */}
+              {/* Ponto discreto blush no topo direito em colunas estreitas (nunca sobrepõe horário!) */}
               {conflict && (
-                <span
-                  className="flex items-center gap-0.5 text-[8.5px] font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-500/15 border border-rose-400/30 px-1 py-0.2 rounded shadow-subtle flex-shrink-0 animate-pulse"
-                  title={`Conflito: ${conflict.durationLabel}`}
-                >
-                  <span className="material-symbols-outlined !text-[10px] leading-none" style={{ fontSize: '10px' }}>
-                    warning
+                isNarrow ? (
+                  <span
+                    className="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0"
+                    title={`Conflito: ${conflict.durationLabel}`}
+                  />
+                ) : (
+                  <span
+                    className="flex items-center gap-0.5 text-[8.5px] font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-500/15 border border-rose-400/30 px-1 py-0.2 rounded shadow-subtle flex-shrink-0"
+                    title={`Conflito: ${conflict.durationLabel}`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                    <span className="text-[8px] leading-none">{conflict.durationLabel}</span>
                   </span>
-                  {!isNarrow && <span className="text-[8px] leading-none">{conflict.durationLabel}</span>}
-                </span>
+                )
               )}
             </div>
           )}
 
-          {/* Título do Evento */}
+          {/* Título do Evento (ellipsis limpo, nunca parte palavras no meio!) */}
           <div className="flex items-start justify-between gap-1 min-w-0">
             <span
-              className={`font-semibold tracking-tight transition-colors break-words ${
+              className={`font-semibold tracking-tight transition-colors ${
                 isShort
-                  ? 'text-[10px] sm:text-[10.5px] leading-tight truncate group-hover:whitespace-normal group-hover:line-clamp-none'
+                  ? 'text-[10px] sm:text-[10.5px] leading-tight truncate max-w-full block'
                   : isNarrow
-                  ? 'text-[10px] sm:text-[10.5px] leading-snug line-clamp-2 max-w-full group-hover:line-clamp-none'
+                  ? 'text-[10px] sm:text-[10.5px] leading-snug truncate max-w-full block'
                   : compact
-                  ? 'text-[10.5px] sm:text-[11px] leading-snug line-clamp-2 max-w-full group-hover:line-clamp-none'
+                  ? 'text-[10.5px] sm:text-[11px] leading-snug line-clamp-2 max-w-full'
                   : 'text-[12px] sm:text-[13px] leading-snug truncate max-w-full block'
               }`}
               style={{ color: colorStyle.text }}
             >
-              <span className={isShort || isNarrow ? 'group-hover:hidden' : ''}>
-                {formatAdaptiveTitle(item.title, compact, isNarrow, isShort)}
-              </span>
-              {(isShort || isNarrow) && (
-                <span className="hidden group-hover:inline">
-                  {item.title}
-                </span>
-              )}
+              {formatAdaptiveTitle(item.title, compact, isNarrow, isShort)}
             </span>
 
             {/* Ícone de Domínio APENAS quando NÃO for compact (ex: Day View) */}
@@ -265,6 +261,7 @@ export function EventBlock({
             </div>
           )}
         </div>
+        )}
 
         {/* Rodapé do Bloco: Categoria e Alerta de Conflito APENAS para Day View (não compact) */}
         {!compact && (

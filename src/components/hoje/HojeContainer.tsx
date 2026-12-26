@@ -6,6 +6,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { IaHubV2LivePanel } from '@/components/conselho/IaHubV2LivePanel';
 import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 import { trackMedusaSignal, useDomainDwell } from '@/lib/learning/medusaLearner';
+import { formatYmShortPt } from '@/lib/dateBrt';
 
 type HojeTab = 'visao' | 'conselho' | 'tarefas';
 type TaskCategory = 'todas' | 'atrasadas' | 'estudo' | 'trabalho' | 'saude' | 'financas' | 'pessoal';
@@ -794,12 +795,14 @@ export function HojeContainer() {
 
           {/* FAIXA 1 — 4 CARDS COMPACTOS LADO A LADO EM WIDESCREEN */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            {/* 1. AGORA */}
+            {/* 1. AGORA / PRÓXIMO */}
             <section className="p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#3B74A6] dark:text-[#9ACBF5]">schedule</span>
-                  <span className="text-[11.5px] font-semibold text-text-secondary">Agora</span>
+                  <span className="text-[11.5px] font-semibold text-text-secondary">
+                    {data?.agenda.nextEvent && !data.agenda.nextEvent.allDay ? 'Próximo' : 'Agora'}
+                  </span>
                 </div>
                 <button type="button" onClick={() => setActiveRoute('agenda')} className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5] hover:underline">
                   Agenda →
@@ -817,7 +820,7 @@ export function HojeContainer() {
               )}
             </section>
 
-            {/* 2. LIVRE NO MÊS */}
+            {/* 2. LIVRE NO MÊS (com rótulo explícito do mês — zero divergência com Finanças!) */}
             <section
               className={`p-3.5 rounded-2xl bg-surface border shadow-subtle flex flex-col justify-between gap-2 ${
                 data?.money.freeCash !== null && data?.money.freeCash !== undefined && data.money.freeCash < 0
@@ -826,11 +829,13 @@ export function HojeContainer() {
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <span className="material-symbols-outlined text-[16px] text-[#2E7D6A] dark:text-[#94DFC8]">account_balance_wallet</span>
-                  <span className="text-[11.5px] font-semibold text-text-secondary">Livre no mês</span>
+                  <span className="text-[11.5px] font-semibold text-text-secondary truncate">
+                    Livre · {data?.money.referenceMonth ? formatYmShortPt(data.money.referenceMonth) : 'Mês'}
+                  </span>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button type="button" onClick={() => setHideMoney((v) => !v)} className="text-text-muted hover:text-text-primary">
                     <span className="material-symbols-outlined text-[14px]">{hideMoney ? 'visibility' : 'visibility_off'}</span>
                   </button>
@@ -850,8 +855,19 @@ export function HojeContainer() {
                   {hideMoney ? 'R$ ••••' : data?.money.freeCash !== null && data?.money.freeCash !== undefined ? formatBrl(data.money.freeCash) : '—'}
                 </span>
                 {data && data.money.urgentInvoices.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#F2CFA0]/35 text-[#8A5D24] dark:text-[#F2CFA0] text-[10.5px] font-semibold">
-                    {data.money.urgentInvoices[0].cardName} {data.money.urgentInvoices[0].daysLeft <= 0 ? 'hoje' : `${data.money.urgentInvoices[0].daysLeft}d`}
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${
+                      data.money.urgentInvoices[0].daysLeft < 0
+                        ? 'bg-[#F0A8B0]/35 text-[#B95C68] dark:text-[#F0A8B0]'
+                        : 'bg-[#F2CFA0]/35 text-[#8A5D24] dark:text-[#F2CFA0]'
+                    }`}
+                  >
+                    {data.money.urgentInvoices[0].cardName}{' '}
+                    {data.money.urgentInvoices[0].daysLeft < 0
+                      ? `atrasada ${Math.abs(data.money.urgentInvoices[0].daysLeft)}d`
+                      : data.money.urgentInvoices[0].daysLeft === 0
+                        ? 'vence hoje'
+                        : `${data.money.urgentInvoices[0].daysLeft}d`}
                   </span>
                 )}
               </div>
@@ -869,13 +885,17 @@ export function HojeContainer() {
                 </button>
               </div>
               <div className="text-[13px] font-bold text-text-primary truncate">{data?.attention.studyMission.title || 'Bloco de estudo'}</div>
-              <div className="flex items-center gap-2 text-[11px] text-text-muted">
-                <span>TT {data?.attention.screenTime.hasData ? `${data.attention.screenTime.tiktokMinutes}m` : '—'}</span>
-                <span>·</span>
-                <span>IG {data?.attention.screenTime.hasData ? `${data.attention.screenTime.instagramMinutes}m` : '—'}</span>
-                <span>·</span>
-                <span>YT {data?.attention.screenTime.hasData ? `${data.attention.screenTime.youtubeMinutes}m` : '—'}</span>
-              </div>
+              {data?.attention.screenTime.hasData ? (
+                <div className="flex items-center gap-2 text-[11px] text-text-muted">
+                  <span>TikTok {data.attention.screenTime.tiktokMinutes}m</span>
+                  <span>·</span>
+                  <span>Insta {data.attention.screenTime.instagramMinutes}m</span>
+                  <span>·</span>
+                  <span>YT {data.attention.screenTime.youtubeMinutes}m</span>
+                </div>
+              ) : (
+                <div className="text-[11px] text-text-muted">Sem uso de redes registrado hoje</div>
+              )}
             </section>
 
             {/* 4. CORPO & ÁGUA */}
@@ -886,12 +906,16 @@ export function HojeContainer() {
                   <span className="text-[11.5px] font-semibold text-text-secondary">Corpo</span>
                 </div>
                 <span className="text-[10.5px] text-text-muted">
-                  {data?.energy.hasWatchData ? formatRelativeTime(data.energy.watchUpdatedAt) : 'Relógio'}
+                  {data?.energy.hasWatchData ? formatRelativeTime(data.energy.watchUpdatedAt) : 'Aguardando relógio'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[12.5px] font-bold text-text-primary tabular-nums">
-                  {data?.energy.hasWatchData ? `${formatSleep(data.energy.sleepMinutes)} · ${data.energy.steps.toLocaleString('pt-BR')}p` : '—'}
+                  {data?.energy.hasWatchData
+                    ? data.energy.sleepMinutes > 0
+                      ? `${formatSleep(data.energy.sleepMinutes)} · ${data.energy.steps.toLocaleString('pt-BR')} passos`
+                      : `${data.energy.steps.toLocaleString('pt-BR')} passos`
+                    : 'Sem leitura ainda'}
                 </div>
                 <button
                   type="button"
@@ -994,7 +1018,7 @@ export function HojeContainer() {
 
             {/* DIREITA (5 cols): LINHA DO DIA + ATALHO DE TRAJETO + GASTOS RECENTES */}
             <div className="lg:col-span-5 flex flex-col gap-3.5">
-              {/* Cronograma Real de Hoje */}
+              {/* Cronograma Real de Hoje (agrupa micro-recorrências repetidas como "Pausa para conversar com Deus · 4×") */}
               <section className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[13.5px] font-bold text-text-primary">Compromissos de Hoje</h2>
@@ -1002,71 +1026,93 @@ export function HojeContainer() {
                 </div>
                 {data && data.agenda.todayEvents.length > 0 ? (
                   <div className="space-y-1.5">
-                    {data.agenda.todayEvents.slice(0, 5).map((ev) => (
-                      <div
-                        key={ev.id}
-                        className="px-2.5 py-1.5 rounded-xl bg-surface-secondary/50 flex items-center justify-between gap-2 text-[12px]"
-                      >
-                        <span className="font-medium text-text-primary truncate">{ev.title}</span>
-                        <span className="text-[11px] text-text-muted tabular-nums shrink-0">{ev.timeLabel}</span>
-                      </div>
-                    ))}
+                    {(() => {
+                      const grouped: Array<{ id: string; title: string; times: string[] }> = [];
+                      const byTitle = new Map<string, { id: string; title: string; times: string[] }>();
+                      for (const ev of data.agenda.todayEvents) {
+                        const key = ev.title.trim().toLowerCase();
+                        const hit = byTitle.get(key);
+                        if (hit) {
+                          hit.times.push(ev.timeLabel);
+                        } else {
+                          const entry = { id: ev.id, title: ev.title, times: [ev.timeLabel] };
+                          byTitle.set(key, entry);
+                          grouped.push(entry);
+                        }
+                      }
+                      return grouped.slice(0, 6).map((g) => (
+                        <div
+                          key={g.id}
+                          className="px-2.5 py-1.5 rounded-xl bg-surface-secondary/50 flex items-center justify-between gap-2 text-[12px]"
+                        >
+                          <span className="font-medium text-text-primary truncate">
+                            {g.title}
+                            {g.times.length > 1 ? ` (${g.times.length}×)` : ''}
+                          </span>
+                          <span className="text-[11px] text-text-muted tabular-nums shrink-0">
+                            {g.times.length > 2 ? `${g.times[0]} … ${g.times[g.times.length - 1]}` : g.times.join(' · ')}
+                          </span>
+                        </div>
+                      ));
+                    })()}
                   </div>
                 ) : (
                   <p className="text-[12px] text-text-muted">Sem compromissos marcados para hoje.</p>
                 )}
               </section>
 
-              {/* Atalho Rápido de Trajeto (abre o Trajeto Ao Vivo direto no palco!) */}
-              <section className="p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[13.5px] font-bold text-text-primary">Ir para algum lugar?</h2>
-                  <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Jundiaí · GPS</span>
-                </div>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!quickDestInput.trim()) return;
-                    setMapInitialDest(quickDestInput.trim());
-                    setMapStageOpen(true);
-                    setQuickDestInput('');
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={quickDestInput}
-                    onChange={(e) => setQuickDestInput(e.target.value)}
-                    placeholder='Ex.: "Maxi Shopping", "TOPPAN"...'
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-[#9ACBF5]"
-                  />
-                  <button
-                    type="submit"
-                    className="px-3 py-1.5 rounded-xl bg-[#9ACBF5]/30 hover:bg-[#9ACBF5]/45 text-text-primary text-[12px] font-semibold shrink-0"
+              {/* Atalho Rápido de Trajeto (esconde quando o Mapa já está aberto no palco!) */}
+              {!mapStageOpen && (
+                <section className="p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[13.5px] font-bold text-text-primary">Ir para algum lugar?</h2>
+                    <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Jundiaí · GPS</span>
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!quickDestInput.trim()) return;
+                      setMapInitialDest(quickDestInput.trim());
+                      setMapStageOpen(true);
+                      setQuickDestInput('');
+                    }}
+                    className="flex items-center gap-1.5"
                   >
-                    Abrir
-                  </button>
-                </form>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {[
-                    { label: 'Maxi Shopping', addr: 'Maxi Shopping Jundiaí, Jundiaí - SP' },
-                    { label: 'TOPPAN', addr: 'Inapel Jundiaí, Jundiaí - SP' },
-                    { label: 'Faculdade', addr: 'Universidade Cruzeiro do Sul, Jundiaí - SP' },
-                  ].map((p) => (
+                    <input
+                      type="text"
+                      value={quickDestInput}
+                      onChange={(e) => setQuickDestInput(e.target.value)}
+                      placeholder='Ex.: "Maxi Shopping", "TOPPAN"...'
+                      className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary outline-none focus:border-[#9ACBF5]"
+                    />
                     <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => {
-                        setMapInitialDest(p.addr);
-                        setMapStageOpen(true);
-                      }}
-                      className="px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border/60 hover:border-[#9ACBF5] text-[11px] text-text-secondary hover:text-text-primary"
+                      type="submit"
+                      className="px-3 py-1.5 rounded-xl bg-[#9ACBF5]/30 hover:bg-[#9ACBF5]/45 text-text-primary text-[12px] font-semibold shrink-0"
                     >
-                      → {p.label}
+                      Abrir
                     </button>
-                  ))}
-                </div>
-              </section>
+                  </form>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { label: 'Maxi Shopping', addr: 'Maxi Shopping Jundiaí, Jundiaí - SP' },
+                      { label: 'TOPPAN', addr: 'TOPPAN Jundiaí, Jundiaí - SP' },
+                      { label: 'Faculdade', addr: 'Universidade Cruzeiro do Sul, Jundiaí - SP' },
+                    ].map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => {
+                          setMapInitialDest(p.addr);
+                          setMapStageOpen(true);
+                        }}
+                        className="px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border/60 hover:border-[#9ACBF5] text-[11px] text-text-secondary hover:text-text-primary"
+                      >
+                        → {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {/* Compras Recentes do Celular (com Desfazer) */}
               {data && data.money.recentPhoneExpenses.length > 0 && (

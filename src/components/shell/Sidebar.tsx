@@ -238,12 +238,12 @@ export function Sidebar() {
                 search
               </span>
               <div
-                className={`sidebar-label-collapse flex items-center flex-1 overflow-hidden whitespace-nowrap ${
-                  showLabels ? 'sidebar-label-in max-w-[170px] ml-3' : 'sidebar-label-out max-w-0 ml-0 pointer-events-none'
+                className={`sidebar-label-collapse flex items-center gap-2 flex-1 overflow-hidden whitespace-nowrap ${
+                  showLabels ? 'sidebar-label-in max-w-[175px] ml-3 pr-1' : 'sidebar-label-out max-w-0 ml-0 pointer-events-none'
                 }`}
               >
-                <span className="text-[14px]">Comandos / Busca</span>
-                <span className="ml-auto font-mono text-[10px] text-text-muted bg-surface px-1.5 py-0.5 rounded border border-border">
+                <span className="text-[13.5px] truncate">Comandos / Busca</span>
+                <span className="ml-auto font-mono text-[10px] text-text-muted bg-surface px-1.5 py-0.5 rounded border border-border shrink-0">
                   ⌘K
                 </span>
               </div>

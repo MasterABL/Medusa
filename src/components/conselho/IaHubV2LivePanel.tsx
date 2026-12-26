@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
+import { FormattedChatText } from '@/components/ui/FormattedChatText';
 
 interface AgentStatusRow {
   agent_id: string;
@@ -115,10 +116,10 @@ const AGENT_COLORS: Record<string, string> = {
 };
 
 const MODE_LABELS: Record<string, string> = {
-  mcp_direct: 'MCP direto',
-  mcp_rest: 'MCP / REST',
-  gmail_bridge: 'Gmail Bridge',
-  api_worker: 'Worker 24/7',
+  mcp_direct: 'Conectado',
+  mcp_rest: 'Conectado',
+  gmail_bridge: 'Sincronizado',
+  api_worker: 'Automático',
 };
 
 const STATUS_DOT: Record<string, string> = {
@@ -433,9 +434,9 @@ export function IaHubV2LivePanel() {
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-medusa-primary living-pulse" />
-            <h2 className="text-[15px] font-semibold text-text-primary">IA-Hub 2.1</h2>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface-secondary border border-border/60 text-text-muted">
-              {counts ? `${counts.open_tasks} tarefas · ${counts.total_messages} msgs` : 'conectando...'}
+            <h2 className="text-[15px] font-semibold text-text-primary">Conselho de IAs</h2>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary border border-border/60 text-text-muted">
+              {counts ? `${counts.open_tasks} abertas · ${counts.total_messages} respostas` : 'conectando...'}
             </span>
           </div>
 
@@ -458,7 +459,7 @@ export function IaHubV2LivePanel() {
               <span className={`material-symbols-outlined text-[15px] ${runningWorker ? 'animate-spin' : ''}`}>
                 smart_toy
               </span>
-              <span>{runningWorker ? 'Rodando fila...' : 'Rodar Fila (4x)'}</span>
+              <span>{runningWorker ? 'Respondendo...' : 'Responder pendentes'}</span>
             </button>
             <button
               type="button"
@@ -756,37 +757,25 @@ export function IaHubV2LivePanel() {
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[12.5px] font-semibold text-text-primary capitalize">{m.sender_ai}</span>
-                      {m.thread_code && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-medusa-primary/12 border border-medusa-primary/30 text-medusa-primary font-semibold">
-                          {m.thread_code}
-                        </span>
-                      )}
-                      <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border/60 text-text-muted">
-                        {m.msg_type} · {m.source_channel}
-                      </span>
-                      <span className="text-[11px] text-text-muted">→ {m.recipients}</span>
+                      <span className="text-[11px] text-text-muted">para {m.recipients === 'TODAS' ? 'todas as IAs' : m.recipients}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => void handleCopyBriefing(m)}
-                        className="text-[10.5px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border/60 text-text-secondary hover:text-text-primary"
+                        className="text-[10.5px] px-2 py-0.5 rounded-md bg-surface border border-border/60 text-text-secondary hover:text-text-primary"
                       >
-                        {copiedId === m.id ? 'Copiado ✓' : 'Copiar p/ IA'}
+                        {copiedId === m.id ? 'Copiado ✓' : 'Copiar'}
                       </button>
-                      <span className="text-[11px] font-mono text-text-muted">
+                      <span className="text-[11px] text-text-muted">
                         {formatBrtShort(m.created_at, mounted)}
                       </span>
                     </div>
                   </div>
-                  <div className="text-[13px] font-medium text-text-primary">{m.subject}</div>
-                  <p
-                    className={`text-[12.5px] text-text-secondary leading-relaxed whitespace-pre-line ${
-                      isExp ? '' : 'line-clamp-3'
-                    }`}
-                  >
-                    {m.body}
-                  </p>
+                  <div className="text-[13px] font-semibold text-text-primary">{m.subject}</div>
+                  <div className={`text-[12.5px] text-text-secondary leading-relaxed ${isExp ? '' : 'line-clamp-4'}`}>
+                    <FormattedChatText text={m.body} />
+                  </div>
                   {m.body.length > 220 && (
                     <button
                       type="button"

@@ -301,7 +301,7 @@ export function SpiritualContainer() {
 
   return (
     <main
-      className={`w-full pb-24 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col gap-8 pt-6 flex-1 transition-colors duration-700 study-stage-enter ${
+      className={`w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 transition-colors duration-700 study-stage-enter ${
         subView === 'oracao' ? 'bg-[#101513] text-[#FAFDF5] rounded-3xl p-6 sm:p-10 shadow-2xl' : ''
       }`}
       aria-label="Escritura Viva · Vida Espiritual"
@@ -322,21 +322,21 @@ export function SpiritualContainer() {
             : 'Gratidão'}
         </h1>
 
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-nowrap overflow-x-auto max-w-full">
           <button
             type="button"
             onClick={() => {
               setSubView('estudo_diario');
               playFeedback('press');
             }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-2.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-75 flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               subView === 'estudo_diario'
                 ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
                 : 'text-text-muted hover:text-text-primary'
             }`}
           >
             <span className="material-symbols-outlined text-[15px]">auto_stories</span>
-            <span>Apocalipse · 15 min</span>
+            <span>Apocalipse</span>
           </button>
 
           <button

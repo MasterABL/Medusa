@@ -342,7 +342,7 @@ export function GuardianContainer() {
 
   return (
     <main
-      className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
+      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
       aria-label="Guardian · Autonomia & Proteção Pessoal"
     >
       {/* 1. CABEÇALHO CONTEXTUAL + NAVEGAÇÃO INTERNA DO DOMÍNIO */}

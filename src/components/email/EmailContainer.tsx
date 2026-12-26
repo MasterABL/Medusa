@@ -134,7 +134,7 @@ export function EmailContainer() {
   return (
     <main
       id="email-main"
-      className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
+      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
     >
       {/* Cabeçalho limpo sem textos técnicos + abas funcionais que não estouram em 720px/390px */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-4">

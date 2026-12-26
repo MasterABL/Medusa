@@ -61,8 +61,8 @@ export function WeekView({
   const { theme, triggerIslandNotification } = useShell();
   const weekDays = getWeekDays(currentDate);
 
-  const START_HOUR = 7;
-  const END_HOUR = 22;
+  const START_HOUR = 6;
+  const END_HOUR = 23;
   const TOTAL_HOURS = END_HOUR - START_HOUR;
   const TOTAL_MINUTES = TOTAL_HOURS * 60;
   const hours = Array.from({ length: TOTAL_HOURS + 1 }, (_, i) => START_HOUR + i);
@@ -384,8 +384,8 @@ export function WeekView({
           </div>
         )}
 
-        {/* Grid Horário e Colunas de Eventos */}
-        <div className="relative flex min-h-[780px]">
+        {/* Grid Horário e Colunas de Eventos (padding inferior evita corte nas 22h!) */}
+        <div className="relative flex min-h-[860px] pb-10">
           {/* Rótulos de Horário Verticais */}
           <div className="w-12 sm:w-14 flex-shrink-0 flex flex-col justify-between py-1 select-none pointer-events-none pr-2">
             {hours.map((h) => (

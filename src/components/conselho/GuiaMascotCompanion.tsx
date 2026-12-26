@@ -482,7 +482,7 @@ export function GuiaMascotCompanion() {
         </section>
       )}
 
-      {/* Botão flutuante Chat IA — só aparece quando o painel lateral está fechado (ex.: Modo Aula / Foco / Mobile) */}
+      {/* Botão flutuante Chat IA — apenas no mobile (no desktop fica fixo no Header para nunca cobrir cards!) */}
       {showFloatingLauncher && (
         <button
           type="button"
@@ -491,7 +491,7 @@ export function GuiaMascotCompanion() {
             openDockedAIChat();
           }}
           aria-label="Abrir Medusa IA"
-          className={`pointer-events-auto relative rounded-full p-1 pr-3 bg-surface shadow-island hover:scale-105 active:scale-95 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring flex items-center gap-2 ${
+          className={`sm:hidden pointer-events-auto relative rounded-full p-1.5 bg-surface shadow-island hover:scale-105 active:scale-95 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring flex items-center gap-2 ${
             hasUrgentFinanceAlert
               ? 'border-2 border-rose-500/80'
               : 'border border-border/80'

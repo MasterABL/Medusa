@@ -182,7 +182,7 @@ export function BodyContainer() {
   return (
     <main
       id="corpo-main"
-      className="w-full pb-20 px-4 sm:px-8 max-w-5xl mx-auto flex flex-col gap-6 pt-6 flex-1"
+      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1"
       aria-label="Corpo e Bem-estar"
     >
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-4">
@@ -195,7 +195,7 @@ export function BodyContainer() {
           </p>
         </div>
         <span className="text-[12px] text-text-muted">
-          Acorda 06:20 · 3 exames acompanhados
+          {(profile.exames || []).length} exame(s) acompanhado(s)
         </span>
       </header>
 
@@ -205,7 +205,7 @@ export function BodyContainer() {
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[19px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
-              <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde (ao vivo)</h2>
+              <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde</h2>
             </div>
             <span className="text-[11px] font-mono text-text-muted">
               {watchHealth.snapshot_date.split('-').reverse().join('/')}
@@ -455,18 +455,18 @@ export function BodyContainer() {
         </section>
       )}
 
-      {/* 4. Aviso calmo sobre treinos e Google Health */}
+      {/* 4. Treinos sincronizados com o relógio */}
       <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-[14px] font-semibold text-text-primary">
-            Treinos e Google Health
+            Treinos &amp; Atividade Física
           </h2>
           <p className="text-[12.5px] text-text-secondary max-w-2xl">
-            Treinos fictícios foram removidos. Quando você decidir voltar a treinar ou conectar o Google Health / Health Connect, esta área passa a mostrar seus dados reais e uma ficha feita sob medida.
+            Assim que o relógio registrar sua próxima caminhada, corrida ou treino, o resumo aparece automaticamente aqui.
           </p>
         </div>
         <span className="shrink-0 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/60 text-[11.5px] text-text-muted">
-          Aguardando conexão real
+          {watchHealth ? `Última leitura: ${watchHealth.snapshot_date.split('-').reverse().join('/')}` : 'Aguardando relógio'}
         </span>
       </section>
     </main>

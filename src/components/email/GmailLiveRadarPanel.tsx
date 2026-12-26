@@ -145,6 +145,7 @@ async function callIaHub(payload: Record<string, unknown>) {
 export function GmailLiveRadarPanel() {
   const { setIslandState } = useShell();
   const [emails, setEmails] = useState<ActionableEmail[]>([]);
+  const [visibleCount, setVisibleCount] = useState<number>(10);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [expandedBody, setExpandedBody] = useState<Record<string, string>>({});
@@ -193,7 +194,7 @@ export function GmailLiveRadarPanel() {
         setUseDirectGoogle(true);
         setEmails(mapped);
         setUpdatedAt(typeof gData.lastSyncAt === 'string' ? gData.lastSyncAt : new Date().toISOString());
-        setSource('Gmail OAuth direto');
+        setSource('Gmail conectado');
         if (forcePulse) setNotice(`Gmail sincronizado (${mapped.length} mensagens).`);
         return;
       }
@@ -525,7 +526,7 @@ Trecho: ${em.snippet}`,
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {displayedList.map(({ em, bucket }) => {
+            {displayedList.slice(0, visibleCount).map(({ em, bucket }) => {
               const isSecCode = isSecurityCodeEmailClient(em);
               return (
               <div
@@ -647,7 +648,7 @@ Trecho: ${em.snippet}`,
                     type="button"
                     disabled={busyId === em.id}
                     onClick={() => handleAction(em, 'excluir')}
-                    className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-alert/15 border border-medusa-alert/35 text-[11.5px] font-medium text-medusa-alert"
+                    className="btn-interactive ml-auto px-2.5 py-1 rounded-lg bg-medusa-alert/15 border border-medusa-alert/35 text-[11.5px] font-medium text-medusa-alert"
                   >
                     {confirmDeleteId === em.id ? 'Confirmar exclusão' : 'Excluir'}
                   </button>
@@ -655,6 +656,15 @@ Trecho: ${em.snippet}`,
               </div>
               );
             })}
+            {displayedList.length > visibleCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleCount((n) => n + 10)}
+                className="btn-interactive self-center px-4 py-2 rounded-xl bg-surface-secondary border border-border/70 hover:border-medusa-primary text-[12px] font-semibold text-text-primary"
+              >
+                Mostrar mais ({displayedList.length - visibleCount} restantes)
+              </button>
+            )}
           </div>
         )}
       </div>
