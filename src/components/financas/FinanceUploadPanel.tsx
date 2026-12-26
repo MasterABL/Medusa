@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useFinance } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import { formatBrl } from './AnimatedMoney';
 import type { FinanceBundle, UploadDiffPreview } from '@/lib/finance/types';
 
@@ -105,8 +106,8 @@ export function FinanceUploadPanel() {
       setEditCardId(data.preview.cardId || bundle?.creditCards[0]?.id || '');
       setEditTitle(data.preview.issuerName || file.name.replace(/\.[^.]+$/, ''));
       setEditAmount(data.preview.nextAmount !== null ? String(data.preview.nextAmount).replace('.', ',') : '');
-      setEditDueDate(data.preview.dueDate || new Date().toISOString().slice(0, 10));
-      setEditRefMonth(data.preview.referenceMonth || new Date().toISOString().slice(0, 7));
+      setEditDueDate(data.preview.dueDate || getTodayBrtIso());
+      setEditRefMonth(data.preview.referenceMonth || getTodayBrtIso().slice(0, 7));
 
       setMachine('previa');
       playFeedback('upload_ready');
@@ -182,24 +183,32 @@ export function FinanceUploadPanel() {
         </h2>
 
         {/* Stepper da máquina de estados */}
-        <div className="flex items-center gap-1 text-[10.5px] font-mono">
-          {(['dropzone', 'enviando', 'analisando', 'previa', 'confirmado'] as const).map((step, i) => {
+        <div className="flex items-center gap-1 text-[10.5px] flex-wrap">
+          {(
+            [
+              { id: 'dropzone', label: 'Arquivo' },
+              { id: 'enviando', label: 'Envio' },
+              { id: 'analisando', label: 'Leitura' },
+              { id: 'previa', label: 'Conferir' },
+              { id: 'confirmado', label: 'Salvo' },
+            ] as const
+          ).map((step, i) => {
             const order = ['dropzone', 'enviando', 'analisando', 'previa', 'confirmado'];
             const currentIdx = order.indexOf(machine === 'erro' ? 'dropzone' : machine);
             const active = i === currentIdx;
             const done = i < currentIdx;
             return (
               <span
-                key={step}
+                key={step.id}
                 className={`px-2 py-0.5 rounded-full border ${
                   active
-                    ? 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-text-primary font-semibold'
+                    ? 'bg-[#94DFC8]/25 border-[#5EB89C]/60 text-text-primary font-semibold'
                     : done
-                      ? 'bg-[#94DFC8]/10 border-[#94DFC8]/30 text-[#2E7D6A] dark:text-[#94DFC8]'
+                      ? 'bg-[#94DFC8]/12 border-[#94DFC8]/35 text-[#2E7D6A] dark:text-[#94DFC8]'
                       : 'border-border/50 text-text-muted'
                 }`}
               >
-                {i + 1}
+                {step.label}
               </span>
             );
           })}

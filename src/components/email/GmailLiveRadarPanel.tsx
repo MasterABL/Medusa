@@ -143,7 +143,7 @@ async function callIaHub(payload: Record<string, unknown>) {
 }
 
 export function GmailLiveRadarPanel() {
-  const { setIslandState } = useShell();
+  const { setIslandState, setActiveRoute } = useShell();
   const [emails, setEmails] = useState<ActionableEmail[]>([]);
   const [visibleCount, setVisibleCount] = useState<number>(10);
   const [loading, setLoading] = useState(true);
@@ -618,6 +618,18 @@ Trecho: ${em.snippet}`,
                       className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
                     >
                       Enviar p/ Guardian
+                    </button>
+                  )}
+                  {!isSecCode && bucket === 'acao' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playFeedback('navigation');
+                        setActiveRoute('financas');
+                      }}
+                      className="btn-interactive px-2.5 py-1 rounded-lg bg-[#94DFC8]/22 border border-[#5EB89C]/45 text-[11.5px] font-semibold text-text-primary"
+                    >
+                      Conferir em Finanças
                     </button>
                   )}
                   <button

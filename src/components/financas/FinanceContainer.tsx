@@ -1190,20 +1190,20 @@ export function FinanceContainer() {
                       </div>
                     </div>
 
-                    <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5">
+                    <div className="flex-1 w-full flex flex-col gap-2">
                       {intelligence.categories.slice(0, 6).map((cat) => (
                         <button
                           key={cat.id}
                           type="button"
                           onClick={() => switchTab('insights')}
-                          className="flex items-center justify-between gap-2 text-left hover:opacity-85 transition-opacity"
+                          className="flex items-center justify-between gap-3 text-left hover:opacity-85 transition-opacity"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
                               className="w-2.5 h-2.5 rounded-full shrink-0"
                               style={{ backgroundColor: cat.color }}
                             />
-                            <span className="text-[12px] text-text-secondary truncate">{cat.label}</span>
+                            <span className="text-[12px] text-text-secondary leading-snug">{cat.label}</span>
                           </div>
                           <span className="text-[12px] font-mono font-semibold text-text-primary shrink-0">
                             {cat.pct}%
@@ -1552,6 +1552,10 @@ export function FinanceContainer() {
                           Salvar meta
                         </button>
                       </form>
+                    ) : equation.isNegative ? (
+                      <div className="w-full py-2 px-3 rounded-xl bg-[#F2CFA0]/18 border border-[#C9964F]/40 text-[11.5px] text-text-secondary text-center">
+                        Mês no aperto — cubra as faturas antes de novos aportes.
+                      </div>
                     ) : (
                       <motion.button
                         type="button"

@@ -212,9 +212,23 @@ Feche com 1 ajuste prático para a próxima semana.`,
         </section>
 
         <section className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-3.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-[15px] font-semibold text-text-primary">Consistência (28 dias)</h2>
-            <span className="text-[11px] font-mono text-text-muted">{checkInDates.length} dia(s) ativo(s)</span>
+            <div className="flex items-center gap-3 text-[11px] text-text-muted">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded bg-medusa-primary/45 border border-medusa-primary" />
+                Ativo ({checkInDates.length})
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded bg-surface-secondary/70 border border-border/60" />
+                Sem registro
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-7 gap-2 text-center text-[10px] font-mono text-text-muted">
+            {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((wd, idx) => (
+              <span key={`wd-${idx}`}>{wd}</span>
+            ))}
           </div>
           <div className="grid grid-cols-7 gap-2">
             {last28Days.map((d) => (
@@ -233,6 +247,37 @@ Feche com 1 ajuste prático para a próxima semana.`,
           </div>
         </section>
       </div>
+
+      {/* Resumo integrado do ecossistema (elimina espaço vazio inferior) */}
+      <section className="p-5 rounded-2xl bg-surface border border-border/70 shadow-subtle grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="space-y-1">
+          <div className="text-[11px] font-mono uppercase text-text-muted">Direção Financeira</div>
+          <div className="text-[14px] font-semibold text-text-primary">
+            {openInvoicesMonth > 0 ? `${brl(openInvoicesMonth)} em faturas abertas` : 'Faturas do mês quitadas ✓'}
+          </div>
+          <p className="text-[11.5px] text-text-secondary">
+            Calculado direto do banco para {formatYmShortPt(finance.selectedMonth)}.
+          </p>
+        </div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-mono uppercase text-text-muted">Ritmo de Estudos</div>
+          <div className="text-[14px] font-semibold text-text-primary">
+            {eduDoneCount} módulo(s) · {profile.aacHoras}h AAC
+          </div>
+          <p className="text-[11.5px] text-text-secondary">
+            Progresso sincronizado com a guia Educação.
+          </p>
+        </div>
+        <div className="space-y-1">
+          <div className="text-[11px] font-mono uppercase text-text-muted">Saúde &amp; Hábitos</div>
+          <div className="text-[14px] font-semibold text-text-primary">
+            {waterPct}% da meta de água · {examsDone}/{examsTotal} exames
+          </div>
+          <p className="text-[11.5px] text-text-secondary">
+            Sincronizado em tempo real com Hoje e Corpo.
+          </p>
+        </div>
+      </section>
     </main>
   );
 }

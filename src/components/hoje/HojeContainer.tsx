@@ -480,12 +480,16 @@ export function HojeContainer() {
 
   const overdueCount = useMemo(() => categorizedTasks.filter((t) => t.isOverdue).length, [categorizedTasks]);
 
-  const dateFormatted = useMemo(() => {
-    return new Date().toLocaleDateString('pt-BR', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    });
+  const [dateFormatted, setDateFormatted] = useState<string>('');
+  useEffect(() => {
+    setDateFormatted(
+      new Date().toLocaleDateString('pt-BR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'America/Sao_Paulo',
+      }),
+    );
   }, []);
 
   const focusInfo = data?.attention.focus;
@@ -811,9 +815,23 @@ export function HojeContainer() {
               {loading && !data ? (
                 <p className="text-[12px] text-text-muted">Carregando...</p>
               ) : data?.agenda.nextEvent ? (
-                <div>
-                  <div className="text-[14px] font-bold text-text-primary leading-snug truncate">{data.agenda.nextEvent.title}</div>
-                  <div className="text-[11px] text-[#2A5E8A] dark:text-[#9ACBF5] font-medium mt-0.5">{data.agenda.nextEvent.timeLabel}</div>
+                <div className="flex items-end justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold text-text-primary leading-snug truncate">{data.agenda.nextEvent.title}</div>
+                    <div className="text-[11px] text-[#2A5E8A] dark:text-[#9ACBF5] font-medium mt-0.5">{data.agenda.nextEvent.timeLabel}</div>
+                  </div>
+                  {data.agenda.nextEvent.location && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMapInitialDest(data.agenda.nextEvent?.location || '');
+                        setMapStageOpen(true);
+                      }}
+                      className="px-2 py-0.5 rounded-lg bg-[#9ACBF5]/22 text-[#2A5E8A] dark:text-[#9ACBF5] text-[10.5px] font-semibold shrink-0 hover:bg-[#9ACBF5]/35"
+                    >
+                      Ver rota →
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="text-[13px] font-medium text-text-primary">Dia livre</div>

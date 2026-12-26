@@ -830,6 +830,28 @@ export function GuardianContainer() {
                 Nenhuma ação proposta ainda. Contestações, planos e recomendações aceitas aparecem aqui para sua decisão.
               </div>
             )}
+
+            {/* Proteções ativas do Medusa (elimina vazio inferior com transparência útil) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+              <div className="p-4 rounded-2xl bg-surface border border-[#94DFC8]/40 space-y-1">
+                <div className="text-[12px] font-semibold text-text-primary">Blindagem do banco</div>
+                <p className="text-[11.5px] text-text-secondary leading-relaxed">
+                  Todas as 57 tabelas protegidas na nuvem e aprovações em portão exclusivo da sua conta.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 space-y-1">
+                <div className="text-[12px] font-semibold text-text-primary">E-mail e compras blindados</div>
+                <p className="text-[11.5px] text-text-secondary leading-relaxed">
+                  Códigos de segurança ocultados automaticamente; compras bancárias filtradas contra duplicidade e estorno.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-surface border border-[#C6B7F5]/40 space-y-1">
+                <div className="text-[12px] font-semibold text-text-primary">Regra TOPPAN ativa</div>
+                <p className="text-[11.5px] text-text-secondary leading-relaxed">
+                  O celular nunca ativa Não Perturbe enquanto você estiver no turno da TOPPAN.
+                </p>
+              </div>
+            </div>
             {displayedActions.map((action) => {
               const isPending = action.status === 'pending';
               const isApproved = action.status === 'approved' || action.status === 'executed';

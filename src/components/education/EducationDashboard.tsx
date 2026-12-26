@@ -289,7 +289,7 @@ export function EducationDashboard({
         ...item,
         status: 'completed' as const,
         score: item.score || 'Concluído',
-        date: 'Salvo na nuvem',
+        date: 'Salvo',
       };
     }
     if (item.status === 'in_progress' && isSessionCompleted) {
@@ -311,6 +311,22 @@ export function EducationDashboard({
     return item;
   });
 
+  const [shortSleepMin, setShortSleepMin] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/android/health', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive || !d?.ok || !Array.isArray(d.snapshots) || d.snapshots.length === 0) return;
+        const mins = Number(d.snapshots[0]?.sleep_minutes || 0);
+        if (mins > 0 && mins < 360) setShortSleepMin(mins);
+      })
+      .catch(() => null);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const completedCount = trackItems.filter((i) => i.status === 'completed').length;
   const progressPercent = Math.round((completedCount / trackItems.length) * 100);
 
@@ -326,8 +342,25 @@ export function EducationDashboard({
   return (
     <div
       id="education-dashboard"
-      className="study-stage-enter w-full flex flex-col gap-8 max-w-5xl mx-auto pb-16"
+      className="study-stage-enter w-full flex flex-col gap-8 max-w-[1360px] mx-auto pb-16"
     >
+      {shortSleepMin !== null && (
+        <div className="px-4 py-3 rounded-2xl bg-[#C6B7F5]/20 border border-[#9C88DB]/45 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="material-symbols-outlined text-[18px] text-[#7663B8] dark:text-[#C6B7F5]">bedtime</span>
+            <p className="text-[12.5px] text-text-primary">
+              <strong>Noite curta ({Math.floor(shortSleepMin / 60)}h{String(shortSleepMin % 60).padStart(2, '0')}m)</strong> — hoje vale priorizar uma revisão leve de 15–20 min sem pressão.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShortSleepMin(null)}
+            className="text-[11px] text-text-muted hover:text-text-primary"
+          >
+            Entendi
+          </button>
+        </div>
+      )}
       {/* ================= 1. CABEÇALHO DO LEARNING OS & SUB-NAVEGAÇÃO (4 PILARES) ================= */}
       <section aria-label="Visão Geral de Educação" className="flex flex-col gap-6">
         {/* Sub-navegação da Educação */}
@@ -645,7 +678,7 @@ export function EducationDashboard({
                 {lastOpenedLesson ? lastOpenedLesson.topic.split('·')[0].trim() : 'Pronto para começar'}
               </div>
               <p className="text-[11px] text-text-muted">
-                {lastOpenedLesson ? 'Retomada instantânea em 1 clique' : 'Abertura imediata (0s de espera)'}
+                {lastOpenedLesson ? 'Retomada instantânea em 1 clique' : 'Começa agora'}
               </p>
             </div>
           </div>

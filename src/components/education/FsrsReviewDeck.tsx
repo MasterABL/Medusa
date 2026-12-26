@@ -144,7 +144,7 @@ export function FsrsReviewDeck({ domain, defaultSubject }: FsrsReviewDeckProps) 
 
   return (
     <section
-      aria-label="Revisão Espaçada FSRS"
+      aria-label="Revisão Inteligente"
       className="rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] p-4 sm:p-5 shadow-calm space-y-4"
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -153,7 +153,7 @@ export function FsrsReviewDeck({ domain, defaultSubject }: FsrsReviewDeckProps) 
             <span className="material-symbols-outlined text-[18px] text-[#2E7D6A] dark:text-[#94DFC8]">style</span>
           </span>
           <div>
-            <h3 className="text-[14.5px] font-semibold text-text-primary">Revisão Espaçada · FSRS</h3>
+            <h3 className="text-[14.5px] font-semibold text-text-primary">Revisão Inteligente</h3>
             <div className="flex items-center gap-2 text-[11px] font-mono text-text-muted">
               <span>{dueCount} para revisar agora</span>
               <span>·</span>

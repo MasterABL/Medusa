@@ -43,6 +43,13 @@ export function BodyContainer() {
       setLaudoSummary('Arquivo maior que 4 MB. Envie um PDF ou foto menor.');
       return;
     }
+    const confirmed = window.confirm(
+      'Este arquivo contém informações de saúde. Ele será enviado ao serviço de IA apenas para gerar um resumo explicativo (não substitui médico e não é salvo no navegador). Deseja continuar?',
+    );
+    if (!confirmed) {
+      e.target.value = '';
+      return;
+    }
     setLaudoLoading(true);
     setLaudoSummary(null);
     const reader = new FileReader();
@@ -398,38 +405,59 @@ export function BodyContainer() {
           </div>
         )}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {(profile.exames || []).map((ex) => (
-            <div
-              key={ex.id}
-              className="p-3.5 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col justify-between gap-2.5"
-            >
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono text-medusa-primary font-semibold">
-                    {ex.dateLabel}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playFeedback('action');
-                      const nextSt = NEXT_EXAM_STATUS[ex.status] || 'agendado';
-                      updateProfile((p) => ({
-                        ...p,
-                        exames: (p.exames || []).map((item) =>
-                          item.id === ex.id ? { ...item, status: nextSt } : item
-                        ),
-                      }));
-                    }}
-                    className="px-2 py-0.5 rounded-full bg-surface border border-border/70 text-[10.5px] font-medium text-text-primary hover:border-medusa-primary"
-                  >
-                    {EXAM_STATUS_LABEL[ex.status] || ex.status}
-                  </button>
+          {(profile.exames || []).map((ex) => {
+            // Detecta se a data mencionada no exame já passou (e o exame não foi concluído)
+            const dateMatch = `${ex.dateLabel} ${ex.notes || ''}`.match(/\b(\d{2})\/(\d{2})(?:\/(\d{4}))?\b/);
+            let isOverdue = false;
+            if (dateMatch && ex.status !== 'concluido') {
+              const dd = Number(dateMatch[1]);
+              const mm = Number(dateMatch[2]);
+              const yyyy = dateMatch[3] ? Number(dateMatch[3]) : mm === 12 ? 2026 : 2027;
+              const iso = `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+              if (iso < todayIso) isOverdue = true;
+            }
+            return (
+              <div
+                key={ex.id}
+                className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                  isOverdue
+                    ? 'bg-[#F0A8B0]/14 border-[#D67280]/55'
+                    : 'bg-surface-secondary/50 border-border/60'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[11px] font-mono font-semibold ${
+                        isOverdue ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-medusa-primary'
+                      }`}
+                    >
+                      {ex.dateLabel}
+                      {isOverdue ? ' · Atrasado' : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playFeedback('action');
+                        const nextSt = NEXT_EXAM_STATUS[ex.status] || 'agendado';
+                        updateProfile((p) => ({
+                          ...p,
+                          exames: (p.exames || []).map((item) =>
+                            item.id === ex.id ? { ...item, status: nextSt } : item
+                          ),
+                        }));
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-surface border border-border/70 text-[10.5px] font-medium text-text-primary hover:border-medusa-primary"
+                    >
+                      {EXAM_STATUS_LABEL[ex.status] || ex.status}
+                    </button>
+                  </div>
+                  <div className="text-[13px] font-semibold text-text-primary leading-snug">{ex.name}</div>
+                  <p className="text-[11.5px] text-text-secondary">{ex.notes}</p>
                 </div>
-                <div className="text-[13px] font-semibold text-text-primary leading-snug">{ex.name}</div>
-                <p className="text-[11.5px] text-text-secondary">{ex.notes}</p>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
