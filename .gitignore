@@ -10,6 +10,7 @@
 /coverage
 /qa-screenshots
 /qa-recordings
+/docs/auditoria-completa/prints/
 
 # next.js
 /.next/
