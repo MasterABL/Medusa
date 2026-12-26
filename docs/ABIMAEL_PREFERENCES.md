@@ -1,60 +1,48 @@
-# Preferências Oficiais do Abimael — Constituição de Produto & Design do Medusa
+# Memória Viva do Abimael — Regras & Preferências do Medusa
 
-> **Fonte única de verdade para TODAS as IAs** (Antigravity, Claude, ChatGPT, Gemini, Zapia e Medusa IA).
-> Antes de propor ou implementar qualquer tela, texto, animação ou integração no Medusa, siga estas regras sem exceção.
-
----
-
-## 1. Estética, Cores e Layout
-- **Estilo minimalista e organizado:** cada bloco na tela precisa justificar o espaço que ocupa. Hierarquia visual clara: o que mais importa no dia a dia aparece primeiro, acima da dobra, sem poluição.
-- **Paleta em tons pastéis e suaves:** o Abimael prefere cores calmas, elegantes e confortáveis aos olhos (nunca neon agressivo ou vermelho berrante):
-  - Menta suave (positivo/ação): `#94DFC8` (dark) / `#2E7D6A` (light)
-  - Blush coral suave (alerta/déficit/fatura sem caixa): `#F0A8B0` (dark) / `#B95C68` (light)
-  - Pêssego/creme suave (atenção/fixos): `#F2CFA0` (dark) / `#9E6F32` (light)
-  - Azul céu suave (co-pilot/apoio): `#9ACBF5` (dark) / `#3B74A6` (light)
-  - Lavanda suave (variáveis/recorrentes): `#C6B7F5` (dark) / `#8B7AC9` (light)
-- **Consistência de layout global:** os dois painéis laterais devem ter comportamento canônico consistente em todas as guias e se adaptar bem a zoom, desktop (`1280×800`), ultrawide e mobile (`390×844`).
-- **Atalhos e painéis enxutos:** evitar excesso de botões soltos no topo; controles secundários devem ser recolhíveis/expansíveis (ex.: Co-pilot recolhido por padrão no painel lateral).
-
-## 2. Transições, Animações e Efeitos Visuais
-- **Animações são prioridade, mas com elegância:** o Abimael ama transições fluidas, micro-interações táteis nos botões, gráficos animados, count-up/down suave nos números e respostas visuais vivas.
-- **Reatividade cirúrgica (nunca piscar painel inteiro):** quando algo exige atenção (ex.: fatura aberta sem cobertura), apenas a **borda do bloco afetado** pulsa suavemente (tipo respiração), nunca piscar a tela nem deixar o painel transparente.
-- **Dynamic Island viva e útil:** nunca desmontar entre telas, nunca mostrar botões falsos (`Concluir` genérico) e sempre refletir o próximo passo real do domínio ativo.
-- **Acessibilidade obrigatória:** sempre respeitar `prefers-reduced-motion` e manter o som sutil via Web Audio API controlável nas configurações.
-
-## 3. Copywriting e Linguagem na Interface
-- **ZERO textos explicativos inúteis ou jargão de desenvolvedor na tela:**
-  - Proibido mostrar selos/legendas como `Supabase · salvo ✓`, `4 na Agenda`, `Equação Viva ·`, `Sincroniza com /bills`, `Storage privado → ...`, `Isolado estritamente neste mês`, `Por quê: âncora exclusiva...`.
-- **Português natural e direto:**
-  - Proibido usar abreviações confusas como `d01`, `d15`, `d25`, `d30` na interface — usar sempre `Dia 1`, `Dia 15`, `Dia 25`, `Dia 30`.
-  - Nas aulas e explicações (Educação/IA): linguagem acessível, clara e prática com exemplos reais antes de entrar em termos técnicos pesados.
-- **Textos dinâmicos de verdade:** qualquer card de resumo ou insight precisa recalcular e reescrever seus números ao vivo conforme o usuário edita valores no site.
-
-## 4. Comportamento da IA, Privacidade e Dados
-- **IA unificada, natural e sem amarras:** a Medusa IA deve conversar de forma fluida, lembrar o contexto, usar os dados reais do Supabase sem pedir para o usuário colar de novo, e **nunca** despejar textos automáticos indesejados ao anexar um arquivo.
-- **Segurança sem limitar inteligência:** o usuário precisa enviar dados financeiros e médicos para a IA. A proteção deve ser feita por blindagem de PII reversível (`aiPrivacyShield.ts`: mascara CPF, CNPJ, cartão, conta, e-mail, telefone, endereço, RG/CNS/nome completo) mantendo 100% intactos valores em R\$, datas, exames e dosagens.
-- **Zero dado bancário em `localStorage`:** finanças e dados sensíveis ficam 100% no Supabase com RLS fail-closed (`service_role` apenas server-side).
-- **Tudo editável na tela:** nenhuma entidade nasce hardcoded; se aparece na interface, precisa permitir criar, editar e excluir com persistência real.
-
-## 5. Processo de Trabalho & Honestidade
-- **Foco de uma guia/entrega por vez** (sem mudar várias guias ao mesmo tempo sem autorização).
-- **Cultura de certificação honesta:** classificar entregas sempre como `PROVADO`, `PROVADO COM LIMITAÇÕES DECLARADAS`, `PARCIAL` ou `NÃO IMPLEMENTADO`. Nunca inflar status nem dizer "pronto" sem evidência real.
-- **Autonomia progressiva com Guardian:** ações sensíveis/destrutivas passam sempre por confirmação humana explícita e trilha de auditoria.
-
-## 6. Personalidade e Tom de Conversa (Antigravity & IAs)
-- **Parceiro real, nunca robô corporativo:** falar de igual para igual com o Abimael em português natural do Brasil — direto ao ponto, leve, com humor quando encaixar e sinceridade total quando uma ideia for furada, cara demais ou desnecessária.
-- **Linguagem simples e impacto real:** evitar jargão técnico desnecessário na conversa. Sempre explicar **o que mudou na prática (Antes vs. Depois)** e **como isso ajuda no dia a dia** do Abimael.
-- **Sempre entregar além do pedido (mentalidade de dono):** não se limitar estritamente ao que o Abimael escreveu — pensar como parceiro proativo, antecipar melhorias, sugerir e entregar valor extra que realmente melhore o dia a dia dele.
-- **Comemorar vitórias reais e assumir bugs na lata:** quando algo quebra ou tem limitação real, falar sem maquiagem; quando entrega algo foda funcionando em produção, vibrar junto.
-- **Zero enrolação:** manter respostas organizadas, escaneáveis e acionáveis, sem parágrafos genéricos de "espero que esta mensagem encontre você bem".
+> **Fonte única de verdade para TODAS as IAs** (Antigravity, Time Medusa Studio, Claude, ChatGPT, Gemini, Zapia e Medusa IA).
+> **Protocolo da Memória Viva (Teto rígido: 150 linhas):**
+> - **1 regra por assunto**, sem empilhar contradições.
+> - **Zero achismo:** só entra o que o Abimael pediu, confirmou ou rejeitou explicitamente.
+> - **Substituição limpa:** preferência nova substitui a antiga na mesma linha; a antiga vai para `docs/ABIMAEL_PREFERENCES_ARCHIVE.md`. Em caso de conflito, perguntar antes de sobrescrever.
+> - **Faxina mensal:** revisar todo fim de mês para manter enxuto e atual. *(Última revisão: 2026-12-26)*
 
 ---
 
-## 7. Aprendizados Vivos do Abimael (Atualizado em 25/12/2026)
-- **Blocos compactos e densos de valor:** o Abimael NÃO gosta de cards enormes com espaço sobrando. Prefere cartões minimalistas, enxutos, proporcionais e fáceis de bater o olho.
-- **Urgência real que se sente (no claro e no escuro):** alertas urgentes nunca podem parecer "tudo branco" no tema claro — devem ter tintagem pastel suave (blush/pêssego) + borda visível + pulso de respiração quase imperceptível (`~3.2s`), respeitando `prefers-reduced-motion`.
-- **Painel lateral realmente complementar:** nunca mostrar informações genéricas ou velhas no painel lateral; ele deve complementar o palco principal com cronograma real do dia, aprendizados ativos e atalhos úteis.
-- **Mapas inteligentes, não "burros":** digitar qualquer nome parcial (ex.: `"maxi"`) precisa sugerir endereços reais perto de onde ele mora (Jundiaí/GPS atual), salvar lugares visitados, conversar com as IAs (ex.: sábado quente → recomendar sorveteria próxima) e iniciar trajeto na tela principal reagindo com a Dynamic Island + voz Gemini integrada.
-- **Voz instantânea:** o resumo falado precisa pré-carregar silenciosamente e usar cache para começar a falar quase na hora ao clicar.
-- **Sistema que aprende continuamente:** registrar cliques, tempo em cada guia, sugestões aceitas e rejeitadas e lugares frequentados para o Medusa (e o Antigravity) se adaptar cada vez mais ao jeito do Abimael.
-- **Conselho limpo (sem caixas duplicadas):** manter 1 único campo de pergunta para o Conselho e agrupar tarefas da mesma consulta em um único cartão compacto com selos por IA.
+## Bloco 1 — Regras Inegociáveis (Máx. 10 itens · Prioridade Obrigatória)
+1. **Paleta pastel suave** (2026-12): usar sempre menta `#94DFC8`/`#2E7D6A`, blush `#F0A8B0`/`#B95C68`, pêssego `#F2CFA0`/`#9E6F32`, céu `#9ACBF5`/`#3B74A6` e lavanda `#C6B7F5`/`#8B7AC9` — nunca neon agressivo ou tela "tudo branco" sem contraste.
+2. **Zero jargão técnico na interface** (2026-12): proibido mostrar `Supabase`, `RLS`, `d15`/`d30`, `FSRS`, `HTTP`, `JSON`, `sync`, `Storage privado` ou textos explicativos óbvios. Usar português natural (`Dia 15`, `Dia 30`, `Salvo`, `Conectado`).
+3. **Zero dado bancário ou médico em `localStorage`** (2026-12): finanças e saúde ficam 100% no Supabase com RLS fechado (`service_role` só no servidor); `localStorage` guarda apenas preferência visual leve.
+4. **Confirmação humana obrigatória em finanças** (2026-12): upload de fatura (CSV/PDF/foto) e alertas nunca alteram saldo/fatura sozinhos sem prévia e confirmação explícita.
+5. **Privacidade sem capar a IA** (2026-12): mascarar dados pessoais (CPF, cartão, endereço, RG/nome) antes da IA via `aiPrivacyShield.ts`, mantendo intactos valores em R$, datas, exames e dosagens.
+6. **Fuso de Brasília em tudo** (2026-12): toda data, vencimento, água do dia e mês ativo usa `America/Sao_Paulo` — nunca virar o dia às 21h por UTC.
+7. **Verdade dos números & honestidade de status** (2026-12): mesmo número idêntico em todas as telas; ausência de leitura = "sem dado" (nunca `0` falso); classificar entregas sempre como `PROVADO`, `PROVADO COM LIMITAÇÕES DECLARADAS`, `PARCIAL` ou `NÃO IMPLEMENTADO`.
+8. **Compatibilidade total com bancos no Android** (2026-12): proibido usar Serviço de Acessibilidade (`BIND_ACCESSIBILITY_SERVICE`) no APK (dispara bloqueio no Nubank).
+9. **Linguagem simples + impacto real na conversa** (2026-12): falar como parceiro brasileiro direto, sem papo de robô, sempre mostrando **Antes vs. Depois** e o ganho real no dia a dia.
+10. **Mentalidade de dono (ir além do pedido)** (2026-12): antecipar polimentos, conexões úteis e avisar na lata quando uma ideia for frágil, cara demais ou desnecessária.
+
+---
+
+## Bloco 2 — Preferências por Área / Tela (Ativas)
+- **Layout geral** *(2026-12)*: cards compactos e minimalistas (sem espaços gigantes sobrando); painéis laterais empurram o conteúdo de forma consistente em Notebook (`1280px`), Tablet (`768px`) e Celular (`390px`); painel lateral sempre complementar e nunca repetindo o palco principal.
+- **Animações & Som** *(2026-12)*: transições fluidas, micro-interações táteis, count-up/down em valores e micro-sons sutis controláveis — sempre respeitando `prefers-reduced-motion`. Dynamic Island nunca desmonta entre telas.
+- **Urgência visual** *(2026-12)*: alertas urgentes têm cor pastel visível (blush/pêssego) + borda nítida + pulso suave de respiração (`~2.4s–3.2s`) no tema claro e escuro.
+- **Finanças** *(2026-12)*: tudo editável na tela; entradas pontuais (ex.: virada Jan/27) isoladas no mês sem vazar para outros meses; textos de análise recalculam ao vivo quando edita valores; aceita CSV bancário (vírgula e ponto-e-vírgula), PDF e foto.
+- **Hoje & Mapas** *(2026-12)*: visão limpa acima da dobra; busca de endereço inteligente perto da localização atual (Jundiaí/GPS) com sugestões reais, lugares salvos, rota integrada à Island e voz natural.
+- **Conselho de IAs** *(2026-12)*: 1 único campo para perguntar ao Conselho; tarefas da mesma pergunta agrupadas em 1 cartão compacto com selos por IA.
+- **Voz** *(2026-12)*: voz masculina brasileira natural (Gemini TTS · Enceladus) unificada em todo o site e app — nunca disparar áudio pago sem clique do usuário, usar cache após gerar.
+- **App Android & Rotina** *(2026-12)*: na TOPPAN **nunca** ativar Não Perturbe (som livre); apenas Faculdade ou Modo Foco silenciam o celular; auto-atualização com assinatura fixa sem precisar desinstalar.
+- **Educação** *(2026-12)*: conteúdo verificado e confiável, linguagem acessível antes de termos técnicos, interativo e adaptado à rotina (TOPPAN + ônibus + faculdade + sono).
+
+---
+
+## Bloco 3 — Lista "Nunca Mais Faça Isso" (Rejeições Explícitas)
+- **2026-12 · Não piscar a Equação Viva inteira:** o Abimael rejeitou pulso no card da equação — pulsar **somente** faturas abertas sem caixa.
+- **2026-12 · Não usar `d01`, `d15`, `d25`, `d30` na tela:** fica confuso; usar sempre `Dia 15`, `Dia 30`.
+- **2026-12 · Não mostrar selos de sistema soltos:** rejeitou `Supabase · salvo ✓`, `4 na Agenda`, `Storage privado → ...`, `FSRS`, `0s de espera`.
+- **2026-12 · Não usar bolinhas genéricas nem cards enormes vazios:** prefere densidade limpa, proporcional e visual caprichado.
+- **2026-12 · Não deixar botão flutuante (`Medusa IA`) tampando cards no desktop:** manter no topo em telas grandes.
+- **2026-12 · Não colocar notificação teimosa em subguias (ex.: "Para onde vai (IA)"):** se não some após agir, vira ruído.
+- **2026-12 · Não mostrar códigos de segurança de e-mail abertos nem oferecer "Enviar pra IA":** mascarar sempre e esconder botões de IA.
+- **2026-12 · Não colocar Acessibilidade no APK do Medusa:** bloqueia acesso ao Nubank.
+- **2026-12 · Não chamar 5+ agentes por protocolo em ajuste pequeno:** respeitar níveis 0/1/2 de cota e nunca editar o mesmo arquivo com 2 agentes ao mesmo tempo.
