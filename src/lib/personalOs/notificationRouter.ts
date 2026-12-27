@@ -313,7 +313,7 @@ export async function sendWebPushToOwnerDevices(
         summary: 'Nenhum dispositivo Web Push registrado ainda.',
       },
     });
-    return { ok: true, sent: 0, failed: 0, skippedReason: 'no_active_devices' };
+    return { ok: false, sent: 0, failed: 0, skippedReason: 'no_active_devices' };
   }
 
   const safe = sanitizeLockscreenNotification(input.title, input.body);
