@@ -369,6 +369,8 @@ Trecho: ${em.snippet}`,
                 setActiveView(isSelected ? 'dashboard' : b);
               }}
               className={`p-4 rounded-2xl border text-left transition-colors duration-75 flex flex-col justify-between gap-2 shadow-subtle ${
+                b === 'excluir' ? 'col-span-2 md:col-span-1' : ''
+              } ${
                 isSelected
                   ? 'bg-surface-elevated border-medusa-primary ring-1 ring-medusa-primary/40'
                   : `bg-surface ${meta.cardBorder}`

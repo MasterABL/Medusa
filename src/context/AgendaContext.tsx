@@ -91,6 +91,22 @@ function normalizeAgendaKey(it: AgendaItem): string {
   return `${it.date || ''}|${it.startTime || ''}|${cleanTitle}`;
 }
 
+function stripHtmlDescription(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .replace(/<head[\s\S]*?<\/head>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || undefined;
+}
+
 function deduplicateAgendaItems(list: AgendaItem[]): AgendaItem[] {
   const seenIds = new Set<string>();
   const seenKeys = new Set<string>();
@@ -101,7 +117,7 @@ function deduplicateAgendaItems(list: AgendaItem[]): AgendaItem[] {
     if (seenIds.has(it.id) || seenKeys.has(key)) continue;
     seenIds.add(it.id);
     seenKeys.add(key);
-    out.push(it);
+    out.push(it.description && /<[a-z!/]/i.test(it.description) ? { ...it, description: stripHtmlDescription(it.description) } : it);
   }
   return out;
 }
@@ -331,7 +347,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
                 colorId: 'sky',
                 status: 'scheduled' as const,
                 location: ev.location || undefined,
-                description: ev.description || undefined,
+                description: stripHtmlDescription(ev.description),
                 source: {
                   sourceType: 'external' as const,
                   sourceId: ev.id,
@@ -393,7 +409,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
               colorId: colorByDomain[domain] || 'peach',
               status: 'scheduled',
               location: ev.location || undefined,
-              description: ev.description || 'Sincronizado da sua Google Agenda',
+              description: stripHtmlDescription(ev.description) || 'Sincronizado da sua Google Agenda',
               createdAt: nowIso,
               updatedAt: nowIso,
             } as AgendaItem;

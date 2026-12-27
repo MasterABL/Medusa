@@ -736,7 +736,7 @@ export function GuardianContainer() {
       {/* ========================================================= */}
       {subView === 'actions' && (
         <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-border/50 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
                 Controle Operacional de Ações
@@ -745,7 +745,7 @@ export function GuardianContainer() {
                 Aprovações reais que aguardam sua confirmação e histórico recente de decisões.
               </p>
             </div>
-            <span className="text-[12px] font-mono text-text-muted">
+            <span className="text-[12px] font-mono text-text-muted whitespace-nowrap shrink-0">
               {liveQueue.filter((q) => q.status === 'pending').length +
                 displayedActions.filter((a) => a.status === 'pending').length}{' '}
               aguardando decisão

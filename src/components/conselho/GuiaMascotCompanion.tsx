@@ -42,7 +42,7 @@ const CORNER_INSTANCE_ID = 'corner-companion';
  * - Traz ações rápidas úteis por guia (ex.: +250 ml, Abrir E-mail, Ir para Semana, etc.).
  */
 export function GuiaMascotCompanion() {
-  const { activeRoute, setActiveRoute, islandState, geometry, breakpoint } = useShell();
+  const { activeRoute, setActiveRoute, islandState, geometry, breakpoint, mode } = useShell();
   const { items: agendaItems } = useAgenda();
   const { os, version, ready } = usePersonalOS();
   const { currentTrack, faculdadeDisciplineCode } = useEducationPanel();
@@ -494,8 +494,8 @@ export function GuiaMascotCompanion() {
         </section>
       )}
 
-      {/* Botão flutuante Chat IA — apenas no mobile (no desktop fica fixo no Header para nunca cobrir cards!) */}
-      {showFloatingLauncher && (
+      {/* Botão flutuante Chat IA — apenas no mobile fora do modo foco/aula (onde já existe botão Medusa IA no topo!) */}
+      {showFloatingLauncher && mode !== 'foco' && (
         <button
           type="button"
           onClick={() => {

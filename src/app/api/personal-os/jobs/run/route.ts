@@ -164,6 +164,112 @@ async function triggerIaHubWorkerIfTasksOpen(originUrl: string): Promise<{ trigg
   }
 }
 
+async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
+  const todayIso = getTodayBrtIso();
+  const nowMs = Date.now();
+  const in35MinIso = new Date(nowMs + 35 * 60 * 1000).toISOString();
+  const nowIso = new Date(nowMs).toISOString();
+
+  // Sync leve do Google antes de checar novidades reais
+  const gConn = await getGoogleConnection(FINANCE_OWNER_KEY).catch(() => null);
+  if (gConn?.status === 'connected') {
+    await syncAllGoogleSources(FINANCE_OWNER_KEY).catch(() => null);
+  }
+
+  const [openInvoices, cards, soonEvents, recentEmails, weatherText] = await Promise.all([
+    sbRest<Array<{ id: string; card_id?: string; due_date?: string }>>(
+      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(
+        new Date(Date.parse(`${todayIso}T12:00:00-03:00`) + 2 * 86400000).toISOString().slice(0, 10),
+      )}&select=id,card_id,due_date&limit=10`,
+    ).catch(() => []),
+    sbRest<Array<{ id: string; name?: string }>>(
+      `/rest/v1/finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&select=id,name&limit=12`,
+    ).catch(() => []),
+    sbRest<Array<{ id: string; event_id?: string; summary?: string; start_iso?: string }>>(
+      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${encodeURIComponent(nowIso)}&start_iso=lte.${encodeURIComponent(in35MinIso)}&select=id,event_id,summary,start_iso&limit=8`,
+    ).catch(() => []),
+    sbRest<Array<{ id: string; message_id?: string; from_header?: string; subject?: string; snippet?: string; is_unread?: boolean }>>(
+      `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&order=received_at.desc&limit=15`,
+    ).catch(() => []),
+    fetchJundiaiWeatherSummary(),
+  ]);
+
+  const cardNameById = new Map((Array.isArray(cards) ? cards : []).map((c) => [c.id, c.name || 'Cartão']));
+  let queued = 0;
+
+  const enqueueOne = async (key: string, title: string, body: string, targetUrl: string) => {
+    await sbRest('/rest/v1/personal_os_jobs?on_conflict=idempotency_key', {
+      method: 'POST',
+      prefer: 'resolution=ignore-duplicates,return=minimal',
+      body: {
+        owner_key: FINANCE_OWNER_KEY,
+        idempotency_key: key,
+        job_type: 'realtime_alert',
+        title,
+        body,
+        target_url: targetUrl,
+        run_at: nowIso,
+        status: 'queued',
+      },
+    }).catch(() => null);
+    queued += 1;
+  };
+
+  // 1) Faturas atrasadas ou vencendo (1 alerta por fatura por dia)
+  for (const inv of Array.isArray(openInvoices) ? openInvoices : []) {
+    const cardName = cardNameById.get(inv.card_id || '') || 'Cartão';
+    const isOverdue = Boolean(inv.due_date && inv.due_date < todayIso);
+    await enqueueOne(
+      `live-inv-${inv.id}-${todayIso}`,
+      isOverdue ? `Medusa · ${cardName} em atraso` : `Medusa · ${cardName} vence em breve`,
+      isOverdue
+        ? `Sua fatura do ${cardName} consta em atraso. Toque para conferir em Finanças.`
+        : `Sua fatura do ${cardName} vence nos próximos dias. Toque para conferir.`,
+      '/#financas',
+    );
+  }
+
+  // 2) E-mails urgentes novos (1 alerta único por message_id)
+  for (const em of Array.isArray(recentEmails) ? recentEmails : []) {
+    if (em.is_unread === false) continue;
+    const t = classifyEmailTriage({
+      from: em.from_header || '',
+      subject: em.subject || '',
+      snippet: em.snippet || '',
+    });
+    if (t.bucket === 'urgente') {
+      await enqueueOne(
+        `live-email-${em.message_id || em.id}`,
+        'Medusa · E-mail urgente',
+        `${String(em.subject || 'Nova mensagem importante').slice(0, 90)} — toque para ver.`,
+        '/#email',
+      );
+    }
+  }
+
+  // 3) Compromissos nos próximos 35 minutos (1 alerta por evento)
+  for (const ev of Array.isArray(soonEvents) ? soonEvents : []) {
+    await enqueueOne(
+      `live-event-${ev.event_id || ev.id}`,
+      'Medusa · Compromisso em breve',
+      `${String(ev.summary || 'Evento na Agenda').slice(0, 90)} começa em poucos minutos.`,
+      '/#agenda',
+    );
+  }
+
+  // 4) Alerta de chuva em Jundiaí (1 vez por dia quando chance >= 40%)
+  if (weatherText && /chuva/i.test(weatherText)) {
+    await enqueueOne(
+      `live-rain-${todayIso}`,
+      'Medusa · Alerta de chuva',
+      `${weatherText}. Vale levar guarda-chuva antes de sair.`,
+      '/',
+    );
+  }
+
+  return queued;
+}
+
 export async function GET(req: NextRequest) {
   const tokenAuth = isAuthorizedJobCaller(req);
   if (!tokenAuth) {
@@ -172,8 +278,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
     }
   }
-  const slot = req.nextUrl.searchParams.get('slot') || new Date().toISOString().slice(11, 13);
-  await enqueueDailyMorningCheckIfDue(slot);
+  const mode = req.nextUrl.searchParams.get('mode') || 'daily';
+  if (mode === 'live') {
+    await enqueueRealTimeEventsIfNeeded();
+  } else {
+    const slot = req.nextUrl.searchParams.get('slot') || new Date().toISOString().slice(11, 13);
+    await enqueueDailyMorningCheckIfDue(slot);
+  }
   return POST(req);
 }
 

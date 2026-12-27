@@ -32,6 +32,7 @@
 - **Conselho de IAs** *(2026-12)*: 1 único campo para perguntar ao Conselho; tarefas da mesma pergunta agrupadas em 1 cartão compacto com selos por IA.
 - **Voz** *(2026-12)*: voz masculina brasileira natural (Gemini TTS · Enceladus) unificada em todo o site e app — nunca disparar áudio pago sem clique do usuário, usar cache após gerar.
 - **App Android & Rotina** *(2026-12)*: na TOPPAN **nunca** ativar Não Perturbe (som livre); apenas Faculdade ou Modo Foco silenciam o celular; auto-atualização com assinatura fixa sem precisar desinstalar.
+- **Medusa VIVO (Segundo Cérebro · Notificações em Tempo Real)** *(2026-12)*: o site e o app devem ser **VIVOS**, funcionando como um segundo cérebro que notifica em **tempo real** (e em horários programados) sempre que necessário — fatura atrasada/vencendo, e-mail urgente novo, compromisso próximo, mudança de clima/chuva e lembretes críticos, sem spam repetido.
 - **Educação** *(2026-12)*: conteúdo verificado e confiável, linguagem acessível antes de termos técnicos, interativo e adaptado à rotina (TOPPAN + ônibus + faculdade + sono).
 
 ---

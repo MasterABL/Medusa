@@ -1,0 +1,24 @@
+name: Medusa Living Pulse (Notificações em Tempo Real)
+
+on:
+  schedule:
+    # Roda a cada 15 minutos durante o dia (07:00 às 22:45 Brasília = 10:00 às 01:45 UTC)
+    - cron: '*/15 10-23 * * *'
+    - cron: '*/15 0-1 * * *'
+  workflow_dispatch:
+
+jobs:
+  living-pulse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Trigger Medusa Real-Time Proactive Check
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET não configurado nos Secrets do GitHub — configure em Settings > Secrets > Actions."
+            exit 0
+          fi
+          curl -fsS -H "Authorization: Bearer $CRON_SECRET" \
+            "https://medusa-livid-iota.vercel.app/api/personal-os/jobs/run?mode=live"
