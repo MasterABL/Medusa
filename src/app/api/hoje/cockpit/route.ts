@@ -159,6 +159,8 @@ export async function GET(req: NextRequest) {
   }
 
   // 2. Agenda real em BRT (${todayIso}T00:00:00-03:00 .. ${todayIso}T23:59:59-03:00 + all_day de hoje)
+  // google_synced_events pode salvar timestamps BRT sem sufixo de fuso (ex.: "2026-12-27T06:30:00"):
+  // na Vercel (UTC), Date.parse sem sufixo leria como UTC e subtrairia 3h. Anexamos "-03:00" quando sem fuso!
   const nowHHMM = brt.hhmm;
   const brtDayStartMs = Date.parse(`${todayIso}T00:00:00-03:00`);
   const brtDayEndMs = Date.parse(`${todayIso}T23:59:59.999-03:00`);
@@ -168,13 +170,18 @@ export async function GET(req: NextRequest) {
     minute: '2-digit',
     hour12: false,
   });
+  const normalizeIsoBrt = (raw: string): string => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed.includes('T')) return trimmed;
+    return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed) ? trimmed : `${trimmed}-03:00`;
+  };
 
   const cleanEvents = (Array.isArray(events) ? events : [])
     .filter((ev) => {
       if (ev.all_day || !ev.start_iso?.includes('T')) {
         return String(ev.start_iso || '').slice(0, 10) === todayIso;
       }
-      const ts = Date.parse(ev.start_iso);
+      const ts = Date.parse(normalizeIsoBrt(ev.start_iso));
       return Number.isFinite(ts) && ts >= brtDayStartMs && ts <= brtDayEndMs;
     })
     .map((ev) => {
@@ -182,7 +189,7 @@ export async function GET(req: NextRequest) {
       if (ev.all_day) {
         timeLabel = 'Dia todo';
       } else if (ev.start_iso) {
-        const d = new Date(ev.start_iso);
+        const d = new Date(normalizeIsoBrt(ev.start_iso));
         if (!Number.isNaN(d.getTime())) {
           timeLabel = brtTimeFmt.format(d);
         }

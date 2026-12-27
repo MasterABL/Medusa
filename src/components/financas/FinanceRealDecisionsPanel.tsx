@@ -580,8 +580,14 @@ export function FinanceRealDecisionsPanel() {
                                         Transport: 'Transporte',
                                         Health: 'Saúde',
                                         Education: 'Educação',
+                                        University: 'Faculdade',
                                         Entertainment: 'Lazer',
                                         Groceries: 'Mercado',
+                                        'Taxi and ride-hailing': 'Uber / 99',
+                                        'Transfer - PIX': 'Pix',
+                                        Insurance: 'Seguro',
+                                        'Same person transfer': 'Transferência própria',
+                                        'Online shopping': 'Compras online',
                                       } as Record<string, string>
                                     )[tx.category] || tx.category
                                   }`
