@@ -311,7 +311,7 @@ async function callGemini(
   cfGatewayUrl = '',
   cfAigToken = '',
 ): Promise<{ text: string; model: string; usedGateway: boolean }> {
-  const models = ['gemini-2.5-flash', 'gemini-flash-latest'];
+  const models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'];
   const errs: string[] = [];
   for (const model of models) {
     const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -356,7 +356,7 @@ async function callGemini(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(basePayload),
-        timeoutMs: 12000,
+        timeoutMs: 22000,
       },
       cfAigToken,
     );
@@ -419,7 +419,7 @@ async function callOpenAICompatible(
           ...(extraHeaders || {}),
         },
         body: JSON.stringify({ model, messages, temperature: 0.55, max_tokens: 2200 }),
-        timeoutMs: 11000,
+        timeoutMs: 18000,
       },
       cfAigToken,
     );

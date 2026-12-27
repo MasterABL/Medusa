@@ -17,61 +17,76 @@ export const runtime = 'nodejs';
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 async function callEvalModel(system: string, prompt: string): Promise<{ provider: string; text: string }> {
+  const errs: string[] = [];
   const geminiKey = getGeminiEmbeddingKey();
   if (geminiKey) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.35, maxOutputTokens: 600, thinkingConfig: { thinkingBudget: 0 } },
-          }),
-          signal: AbortSignal.timeout(12000),
-        },
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (txt) return { provider: 'gemini-2.5-flash', text: sanitizeModelOutput(String(txt).trim()) };
+    for (const model of ['gemini-2.5-flash-lite', 'gemini-2.5-flash']) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: system }] },
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.35, maxOutputTokens: 600, thinkingConfig: { thinkingBudget: 0 } },
+            }),
+            signal: AbortSignal.timeout(18000),
+          },
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (txt) return { provider: model, text: sanitizeModelOutput(String(txt).trim()) };
+          errs.push(`${model}: vazio`);
+        } else {
+          errs.push(`${model} HTTP ${res.status}`);
+        }
+      } catch (e) {
+        errs.push(`${model}: ${e instanceof Error ? e.message : 'erro'}`);
       }
-    } catch {
-      // fallback to OpenRouter
     }
   }
 
   const orKey = (process.env.OPENROUTER_API_KEY || '').trim();
   if (orKey) {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${orKey}`,
-        'HTTP-Referer': 'https://medusa-livid-iota.vercel.app',
-        'X-Title': 'Medusa Life OS Eval',
-      },
-      body: JSON.stringify({
-        model: 'nvidia/nemotron-3.5-lightning:free',
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: prompt },
-        ],
-        temperature: 0.35,
-        max_tokens: 600,
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      const txt = data?.choices?.[0]?.message?.content;
-      if (txt) return { provider: 'openrouter', text: sanitizeModelOutput(String(txt).trim()) };
+    for (const model of ['nvidia/nemotron-3.5-lightning:free', 'google/gemma-3-27b-it:free', 'openrouter/free']) {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${orKey}`,
+            'HTTP-Referer': 'https://medusa-livid-iota.vercel.app',
+            'X-Title': 'Medusa Life OS Eval',
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content: prompt },
+            ],
+            temperature: 0.35,
+            max_tokens: 600,
+          }),
+          signal: AbortSignal.timeout(18000),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const txt = data?.choices?.[0]?.message?.content;
+          if (txt) return { provider: `openrouter:${model}`, text: sanitizeModelOutput(String(txt).trim()) };
+          errs.push(`openrouter:${model}: vazio`);
+        } else {
+          errs.push(`openrouter:${model} HTTP ${res.status}`);
+        }
+      } catch (e) {
+        errs.push(`openrouter:${model}: ${e instanceof Error ? e.message : 'erro'}`);
+      }
     }
   }
 
-  throw new Error('Nenhum provedor de IA respondeu no eval.');
+  throw new Error(`Nenhum provedor de IA respondeu no eval (${errs.join(' | ')}).`);
 }
 
 interface GoldenEvalCase {
@@ -244,9 +259,7 @@ export async function POST(req: NextRequest) {
     } | null = null;
 
     if (action === 'eval' || action === 'seed_and_eval') {
-      const cases = [];
-      let passed = 0;
-      for (const tc of GOLDEN_EVALS) {
+      const runOne = async (tc: GoldenEvalCase) => {
         const rag = await retrieveRelevantMemory({
           activeRoute: tc.activeRoute,
           prompt: tc.prompt,
@@ -257,8 +270,7 @@ export async function POST(req: NextRequest) {
         const fullSystem = ragBlock ? `${EVAL_SYSTEM_BASE}\n\n${ragBlock}` : EVAL_SYSTEM_BASE;
         const reply = await callEvalModel(fullSystem, tc.prompt);
         const verdict = tc.check(reply.text, rag.matches);
-        if (verdict.pass) passed += 1;
-        cases.push({
+        return {
           id: tc.id,
           label: tc.label,
           pass: verdict.pass,
@@ -267,8 +279,14 @@ export async function POST(req: NextRequest) {
           matches: rag.matches.map((m) => `${m.source_key}(${Number(m.similarity).toFixed(2)})`),
           detail: verdict.detail,
           snippet: reply.text.replace(/\s+/g, ' ').slice(0, 140),
-        });
-      }
+        };
+      };
+
+      // Executa em 2 lotes paralelos de 4 para concluir os 8 Evals em ~5-8s dentro do limite serverless!
+      const batch1 = await Promise.all(GOLDEN_EVALS.slice(0, 4).map(runOne));
+      const batch2 = await Promise.all(GOLDEN_EVALS.slice(4).map(runOne));
+      const cases = [...batch1, ...batch2];
+      const passed = cases.filter((c) => c.pass).length;
       evalSummary = {
         passed,
         total: GOLDEN_EVALS.length,
