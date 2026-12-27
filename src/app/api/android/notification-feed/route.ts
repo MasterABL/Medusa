@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
   const last = rows[rows.length - 1];
   // Re-read a bounded window for jobs inserted after a previous poll with an earlier run_at.
   // The Android client suppresses IDs it has already displayed.
-  const replaySince = new Date(Math.max(validSince ? parsed.getTime() : 0, now.getTime() - 60 * 60 * 1000)).toISOString();
+  const replaySince = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
   return NextResponse.json({
     ok: true,
     checkedAt: now.toISOString(),

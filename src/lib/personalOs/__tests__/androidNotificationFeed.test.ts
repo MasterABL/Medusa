@@ -52,4 +52,13 @@ describe('Android native notification feed', () => {
     expect(body.cursorSince).toBe('2027-01-05T15:00:00.000Z');
     expect(body.cursorAfterId).toBeNull();
   });
+  it('moves an empty-feed cursor forward while retaining a one-hour overlap', async () => {
+    vi.mocked(authenticateAndroidDevice).mockResolvedValue({ id: 'phone' } as never);
+    vi.mocked(sbRest).mockResolvedValue([] as never);
+    const response = await GET(new NextRequest('http://localhost/api/android/notification-feed?since=2027-01-05T15:45:00Z'));
+    expect((await response.json()).cursorSince).toBe('2027-01-05T15:00:00.000Z');
+    vi.setSystemTime(new Date('2027-01-05T16:15:00Z'));
+    const next = await GET(new NextRequest('http://localhost/api/android/notification-feed?since=2027-01-05T15:00:00.000Z'));
+    expect((await next.json()).cursorSince).toBe('2027-01-05T15:15:00.000Z');
+  });
 });
