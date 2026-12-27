@@ -78,7 +78,10 @@ export async function POST(req: NextRequest) {
       lowerPkg.includes('itau') ||
       lowerPkg.includes('bradesco') ||
       lowerPkg.includes('santander') ||
-      lowerPkg.includes('c6bank');
+      lowerPkg.includes('c6bank') ||
+      lowerPkg.includes('mercadopago') ||
+      lowerPkg.includes('mercadolibre') ||
+      lowerPkg.includes('walletnfcrel');
     if (isBankPkg) {
       return NextResponse.json(
         { ok: true, ignored: true, reason: 'bank_raw_notification_blocked_for_privacy' },

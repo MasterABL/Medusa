@@ -8,11 +8,30 @@ import { useShell } from '@/context/ShellContext';
 
 export function AacCalculatorView() {
   const { triggerIslandNotification } = useShell();
-  const [courses, setCourses] = useState<AacCourseRecord[]>(() => {
-    return LearningStorageService.getAacCourses();
-  });
+  const [courses, setCourses] = useState<AacCourseRecord[]>(SEED_AAC_COURSES);
   const [selectedTrack, setSelectedTrack] = useState<string>('todos');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Hidrata do armazenamento local mantendo todos os cursos do catálogo base (nunca fica vazio!)
+  useEffect(() => {
+    const saved = LearningStorageService.getAacCourses();
+    if (!saved || saved.length === 0) {
+      LearningStorageService.saveAacCourses(SEED_AAC_COURSES);
+      setCourses(SEED_AAC_COURSES);
+      return;
+    }
+    const statusById = new Map(saved.map((c) => [c.id, c]));
+    const merged = SEED_AAC_COURSES.map((seed) => {
+      const hit = statusById.get(seed.id);
+      return hit ? { ...seed, status: hit.status, completedAt: hit.completedAt } : seed;
+    });
+    for (const extra of saved) {
+      if (!SEED_AAC_COURSES.some((s) => s.id === extra.id)) {
+        merged.push(extra);
+      }
+    }
+    setCourses(merged);
+  }, []);
 
   // Totais de Horas
   const totalCompleted = courses
@@ -57,18 +76,19 @@ export function AacCalculatorView() {
     });
   };
 
-  const tracks = [
-    { id: 'todos', label: 'Todos os Cursos' },
-    { id: 'fiscal_tech', label: '🏛️ Fiscal Tech & Tributário' },
-    { id: 'contabil_financas', label: '📊 Contabilidade & Finanças' },
-    { id: 'dados_automacao', label: '🤖 Dados, Python & RPA' },
-    { id: 'psicologia', label: '🧠 Psicologia (Yale)' },
-    { id: 'ingles_carreira', label: '🌐 Inglês & Carreira' },
+  const tracks: Array<{ id: string; label: string; matchTracks: AacCourseRecord['track'][] }> = [
+    { id: 'todos', label: 'Todos os Cursos', matchTracks: [] },
+    { id: 'fiscal_tech', label: 'Fiscal Tech & Tributário', matchTracks: ['fiscal_tech'] },
+    { id: 'contabil_financas', label: 'Contabilidade & Finanças', matchTracks: ['contabil_financas'] },
+    { id: 'dados_bi', label: 'Dados, BI & Python', matchTracks: ['dados_bi', 'python'] },
+    { id: 'psicologia', label: 'Psicologia (Yale)', matchTracks: ['psicologia'] },
+    { id: 'ingles_corp', label: 'Inglês & Carreira', matchTracks: ['ingles_corp', 'carreira'] },
   ];
 
+  const activeTrackDef = tracks.find((t) => t.id === selectedTrack);
   const filteredCourses = courses.filter((c) => {
-    if (selectedTrack === 'todos') return true;
-    return c.track === selectedTrack;
+    if (!activeTrackDef || activeTrackDef.id === 'todos') return true;
+    return activeTrackDef.matchTracks.includes(c.track);
   });
 
   return (
@@ -300,15 +320,15 @@ export function AacCalculatorView() {
           </p>
         </div>
 
-        {/* Parâmetros Fixos Visíveis */}
+        {/* Parâmetros sugeridos para aplicação Coursera */}
         <div className="bg-surface-secondary/60 rounded-xl p-3 border border-border/60 flex items-center justify-between gap-4 flex-wrap">
           <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted font-bold">
-            Parâmetros Fixos de Aplicação Coursera:
+            Campos padrão no formulário do Coursera:
           </span>
           <div className="flex items-center gap-3 text-[11px] font-mono text-text-primary flex-wrap">
             <span>Education: <strong>College degree</strong></span>
             <span>•</span>
-            <span>Annual Income: <strong>1300 R$ BRL</strong></span>
+            <span>Annual Income: <strong>[Sua renda anual]</strong></span>
             <span>•</span>
             <span>Employment Status: <strong>Part time</strong></span>
             <span>•</span>

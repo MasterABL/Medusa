@@ -56,7 +56,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const [activeFormulaToken, setActiveFormulaToken] = useState<string | null>(null);
   const [flippedFlashcards, setFlippedFlashcards] = useState<Record<number, boolean>>({});
 
-  // Áudio-Resumo da Aula via /api/tts (ideal para ouvir no ônibus ou descansando a vista!)
+  // Áudio-Resumo da Aula sob demanda (ideal para descansar a vista)
   const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [ttsChunkInfo, setTtsChunkInfo] = useState<string>('');
   const ttsAbortRef = useRef<boolean>(false);
@@ -199,6 +199,15 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const isVestibular = trackDef.id === 'vestibular';
   const isIngles = trackDef.id === 'ingles';
 
+  // Os simuladores de Biologia/Física/Natureza só aparecem em aulas de Ciências da Natureza / Biologia
+  const isNaturezaLesson =
+    isVestibular &&
+    (activeModuleId === 'enem-mod-5' ||
+      /natureza|biolog|ecolog|f[ií]sica|ondulat|qu[ií]mica/i.test(
+        `${trackDef.lesson.discipline} ${trackDef.lesson.topic}`,
+      ));
+  const hasSimulator = isFaculdade || isNaturezaLesson || isIngles;
+
   // Roteamento 1-para-1 por UNIDADE (zero repetição genérica entre aulas da mesma matéria!)
   const disciplineCode = realModule?.disciplineCode || 'ADM-PROD';
   const renderFaculdadeLab = () => {
@@ -244,7 +253,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           <div className="hidden lg:flex items-center gap-1 text-[10.5px] font-mono">
             {[
               { id: 'sec-pontos', label: 'Conceitos' },
-              { id: 'sec-simulador', label: 'Simulador' },
+              ...(hasSimulator ? [{ id: 'sec-simulador', label: 'Simulador' }] : []),
               { id: 'sec-checkpoint', label: 'Checkpoint' },
               { id: 'sec-flashcards', label: 'Flashcards' },
             ].map((s) => (
@@ -269,7 +278,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                 ? 'bg-amber-400 text-[#1C2420] border-amber-400'
                 : 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
             }`}
-            title="Ouvir o resumo narrado desta aula (ideal para descansar a vista ou ouvir no ônibus)"
+            title="Ouvir o resumo narrado desta aula para descansar a vista"
           >
             <span className="material-symbols-outlined text-[13px]">
               {ttsState === 'idle' ? 'headphones' : ttsState === 'loading' ? 'hourglass_top' : 'stop_circle'}
@@ -406,20 +415,14 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           ))}
 
         {/* 4. Laboratório Visual Interativo 60fps (Sob Medida por Disciplina!) */}
-        {(isFaculdade || isVestibular || isIngles) && (
+        {hasSimulator && (
           <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="scroll-mt-14 flex flex-col gap-5">
             {renderFaculdadeLab()}
-            {isVestibular && (
+            {isNaturezaLesson && (
               <>
-                {activeModuleId === 'enem-mod-5' ? (
-                  <InteractiveBiologyEcologyLab />
-                ) : (
-                  <>
-                    <InteractiveBiologyEcologyLab />
-                    <InteractiveWaveBlock />
-                    <InteractiveEnemElectromagneticSpectrum />
-                  </>
-                )}
+                <InteractiveBiologyEcologyLab />
+                <InteractiveWaveBlock />
+                <InteractiveEnemElectromagneticSpectrum />
               </>
             )}
             {isIngles && (

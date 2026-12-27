@@ -5,6 +5,7 @@ import { useAgenda } from '@/context/AgendaContext';
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { summonMascotCompanion } from '@/lib/mascotCompanionBus';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 
 interface FiscalNewsAction {
   id: string;
@@ -103,7 +104,7 @@ export function EducacaoFrentesPanel() {
         setYtResults(Array.isArray(data.items) ? data.items : []);
       }
     } catch {
-      setYtError('Falha ao conectar em /api/youtube.');
+      setYtError('Não foi possível buscar aulas no YouTube agora.');
     } finally {
       setYtLoading(false);
     }
@@ -133,7 +134,7 @@ export function EducacaoFrentesPanel() {
   };
 
   const scheduleAction = (item: FiscalNewsAction) => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getTodayBrtIso();
     const nowIso = new Date().toISOString();
     addExternalItem({
       id: `edu-${item.id}-${todayIso}`,
@@ -175,46 +176,6 @@ export function EducacaoFrentesPanel() {
 
   return (
     <div className="flex flex-col gap-6 study-stage-enter">
-      {/* 0. PERFIL REAL DE ESTUDOS DO ABIMAEL */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
-          <div className="text-[10.5px] font-mono text-text-muted uppercase">Faculdade</div>
-          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5">
-            Administração (ADM)
-          </div>
-          <div className="text-[11.5px] text-text-secondary">
-            3º semestre em janeiro · Cruzeiro do Sul
-          </div>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
-          <div className="text-[10.5px] font-mono text-text-muted uppercase">Horas AAC</div>
-          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5 font-mono tabular-nums">
-            0h / 120h
-          </div>
-          <div className="text-[11.5px] text-text-secondary">
-            Nenhuma atividade validada ainda
-          </div>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
-          <div className="text-[10.5px] font-mono text-text-muted uppercase">Inglês</div>
-          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5">
-            Nível A2 → Meta B2
-          </div>
-          <div className="text-[11.5px] text-text-secondary">
-            Foco prático nos fins de semana
-          </div>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-surface border border-border/70 shadow-subtle">
-          <div className="text-[10.5px] font-mono text-text-muted uppercase">ENEM &amp; Férias</div>
-          <div className="text-[13.5px] font-semibold text-text-primary mt-0.5">
-            Tópicos que mais caem
-          </div>
-          <div className="text-[11.5px] text-text-secondary">
-            Janela 10h–15h · Sex leve · FDS descanso
-          </div>
-        </div>
-      </section>
-
       {/* 1. DA NOTÍCIA À AÇÃO (ATUALIZAÇÕES FISCAIS REAIS) */}
       <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -379,30 +340,6 @@ export function EducacaoFrentesPanel() {
                 Abrir ↗
               </a>
             </div>
-
-            <div className="p-3.5 rounded-xl bg-surface-secondary/35 border border-border/60 flex items-center justify-between gap-3 opacity-80">
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[13px] font-semibold text-text-primary">
-                    EV.G / Enap · Dados com Microsoft 365
-                  </span>
-                  <span className="text-[10.5px] px-2 py-0.5 rounded-full bg-surface border border-border/70 text-text-muted">
-                    Inscrições fechadas
-                  </span>
-                </div>
-                <p className="text-[11.5px] text-text-muted">
-                  4h · Reavaliar somente quando reabrir matrícula.
-                </p>
-              </div>
-              <a
-                href="https://www.escolavirtual.gov.br/curso/1160"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-secondary"
-              >
-                Checar ↗
-              </a>
-            </div>
           </section>
 
           <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
@@ -439,7 +376,7 @@ export function EducacaoFrentesPanel() {
               <h2 className="text-[15px] font-semibold text-text-primary">
                 Aulas no YouTube
               </h2>
-              <span className="text-[11px] font-mono text-text-muted">YOUTUBE_API_KEY</span>
+              <span className="text-[11px] font-mono text-text-muted">Busca integrada</span>
             </div>
 
             <div className="flex items-center gap-2">

@@ -66,11 +66,13 @@ export async function POST(req: NextRequest) {
     const referenceMonth = getDefaultFinanceReferenceMonth();
     const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-    // 1. Deduplicação em janela de 3 minutos para evitar lançamento duplicado por reenvio de notificação
+    // 1. Deduplicação cruzada em janela de 5 minutos (mesmo valor ±0,01, inclusive entre apps diferentes como Mercado Pago + Nubank/Inter)
     if (!isTest) {
-      const sinceIso = new Date(Date.now() - 3 * 60_000).toISOString();
-      const recent = await sbRest<Array<{ id: string; finance_expense_id: string | null; remaining_free_cash: number | null }>>(
-        `android_pending_expenses?owner_key=eq.${encodeURIComponent(ownerKey)}&bank_name=eq.${encodeURIComponent(bankName)}&merchant=eq.${encodeURIComponent(merchant)}&amount=eq.${roundedAmount}&status=in.(auto_recorded,confirmed,pending)&detected_at=gte.${encodeURIComponent(sinceIso)}&order=detected_at.desc&limit=1`,
+      const sinceIso = new Date(Date.now() - 5 * 60_000).toISOString();
+      const minAmt = Math.max(0, Math.round((roundedAmount - 0.01) * 100) / 100).toFixed(2);
+      const maxAmt = (Math.round((roundedAmount + 0.01) * 100) / 100).toFixed(2);
+      const recent = await sbRest<Array<{ id: string; bank_name?: string; finance_expense_id: string | null; remaining_free_cash: number | null }>>(
+        `android_pending_expenses?owner_key=eq.${encodeURIComponent(ownerKey)}&amount=gte.${minAmt}&amount=lte.${maxAmt}&status=in.(auto_recorded,confirmed,pending)&detected_at=gte.${encodeURIComponent(sinceIso)}&order=detected_at.desc&limit=1`,
       );
       if (Array.isArray(recent) && recent.length > 0) {
         const dup = recent[0];

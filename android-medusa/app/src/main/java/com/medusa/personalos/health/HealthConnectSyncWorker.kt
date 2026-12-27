@@ -23,6 +23,7 @@ import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.location.MedusaLocationHelper
 import com.medusa.personalos.network.MedusaApiClient
+import com.medusa.personalos.service.MedusaNotificationListenerService
 import com.medusa.personalos.update.AppUpdateManager
 import com.medusa.personalos.usage.ScreenTimeGuardian
 import com.medusa.personalos.widget.MedusaWidgetProvider
@@ -44,6 +45,9 @@ class HealthConnectSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        // 0. Reenvia compras bancárias filtradas que ficaram na fila local durante queda de rede
+        MedusaNotificationListenerService.flushQueuedExpenseRetries(applicationContext)
+
         // 1. Aplica comandos pendentes de Não Perturbe / Modo Foco (respeitando regra TOPPAN som livre)
         FocusDndController.pollAndApplyPendingCommands(applicationContext)
 
@@ -291,13 +295,14 @@ class HealthConnectSyncWorker(
                 }
             }
 
-            val hasFreshPositiveData =
+            val hasPrimaryPositive =
                 steps > 0L ||
                     sleepMin > 0L ||
-                    (avgHr != null && avgHr > 0L) ||
-                    (restingHr != null && restingHr > 0L) ||
                     activeKcal > 0L ||
                     exerciseMin > 0L
+            val validAvgHr = avgHr?.takeIf { it in 30L..240L }
+            val validRestingHr = restingHr?.takeIf { it in 30L..220L }
+            val hasFreshPositiveData = hasPrimaryPositive || validAvgHr != null || validRestingHr != null
 
             if (!hasFreshPositiveData) {
                 return "Aguardando novos dados do relógio (sem sobrescrever leitura válida de hoje)."
@@ -309,13 +314,33 @@ class HealthConnectSyncWorker(
             val finalSleep = if (sleepMin > 0L) sleepMin else cached.sleepMinutes.toLong()
             val finalKcal = if (activeKcal > 0L) maxOf(activeKcal, cached.kcal.toLong()) else cached.kcal.toLong()
             val finalExercise = if (exerciseMin > 0L) maxOf(exerciseMin, cached.exerciseMinutes.toLong()) else cached.exerciseMinutes.toLong()
-            val finalAvgHr = avgHr?.takeIf { it in 30L..240L } ?: cached.avgHeartRate?.toLong()
-            val finalRestingHr = restingHr?.takeIf { it in 30L..220L } ?: cached.restingHeartRate?.toLong()
-            val measuredAtIso = now.toString()
+            val finalAvgHr = validAvgHr ?: cached.avgHeartRate?.toLong()
+            val finalRestingHr = validRestingHr ?: cached.restingHeartRate?.toLong()
+
+            // Só envia measuredAtIso = now quando houver leitura real nova (se passos/sono/calorias vierem 0
+            // ou idênticos ao cache do dia, preserva o timestamp real anterior sem mascarar como dado fresco).
+            val hasPrimaryDelta =
+                steps > cached.steps.toLong() ||
+                    (sleepMin > 0L && sleepMin != cached.sleepMinutes.toLong()) ||
+                    activeKcal > cached.kcal.toLong() ||
+                    exerciseMin > cached.exerciseMinutes.toLong()
+            val hasHrDelta =
+                (validAvgHr != null && validAvgHr.toInt() != cached.avgHeartRate) ||
+                    (validRestingHr != null && validRestingHr.toInt() != cached.restingHeartRate)
+
+            val measuredAtIso: String? = when {
+                hasPrimaryDelta || (hasPrimaryPositive && cached.measuredAtIso == null) -> now.toString()
+                hasHrDelta && hasPrimaryPositive -> now.toString()
+                hasHrDelta && !hasPrimaryPositive -> restingHrTime?.toString() ?: cached.measuredAtIso
+                else -> cached.measuredAtIso
+            }
 
             val rawSummary = JSONObject().apply {
-                put("measuredAt", measuredAtIso)
-                put("lastFreshReadAt", measuredAtIso)
+                if (!measuredAtIso.isNullOrBlank()) {
+                    put("measuredAt", measuredAtIso)
+                    put("lastFreshReadAt", measuredAtIso)
+                }
+                put("hasFreshReading", hasPrimaryDelta || hasHrDelta)
                 if (restingHrTime != null) {
                     put("restingHeartRateMeasuredAt", restingHrTime.toString())
                 }

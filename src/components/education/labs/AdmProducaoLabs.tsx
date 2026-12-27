@@ -440,7 +440,14 @@ function LayoutPlantaBaixaLab() {
       accentHex={cur.accent}
     >
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {(['posicional', 'funcional', 'celular', 'produto'] as const).map((k) => (
+        {(
+          [
+            { key: 'posicional', short: 'Posicional' },
+            { key: 'funcional', short: 'Funcional' },
+            { key: 'celular', short: 'Celular' },
+            { key: 'produto', short: 'Por Produto' },
+          ] as const
+        ).map(({ key: k, short }) => (
           <button
             key={k}
             type="button"
@@ -454,7 +461,7 @@ function LayoutPlantaBaixaLab() {
                 : 'bg-white/[0.04] text-white/75 border-white/10 hover:text-white'
             }`}
           >
-            {specs[k].title.split(' ')[0]}
+            {short}
           </button>
         ))}
       </div>

@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 import { synthesizeMedusaVoice } from '@/lib/voice/medusaVoiceEngine';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -60,7 +61,7 @@ function checkLimits(clientIp: string, charCount: number): string | null {
     bucket.count += 1;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayBrtIso();
   if (dailyCharUsage.date !== today) {
     dailyCharUsage = { date: today, chars: 0 };
   }

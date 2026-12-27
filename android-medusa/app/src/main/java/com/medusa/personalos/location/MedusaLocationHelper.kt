@@ -145,7 +145,7 @@ object MedusaLocationHelper {
         return try {
             val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             val raw = wm?.connectionInfo?.ssid.orEmpty().replace("\"", "").trim()
-            if (raw.isBlank() || raw == "<unknown ssid>") null else raw
+            if (raw.isBlank() || raw.equals("<unknown ssid>", ignoreCase = true)) null else raw
         } catch (_: Exception) {
             null
         }
@@ -181,21 +181,24 @@ object MedusaLocationHelper {
 
         val lastFix = MedusaPrefs.getLastLocationFix(context)
         val cleanSsid = ssid?.trim().orEmpty()
+        val hasKnownSsid = cleanSsid.isNotEmpty() && !cleanSsid.equals("<unknown ssid>", ignoreCase = true)
         val lastSsid = lastFix?.wifiSsid?.trim().orEmpty()
-        val mappedPlace = if (cleanSsid.isNotEmpty()) MedusaPrefs.getPlaceForWifi(context, cleanSsid) else null
+        val mappedPlace = if (hasKnownSsid) MedusaPrefs.getPlaceForWifi(context, cleanSsid) else null
         val isMemorizedWifi = mappedPlace != null &&
             MEMORIZED_PLACES.any { it.equals(mappedPlace, ignoreCase = true) }
         val isSameMemorizedWifiRecent = isMemorizedWifi &&
-            cleanSsid.isNotEmpty() &&
+            hasKnownSsid &&
             cleanSsid == lastSsid &&
             lastFix != null &&
             (System.currentTimeMillis() - lastFix.timestampMs) <= RECENT_SYNC_WINDOW_MS
-        val savedWifiFix = if (isMemorizedWifi && cleanSsid.isNotEmpty()) {
+        val savedWifiFix = if (isMemorizedWifi && hasKnownSsid) {
             MedusaPrefs.getSavedWifiLocationFix(context, cleanSsid)
         } else {
             null
         }
-        val wifiChanged = cleanSsid != lastSsid
+        // Em 2º plano no HyperOS o WifiManager pode retornar null / <unknown ssid>:
+        // NUNCA tratar SSID indisponível como troca de Wi-Fi (evita acordar GPS a cada 15 min à toa!).
+        val wifiChanged = hasKnownSsid && cleanSsid != lastSsid
 
         // Freio de bateria 2: só liga rádio GPS ativo se o usuário pediu manualmente
         // ou se trocou para uma rede diferente sem coordenada memorizada recente
@@ -273,7 +276,7 @@ object MedusaLocationHelper {
             latitude = resolved.latitude,
             longitude = resolved.longitude,
             accuracyMeters = resolved.accuracyMeters,
-            wifiSsid = ssid,
+            wifiSsid = if (hasKnownSsid) cleanSsid else lastFix?.wifiSsid,
             placeLabel = activePlace,
         )
 

@@ -2,7 +2,7 @@
  * MEDUSA PERSONAL OS — DADOS SEMENTE REAIS (SEED DATA)
  * ==============================================================================
  * Cronograma Semanal e Marcos de Novembro/2026, Dezembro/2026 e Janeiro/2027.
- * Unifica a rotina de trabalho na Inapel Embalagens (Área Fiscal), CIEE Anhanguera,
+ * Unifica a rotina de trabalho na TOPPAN (Área Fiscal), CIEE Anhanguera,
  * Treino, Inglês EAD, Faculdade Cruzeiro do Sul, Preparação ENEM e Cursos AAC (120h).
  * ==============================================================================
  */
@@ -47,10 +47,10 @@ export interface WeeklyRoutineSlot {
 }
 
 export const BASE_WEEKLY_ROUTINE: WeeklyRoutineSlot[] = [
-  // Seg a Qui: Trabalho Inapel Embalagens (Área Fiscal)
+  // Seg a Qui: Trabalho TOPPAN Embalagens (Área Fiscal)
   {
     id: 'rotina-trabalho-inapel',
-    title: 'Trabalho — Inapel Embalagens (Área Fiscal)',
+    title: 'Trabalho — TOPPAN (Área Fiscal)',
     daysOfWeek: [1, 2, 3, 4],
     startTime: '08:00',
     endTime: '15:30',
@@ -58,8 +58,8 @@ export const BASE_WEEKLY_ROUTINE: WeeklyRoutineSlot[] = [
     domain: 'work',
     categoryName: 'Trabalho',
     colorId: 'azul_nevoa',
-    description: 'Expediente operacional na Área Fiscal / Faturamento da Inapel. Suprimido em feriados nacionais.',
-    location: 'Inapel Embalagens — Jundiaí',
+    description: 'Expediente operacional na Área Fiscal / Faturamento. Suprimido em feriados nacionais.',
+    location: 'TOPPAN — Jundiaí',
   },
   // Sexta: CIEE Anhanguera
   {
@@ -281,7 +281,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
     date: '2026-11-02',
     allDay: true,
     isFlexible: false,
-    description: 'Feriado nacional. Sem expediente na Inapel Embalagens. Dia livre para avanço nos cursos AAC e simulado ENEM.',
+    description: 'Feriado nacional. Sem expediente na TOPPAN. Dia livre para avanço nos cursos AAC e simulado ENEM.',
     source: { sourceType: 'routine', sourceLabel: 'Feriado Nacional' },
     status: 'scheduled',
     createdAt: '2026-10-01T00:00:00Z',
@@ -435,7 +435,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
   // --- 10/11/2026: MENSALIDADE CRUZEIRO DO SUL (FINANÇAS INTEGRADO) ---
   {
     id: 'seed-2026-11-10-mensalidade-faculdade',
-    title: '💰 Pagar Mensalidade Cruzeiro do Sul (R$ 182,16 até dia 10)',
+    title: 'Pagar Mensalidade da Faculdade (até dia 10)',
     kind: 'deadline',
     domain: 'finance',
     categoryId: 'cat-financas',
@@ -446,7 +446,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
     durationMinutes: 120,
     allDay: false,
     isFlexible: false,
-    description: 'Alerta financeiro: Mensalidade com desconto pontualidade: R$ 182,16 até dia 10 (após sobe para R$ 206,45).',
+    description: 'Lembrete financeiro: pagar a mensalidade da faculdade até o dia 10 para manter o desconto de pontualidade.',
     location: 'Área do Aluno Cruzeiro do Sul',
     source: { sourceType: 'finance_deadline', sourceLabel: 'Cruzeiro do Sul Financeiro' },
     status: 'scheduled',
@@ -575,7 +575,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
     date: '2026-11-20',
     allDay: true,
     isFlexible: false,
-    description: 'Feriado nacional. Dia sem expediente na Inapel.',
+    description: 'Feriado nacional. Dia sem expediente na TOPPAN.',
     source: { sourceType: 'routine', sourceLabel: 'Feriado Nacional' },
     status: 'scheduled',
     createdAt: '2026-10-01T00:00:00Z',
@@ -953,8 +953,8 @@ export const FINANCIAL_AID_TEMPLATES: FinancialAidTemplate[] = [
     language: 'EN',
     parameters: {
       education: 'College degree (in progress)',
-      annualIncome: '1300 R$ BRL (~$250 USD / year)',
-      employmentStatus: 'Part time / Young Apprentice (CIEE/Inapel)',
+      annualIncome: '[Sua renda anual em BRL]',
+      employmentStatus: 'Part time / [Seu vínculo atual]',
       howMuchCanYouAfford: '$0 USD',
     },
     question1: {
@@ -976,7 +976,7 @@ export const FINANCIAL_AID_TEMPLATES: FinancialAidTemplate[] = [
 export const SEED_CEBAS_DOSSIER: CebasDossierItem[] = [
   {
     key: 'doc-rg-cpf',
-    title: 'RG e CPF de todos os membros do grupo familiar (Abimael e mãe, Maria das Dores)',
+    title: 'RG e CPF de todos os membros do grupo familiar (Titular e [Nome do responsável])',
     category: 'Identificação',
     isReady: true,
     notes: 'Documentos originais e cópias digitalizadas em PDF legível.',
@@ -984,7 +984,7 @@ export const SEED_CEBAS_DOSSIER: CebasDossierItem[] = [
   },
   {
     key: 'doc-comprovante-residencia',
-    title: 'Comprovante de residência atualizado em Jundiaí (últimos 60 dias)',
+    title: 'Comprovante de residência atualizado (últimos 60 dias)',
     category: 'Endereço',
     isReady: true,
     notes: 'Conta de água/luz/gás em nome do responsável familiar.',
@@ -992,10 +992,10 @@ export const SEED_CEBAS_DOSSIER: CebasDossierItem[] = [
   },
   {
     key: 'doc-holerites-inapel',
-    title: '3 últimos holerites da Inapel Embalagens (comprova renda até 1,5 SM per capita)',
+    title: '3 últimos holerites / comprovantes de renda ([Sua renda mensal] · até 1,5 SM per capita)',
     category: 'Renda',
     isReady: true,
-    notes: 'Contracheques de Agosto, Setembro e Outubro/2026 da Inapel.',
+    notes: 'Contracheques dos últimos 3 meses emitidos pela empresa atual.',
     updatedAt: '2026-10-31T00:00:00Z',
   },
   {
@@ -1055,7 +1055,7 @@ export const SEED_INTERNSHIPS: InternshipRecord[] = [
     status: 'interesse',
     url: 'https://www.sulzer.com/en/about-us/careers',
     salaryBenefits: 'Bolsa atrativa + Assistência médica + Vale alimentação',
-    notes: 'Aproveita diretamente a vivência na Inapel e as certificações da FGV.',
+    notes: 'Aproveita diretamente a vivência na TOPPAN e as certificações da FGV.',
     updatedAt: '2026-10-28T00:00:00Z',
   },
   {

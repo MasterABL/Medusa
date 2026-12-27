@@ -6,6 +6,8 @@
  * Cache em memória 12h + revalidação Next.js 24h (zero sobrecarga).
  */
 
+import { getNowBrtParts } from '@/lib/dateBrt';
+
 export interface BrasilMacroSnapshot {
   selic: number | null;
   cdi: number | null;
@@ -26,8 +28,9 @@ export async function getBrasilMacroSnapshot(): Promise<BrasilMacroSnapshot> {
     return memoryCache.data;
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const year = new Date().getFullYear();
+  const brt = getNowBrtParts();
+  const todayIso = brt.todayIso;
+  const year = brt.year;
   const nextYear = year + 1;
 
   let selic: number | null = null;

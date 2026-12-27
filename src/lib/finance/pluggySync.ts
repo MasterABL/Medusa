@@ -9,6 +9,7 @@ import {
   PLUGGY_CLIENT_USER_ID,
   triggerPluggyItemRefresh,
 } from './pluggyClient';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import { FINANCE_OWNER_KEY, sbRest } from './supabaseRest';
 import type { FinanceCreditCard, FinanceInvoice, FinancePluggyConnection } from './types';
 
@@ -189,7 +190,7 @@ export async function syncPluggyItemToSupabase(
                 const billAmt = Math.max(0, Number(bill.totalAmount) || 0);
                 const olderThanPaidCycle = Boolean(newestPaidDueDate && dueDate < newestPaidDueDate);
                 const isPaid = billAmt <= 0 || totalPaid >= billAmt * 0.98 || olderThanPaidCycle;
-                const isClosed = closingDate ? closingDate <= nowIso.slice(0, 10) : false;
+                const isClosed = closingDate ? closingDate <= getTodayBrtIso() : false;
                 const status = isPaid ? 'paga' : isClosed ? 'fechada' : 'aberta';
 
                 await sbRest('finance_invoices?on_conflict=card_id,reference_month', {
@@ -217,7 +218,7 @@ export async function syncPluggyItemToSupabase(
     }
 
     // Fetch latest cursor-paginated transactions (last 60 days) via GET /v2/transactions
-    const sixtyDaysAgo = new Date(Date.now() - 60 * 86400 * 1000).toISOString().slice(0, 10);
+    const sixtyDaysAgo = getTodayBrtIso(new Date(Date.now() - 60 * 86400 * 1000));
     for (const acc of accounts.slice(0, 6)) {
       try {
         const page = await getPluggyTransactionsCursor(acc.id, { from: sixtyDaysAgo });

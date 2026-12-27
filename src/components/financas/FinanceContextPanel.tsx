@@ -5,8 +5,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useFinance } from '@/context/FinanceContext';
 import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { playFeedback } from '@/lib/audioFeedback';
-import { formatYmLabel } from '@/lib/finance/engine';
-import { AnimatedMoney, formatBrl } from './AnimatedMoney';
+import { formatYmLabel, parseBrazilianMoney } from '@/lib/finance/engine';
+import { formatBrl } from './AnimatedMoney';
 
 export function FinanceContextPanel() {
   const {
@@ -22,21 +22,20 @@ export function FinanceContextPanel() {
   } = useFinance();
 
   const reduced = useReducedMotion();
-  // Expansível e recolhível no painel lateral para não ocupar espaço quando o usuário não quiser
-  const [copilotOpen, setCopilotOpen] = useState(false);
+  // Auto-aberto se houver fatura sem caixa; usuário pode recolher/expandir quando quiser
+  const [copilotManual, setCopilotManual] = useState<boolean | null>(null);
+  const [simInput, setSimInput] = useState('');
 
   if (loading || !bundle || !equation) {
     return (
       <div className="space-y-3 animate-pulse">
         <div className="h-14 rounded-xl bg-surface-secondary/70" />
-        <div className="h-20 rounded-xl bg-surface-secondary/70" />
+        <div className="h-24 rounded-xl bg-surface-secondary/70" />
         <div className="h-24 rounded-xl bg-surface-secondary/70" />
       </div>
     );
   }
 
-  const activeDebts = bundle.debts.filter((d) => !d.is_paid_off);
-  const oculosGoal = bundle.goals.find((g) => g.slug === 'meta-oculos') || bundle.goals[0];
   const copilotActions = cashflow?.copilotActions || [];
 
   // Identifica faturas descobertas no mês para destacar de forma honesta
@@ -53,11 +52,24 @@ export function FinanceContextPanel() {
     if (running > availableForInvoices) uncoveredInvoiceIds.add(inv.id);
   }
 
+  const copilotOpen = copilotManual !== null ? copilotManual : uncoveredInvoiceIds.size > 0;
+
+  // Mini-simulador "Posso gastar isso?"
+  const parsedSim = parseBrazilianMoney(simInput);
+  const simAmount = parsedSim !== null && parsedSim > 0 ? parsedSim : 0;
+  const projectedBalance =
+    simAmount > 0 ? Math.round((equation.saldoReal - simAmount) * 100) / 100 : null;
+
+  // Última parcela agendada (unificado com o palco principal)
+  const allOpenInvoices = bundle.invoices.filter((i) => i.status !== 'paga' && i.amount > 0);
+  const lastScheduledInvoiceMonth =
+    allOpenInvoices.length > 0 ? allOpenInvoices.map((i) => i.reference_month).sort().slice(-1)[0] : null;
+
   const transition = reduced ? { duration: 0.01 } : { duration: 0.22, ease: [0.16, 1, 0.3, 1] as const };
 
   return (
     <div className="space-y-4">
-      {/* 1. MEDUSA AI CO-PILOT (EXPANSÍVEL / RECOLHÍVEL NO PAINEL LATERAL) */}
+      {/* 1. MEDUSA AI CO-PILOT (AUTO-ABERTO QUANDO HÁ FATURA SEM CAIXA) */}
       <section
         aria-label="Medusa AI Co-pilot"
         className="rounded-2xl border border-[#9ACBF5]/30 bg-gradient-to-b from-surface-secondary/85 to-surface dark:from-[#121923] dark:to-[#0E131B] overflow-hidden shadow-subtle"
@@ -66,7 +78,7 @@ export function FinanceContextPanel() {
           type="button"
           onClick={() => {
             playFeedback('press');
-            setCopilotOpen((v) => !v);
+            setCopilotManual(!copilotOpen);
           }}
           className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface-secondary/50 transition-colors"
           aria-expanded={copilotOpen}
@@ -83,8 +95,8 @@ export function FinanceContextPanel() {
               </div>
               <div className="text-[10.5px] text-[#3B74A6] dark:text-[#9ACBF5] truncate">
                 {uncoveredInvoiceIds.size > 0
-                  ? `${uncoveredInvoiceIds.size} fatura sem caixa`
-                  : `${copilotActions.length} sugestões`}
+                  ? `${uncoveredInvoiceIds.size} ${uncoveredInvoiceIds.size === 1 ? 'fatura' : 'faturas'} sem caixa`
+                  : `${copilotActions.length} ${copilotActions.length === 1 ? 'sugestão' : 'sugestões'}`}
               </div>
             </div>
           </div>
@@ -159,74 +171,87 @@ export function FinanceContextPanel() {
         </AnimatePresence>
       </section>
 
-      {/* 2. SALDO REAL & RESUMO DO MÊS */}
-      <div className="space-y-1 pb-3 border-b border-border/60">
-        <span className="text-[11px] font-semibold text-text-primary">
-          Saldo · {formatYmLabel(selectedMonth)}
-        </span>
-        <div
-          className={`text-xl font-bold font-mono tabular-nums ${
-            equation.isNegative ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-[#2E7D6A] dark:text-[#94DFC8]'
-          }`}
-        >
-          <AnimatedMoney value={equation.saldoReal} showSign />
-        </div>
-        <div className="text-[11px] text-text-muted">
-          Entradas: <strong className="font-mono text-text-primary">{formatBrl(equation.entradas)}</strong>
-          {equation.balanceAppliedThisMonth && (
-            <> · Virada {formatBrl(equation.saldoInicial)}</>
+      {/* 2. MINI-SIMULADOR RÁPIDO: "POSSO GASTAR ISSO?" (100% COMPLEMENTAR AO PALCO) */}
+      <section
+        aria-label="Simulador rápido de compra"
+        className="rounded-2xl border border-border/70 bg-surface-secondary/45 p-3.5 space-y-2.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[16px] text-[#2E7D6A] dark:text-[#94DFC8]">
+              calculate
+            </span>
+            <span className="text-[12px] font-semibold text-text-primary">Posso gastar isso?</span>
+          </div>
+          {simInput && (
+            <button
+              type="button"
+              onClick={() => setSimInput('')}
+              className="text-[10.5px] text-text-muted hover:text-text-primary"
+            >
+              Limpar
+            </button>
           )}
         </div>
-        {equation.vaAmount > 0 && (
-          <div className="text-[10.5px] font-mono text-text-muted">
-            VA {formatBrl(equation.vaAmount)} {equation.vaPassThroughMother ? '→ Mãe' : ''}
-          </div>
-        )}
-      </div>
 
-      {/* 3. COMPOSIÇÃO CLICÁVEL (ATALHOS DIRETOS PARA AS ABAS) */}
-      <div className="space-y-1.5 pb-3 border-b border-border/60 text-[12px]">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-text-primary">Composição do mês</span>
-          <button
-            type="button"
-            onClick={() => setActiveTab('fluxo')}
-            className="text-[10.5px] text-medusa-primary hover:underline font-medium"
+        <div className="relative">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11.5px] font-mono text-text-muted">
+            R$
+          </span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={simInput}
+            onChange={(e) => setSimInput(e.target.value)}
+            placeholder="0,00"
+            aria-label="Valor da compra para simular"
+            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface border border-border/70 focus:border-[#94DFC8] outline-none font-mono text-[12.5px] text-text-primary"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {[50, 150, 300].map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => {
+                playFeedback('press');
+                setSimInput(String(v));
+              }}
+              className="flex-1 py-1 rounded-lg bg-surface border border-border/60 hover:border-[#94DFC8] text-[10.5px] font-mono text-text-secondary hover:text-text-primary transition-colors"
+            >
+              R$ {v}
+            </button>
+          ))}
+        </div>
+
+        {projectedBalance !== null ? (
+          <div
+            className={`p-2.5 rounded-xl border text-[11.5px] space-y-0.5 ${
+              projectedBalance >= 0
+                ? 'bg-[#94DFC8]/14 border-[#94DFC8]/40 text-[#2E7D6A] dark:text-[#94DFC8]'
+                : 'bg-[#F0A8B0]/14 border-[#F0A8B0]/45 text-[#B95C68] dark:text-[#F0A8B0]'
+            }`}
           >
-            + Lançar
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={() => setActiveTab('fluxo')}
-          className="w-full flex justify-between text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <span>Fixos ativos</span>
-          <span className="font-mono text-text-primary">{formatBrl(equation.fixos)}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('fluxo')}
-          className="w-full flex justify-between text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <span>Variáveis</span>
-          <span className="font-mono text-text-primary">{formatBrl(equation.variaveis)}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('cartoes')}
-          className="w-full flex justify-between text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <span>Faturas abertas</span>
-          <span className="font-mono text-medusa-alert font-semibold">{formatBrl(equation.faturas)}</span>
-        </button>
-        <div className="flex justify-between text-text-secondary">
-          <span>Parcelas dívidas</span>
-          <span className="font-mono text-text-primary">{formatBrl(equation.parcelaDivida)}</span>
-        </div>
-      </div>
+            <div className="font-semibold">
+              {projectedBalance >= 0
+                ? `Cabe em ${formatYmLabel(selectedMonth)}`
+                : equation.saldoReal < 0
+                  ? `Aumenta o aperto em ${formatYmLabel(selectedMonth)}`
+                  : `Estoura o mês (${formatYmLabel(selectedMonth)})`}
+            </div>
+            <div className="text-[11px] font-mono tabular-nums text-text-primary">
+              Saldo ficaria: <strong>{formatBrl(projectedBalance, true)}</strong>
+            </div>
+          </div>
+        ) : (
+          <p className="text-[10.5px] text-text-muted leading-snug">
+            Simula na hora o impacto no saldo de {formatYmLabel(selectedMonth)} sem lançar nada.
+          </p>
+        )}
+      </section>
 
-      {/* 4. RADAR DE VENCIMENTOS (PRÓXIMOS 15 DIAS) */}
+      {/* 3. ALERTAS DE VENCIMENTO & JUROS */}
       <div className="space-y-2 pb-3 border-b border-border/60 text-[12px]">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold text-text-primary">
@@ -237,10 +262,19 @@ export function FinanceContextPanel() {
         {radar.length === 0 ? (
           <p className="text-[11.5px] text-text-muted">Nenhum vencimento nos próximos 15 dias.</p>
         ) : (
-          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+          <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
             {radar.slice(0, 6).map((item) => {
               const isUncovered =
                 item.kind === 'invoice' && uncoveredInvoiceIds.has(item.id.replace(/^inv-/, ''));
+              const absDays = Math.abs(item.daysUntilDue);
+              const dueLabel =
+                item.daysUntilDue < 0
+                  ? `Atrasada há ${absDays} ${absDays === 1 ? 'dia' : 'dias'}`
+                  : item.daysUntilDue === 0
+                    ? 'Vence hoje'
+                    : item.daysUntilDue === 1
+                      ? 'Amanhã'
+                      : `Em ${item.daysUntilDue} dias (${item.dueDate.slice(8, 10)}/${item.dueDate.slice(5, 7)})`;
               return (
                 <button
                   key={item.id}
@@ -260,12 +294,14 @@ export function FinanceContextPanel() {
                 >
                   <div className="min-w-0">
                     <div className="truncate font-medium text-text-primary">{item.title}</div>
-                    <div className={`text-[10px] font-mono ${item.isUrgent ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-text-muted'}`}>
-                      {item.daysUntilDue === 0
-                        ? 'Vence hoje'
-                        : item.daysUntilDue === 1
-                          ? 'Amanhã'
-                          : `Em ${item.daysUntilDue} dias (${item.dueDate.slice(8, 10)}/${item.dueDate.slice(5, 7)})`}
+                    <div
+                      className={`text-[10px] font-mono ${
+                        item.isUrgent || item.daysUntilDue < 0
+                          ? 'text-[#B95C68] dark:text-[#F0A8B0] font-semibold'
+                          : 'text-text-muted'
+                      }`}
+                    >
+                      {dueLabel}
                     </div>
                   </div>
                   <span className="font-mono font-semibold text-text-primary shrink-0">{formatBrl(item.amount)}</span>
@@ -274,65 +310,41 @@ export function FinanceContextPanel() {
             })}
           </div>
         )}
-      </div>
 
-      {/* 5. METAS & PLANO 2027 */}
-      <div className="space-y-2 text-[12px]">
-        <span className="text-[11px] font-semibold text-text-primary block">Metas &amp; Dívidas</span>
-        {activeDebts.map((d) => (
-          <div key={d.id} className="space-y-0.5">
-            <div className="flex justify-between text-text-secondary">
-              <span className="truncate">{d.name}</span>
-              <span className="font-mono text-text-primary shrink-0">
-                {d.paid_installments}/{d.total_installments} · {formatBrl(d.total_amount)}
-              </span>
-            </div>
-            {cashflow?.debtCountdownText && (
-              <p className="text-[10px] text-text-muted">{cashflow.debtCountdownText}</p>
-            )}
-          </div>
-        ))}
-        {oculosGoal && (
-          <div className="space-y-1">
-            <div className="flex justify-between text-text-secondary">
-              <span>{oculosGoal.name}</span>
-              <span className="font-mono text-text-primary">
-                {formatBrl(oculosGoal.current_amount)} / {formatBrl(oculosGoal.target_amount)}
-              </span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-surface-secondary overflow-hidden">
-              <div
-                className="h-full bg-[#94DFC8] rounded-full"
-                style={{
-                  width: `${oculosGoal.target_amount > 0 ? Math.min(100, Math.round((oculosGoal.current_amount / oculosGoal.target_amount) * 100)) : 0}%`,
-                }}
-              />
-            </div>
-            {cashflow?.goalOculosProjectionText && (
-              <p className="text-[10px] text-text-muted">{cashflow.goalOculosProjectionText}</p>
-            )}
-          </div>
-        )}
-        {projection2027 && (
-          <div className="text-[11px] text-text-muted pt-1">
-            Plano 2027:{' '}
-            <strong className="text-text-primary">
-              {projection2027.estimatedZeroMonth
-                ? `zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
-                : 'defina aporte mensal'}
-            </strong>
-          </div>
-        )}
         {intelligence && intelligence.interestAndFeesTotal >= 15 && (
           <button
             type="button"
             onClick={() => setActiveTab('insights')}
-            className="text-[10.5px] font-mono text-[#B95C68] dark:text-[#F0A8B0] hover:underline text-left"
+            className="w-full mt-1 px-2.5 py-2 rounded-xl bg-[#F0A8B0]/12 border border-[#F0A8B0]/35 text-[11px] font-medium text-[#B95C68] dark:text-[#F0A8B0] flex items-center justify-between gap-2 hover:bg-[#F0A8B0]/18 transition-colors"
           >
-            Juros no Raio-X: {formatBrl(intelligence.interestAndFeesTotal)} →
+            <span>Juros e multas detectados</span>
+            <strong className="font-mono">{formatBrl(intelligence.interestAndFeesTotal)} →</strong>
           </button>
         )}
       </div>
+
+      {/* 4. PLANO ZERAR DÍVIDAS 2027 (UNIFICADO COM O PALCO) */}
+      {projection2027 && (
+        <div className="space-y-1.5 text-[11.5px]">
+          <span className="text-[11px] font-semibold text-text-primary block">Plano Zerar Dívidas 2027</span>
+          {lastScheduledInvoiceMonth && (
+            <div className="flex items-center justify-between text-text-secondary">
+              <span>Última parcela agendada</span>
+              <strong className="font-mono text-text-primary">{formatYmLabel(lastScheduledInvoiceMonth)}</strong>
+            </div>
+          )}
+          <div className="text-text-secondary leading-snug">
+            Previsão com seu aporte ({formatBrl(projection2027.monthlyCommitment)}/mês):{' '}
+            <strong className="text-[#2E7D6A] dark:text-[#94DFC8]">
+              {projection2027.totalDebtLoad <= 0
+                ? 'zerado ✓'
+                : projection2027.estimatedZeroMonth
+                  ? `zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
+                  : 'defina aporte mensal'}
+            </strong>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

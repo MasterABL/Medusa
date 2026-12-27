@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getNowBrtParts } from '@/lib/dateBrt';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 
@@ -27,6 +28,71 @@ interface PlaceSuggestion {
   placeId?: string;
   source: 'saved' | 'google_places' | 'photon';
   visitCount?: number;
+}
+
+const JUNDIAI_KNOWN_PLACES: Array<{ label: string; secondaryText: string; address: string }> = [
+  {
+    label: 'Maxi Shopping',
+    secondaryText: 'Av. Antônio Frederico Ozanan, 6000 · Jundiaí - SP',
+    address: 'Maxi Shopping Jundiaí, Jundiaí - SP',
+  },
+  {
+    label: 'JundiaíShopping',
+    secondaryText: 'Av. Nove de Julho, 3333 · Jundiaí - SP',
+    address: 'JundiaíShopping, Av. Nove de Julho, 3333, Jundiaí - SP',
+  },
+  {
+    label: 'Terminal Vila Arens',
+    secondaryText: 'Transporte público · Jundiaí - SP',
+    address: 'Terminal Vila Arens, Jundiaí - SP',
+  },
+  {
+    label: 'Terminal Central',
+    secondaryText: 'Transporte público · Centro, Jundiaí - SP',
+    address: 'Terminal Central, Jundiaí - SP',
+  },
+  {
+    label: 'Rodoviária de Jundiaí',
+    secondaryText: 'Terminal Rodoviário · Jundiaí - SP',
+    address: 'Rodoviária de Jundiaí, Jundiaí - SP',
+  },
+  {
+    label: 'Parque da Cidade',
+    secondaryText: 'Lazer e caminhada · Jundiaí - SP',
+    address: 'Parque da Cidade, Jundiaí - SP',
+  },
+  {
+    label: 'Parque Eloy Chaves',
+    secondaryText: 'Parque Botânico · Jundiaí - SP',
+    address: 'Parque Botânico Eloy Chaves, Jundiaí - SP',
+  },
+  {
+    label: 'Universidade Cruzeiro do Sul',
+    secondaryText: 'Faculdade · Jundiaí - SP',
+    address: 'Universidade Cruzeiro do Sul, Jundiaí - SP',
+  },
+  {
+    label: 'TOPPAN Jundiaí',
+    secondaryText: 'Trabalho · Jundiaí - SP',
+    address: 'TOPPAN, Jundiaí - SP',
+  },
+  {
+    label: 'Sabor de Minas',
+    secondaryText: 'Restaurante · Jundiaí - SP',
+    address: 'Sabor de Minas, Jundiaí - SP',
+  },
+  {
+    label: 'Hospital São Vicente',
+    secondaryText: 'Hospital de Caridade · Centro, Jundiaí - SP',
+    address: 'Hospital São Vicente de Paulo, Jundiaí - SP',
+  },
+];
+
+function normalizeSearch(s: string): string {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 }
 
 async function getLatestPhoneCoords(): Promise<{ lat: number; lng: number; placeLabel: string | null }> {
@@ -137,7 +203,7 @@ async function searchPhotonBiased(input: string, lat: number, lng: number): Prom
 
 /**
  * Busca inteligente de lugares (Google Places API New com bias no GPS real do celular em Jundiaí!)
- * + Memória de lugares visitados/favoritos + Recomendação contextual (clima + dia da semana).
+ * + Memória de lugares visitados/favoritos + Pontos conhecidos de Jundiaí desde a 1ª letra.
  */
 export async function GET(req: NextRequest) {
   const owner = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: true });
@@ -150,9 +216,25 @@ export async function GET(req: NextRequest) {
   const latParam = Number(req.nextUrl.searchParams.get('lat'));
   const lngParam = Number(req.nextUrl.searchParams.get('lng'));
 
-  const phoneCoords = await getLatestPhoneCoords();
-  const lat = Number.isFinite(latParam) && latParam !== 0 ? latParam : phoneCoords.lat;
-  const lng = Number.isFinite(lngParam) && lngParam !== 0 ? lngParam : phoneCoords.lng;
+  const hasValidQueryCoords =
+    Number.isFinite(latParam) &&
+    Number.isFinite(lngParam) &&
+    latParam !== 0 &&
+    lngParam !== 0 &&
+    Math.abs(latParam) <= 90 &&
+    Math.abs(lngParam) <= 180;
+
+  let lat = latParam;
+  let lng = lngParam;
+  let placeLabel: string | null = 'Jundiaí';
+
+  // Economiza ~200ms por tecla: só consulta Supabase se lat/lng não vierem válidos na query string
+  if (!hasValidQueryCoords) {
+    const phoneCoords = await getLatestPhoneCoords();
+    lat = phoneCoords.lat;
+    lng = phoneCoords.lng;
+    placeLabel = phoneCoords.placeLabel;
+  }
 
   const savedRows = await sbRest<SavedPlaceRow[]>(
     `medusa_saved_places?owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}&order=is_favorite.desc,visit_count.desc,last_visited_at.desc&limit=15`,
@@ -161,9 +243,9 @@ export async function GET(req: NextRequest) {
 
   if (mode === 'saved') {
     const tempParam = Number(req.nextUrl.searchParams.get('temp') || 24);
-    const nowBrt = new Date(Date.now() - 3 * 3600 * 1000);
-    const dow = nowBrt.getUTCDay();
-    const hour = nowBrt.getUTCHours();
+    const brt = getNowBrtParts();
+    const dow = brt.dayOfWeek;
+    const hour = brt.hour;
     const isWeekend = dow === 0 || dow === 6;
 
     let contextualTip: {
@@ -177,18 +259,18 @@ export async function GET(req: NextRequest) {
     if (isWeekend && tempParam >= 26 && hour >= 12 && hour <= 20) {
       const icePlaces = await searchGooglePlacesAutocomplete('sorveteria', lat, lng);
       contextualTip = {
-        key: `weekend-hot-${nowBrt.toISOString().slice(0, 10)}`,
-        title: `Dia quente (${Math.round(tempParam)}°C) · Que tal uma sorveteria perto de você?`,
+        key: `weekend-hot-${brt.todayIso}`,
+        title: `Dia quente (${Math.round(tempParam)}°C) · Que tal um passeio refrescante?`,
         subtitle: icePlaces[0]
           ? `Sugestão próxima: ${icePlaces[0].label} (${icePlaces[0].secondaryText})`
-          : 'Encontrei opções refrescantes perto da sua localização atual em Jundiaí.',
-        searchQuery: icePlaces[0]?.address || 'Sorveteria perto de mim, Jundiaí - SP',
+          : 'Maxi Shopping Jundiaí ou Parque da Cidade para refrescar.',
+        searchQuery: icePlaces[0]?.address || 'Maxi Shopping Jundiaí, Jundiaí - SP',
         placeSuggestion: icePlaces[0] || null,
       };
     } else if (isWeekend && hour >= 8 && hour <= 11) {
       const parkPlaces = await searchGooglePlacesAutocomplete('parque caminhada', lat, lng);
       contextualTip = {
-        key: `weekend-morning-${nowBrt.toISOString().slice(0, 10)}`,
+        key: `weekend-morning-${brt.todayIso}`,
         title: 'Manhã de fim de semana · Caminhada ou café perto de você?',
         subtitle: parkPlaces[0]
           ? `Perto de você: ${parkPlaces[0].label}`
@@ -198,9 +280,9 @@ export async function GET(req: NextRequest) {
       };
     } else if (!isWeekend && hour >= 14 && hour <= 19) {
       contextualTip = {
-        key: `weekday-afternoon-${nowBrt.toISOString().slice(0, 10)}`,
+        key: `weekday-afternoon-${brt.todayIso}`,
         title: 'Pós-expediente · Trajeto rápido salvo',
-        subtitle: 'Quer calcular a volta pra Casa ou a ida pro Maxi Shopping / Faculdade?',
+        subtitle: 'Quer calcular a ida pro Maxi Shopping ou Faculdade?',
         searchQuery: 'Maxi Shopping Jundiaí, Jundiaí - SP',
         placeSuggestion: null,
       };
@@ -209,7 +291,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         ok: true,
-        coords: { lat, lng, placeLabel: phoneCoords.placeLabel },
+        coords: { lat, lng, placeLabel },
         savedPlaces: saved,
         contextualTip,
       },
@@ -217,14 +299,14 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  if (q.length < 2) {
+  if (q.length < 1) {
     return NextResponse.json({ ok: true, suggestions: [] }, { headers: NO_STORE });
   }
 
-  const qLower = q.toLowerCase();
+  const qNorm = normalizeSearch(q);
   const savedMatches: PlaceSuggestion[] = saved
-    .filter((p) => p.label.toLowerCase().includes(qLower) || p.address.toLowerCase().includes(qLower))
-    .slice(0, 3)
+    .filter((p) => normalizeSearch(p.label).includes(qNorm) || normalizeSearch(p.address).includes(qNorm))
+    .slice(0, 4)
     .map((p) => ({
       label: p.label,
       secondaryText: `Visitado ${p.visit_count}x · ${p.address}`,
@@ -233,22 +315,48 @@ export async function GET(req: NextRequest) {
       visitCount: p.visit_count,
     }));
 
-  // Tenta Google Places API (New) com bias exato na localização atual em Jundiaí!
-  let remote = await searchGooglePlacesAutocomplete(q, lat, lng);
-  if (remote.length === 0) {
-    // Fallback inteligente adicionando "Jundiaí" caso o Photon seja usado
-    remote = await searchPhotonBiased(q.toLowerCase().includes('jundia') ? q : `${q} Jundiaí`, lat, lng);
+  const knownMatches: PlaceSuggestion[] = JUNDIAI_KNOWN_PLACES.filter(
+    (p) => normalizeSearch(p.label).includes(qNorm) || normalizeSearch(p.address).includes(qNorm),
+  )
+    .sort((a, b) => {
+      const aStarts = normalizeSearch(a.label).startsWith(qNorm) ? 0 : 1;
+      const bStarts = normalizeSearch(b.label).startsWith(qNorm) ? 0 : 1;
+      return aStarts - bStarts;
+    })
+    .map((p) => ({
+      label: p.label,
+      secondaryText: p.secondaryText,
+      address: p.address,
+      source: 'saved' as const,
+    }));
+
+  const seen = new Set<string>();
+  const merged: PlaceSuggestion[] = [];
+  const pushUnique = (item: PlaceSuggestion) => {
+    const key = normalizeSearch(item.address);
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(item);
+    }
+  };
+
+  savedMatches.forEach(pushUnique);
+  knownMatches.forEach(pushUnique);
+
+  // 1 caractere: resposta instantânea com salvos + pontos conhecidos de Jundiaí (sem latência externa)
+  if (q.length === 1) {
+    return NextResponse.json(
+      { ok: true, suggestions: merged.slice(0, 6), biasCoords: { lat, lng } },
+      { headers: { 'Cache-Control': 'private, max-age=120' } },
+    );
   }
 
-  // Deduplica por endereço
-  const seen = new Set(savedMatches.map((x) => x.address.toLowerCase()));
-  const merged = [...savedMatches];
-  for (const r of remote) {
-    if (!seen.has(r.address.toLowerCase())) {
-      seen.add(r.address.toLowerCase());
-      merged.push(r);
-    }
+  // >= 2 caracteres: mescla locais + Google Places / Photon
+  let remote = await searchGooglePlacesAutocomplete(q, lat, lng);
+  if (remote.length === 0) {
+    remote = await searchPhotonBiased(qNorm.includes('jundia') ? q : `${q} Jundiaí`, lat, lng);
   }
+  remote.forEach(pushUnique);
 
   return NextResponse.json(
     { ok: true, suggestions: merged.slice(0, 6), biasCoords: { lat, lng } },

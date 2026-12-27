@@ -17,7 +17,6 @@ import com.medusa.personalos.R
 import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.network.MedusaApiClient
 import java.time.LocalDate
-import java.time.ZoneId
 
 data class TrackedAppUsage(
     val key: String,
@@ -67,7 +66,7 @@ object ScreenTimeGuardian {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
             ?: return TRACKED_GROUPS.map { (key, label, _) -> TrackedAppUsage(key, label, 0, limit) }
 
-        val zone = ZoneId.systemDefault()
+        val zone = MedusaPrefs.BRT_ZONE
         val startMs = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         val nowMs = System.currentTimeMillis()
 
@@ -78,7 +77,8 @@ object ScreenTimeGuardian {
         try {
             val events = usm.queryEvents(startMs, nowMs)
             val event = UsageEvents.Event()
-            val maxSessionMs = 4L * 60L * 60L * 1000L // teto de sanidade (4h contínuas)
+            // Teto de 30 min para qualquer evento sem ACTIVITY_PAUSED (evita inflar TikTok/Insta/YouTube no HyperOS)
+            val maxSessionMs = 30L * 60L * 1000L
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
                 // Ao apagar ou travar a tela, fecha TODAS as sessões abertas para nunca contar horas dormindo!
@@ -96,11 +96,23 @@ object ScreenTimeGuardian {
                     continue
                 }
                 val pkg = event.packageName ?: continue
-                if (pkg !in allTrackedPackages) continue
-                when (event.eventType) {
-                    UsageEvents.Event.ACTIVITY_RESUMED -> {
+                if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                    // Se outro app assumiu o primeiro plano e o HyperOS omitiu ACTIVITY_PAUSED, fecha os abertos
+                    val toClose = foregroundStart.keys.filter { it != pkg }
+                    for (openPkg in toClose) {
+                        val started = foregroundStart.remove(openPkg) ?: continue
+                        val delta = (event.timeStamp - started).coerceIn(0L, maxSessionMs)
+                        if (delta > 0L) {
+                            totalMsByPkg[openPkg] = (totalMsByPkg[openPkg] ?: 0L) + delta
+                        }
+                    }
+                    if (pkg in allTrackedPackages) {
                         foregroundStart[pkg] = event.timeStamp
                     }
+                    continue
+                }
+                if (pkg !in allTrackedPackages) continue
+                when (event.eventType) {
                     UsageEvents.Event.ACTIVITY_PAUSED,
                     UsageEvents.Event.ACTIVITY_STOPPED -> {
                         val started = foregroundStart.remove(pkg)
@@ -111,7 +123,7 @@ object ScreenTimeGuardian {
                     }
                 }
             }
-            // Se algum app ainda estiver aberto agora (limitado ao teto de sanidade), soma até agora
+            // Se algum app ainda estiver aberto agora (limitado a 30 min sem pausa), soma até agora
             for ((pkg, started) in foregroundStart) {
                 if (nowMs > started) {
                     val delta = (nowMs - started).coerceAtMost(maxSessionMs)
@@ -132,7 +144,7 @@ object ScreenTimeGuardian {
     fun checkAndNotifyIfLimitReached(context: Context): List<TrackedAppUsage> {
         val list = getTodaySocialUsage(context)
         if (!hasUsageAccess(context)) return list
-        val todayStr = LocalDate.now().toString()
+        val todayStr = MedusaPrefs.getTodayBrtIso()
 
         for (item in list) {
             if (item.minutesToday >= item.limitMinutes && !MedusaPrefs.wasSocialAlertSent(context, item.key, todayStr)) {
@@ -151,11 +163,12 @@ object ScreenTimeGuardian {
         val insta = list.find { it.key == "instagram" }?.minutesToday ?: 0
         val yt = list.find { it.key == "youtube" }?.minutesToday ?: 0
         val limit = MedusaPrefs.getSocialLimitMinutes(context)
+        val todayBrt = MedusaPrefs.getTodayBrtIso()
         val shieldOn = hasUsageAccess(context) &&
-            !MedusaPrefs.isShieldPausedToday(context, LocalDate.now().toString())
+            !MedusaPrefs.isShieldPausedToday(context, todayBrt)
         MedusaApiClient.postScreenTime(
             context = context,
-            usageDate = LocalDate.now().toString(),
+            usageDate = todayBrt,
             tiktokMinutes = tiktok,
             instagramMinutes = insta,
             youtubeMinutes = yt,

@@ -177,12 +177,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       }
       const data = (await res.json()) as { ok?: boolean; bundle?: FinanceBundle; error?: string };
       if (!res.ok || !data.ok || !data.bundle) {
-        setError(data.error || 'Falha ao carregar finanças do Supabase.');
+        setError(data.error || 'Não foi possível carregar suas finanças do servidor.');
       } else {
         setBundle(data.bundle);
       }
     } catch {
-      setError('Sem conexão com /api/financas.');
+      setError('Sem conexão com o servidor de finanças.');
     } finally {
       setLoading(false);
     }
@@ -225,7 +225,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const data = (await res.json()) as { ok?: boolean; bundle?: FinanceBundle; error?: string };
         if (!res.ok || !data.ok || !data.bundle) {
           if (snapshot) setBundle(snapshot); // Safe rollback
-          setError(data.error || 'Não foi possível salvar no Supabase.');
+          setError(data.error || 'Não foi possível salvar agora. Tente novamente.');
           playFeedback('error');
           return false;
         }
@@ -234,7 +234,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         return true;
       } catch {
         if (snapshot) setBundle(snapshot); // Safe rollback
-        setError('Erro de rede ao salvar no Supabase.');
+        setError('Sem conexão para salvar agora. Verifique sua internet.');
         playFeedback('error');
         return false;
       } finally {

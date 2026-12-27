@@ -44,7 +44,9 @@ interface MedusaChatContextValue {
   clearHistory: () => void;
 }
 
-const STORAGE_KEY = 'medusa_docked_chat_history_v1';
+const LEGACY_STORAGE_KEY = 'medusa_docked_chat_history_v1';
+const FINANCE_QUERY_RE =
+  /\b(dinheiro|fatura|cart[aã]o|sal[aá]rio|gasto|d[ií]vida|banco|pix|picpay|nubank|inter|sobra|saldo|plano 2027|meta)\b/i;
 
 const MedusaChatContext = createContext<MedusaChatContextValue | undefined>(undefined);
 
@@ -61,7 +63,6 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
   } = useFinance();
 
   const [messages, setMessages] = useState<MedusaChatMessage[]>([]);
-  const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
@@ -78,24 +79,12 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
     messagesRef.current = messages;
   }, [messages]);
 
-  // Hidratação segura client-only para nunca dar mismatch SSR/Client
+  // Zero dados sensíveis no localStorage: limpa qualquer histórico antigo salvo no browser ao montar
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setMessages(parsed);
-      }
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch {}
-    setHydrated(true);
   }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-60)));
-    } catch {}
-  }, [messages, hydrated]);
 
   const reactToText = useCallback((text: string) => {
     const low = text.toLowerCase();
@@ -177,68 +166,83 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               }).`
             : '';
 
-        let financeSummary = `Saldo atual: R$ ${profile.saldoAtual.toFixed(2)}.`;
-        if (financeBundle && financeEquation) {
-          const cardNameById = new Map(financeBundle.creditCards.map((c) => [c.id, c.name]));
-          const openInvoicesList = financeBundle.invoices
-            .filter((i) => i.status !== 'paga' && i.amount > 0)
-            .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''))
-            .slice(0, 14)
-            .map(
-              (i) =>
-                `${cardNameById.get(i.card_id) || 'Cartão'} ${i.reference_month}: R$ ${i.amount.toFixed(2)} (venc ${i.due_date}, ${i.status})`,
-            )
-            .join('; ');
-          const activeDebtsList = financeBundle.debts
-            .filter((d) => !d.is_paid_off)
-            .map(
-              (d) =>
-                `${d.name}: total R$ ${d.total_amount.toFixed(2)}, parcela R$ ${d.monthly_installment.toFixed(2)} (${d.paid_installments}/${d.total_installments} pagas, dia ${d.due_day})`,
-            )
-            .join('; ');
-          const activeFixedList = financeBundle.fixedBills
-            .filter((b) => b.is_active)
-            .map((b) => `${b.name} R$ ${b.amount.toFixed(2)} (dia ${b.due_day})`)
-            .join(', ');
-          const goalsList = financeBundle.goals
-            .map((g) => `${g.name}: R$ ${g.current_amount.toFixed(2)} / R$ ${g.target_amount.toFixed(2)}`)
-            .join('; ');
-          const topCats = financeIntel
-            ? financeIntel.categories
-                .slice(0, 5)
-                .map((c) => `${c.label}: R$ ${c.total.toFixed(2)} (${c.pct}%)`)
-                .join(', ')
-            : '';
-          const totalSalary = financeBundle.settings.salary_day_15 + financeBundle.settings.salary_day_30;
+        const hasAttachment = Boolean(attachment);
+        const includeFinanceContext =
+          !hasAttachment &&
+          (activeRoute === 'financas' || activeRoute === 'hoje' || FINANCE_QUERY_RE.test(trimmed));
 
-          const cashflowNotes = financeCashflow
-            ? financeCashflow.insights.map((i) => `${i.title}: ${i.detail}`).join(' | ')
-            : '';
+        let financeSummary = '';
+        if (includeFinanceContext) {
+          financeSummary = `Saldo atual: R$ ${profile.saldoAtual.toFixed(2)}.`;
+          if (financeBundle && financeEquation) {
+            const cardNameById = new Map(financeBundle.creditCards.map((c) => [c.id, c.name]));
+            const openInvoicesList = financeBundle.invoices
+              .filter((i) => i.status !== 'paga' && i.amount > 0)
+              .sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''))
+              .slice(0, 14)
+              .map(
+                (i) =>
+                  `${cardNameById.get(i.card_id) || 'Cartão'} ${i.reference_month}: R$ ${i.amount.toFixed(2)} (venc ${i.due_date}, ${i.status})`,
+              )
+              .join('; ');
+            const activeDebtsList = financeBundle.debts
+              .filter((d) => !d.is_paid_off)
+              .map(
+                (d) =>
+                  `${d.name}: total R$ ${d.total_amount.toFixed(2)}, parcela R$ ${d.monthly_installment.toFixed(2)} (${d.paid_installments}/${d.total_installments} pagas, dia ${d.due_day})`,
+              )
+              .join('; ');
+            const activeFixedList = financeBundle.fixedBills
+              .filter((b) => b.is_active)
+              .map((b) => `${b.name} R$ ${b.amount.toFixed(2)} (dia ${b.due_day})`)
+              .join(', ');
+            const goalsList = financeBundle.goals
+              .map((g) => `${g.name}: R$ ${g.current_amount.toFixed(2)} / R$ ${g.target_amount.toFixed(2)}`)
+              .join('; ');
+            const topCats = financeIntel
+              ? financeIntel.categories
+                  .slice(0, 5)
+                  .map((c) => `${c.label}: R$ ${c.total.toFixed(2)} (${c.pct}%)`)
+                  .join(', ')
+              : '';
+            const totalSalary = financeBundle.settings.salary_day_15 + financeBundle.settings.salary_day_30;
 
-          financeSummary = [
-            `[FINANÇAS REAIS SUPABASE · mês selecionado ${financeMonth}]`,
-            `Virada/Em conta: R$ ${financeBundle.settings.current_balance.toFixed(2)} (isolada somente em ${financeEquation.balanceAnchorMonth} para ${financeBundle.settings.balance_purpose || 'Faculdade, Mãe e Pai'} · neste mês entra R$ ${financeEquation.saldoInicial.toFixed(2)}).`,
-            `Salário líquido mensal: R$ ${totalSalary.toFixed(2)} (dia ${financeBundle.settings.payday_1}: R$ ${financeBundle.settings.salary_day_15.toFixed(2)} + dia ${financeBundle.settings.payday_2}: R$ ${financeBundle.settings.salary_day_30.toFixed(2)}).`,
-            `Prêmio mensal: R$ ${financeEquation.monthlyPremium.toFixed(2)}. Vale Alimentação: R$ ${financeEquation.vaAmount.toFixed(2)} (${financeEquation.vaPassThroughMother ? 'vai 100% para a mãe — neutro no caixa livre' : 'entra no caixa livre'}).`,
-            `Entradas extras só de ${financeMonth}: R$ ${financeEquation.entradasExtras.toFixed(2)}.`,
-            `Equação ${financeMonth}: Entradas R$ ${financeEquation.entradas.toFixed(2)} - (Fixos R$ ${financeEquation.fixos.toFixed(2)} + Variáveis R$ ${financeEquation.variaveis.toFixed(2)} + Faturas do mês R$ ${financeEquation.faturas.toFixed(2)} + Parcela dívida R$ ${financeEquation.parcelaDivida.toFixed(2)}) = Saldo Real R$ ${financeEquation.saldoReal.toFixed(2)}.`,
-            `Contas fixas ativas: ${activeFixedList || 'nenhuma'}.`,
-            `Faturas em aberto (todos os meses; PicPay só consegue pagar dia 30): ${openInvoicesList || 'nenhuma'}.`,
-            `Dívidas ativas: ${activeDebtsList || 'nenhuma'}.`,
-            `Metas: ${goalsList || 'nenhuma'}.`,
-            cashflowNotes ? `Inteligência de Caixa d1→d30: ${cashflowNotes}.` : '',
-            projection2027
-              ? `Plano 2027: faturas em aberto R$ ${projection2027.totalOpenInvoices.toFixed(2)} + dívidas R$ ${projection2027.totalRemainingDebts.toFixed(2)} = total R$ ${projection2027.totalDebtLoad.toFixed(2)} (aporte configurado R$ ${projection2027.monthlyCommitment.toFixed(2)}/mês).`
-              : '',
-            topCats
-              ? `Raio-X Open Finance (últimos 60d): ${topCats}. Juros/multas detectados: R$ ${(financeIntel?.interestAndFeesTotal || 0).toFixed(2)}.`
-              : '',
-          ]
-            .filter(Boolean)
-            .join('\n');
+            const cashflowNotes = financeCashflow
+              ? financeCashflow.insights.map((i) => `${i.title}: ${i.detail}`).join(' | ')
+              : '';
+
+            financeSummary = [
+              `[FINANÇAS REAIS SUPABASE · mês selecionado ${financeMonth}]`,
+              `Virada/Em conta: R$ ${financeBundle.settings.current_balance.toFixed(2)} (isolada somente em ${financeEquation.balanceAnchorMonth} para ${financeBundle.settings.balance_purpose || 'Faculdade, Mãe e Pai'} · neste mês entra R$ ${financeEquation.saldoInicial.toFixed(2)}).`,
+              `Salário líquido mensal: R$ ${totalSalary.toFixed(2)} (dia ${financeBundle.settings.payday_1}: R$ ${financeBundle.settings.salary_day_15.toFixed(2)} + dia ${financeBundle.settings.payday_2}: R$ ${financeBundle.settings.salary_day_30.toFixed(2)}).`,
+              `Prêmio mensal: R$ ${financeEquation.monthlyPremium.toFixed(2)}. Vale Alimentação: R$ ${financeEquation.vaAmount.toFixed(2)} (${financeEquation.vaPassThroughMother ? 'vai 100% para a mãe — neutro no caixa livre' : 'entra no caixa livre'}).`,
+              `Entradas extras só de ${financeMonth}: R$ ${financeEquation.entradasExtras.toFixed(2)}.`,
+              `Equação ${financeMonth}: Entradas R$ ${financeEquation.entradas.toFixed(2)} - (Fixos R$ ${financeEquation.fixos.toFixed(2)} + Variáveis R$ ${financeEquation.variaveis.toFixed(2)} + Faturas do mês R$ ${financeEquation.faturas.toFixed(2)} + Parcela dívida R$ ${financeEquation.parcelaDivida.toFixed(2)}) = Saldo Real R$ ${financeEquation.saldoReal.toFixed(2)}.`,
+              `Contas fixas ativas: ${activeFixedList || 'nenhuma'}.`,
+              `Faturas em aberto (todos os meses; PicPay só consegue pagar dia 30): ${openInvoicesList || 'nenhuma'}.`,
+              `Dívidas ativas: ${activeDebtsList || 'nenhuma'}.`,
+              `Metas: ${goalsList || 'nenhuma'}.`,
+              cashflowNotes ? `Inteligência de Caixa d1→d30: ${cashflowNotes}.` : '',
+              projection2027
+                ? `Plano 2027: faturas em aberto R$ ${projection2027.totalOpenInvoices.toFixed(2)} + dívidas R$ ${projection2027.totalRemainingDebts.toFixed(2)} = total R$ ${projection2027.totalDebtLoad.toFixed(2)} (aporte configurado R$ ${projection2027.monthlyCommitment.toFixed(2)}/mês).`
+                : '',
+              topCats
+                ? `Raio-X Open Finance (últimos 60d): ${topCats}. Juros/multas detectados: R$ ${(financeIntel?.interestAndFeesTotal || 0).toFixed(2)}.`
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n');
+          }
         }
 
-        const baseContext = `Guia aberta: ${activeRoute}.\n${financeSummary}\nMeta água: ${metaAguaMl} ml.${studySummary}${extraContext ? `\nContexto da tela: ${extraContext}` : ''}`;
+        const baseContext = [
+          `Guia aberta: ${activeRoute}.`,
+          financeSummary,
+          `Meta água: ${metaAguaMl} ml.${studySummary}`,
+          extraContext ? `Contexto da tela: ${extraContext}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
 
         const res = await fetch('/api/ia', {
           method: 'POST',
@@ -248,7 +252,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
             messages: historyPayload,
             prompt: trimmed,
             context: baseContext,
-            ...(attachment ? { attachments: [attachment] } : {}),
+            ...(attachment ? { attachments: [attachment], untrustedContent: true } : {}),
           }),
         });
         const data = await res.json();
@@ -367,7 +371,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
   const clearHistory = useCallback(() => {
     setMessages([]);
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch {}
   }, []);
 

@@ -12,8 +12,8 @@ android {
         applicationId = "com.medusa.personalos"
         minSdk = 28
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.7.0"
+        versionCode = 12
+        versionName = "1.7.1"
     }
 
     signingConfigs {
@@ -92,4 +92,6 @@ dependencies {
     // Cofre com Impressão Digital / Biometria oficial do Android
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.fragment:fragment-ktx:1.8.6")
+
+    testImplementation("junit:junit:4.13.2")
 }

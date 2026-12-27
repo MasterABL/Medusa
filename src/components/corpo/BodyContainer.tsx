@@ -13,7 +13,7 @@ interface DailyWellbeingLog {
   note: string;
 }
 
-const CHECKIN_STORAGE_KEY = 'medusa_body_checkin_v1';
+const LEGACY_CHECKIN_STORAGE_KEY = 'medusa_body_checkin_v1';
 
 const EXAM_STATUS_LABEL: Record<string, string> = {
   a_agendar: 'A agendar',
@@ -119,33 +119,12 @@ export function BodyContainer() {
   }, []);
 
   useEffect(() => {
-    const syncLocal = () => {
-      try {
-        const rawLogs = localStorage.getItem(CHECKIN_STORAGE_KEY);
-        if (rawLogs) {
-          const parsed = JSON.parse(rawLogs);
-          if (Array.isArray(parsed)) {
-            setSavedLogs(parsed);
-            const todayEntry = parsed.find((x: DailyWellbeingLog) => x.date === todayIso);
-            if (todayEntry) {
-              setSleepHours(todayEntry.sleepHours || '');
-              setEnergy(typeof todayEntry.energy === 'number' ? todayEntry.energy : null);
-              setNote(todayEntry.note || '');
-            }
-          }
-        }
-      } catch {}
-      setHydrated(true);
-    };
-
-    syncLocal();
-    window.addEventListener('storage', syncLocal);
-    window.addEventListener('medusa:sync-local', syncLocal);
-    return () => {
-      window.removeEventListener('storage', syncLocal);
-      window.removeEventListener('medusa:sync-local', syncLocal);
-    };
-  }, [todayIso]);
+    // Privacidade médica: nunca persiste check-in de saúde/sintomas em localStorage — limpa chave legada no mount.
+    try {
+      localStorage.removeItem(LEGACY_CHECKIN_STORAGE_KEY);
+    } catch {}
+    setHydrated(true);
+  }, []);
 
   const addWater = (amount: number) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
@@ -176,11 +155,8 @@ export function BodyContainer() {
     };
     const next = [entry, ...savedLogs.filter((x) => x.date !== todayIso)].slice(0, 14);
     setSavedLogs(next);
-    try {
-      localStorage.setItem(CHECKIN_STORAGE_KEY, JSON.stringify(next));
-    } catch {}
     playFeedback('success');
-    setSavedNotice('Registro salvo.');
+    setSavedNotice('Registrado nesta sessão.');
     setTimeout(() => setSavedNotice(null), 2600);
   };
 

@@ -37,7 +37,7 @@ async function extractWithGeminiVisionOrText(params: {
   base64: string;
   pdfText: string;
 }): Promise<ExtractedFinanceDocument | null> {
-  const apiKey = (process.env.GEMIENI_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GEMIENI_API_KEY || process.env.Gemini_API_Key || '').trim();
   if (!apiKey) return null;
 
   const instruction = `Analise este documento financeiro brasileiro (${params.fileName}) e retorne APENAS um JSON válido (sem markdown, sem comentários) com o schema exato:

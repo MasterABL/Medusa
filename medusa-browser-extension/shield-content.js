@@ -22,6 +22,34 @@
     if (el) el.remove();
   }
 
+  function mountWhenReady(node) {
+    if (document.documentElement) {
+      if (!document.getElementById(OVERLAY_ID)) {
+        document.documentElement.appendChild(node);
+      }
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (document.documentElement) {
+        observer.disconnect();
+        if (!document.getElementById(OVERLAY_ID)) {
+          document.documentElement.appendChild(node);
+        }
+      }
+    });
+    observer.observe(document, { childList: true });
+    document.addEventListener(
+      'DOMContentLoaded',
+      () => {
+        observer.disconnect();
+        if (document.documentElement && !document.getElementById(OVERLAY_ID)) {
+          document.documentElement.appendChild(node);
+        }
+      },
+      { once: true },
+    );
+  }
+
   function showShield(reason, passesRemaining) {
     if (document.getElementById(OVERLAY_ID)) return;
     pauseAllVideos();
@@ -147,6 +175,7 @@
     btnPass.addEventListener('click', () => {
       if (passesRemaining <= 0) return;
       chrome.runtime.sendMessage({ type: 'GRANT_PASS_5M', site: siteName }, (resp) => {
+        if (chrome.runtime.lastError) return;
         if (resp?.ok) removeShield();
       });
     });
@@ -158,7 +187,7 @@
     root.appendChild(title);
     root.appendChild(desc);
     root.appendChild(actions);
-    document.documentElement.appendChild(root);
+    mountWhenReady(root);
 
     let grow = true;
     const interval = setInterval(() => {

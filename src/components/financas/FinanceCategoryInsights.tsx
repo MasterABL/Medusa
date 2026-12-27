@@ -8,7 +8,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { AnimatedMoney, formatBrl } from './AnimatedMoney';
 
 export function FinanceCategoryInsights() {
-  const { intelligence } = useFinance();
+  const { intelligence, setActiveTab } = useFinance();
   const reduced = useReducedMotion();
   const [selectedCatId, setSelectedCatId] = useState<string | null>(null);
 
@@ -218,11 +218,22 @@ export function FinanceCategoryInsights() {
                       type="button"
                       onClick={() => {
                         playFeedback('action');
-                        triggerReactiveHighlight(
-                          adv.highlightTarget!,
-                          adv.severity === 'urgent' ? 'urgent' : 'focus',
-                          adv.title,
-                        );
+                        const targetTab =
+                          adv.highlightTarget === 'finance-cards'
+                            ? 'cartoes'
+                            : adv.highlightTarget === 'finance-fixed' || adv.highlightTarget === 'finance-variables'
+                              ? 'fluxo'
+                              : adv.highlightTarget === 'finance-pluggy'
+                                ? 'openfinance'
+                                : 'visao';
+                        setActiveTab(targetTab);
+                        window.setTimeout(() => {
+                          triggerReactiveHighlight(
+                            adv.highlightTarget!,
+                            adv.severity === 'urgent' ? 'urgent' : 'focus',
+                            adv.title,
+                          );
+                        }, 120);
                       }}
                       className="text-[11px] font-semibold text-[#2E7D6A] dark:text-[#94DFC8] hover:underline pt-0.5"
                     >

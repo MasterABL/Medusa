@@ -1,3 +1,4 @@
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import type {
   CashflowDayEvent,
   DueRadarItem,
@@ -25,8 +26,8 @@ export function parseIsoDateParts(iso: string): { year: number; month: number; d
   if (m) {
     return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
   }
-  const now = new Date();
-  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  const [y, mo, d] = getTodayBrtIso().split('-').map(Number);
+  return { year: y, month: mo, day: d };
 }
 
 export function diffDaysIso(fromIso: string, toIso: string): number {
@@ -305,6 +306,7 @@ export function computeMonthlyCashflowIntelligence(
 
   const insights: MonthlyCashflowIntelligence['insights'] = [];
   const copilotActions: FinanceCopilotAction[] = [];
+  const isPastMonth = referenceMonth < getTodayBrtIso().slice(0, 7);
 
   // 1. Alocação inteligente da Virada (recalcula ao vivo conforme qualquer edição)
   if (eq.balanceAppliedThisMonth && eq.saldoInicial > 0) {
@@ -377,7 +379,9 @@ export function computeMonthlyCashflowIntelligence(
       id: 'ins-vale',
       tone: 'warning',
       title: `Menor saldo no dia ${String(tightestDay).padStart(2, '0')} (${lowestBalance < 0 ? '−' : ''}${formatBrlStr(Math.abs(lowestBalance))})`,
-      detail: `Entre os cartões e o salário do dia ${bundle.settings.payday_2 || 30}, o caixa fica descoberto. Segure gastos variáveis até lá.`,
+      detail: isPastMonth
+        ? `Entre os cartões e o salário do dia ${bundle.settings.payday_2 || 30}, o caixa ficou descoberto neste mês.`
+        : `Entre os cartões e o salário do dia ${bundle.settings.payday_2 || 30}, o caixa fica descoberto. Segure gastos variáveis até lá.`,
     });
   }
 
@@ -423,12 +427,18 @@ export function computeMonthlyCashflowIntelligence(
     id: 'cop-variaveis',
     severity: variableSafeCeiling <= 50 ? 'urgent' : 'tip',
     icon: 'tune',
-    title:
-      variableSafeCeiling > 0
+    title: isPastMonth
+      ? variableSafeCeiling > 0
+        ? `Sobra final registrada: ${formatBrlStr(variableSafeCeiling)}`
+        : 'Mês fechado sem sobra livre'
+      : variableSafeCeiling > 0
         ? `Teto livre de variáveis: ${formatBrlStr(variableSafeCeiling)}`
         : 'Teto de variáveis zerado no mês',
-    detail:
-      variableSafeCeiling > 0
+    detail: isPastMonth
+      ? variableSafeCeiling > 0
+        ? `Mês encerrado com ${formatBrlStr(variableSafeCeiling)} de saldo livre em ${formatYmLabel(referenceMonth)}.`
+        : `Mês encerrado com déficit de ${formatBrlStr(Math.abs(eq.saldoReal))} em ${formatYmLabel(referenceMonth)}.`
+      : variableSafeCeiling > 0
         ? `Você ainda pode gastar até ${formatBrlStr(variableSafeCeiling)} em ${formatYmLabel(referenceMonth)} sem fechar no vermelho.`
         : `Faltam ${formatBrlStr(Math.abs(eq.saldoReal))} no mês — evite novos gastos variáveis até dia ${bundle.settings.payday_2 || 30}.`,
     because: '',
@@ -451,9 +461,13 @@ export function computeMonthlyCashflowIntelligence(
     });
   }
 
-  const headlineVerdict = eq.isNegative
-    ? `Faltam ${formatBrlStr(Math.abs(eq.saldoReal))} no mês.`
-    : `Saldo livre de ${formatBrlStr(eq.saldoReal)} em ${formatYmLabel(referenceMonth)}.`;
+  const headlineVerdict = isPastMonth
+    ? eq.isNegative
+      ? `Mês fechou com déficit de ${formatBrlStr(Math.abs(eq.saldoReal))} em ${formatYmLabel(referenceMonth)}.`
+      : `Mês fechou com saldo livre de ${formatBrlStr(eq.saldoReal)} em ${formatYmLabel(referenceMonth)}.`
+    : eq.isNegative
+      ? `Faltam ${formatBrlStr(Math.abs(eq.saldoReal))} no mês.`
+      : `Saldo livre de ${formatBrlStr(eq.saldoReal)} em ${formatYmLabel(referenceMonth)}.`;
 
   return {
     referenceMonth,
@@ -703,37 +717,49 @@ export function computePlan2027Projection(bundle: FinanceBundle): Plan2027Projec
 
 /**
  * Parser robusto de valores monetários BR e US:
- * Aceita "R$ 1.234,56", "1.234,56", "1234,56", "1234.56", "309", etc.
+ * Aceita "R$ 1.234,56", "1.234,56", "1234,56", "1234.56", "309" e opcionalmente negativos ("-1.234,56")
+ * quando allowNegative = true (útil para extratos CSV).
  */
-export function parseBrazilianMoney(raw: string | number | null | undefined): number | null {
+export function parseBrazilianMoney(
+  raw: string | number | null | undefined,
+  allowNegative = false,
+): number | null {
   if (typeof raw === 'number') {
-    return Number.isFinite(raw) && raw >= 0 ? round2(raw) : null;
+    if (!Number.isFinite(raw)) return null;
+    if (!allowNegative && raw < 0) return null;
+    return round2(raw);
   }
   if (!raw || typeof raw !== 'string') return null;
   const cleaned = raw.replace(/R\$/gi, '').replace(/\s+/g, '').trim();
   if (!cleaned) return null;
 
+  const isNegative = /^[-−]/.test(cleaned);
+  if (isNegative && !allowNegative) return null;
+  const unsigned = cleaned.replace(/^[+\-−]/, '');
+  if (!unsigned) return null;
+
+  let parsed: number | null = null;
   // Format BR with thousands dot + decimal comma: 1.234,56 or 12.345,67
-  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(cleaned)) {
-    const n = Number(cleaned.replace(/\./g, '').replace(',', '.'));
-    return Number.isFinite(n) ? round2(n) : null;
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(unsigned)) {
+    const n = Number(unsigned.replace(/\./g, '').replace(',', '.'));
+    if (Number.isFinite(n)) parsed = round2(n);
+  } else if (/^\d+,\d{1,2}$/.test(unsigned)) {
+    // Format BR decimal comma without thousands dot: 547,86
+    const n = Number(unsigned.replace(',', '.'));
+    if (Number.isFinite(n)) parsed = round2(n);
+  } else if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(unsigned)) {
+    // Format US with thousands comma + decimal dot: 1,234.56
+    const n = Number(unsigned.replace(/,/g, ''));
+    if (Number.isFinite(n)) parsed = round2(n);
+  } else if (/^\d+(\.\d{1,2})?$/.test(unsigned)) {
+    // Plain decimal dot or integer: 1234.56 or 309
+    const n = Number(unsigned);
+    if (Number.isFinite(n)) parsed = round2(n);
   }
-  // Format BR decimal comma without thousands dot: 547,86
-  if (/^\d+,\d{1,2}$/.test(cleaned)) {
-    const n = Number(cleaned.replace(',', '.'));
-    return Number.isFinite(n) ? round2(n) : null;
-  }
-  // Format US with thousands comma + decimal dot: 1,234.56
-  if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(cleaned)) {
-    const n = Number(cleaned.replace(/,/g, ''));
-    return Number.isFinite(n) ? round2(n) : null;
-  }
-  // Plain decimal dot or integer: 1234.56 or 309
-  if (/^\d+(\.\d{1,2})?$/.test(cleaned)) {
-    const n = Number(cleaned);
-    return Number.isFinite(n) ? round2(n) : null;
-  }
-  return null;
+
+  if (parsed === null) return null;
+  if (isNegative && parsed > 0) return round2(-parsed);
+  return parsed;
 }
 
 /**
@@ -848,7 +874,7 @@ export function buildUploadDiffPreview(
 ): UploadDiffPreview {
   const refMonth =
     extracted.referenceMonth ||
-    (extracted.dueDate ? extracted.dueDate.slice(0, 7) : new Date().toISOString().slice(0, 7));
+    (extracted.dueDate ? extracted.dueDate.slice(0, 7) : getTodayBrtIso().slice(0, 7));
 
   if (extracted.documentType === 'fatura_cartao' || extracted.matchedCardSlug) {
     const slug = (extracted.matchedCardSlug || '').toLowerCase();
@@ -914,7 +940,7 @@ export function buildUploadDiffPreview(
     targetId: null,
     cardId: null,
     referenceMonth: refMonth,
-    dueDate: extracted.dueDate || new Date().toISOString().slice(0, 10),
+    dueDate: extracted.dueDate || getTodayBrtIso(),
     issuerName: extracted.issuerName,
     previousAmount: null,
     nextAmount: extracted.amount,
@@ -1045,20 +1071,20 @@ export function parseBrazilianBankCsv(csvText: string, fileName: string): Extrac
         : cols.find((c, idx) => idx !== dateCol && idx !== valCol && c.length > 1) || 'Lançamento CSV';
 
     const rawVal = valCol >= 0 ? cols[valCol] || '' : cols[cols.length - 1] || '';
-    const isExplicitNegative = rawVal.trim().startsWith('-') || rawVal.includes('-R$');
-    const numericVal = parseBrazilianMoney(rawVal);
+    const signedVal = parseBrazilianMoney(rawVal, true);
 
-    if (numericVal === null || numericVal <= 0) continue;
+    if (signedVal === null || signedVal === 0) continue;
     if (IGNORE_RE.test(rawDesc)) {
       skippedPayments += 1;
       continue;
     }
     // Em CSV de fatura do Nubank, pagamentos/estornos vêm com sinal negativo enquanto compras são positivas
-    if (matchedCardSlug === 'nubank' && isExplicitNegative) {
+    if (matchedCardSlug === 'nubank' && signedVal < 0) {
       skippedPayments += 1;
       continue;
     }
 
+    const numericVal = Math.abs(signedVal);
     totalCharges = round2(totalCharges + numericVal);
     if (dateIso && (!latestDate || dateIso > latestDate)) {
       latestDate = dateIso;

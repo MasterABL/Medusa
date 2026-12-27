@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Medusa OS · Escudo de Foco",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Sincroniza o Modo Foco entre o Medusa, seu celular e o navegador — com pausa pastel de 10s em TikTok, Instagram e YouTube.",
   "permissions": ["storage", "alarms"],
   "host_permissions": ["https://medusa-livid-iota.vercel.app/*"],
@@ -25,7 +25,7 @@
         "*://*.youtube.com/*"
       ],
       "js": ["shield-content.js"],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ]
 }

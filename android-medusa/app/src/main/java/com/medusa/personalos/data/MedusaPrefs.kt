@@ -1,8 +1,17 @@
 package com.medusa.personalos.data
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
+
+data class QueuedExpenseRetry(
+    val bankName: String,
+    val merchant: String,
+    val amount: Double,
+    val queuedAtMs: Long,
+)
 
 data class DailyHealthCache(
     val dateBrt: String,
@@ -40,6 +49,12 @@ object MedusaPrefs {
         "com.nu.production",
         "br.com.intermedium",
         "com.picpay",
+        "com.mercadopago.wallet",
+        "com.mercadolibre",
+        "com.google.android.apps.walletnfcrel",
+        "com.itau",
+        "com.bradesco",
+        "com.santander.app",
         "com.google.android.gm",
         "com.google.android.calendar",
     )
@@ -315,5 +330,106 @@ object MedusaPrefs {
             .edit()
             .remove("shield_paused_date")
             .apply()
+    }
+
+    // Diagnóstico seguro (sem dados sensíveis/valores/texto bruto) do leitor de compras bancárias
+    fun saveLastBankDetectStatus(context: Context, status: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_bank_detect_status", status.trim().take(120))
+            .apply()
+    }
+
+    fun getLastBankDetectStatus(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("last_bank_detect_status", "")
+            .orEmpty()
+    }
+
+    // Fila local leve de retry para compras já filtradas quando o celular está sem rede
+    private const val KEY_EXPENSE_RETRY_QUEUE = "expense_retry_queue_v1"
+    private const val EXPENSE_RETRY_TTL_MS = 12L * 60L * 60L * 1000L
+    private const val EXPENSE_RETRY_DEDUP_MS = 3L * 60L * 1000L
+    private const val EXPENSE_RETRY_MAX_ITEMS = 10
+
+    @Synchronized
+    fun enqueueExpenseRetry(
+        context: Context,
+        bankName: String,
+        merchant: String,
+        amount: Double,
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val current = getQueuedExpenseRetries(context).toMutableList()
+        val alreadyQueued = current.any {
+            it.bankName.equals(bankName, ignoreCase = true) &&
+                it.merchant.equals(merchant, ignoreCase = true) &&
+                kotlin.math.abs(it.amount - amount) < 0.005 &&
+                (nowMs - it.queuedAtMs) <= EXPENSE_RETRY_DEDUP_MS
+        }
+        if (alreadyQueued) return
+
+        current.add(
+            QueuedExpenseRetry(
+                bankName = bankName.take(40),
+                merchant = merchant.take(48),
+                amount = amount,
+                queuedAtMs = nowMs,
+            ),
+        )
+        replaceQueuedExpenseRetries(context, current.takeLast(EXPENSE_RETRY_MAX_ITEMS))
+    }
+
+    @Synchronized
+    fun getQueuedExpenseRetries(context: Context): List<QueuedExpenseRetry> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_EXPENSE_RETRY_QUEUE, "")
+            .orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val nowMs = System.currentTimeMillis()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val bank = obj.optString("bankName").trim()
+                    val merchant = obj.optString("merchant").trim()
+                    val amount = obj.optDouble("amount", 0.0)
+                    val queuedAt = obj.optLong("queuedAtMs", 0L)
+                    if (
+                        bank.isNotBlank() &&
+                        merchant.isNotBlank() &&
+                        amount > 0.0 &&
+                        queuedAt > 0L &&
+                        (nowMs - queuedAt) in 0L..EXPENSE_RETRY_TTL_MS
+                    ) {
+                        add(QueuedExpenseRetry(bank, merchant, amount, queuedAt))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    @Synchronized
+    fun replaceQueuedExpenseRetries(context: Context, remaining: List<QueuedExpenseRetry>) {
+        val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (remaining.isEmpty()) {
+            sp.edit().remove(KEY_EXPENSE_RETRY_QUEUE).apply()
+            return
+        }
+        val arr = JSONArray()
+        remaining.takeLast(EXPENSE_RETRY_MAX_ITEMS).forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("bankName", item.bankName)
+                    put("merchant", item.merchant)
+                    put("amount", item.amount)
+                    put("queuedAtMs", item.queuedAtMs)
+                },
+            )
+        }
+        sp.edit().putString(KEY_EXPENSE_RETRY_QUEUE, arr.toString()).apply()
     }
 }

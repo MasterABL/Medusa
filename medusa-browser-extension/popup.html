@@ -5,7 +5,7 @@
     <title>Medusa Escudo</title>
     <style>
       body {
-        width: 310px;
+        width: 316px;
         margin: 0;
         padding: 16px;
         background: #0C1210;
@@ -16,7 +16,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 14px;
+        margin-bottom: 12px;
       }
       .brand {
         display: flex;
@@ -27,6 +27,20 @@
         width: 30px;
         height: 30px;
         border-radius: 8px;
+      }
+      .title-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .version-badge {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: rgba(154, 203, 245, 0.14);
+        color: #9ACBF5;
+        border: 1px solid rgba(154, 203, 245, 0.32);
       }
       .pill {
         font-size: 11px;
@@ -42,6 +56,32 @@
         color: #C6B7F5;
         border-color: rgba(198, 183, 245, 0.35);
       }
+      .pill.error {
+        background: rgba(240, 168, 176, 0.18);
+        color: #F0A8B0;
+        border-color: rgba(240, 168, 176, 0.45);
+      }
+      .pill.warn {
+        background: rgba(242, 207, 160, 0.16);
+        color: #F2CFA0;
+        border-color: rgba(242, 207, 160, 0.4);
+      }
+      .meta-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+        padding: 7px 10px;
+        border-radius: 12px;
+        background: #141D1A;
+        border: 1px solid #24342F;
+        font-size: 11px;
+      }
+      .conn-ok { color: #94DFC8; font-weight: 600; }
+      .conn-err { color: #F0A8B0; font-weight: 600; }
+      .conn-warn { color: #F2CFA0; font-weight: 600; }
+      .conn-muted { color: #8EA199; font-weight: 600; }
       .card {
         background: #141D1A;
         border: 1px solid #24342F;
@@ -93,11 +133,19 @@
       <div class="brand">
         <img src="icon.png" alt="Medusa" />
         <div>
-          <div style="font-weight:700;font-size:14px;">Medusa Escudo</div>
+          <div class="title-row">
+            <span style="font-weight:700;font-size:14px;">Medusa Escudo</span>
+            <span id="versionBadge" class="version-badge">v1.2.0</span>
+          </div>
           <div class="muted" style="font-size:11px;">Notebook + Celular</div>
         </div>
       </div>
       <span id="statusPill" class="pill off">Livre</span>
+    </div>
+
+    <div class="meta-bar">
+      <span id="connStatus" class="conn-muted">Verificando...</span>
+      <span id="passesText" class="muted">Pausas hoje: 2/2</span>
     </div>
 
     <div class="card">

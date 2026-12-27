@@ -29,7 +29,6 @@ import { playFeedback } from '@/lib/audioFeedback';
 const EnglishHub = dynamic(() => import('./EnglishHub').then((m) => m.EnglishHub), { ssr: false });
 const EnemHub = dynamic(() => import('./EnemHub').then((m) => m.EnemHub), { ssr: false });
 const EnemStrategyHub = dynamic(() => import('./EnemStrategyHub').then((m) => m.EnemStrategyHub), { ssr: false });
-const FaculdadeBlackboardView = dynamic(() => import('./FaculdadeBlackboardView').then((m) => m.FaculdadeBlackboardView), { ssr: false });
 const AacCalculatorView = dynamic(() => import('./AacCalculatorView').then((m) => m.AacCalculatorView), { ssr: false });
 const BolsasEstagiosView = dynamic(() => import('./BolsasEstagiosView').then((m) => m.BolsasEstagiosView), { ssr: false });
 const EducacaoFrentesPanel = dynamic(() => import('./EducacaoFrentesPanel').then((m) => m.EducacaoFrentesPanel), { ssr: false });
@@ -327,8 +326,17 @@ export function EducationDashboard({
     };
   }, []);
 
-  const completedCount = trackItems.filter((i) => i.status === 'completed').length;
-  const progressPercent = Math.round((completedCount / trackItems.length) * 100);
+  const completedSet = new Set(completedModules);
+  const allFaculdadeModules =
+    currentTrack === 'faculdade' && faculdadeDisciplines.length > 0
+      ? faculdadeDisciplines.flatMap((d) => d.content)
+      : trackItems;
+  const totalModulesCount = allFaculdadeModules.length;
+  const completedCount =
+    currentTrack === 'faculdade' && faculdadeDisciplines.length > 0
+      ? allFaculdadeModules.filter((m) => m.status === 'completed' || completedSet.has(m.id)).length
+      : trackItems.filter((i) => i.status === 'completed').length;
+  const progressPercent = totalModulesCount > 0 ? Math.round((completedCount / totalModulesCount) * 100) : 0;
 
   // Rótulo "ENEM" por instrução explícita de produto (ENEM/Inglês/Faculdade). O id interno
   // permanece `vestibular` (StudyTrack) para não exigir uma migração de tipo mais ampla nesta
@@ -639,7 +647,7 @@ export function EducationDashboard({
                 Progresso Curricular
               </span>
               <div className="text-[13px] font-bold text-text-primary tabular-nums">
-                {completedCount}/{trackItems.length} módulos
+                {completedCount}/{totalModulesCount} módulos
               </div>
               <p className="text-[11px] text-[#1B502C] dark:text-medusa-support font-medium">
                 {progressPercent}% completado
@@ -674,12 +682,19 @@ export function EducationDashboard({
               <span className="text-[10px] font-mono uppercase text-text-muted">
                 Último Estudo
               </span>
-              <div className="text-[13px] font-bold text-text-primary truncate">
-                {lastOpenedLesson ? lastOpenedLesson.topic.split('·')[0].trim() : 'Pronto para começar'}
-              </div>
-              <p className="text-[11px] text-text-muted">
-                {lastOpenedLesson ? 'Retomada instantânea em 1 clique' : 'Começa agora'}
-              </p>
+              {(() => {
+                const trackLesson = lastOpenedLesson && lastOpenedLesson.track === currentTrack ? lastOpenedLesson : null;
+                return (
+                  <>
+                    <div className="text-[13px] font-bold text-text-primary truncate">
+                      {trackLesson ? trackLesson.topic.split('·')[0].trim() : 'Pronto para começar'}
+                    </div>
+                    <p className="text-[11px] text-text-muted">
+                      {trackLesson ? 'Retomada instantânea em 1 clique' : 'Começa agora'}
+                    </p>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -826,14 +841,12 @@ export function EducationDashboard({
           </div>
         )}
         {currentTrack === 'faculdade' && (
-          <div className="flex flex-col gap-8">
-            <FaculdadeHub
-              trackDef={trackDef}
-              trackItems={trackItems}
-              onStartModule={onStartModule}
-            />
-            <FaculdadeBlackboardView onStartStudy={() => onStartStudy(qaSimulateFailure, selectedDisciplineFirstModuleId)} />
-          </div>
+          <FaculdadeHub
+            trackDef={trackDef}
+            trackItems={trackItems}
+            completedModules={completedModules}
+            onStartModule={onStartModule}
+          />
         )}
       </div>
 

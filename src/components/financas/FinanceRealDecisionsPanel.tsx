@@ -12,7 +12,7 @@ type SmartFitStatus = 'pendente_21_12' | 'solicitado' | 'aguardando_confirmacao'
 type TimStatus = 'em_analise' | 'decisao_aprovada' | 'portabilidade_solicitada' | 'concluida';
 
 const SMARTFIT_LABELS: Record<SmartFitStatus, string> = {
-  pendente_21_12: 'Ir pessoalmente (21/12)',
+  pendente_21_12: 'Ir presencialmente na unidade',
   solicitado: 'Cancelamento solicitado',
   aguardando_confirmacao: 'Aguardando confirmação / última cobrança',
   concluido: 'Cancelamento concluído',
@@ -40,7 +40,7 @@ const PLUGGY_STATUS_META: Record<
     hint: 'Coletando dados do banco...',
   },
   WAITING_USER_INPUT: {
-    label: 'Aguardando código (MFA)',
+    label: 'Confirmação no banco',
     tone: 'bg-[#F2CFA0]/15 border-[#F2CFA0]/40 text-[#9E6F32] dark:text-[#F2CFA0]',
     hint: 'O banco pediu confirmação. Clique em Reconectar.',
     needsReconnect: true,
@@ -126,7 +126,7 @@ export function FinanceRealDecisionsPanel() {
         setPluggyConnectUrl(data.connectUrl);
         setPluggyFeedback(
           options.includeSandbox
-            ? 'Modo de teste ativo: escolha "Pluggy Bank" na janela para testar antes de conectar seus bancos reais.'
+            ? 'Ambiente de testes ativo: escolha "Pluggy Bank" na janela para testar antes de conectar seus bancos reais.'
             : 'Conecte Inter, Nubank ou PicPay na janela segura. Ao concluir, tudo fica salvo na nuvem.',
         );
       }
@@ -396,7 +396,7 @@ export function FinanceRealDecisionsPanel() {
                             </span>
                             {conn.is_sandbox && (
                               <span className="px-1.5 py-0.5 rounded bg-surface border border-border/70 text-[9.5px] font-mono text-text-muted">
-                                MODO DE TESTE
+                                Ambiente de testes
                               </span>
                             )}
                           </div>
@@ -412,7 +412,11 @@ export function FinanceRealDecisionsPanel() {
 
                       {(conn.error_message || st.hint) && (
                         <p className="text-[11px] text-text-muted leading-snug">
-                          {conn.error_message || st.hint}
+                          {/site is not available|maintenance/i.test(conn.error_message || '')
+                            ? 'Banco temporariamente em manutenção. Tente atualizar em alguns minutos.'
+                            : /invalid credentials|login/i.test(conn.error_message || '')
+                              ? 'Credenciais ou autorização expiradas. Clique em Reconectar.'
+                              : conn.error_message || st.hint}
                         </p>
                       )}
 
@@ -483,11 +487,11 @@ export function FinanceRealDecisionsPanel() {
             {/* Resumo consolidado + Feed de lançamentos com stagger 60ms e paginação por cursor */}
             <div className="rounded-2xl bg-surface-secondary/35 border border-border/60 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[12.5px] font-semibold text-text-primary">
                     Lançamentos recentes (Open Finance)
                   </span>
-                  <span className="ml-2 text-[11.5px] font-mono text-text-muted">
+                  <span className="text-[11.5px] font-mono text-text-muted">
                     Em conta: <strong className="text-[#2E7D6A] dark:text-[#94DFC8]">{formatBrl(totalBankBalance)}</strong>
                     {totalCreditUsage > 0 && (
                       <> · Cartões: <strong className="text-[#9E6F32] dark:text-[#F2CFA0]">{formatBrl(totalCreditUsage)}</strong></>
@@ -560,7 +564,28 @@ export function FinanceRealDecisionsPanel() {
                             <div className="truncate font-medium text-text-primary">{tx.description}</div>
                             <div className="text-[10.5px] text-text-muted truncate">
                               {accountNameById.get(tx.account_id) || 'Conta'}
-                              {tx.category ? ` · ${tx.category}` : ''}
+                              {tx.category
+                                ? ` · ${
+                                    (
+                                      {
+                                        Bookstore: 'Livraria',
+                                        'Digital services': 'Serviços digitais',
+                                        Transfers: 'Transferências',
+                                        Food: 'Alimentação',
+                                        'Eating out': 'Alimentação',
+                                        Services: 'Serviços',
+                                        Shopping: 'Compras',
+                                        Subscriptions: 'Assinaturas',
+                                        'Credit card payment': 'Pagamento de fatura',
+                                        Transport: 'Transporte',
+                                        Health: 'Saúde',
+                                        Education: 'Educação',
+                                        Entertainment: 'Lazer',
+                                        Groceries: 'Mercado',
+                                      } as Record<string, string>
+                                    )[tx.category] || tx.category
+                                  }`
+                                : ''}
                             </div>
                           </div>
                         </div>

@@ -16,6 +16,7 @@ data class DetectedExpenseResult(
     val title: String,
     val body: String,
     val autoRecorded: Boolean,
+    val deduplicated: Boolean = false,
 )
 
 data class PendingExpenseUi(
@@ -119,6 +120,7 @@ object MedusaApiClient {
                     title = obj.optString("notificationTitle"),
                     body = obj.optString("notificationBody"),
                     autoRecorded = obj.optBoolean("autoRecorded", !isTest),
+                    deduplicated = obj.optBoolean("deduplicated", false),
                 )
             }
         } catch (_: Exception) {
@@ -337,10 +339,13 @@ object MedusaApiClient {
         }
     }
 
-    fun ackFocusCommand(context: Context, commandId: String): Boolean {
+    fun ackFocusCommand(context: Context, commandId: String, reason: String? = null): Boolean {
         val token = MedusaPrefs.getToken(context)
         if (token.isBlank()) return false
-        val body = JSONObject().apply { put("commandId", commandId) }
+        val body = JSONObject().apply {
+            put("commandId", commandId)
+            if (!reason.isNullOrBlank()) put("reason", reason)
+        }
         val req = Request.Builder()
             .url("${MedusaPrefs.getBaseUrl(context)}/api/android/focus")
             .header("Authorization", "Bearer $token")

@@ -2,6 +2,7 @@
  * Parser brasileiro de extratos/faturas OFX (Frente 3 Finanças).
  * Suporta UTF-8 e ISO-8859-1/Windows-1252, deduplicação por FITID e conversão para prévia do Medusa.
  */
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import type { ExtractedFinanceDocument } from './types';
 
 export interface ParsedOfxTransaction {
@@ -32,7 +33,7 @@ function parseOfxDate(raw: string): string {
   if (digits.length >= 8) {
     return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
   }
-  return new Date().toISOString().slice(0, 10);
+  return getTodayBrtIso();
 }
 
 export function parseBrazilianOfx(
@@ -94,7 +95,7 @@ export function parseBrazilianOfx(
     transactions
       .map((t) => t.date)
       .sort()
-      .slice(-1)[0] || new Date().toISOString().slice(0, 10);
+      .slice(-1)[0] || getTodayBrtIso();
 
   const extracted: ExtractedFinanceDocument = {
     documentType: matchedCardSlug ? 'fatura_cartao' : 'gasto_variavel',

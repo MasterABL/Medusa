@@ -141,7 +141,7 @@ describe('Onda 1 — Fonte Única da Verdade, Fuso BRT, Radar Atrasado e Classif
     expect(bodyPanelSrc).not.toMatch(/Espirometria|Seios da Face/i);
   });
 
-  it('mantém APK Android 100% livre de BIND_ACCESSIBILITY_SERVICE (seguro pro Nubank) e alinhado em v1.7.0', () => {
+  it('mantém APK Android 100% livre de BIND_ACCESSIBILITY_SERVICE (seguro pro Nubank) e versão alinhada com a API', () => {
     const manifestSrc = fs.readFileSync(
       path.join(process.cwd(), 'android-medusa/app/src/main/AndroidManifest.xml'),
       'utf-8',
@@ -156,9 +156,11 @@ describe('Onda 1 — Fonte Única da Verdade, Fuso BRT, Radar Atrasado e Classif
     );
     expect(manifestSrc).not.toContain('BIND_ACCESSIBILITY_SERVICE');
     expect(manifestSrc).toContain('android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND');
-    expect(gradleSrc).toContain('versionCode = 11');
-    expect(gradleSrc).toContain('versionName = "1.7.0"');
-    expect(versionApiSrc).toContain('versionCode: 11');
-    expect(versionApiSrc).toContain("versionName: '1.7.0'");
+    const gradleCode = gradleSrc.match(/versionCode\s*=\s*(\d+)/)?.[1];
+    const gradleName = gradleSrc.match(/versionName\s*=\s*"([^"]+)"/)?.[1];
+    expect(Number(gradleCode)).toBeGreaterThanOrEqual(11);
+    expect(gradleName).toBeTruthy();
+    expect(versionApiSrc).toContain(`versionCode: ${gradleCode}`);
+    expect(versionApiSrc).toContain(`versionName: '${gradleName}'`);
   });
 });

@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
       {
         ok: true,
         waterMl: Number(today?.water_ml || 0),
-        waterGoalMl: Number(today?.water_goal_ml || 2500),
+        waterGoalMl: Number(today?.water_goal_ml || 2000),
         focusMinutes: Number(today?.focus_minutes || 0),
         metricDate: todayBrt,
         activeDates28d: Array.from(activeSet).sort(),
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     ).catch(() => []);
 
     const currentMl = Array.isArray(existing) && existing.length > 0 ? Number(existing[0].water_ml || 0) : 0;
-    const goalMl = Array.isArray(existing) && existing.length > 0 ? Number(existing[0].water_goal_ml || 2500) : 2500;
+    const goalMl = Array.isArray(existing) && existing.length > 0 ? Number(existing[0].water_goal_ml || 2000) : 2000;
     const delta = Number(body.addMl ?? 250);
     const nextMl = body.reset ? 0 : Math.max(0, Math.min(8000, currentMl + (Number.isFinite(delta) ? Math.round(delta) : 250)));
 

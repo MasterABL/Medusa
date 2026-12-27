@@ -49,6 +49,8 @@ interface CockpitData {
   };
   energy: {
     hasWatchData: boolean;
+    isTodayWatchData?: boolean;
+    watchDate?: string | null;
     steps: number;
     sleepMinutes: number;
     activeCalories: number;
@@ -96,11 +98,11 @@ const CATEGORY_META: Record<Exclude<TaskCategory, 'todas' | 'atrasadas'>, { labe
 
 function classifyTask(title: string, notes?: string | null): Exclude<TaskCategory, 'todas' | 'atrasadas'> {
   const hay = `${title} ${notes || ''}`.toLowerCase();
+  if (/(enem|prova|faculdade|cruzeiro|fgv|senac|senai|coursera|mackenzie|objetivo|reda[çc]|psicologia|gest[aã]o|\badm\b|estudo|simulado|vestibular|aula)/.test(hay)) {
+    return 'estudo';
+  }
   if (/(toppan|inapel|akson|est[aá]gio|vaga|candidatar|entrevista|reuni[aã]o|ordem de servi[çc]o|fiscal|holerite|trabalho|ciee)/.test(hay)) {
     return 'trabalho';
-  }
-  if (/(enem|prova|faculdade|cruzeiro|fgv|senac|senai|coursera|mackenzie|objetivo|reda[çc]|psicologia|gest[aã]o|\badm\b|estudo)/.test(hay)) {
-    return 'estudo';
   }
   if (/(exame|m[eé]dico|[aá]gua|garrafa|deus|ora[çc][aã]o|treino|academia|sono|sa[uú]de|hplus)/.test(hay)) {
     return 'saude';
@@ -154,14 +156,16 @@ export function HojeContainer() {
   const [editTitle, setEditTitle] = useState('');
   const [editDue, setEditDue] = useState('');
 
-  // Voz pré-carregada instantânea
+  // Voz sob demanda com estado claro de carregamento
+  const [loadingBriefing, setLoadingBriefing] = useState(false);
   const [playingBriefing, setPlayingBriefing] = useState(false);
   const preloadedAudioUrlRef = useRef<string | null>(null);
   const briefingAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [togglingFocus, setTogglingFocus] = useState(false);
   const [addingWater, setAddingWater] = useState(false);
-  const [undoBusyId, setUndoBusyId] = useState<string | null>(null);
+  const [expenseBusyId, setExpenseBusyId] = useState<string | null>(null);
+  const [expenseFeedback, setExpenseFeedback] = useState<string | null>(null);
   const [quickDestInput, setQuickDestInput] = useState('');
 
   const loadCockpit = useCallback(async (silent = false) => {
@@ -200,8 +204,16 @@ export function HojeContainer() {
       if (custom.detail?.destination) setMapInitialDest(custom.detail.destination);
       setMapStageOpen(true);
     };
+    const onSwitchTab = (ev: Event) => {
+      const custom = ev as CustomEvent<{ tab?: HojeTab }>;
+      if (custom.detail?.tab) setTab(custom.detail.tab);
+    };
     window.addEventListener('medusa:open-route', onOpenRoute);
-    return () => window.removeEventListener('medusa:open-route', onOpenRoute);
+    window.addEventListener('medusa:hoje-tab', onSwitchTab);
+    return () => {
+      window.removeEventListener('medusa:open-route', onOpenRoute);
+      window.removeEventListener('medusa:hoje-tab', onSwitchTab);
+    };
   }, []);
 
   // Limpeza de áudio ao desmontar (gerado sob demanda no clique — sem gastar cota TTS à toa!)
@@ -361,6 +373,7 @@ export function HojeContainer() {
   };
 
   const handleToggleBriefing = async () => {
+    if (loadingBriefing) return;
     if (playingBriefing) {
       briefingAudioRef.current?.pause();
       briefingAudioRef.current = null;
@@ -369,7 +382,7 @@ export function HojeContainer() {
     }
     playFeedback('press');
     trackMedusaSignal('voice_play', 'hoje', 'ouvir_meu_dia');
-    setPlayingBriefing(true);
+    setLoadingBriefing(true);
     try {
       let url = preloadedAudioUrlRef.current;
       let shouldRevoke = false;
@@ -390,8 +403,17 @@ export function HojeContainer() {
         if (shouldRevoke && url) URL.revokeObjectURL(url);
       };
       await audio.play();
+      setLoadingBriefing(false);
+      setPlayingBriefing(true);
     } catch {
+      setLoadingBriefing(false);
       setPlayingBriefing(false);
+      triggerIslandNotification({
+        title: 'Áudio indisponível agora',
+        desc: 'Tente novamente em alguns instantes.',
+        state: 'error',
+        durationMs: 3200,
+      });
     }
   };
 
@@ -443,18 +465,36 @@ export function HojeContainer() {
     }
   };
 
-  const handleUndoExpense = async (id: string) => {
-    setUndoBusyId(id);
-    playFeedback('press');
+  const handlePhoneExpenseAction = async (id: string, action: 'confirm' | 'ignore' | 'undo') => {
+    setExpenseBusyId(id);
+    setExpenseFeedback(null);
+    playFeedback(action === 'confirm' ? 'success' : 'press');
     try {
       const res = await fetch('/api/android/expense-confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pendingId: id, action: 'undo' }),
+        body: JSON.stringify({ pendingId: id, action }),
       });
-      if (res.ok) await loadCockpit(true);
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: string } | null;
+      if (!res.ok || !json?.ok) {
+        setExpenseFeedback(json?.error || 'Não foi possível atualizar essa compra agora. Tente novamente.');
+        playFeedback('error');
+        return;
+      }
+      if (json.message) {
+        triggerIslandNotification({
+          title: json.message,
+          desc: action === 'undo' ? 'Removido de Finanças' : action === 'confirm' ? 'Lançado em Finanças' : 'Ignorado',
+          state: 'success',
+          durationMs: 2600,
+        });
+      }
+      await loadCockpit(true);
+    } catch {
+      setExpenseFeedback('Sem conexão para atualizar a compra agora.');
+      playFeedback('error');
     } finally {
-      setUndoBusyId(null);
+      setExpenseBusyId(null);
     }
   };
 
@@ -656,17 +696,18 @@ export function HojeContainer() {
         <div className="flex items-center gap-1.5 flex-wrap shrink-0">
           <button
             type="button"
+            disabled={loadingBriefing}
             onClick={() => void handleToggleBriefing()}
-            className={`btn-interactive px-3 py-1.5 rounded-xl text-[12px] font-semibold flex items-center gap-1.5 transition-all ${
+            className={`btn-interactive px-3 py-1.5 rounded-xl text-[12px] font-semibold flex items-center gap-1.5 transition-all disabled:opacity-75 ${
               playingBriefing
                 ? 'bg-[#F0A8B0] text-[#1C1416]'
                 : 'bg-[#C6B7F5]/28 hover:bg-[#C6B7F5]/40 border border-[#C6B7F5]/55 text-text-primary'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]">
-              {playingBriefing ? 'stop_circle' : 'graphic_eq'}
+            <span className={`material-symbols-outlined text-[16px] ${loadingBriefing ? 'animate-spin' : ''}`}>
+              {loadingBriefing ? 'progress_activity' : playingBriefing ? 'stop_circle' : 'graphic_eq'}
             </span>
-            <span>{playingBriefing ? 'Parar' : 'Ouvir meu dia'}</span>
+            <span>{loadingBriefing ? 'Gerando áudio...' : playingBriefing ? 'Parar' : 'Ouvir meu dia'}</span>
           </button>
 
           <button
@@ -754,7 +795,7 @@ export function HojeContainer() {
             />
           )}
 
-          {/* Alertas urgentes com contraste pastel real + pulso bem leve */}
+          {/* Alertas urgentes com contraste pastel real + pulso bem leve + ação direta */}
           {visibleInsights.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {visibleInsights.slice(0, 2).map((ins) => {
@@ -767,6 +808,18 @@ export function HojeContainer() {
                       : ins.tone === 'lavender'
                         ? 'bg-[#C6B7F5]/22 dark:bg-[#C6B7F5]/14 border-[#9C88DB]/50'
                         : 'bg-[#94DFC8]/20 dark:bg-[#94DFC8]/12 border-[#5EB89C]/50';
+
+                const actionConfig =
+                  ins.id === 'caixa-faturas'
+                    ? { label: 'Ver faturas →', onClick: () => setActiveRoute('financas') }
+                    : ins.id === 'fadiga-tela'
+                      ? { label: focusInfo?.active ? 'Foco ativo ✓' : 'Ativar Foco', onClick: () => void handleToggleFocusAll() }
+                      : ins.id === 'energia-real'
+                        ? { label: 'Revisão leve →', onClick: () => setActiveRoute('educacao') }
+                        : ins.id === 'sexta-ciee'
+                          ? { label: 'Abrir Finanças →', onClick: () => setActiveRoute('financas') }
+                          : null;
+
                 return (
                   <div
                     key={ins.id}
@@ -774,12 +827,25 @@ export function HojeContainer() {
                       isUrgent ? 'medusa-gentle-urgent' : ''
                     } flex items-start justify-between gap-2`}
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
                         {isUrgent && <span className="w-1.5 h-1.5 rounded-full bg-[#C45565] dark:bg-[#F0A8B0] shrink-0" />}
                         <span className="text-[12.5px] font-semibold text-text-primary">{ins.title}</span>
                       </div>
-                      <p className="text-[11.5px] text-text-secondary leading-snug mt-0.5">{ins.detail}</p>
+                      <p className="text-[11.5px] text-text-secondary leading-snug">{ins.detail}</p>
+                      {actionConfig && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playFeedback('action');
+                            trackMedusaSignal('accept', 'hoje', `insight_action_${ins.id}`);
+                            actionConfig.onClick();
+                          }}
+                          className="mt-1 inline-flex items-center px-2.5 py-1 rounded-lg bg-surface/90 dark:bg-surface/80 border border-border/70 hover:border-[#94DFC8] text-[11px] font-semibold text-text-primary transition-colors"
+                        >
+                          {actionConfig.label}
+                        </button>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -872,22 +938,29 @@ export function HojeContainer() {
                 >
                   {hideMoney ? 'R$ ••••' : data?.money.freeCash !== null && data?.money.freeCash !== undefined ? formatBrl(data.money.freeCash) : '—'}
                 </span>
-                {data && data.money.urgentInvoices.length > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${
-                      data.money.urgentInvoices[0].daysLeft < 0
-                        ? 'bg-[#F0A8B0]/35 text-[#B95C68] dark:text-[#F0A8B0]'
-                        : 'bg-[#F2CFA0]/35 text-[#8A5D24] dark:text-[#F2CFA0]'
-                    }`}
-                  >
-                    {data.money.urgentInvoices[0].cardName}{' '}
-                    {data.money.urgentInvoices[0].daysLeft < 0
-                      ? `atrasada ${Math.abs(data.money.urgentInvoices[0].daysLeft)}d`
-                      : data.money.urgentInvoices[0].daysLeft === 0
+                {data && data.money.urgentInvoices.length > 0 && (() => {
+                  const inv = data.money.urgentInvoices[0];
+                  const absDays = Math.abs(inv.daysLeft);
+                  const daysText =
+                    inv.daysLeft < 0
+                      ? `atrasada ${absDays} ${absDays === 1 ? 'dia' : 'dias'}`
+                      : inv.daysLeft === 0
                         ? 'vence hoje'
-                        : `${data.money.urgentInvoices[0].daysLeft}d`}
-                  </span>
-                )}
+                        : inv.daysLeft === 1
+                          ? 'em 1 dia'
+                          : `em ${inv.daysLeft} dias`;
+                  return (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${
+                        inv.daysLeft < 0
+                          ? 'bg-[#F0A8B0]/35 text-[#B95C68] dark:text-[#F0A8B0]'
+                          : 'bg-[#F2CFA0]/35 text-[#8A5D24] dark:text-[#F2CFA0]'
+                      }`}
+                    >
+                      {inv.cardName} · {daysText}
+                    </span>
+                  );
+                })()}
               </div>
             </section>
 
@@ -919,27 +992,44 @@ export function HojeContainer() {
             {/* 4. CORPO & ÁGUA */}
             <section className="p-3.5 rounded-2xl bg-surface border border-[#94DFC8]/40 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <span className="material-symbols-outlined text-[16px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
-                  <span className="text-[11.5px] font-semibold text-text-secondary">Corpo</span>
+                  <span className="text-[11.5px] font-semibold text-text-secondary truncate">Corpo &amp; Água</span>
                 </div>
-                <span className="text-[10.5px] text-text-muted">
-                  {data?.energy.hasWatchData ? formatRelativeTime(data.energy.watchUpdatedAt) : 'Aguardando relógio'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveRoute('corpo')}
+                  className="text-[11px] text-[#2E7D6A] dark:text-[#94DFC8] hover:underline shrink-0"
+                >
+                  Corpo →
+                </button>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[12.5px] font-bold text-text-primary tabular-nums">
-                  {data?.energy.hasWatchData
-                    ? data.energy.sleepMinutes > 0
-                      ? `${formatSleep(data.energy.sleepMinutes)} · ${data.energy.steps.toLocaleString('pt-BR')} passos`
-                      : `${data.energy.steps.toLocaleString('pt-BR')} passos`
-                    : 'Sem leitura ainda'}
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-bold text-text-primary tabular-nums truncate">
+                    {data?.energy.hasWatchData
+                      ? data.energy.sleepMinutes > 0
+                        ? `${formatSleep(data.energy.sleepMinutes)} · ${data.energy.steps.toLocaleString('pt-BR')} passos`
+                        : `${data.energy.steps.toLocaleString('pt-BR')} passos`
+                      : 'Sem leitura ainda'}
+                  </div>
+                  <div className="text-[10.5px] text-text-muted">
+                    {data?.energy.hasWatchData
+                      ? data.energy.isTodayWatchData === false
+                        ? (() => {
+                            const raw = data.energy.watchDate || data.energy.watchUpdatedAt || '';
+                            const ddmm = raw.length >= 10 ? `${raw.slice(8, 10)}/${raw.slice(5, 7)}` : '';
+                            return ddmm ? `Última leitura: ${ddmm}` : 'Leitura anterior';
+                          })()
+                        : formatRelativeTime(data.energy.watchUpdatedAt)
+                      : 'Aguardando relógio'}
+                  </div>
                 </div>
                 <button
                   type="button"
                   disabled={addingWater}
                   onClick={() => void handleAddWater()}
-                  className="btn-interactive px-2 py-1 rounded-lg bg-[#9ACBF5]/28 text-text-primary text-[11px] font-semibold"
+                  className="btn-interactive px-2 py-1 rounded-lg bg-[#9ACBF5]/28 text-text-primary text-[11px] font-semibold shrink-0"
                 >
                   +250ml
                 </button>
@@ -1138,31 +1228,85 @@ export function HojeContainer() {
                 </section>
               )}
 
-              {/* Compras Recentes do Celular (com Desfazer) */}
+              {/* Compras Recentes do Celular (separa pendentes de lançadas automaticamente) */}
               {data && data.money.recentPhoneExpenses.length > 0 && (
-                <section className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2">
-                  <h2 className="text-[13px] font-bold text-text-primary">Últimas compras no celular</h2>
+                <section className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[13px] font-bold text-text-primary">Últimas compras no celular</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveRoute('financas')}
+                      className="text-[11px] text-[#2E7D6A] dark:text-[#94DFC8] hover:underline"
+                    >
+                      Ver todas →
+                    </button>
+                  </div>
+
+                  {expenseFeedback && (
+                    <p className="text-[11.5px] text-[#B95C68] dark:text-[#F0A8B0] bg-[#F0A8B0]/12 border border-[#F0A8B0]/35 px-2.5 py-1.5 rounded-lg">
+                      {expenseFeedback}
+                    </p>
+                  )}
+
                   <div className="space-y-1.5">
-                    {data.money.recentPhoneExpenses.slice(0, 3).map((exp) => (
-                      <div key={exp.id} className="flex items-center justify-between gap-2 text-[12px] px-2.5 py-1.5 rounded-xl bg-surface-secondary/50">
-                        <span className="truncate text-text-secondary">
-                          <strong className="text-text-primary">{exp.merchant}</strong> · {exp.bank_name}
-                        </span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-semibold text-[#9E6F32] dark:text-[#F2CFA0]">
-                            {hideMoney ? '•••' : formatBrl(exp.amount)}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={undoBusyId === exp.id}
-                            onClick={() => void handleUndoExpense(exp.id)}
-                            className="text-[11px] text-[#B95C68] dark:text-[#F0A8B0] hover:underline"
-                          >
-                            Desfazer
-                          </button>
+                    {data.money.recentPhoneExpenses.slice(0, 4).map((exp) => {
+                      const isPending = exp.status === 'pending';
+                      const isBusy = expenseBusyId === exp.id;
+                      return (
+                        <div
+                          key={exp.id}
+                          className={`flex items-center justify-between gap-2 text-[12px] px-2.5 py-2 rounded-xl border ${
+                            isPending
+                              ? 'bg-[#F2CFA0]/15 border-[#F2CFA0]/45'
+                              : 'bg-surface-secondary/50 border-border/50'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-text-secondary">
+                              <strong className="text-text-primary">{exp.merchant}</strong> · {exp.bank_name}
+                            </div>
+                            <span className="text-[10px] text-text-muted">
+                              {isPending ? 'Aguardando sua confirmação' : 'Lançada automaticamente'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="font-semibold text-[#9E6F32] dark:text-[#F2CFA0] tabular-nums">
+                              {hideMoney ? '•••' : formatBrl(exp.amount)}
+                            </span>
+                            {isPending ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handlePhoneExpenseAction(exp.id, 'confirm')}
+                                  className="px-2 py-0.5 rounded-lg bg-[#94DFC8] text-[#10201B] text-[10.5px] font-semibold disabled:opacity-50"
+                                >
+                                  Lançar ✓
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handlePhoneExpenseAction(exp.id, 'ignore')}
+                                  className="px-1.5 py-0.5 rounded-lg bg-surface border border-border/70 text-[10.5px] text-text-muted hover:text-text-primary disabled:opacity-50"
+                                >
+                                  Ignorar
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handlePhoneExpenseAction(exp.id, 'undo')}
+                                className="text-[11px] text-[#B95C68] dark:text-[#F0A8B0] hover:underline disabled:opacity-50"
+                              >
+                                {isBusy ? '...' : 'Desfazer'}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}

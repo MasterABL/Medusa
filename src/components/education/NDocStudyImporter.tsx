@@ -80,8 +80,9 @@ export function NDocStudyImporter({ subject, domain }: NDocStudyImporterProps) {
 
   return (
     <section
+      id="ndoc-study-importer"
       aria-label="Importar material de estudo"
-      className="rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] p-4 sm:p-5 shadow-calm space-y-3"
+      className="rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] p-4 sm:p-5 shadow-calm space-y-3 scroll-mt-16"
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">

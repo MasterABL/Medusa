@@ -1,5 +1,6 @@
 const BASE_URL = 'https://medusa-livid-iota.vercel.app';
 const MAX_DAILY_PASSES = 2;
+const DEFAULT_FOCUS_MS = 45 * 60 * 1000;
 
 function getTodayBrtStr() {
   try {
@@ -14,12 +15,56 @@ function getTodayBrtStr() {
   }
 }
 
+function getExtensionVersion() {
+  try {
+    return chrome.runtime.getManifest().version || '1.2.0';
+  } catch {
+    return '1.2.0';
+  }
+}
+
+function computePassesRemaining(stored) {
+  const today = getTodayBrtStr();
+  const usedToday = stored.passCountDate === today ? Number(stored.passCountToday || 0) : 0;
+  return Math.max(0, MAX_DAILY_PASSES - usedToday);
+}
+
+function resolveOfflineFocusActive(stored) {
+  const rawActive = Boolean(stored.focusActive);
+  const expiresAt = Number(stored.focusExpiresAt || 0);
+  if (rawActive && expiresAt > 0 && Date.now() > expiresAt) {
+    return { active: false, expired: true };
+  }
+  return { active: rawActive, expired: false };
+}
+
 async function syncFocusState() {
-  const stored = await chrome.storage.local.get(['medusaToken', 'focusActive', 'focusReason', 'focusState']);
+  const stored = await chrome.storage.local.get([
+    'medusaToken',
+    'focusActive',
+    'focusReason',
+    'focusState',
+    'focusExpiresAt',
+    'lastSyncAt',
+    'passCountDate',
+    'passCountToday',
+  ]);
+  const passesRemaining = computePassesRemaining(stored);
+  const version = getExtensionVersion();
   const medusaToken = stored.medusaToken;
+
   if (!medusaToken) {
-    await chrome.storage.local.set({ focusActive: false, focusState: 'unpaired' });
-    return { ok: false, focusActive: false, focusState: 'unpaired' };
+    await chrome.storage.local.set({ focusActive: false, focusState: 'unpaired', focusExpiresAt: 0 });
+    chrome.action.setBadgeText({ text: '' });
+    return {
+      ok: false,
+      focusActive: false,
+      focusState: 'unpaired',
+      reason: '',
+      passesRemaining,
+      lastSyncAt: stored.lastSyncAt || null,
+      version,
+    };
   }
 
   try {
@@ -27,34 +72,99 @@ async function syncFocusState() {
       headers: { Authorization: `Bearer ${medusaToken}` },
       cache: 'no-store',
     });
-    // Em falha temporária HTTP 5xx, mantém o último estado conhecido (não desliga o escudo!)
-    if (!res.ok) {
+
+    // Token revogado ou inválido -> limpa estado antigo e mostra alerta imediato
+    if (res.status === 401 || res.status === 403) {
+      await chrome.storage.local.set({
+        focusActive: false,
+        focusState: 'invalid_token',
+        focusReason: '',
+        focusExpiresAt: 0,
+      });
+      chrome.action.setBadgeText({ text: '!' });
+      chrome.action.setBadgeBackgroundColor({ color: '#F0A8B0' });
       return {
         ok: false,
-        focusActive: Boolean(stored.focusActive),
-        focusState: stored.focusState || 'error',
-        reason: stored.focusReason || '',
+        focusActive: false,
+        focusState: 'invalid_token',
+        reason: '',
+        passesRemaining,
+        lastSyncAt: stored.lastSyncAt || null,
+        version,
       };
     }
+
+    // Em falha temporária HTTP 5xx, mantém estado válido e expira automaticamente se passou do prazo
+    if (!res.ok) {
+      const offline = resolveOfflineFocusActive(stored);
+      if (offline.expired) {
+        await chrome.storage.local.set({ focusActive: false, focusState: 'idle', focusExpiresAt: 0 });
+        chrome.action.setBadgeText({ text: '' });
+      }
+      return {
+        ok: false,
+        focusActive: offline.active,
+        focusState: offline.expired ? 'idle' : stored.focusState || 'error',
+        reason: offline.active ? stored.focusReason || '' : '',
+        passesRemaining,
+        lastSyncAt: stored.lastSyncAt || null,
+        version,
+      };
+    }
+
     const data = await res.json();
     const active = Boolean(data.active);
     const state = data.state || (active ? 'applied' : 'idle');
+    const now = Date.now();
+
+    let focusExpiresAt = 0;
+    if (active) {
+      if (typeof data.expiresAt === 'number' && Number.isFinite(data.expiresAt) && data.expiresAt > now) {
+        focusExpiresAt = data.expiresAt;
+      } else if (typeof data.expiresAt === 'string' && !Number.isNaN(Date.parse(data.expiresAt))) {
+        focusExpiresAt = Date.parse(data.expiresAt);
+      } else if (data.updatedAt && !Number.isNaN(Date.parse(data.updatedAt))) {
+        const durMin = Number(data.durationMinutes) > 0 ? Number(data.durationMinutes) : 45;
+        focusExpiresAt = Date.parse(data.updatedAt) + durMin * 60 * 1000;
+      } else {
+        focusExpiresAt = now + DEFAULT_FOCUS_MS;
+      }
+    }
+
     await chrome.storage.local.set({
       focusActive: active,
       focusState: state,
       focusReason: data.reason || '',
-      lastSyncAt: Date.now(),
+      focusExpiresAt,
+      lastSyncAt: now,
     });
     chrome.action.setBadgeText({ text: active ? 'ON' : '' });
     chrome.action.setBadgeBackgroundColor({ color: '#94DFC8' });
-    return { ok: true, focusActive: active, focusState: state, reason: data.reason || '' };
+    return {
+      ok: true,
+      focusActive: active,
+      focusState: state,
+      reason: data.reason || '',
+      focusExpiresAt,
+      passesRemaining,
+      lastSyncAt: now,
+      version,
+    };
   } catch {
-    // Offline: preserva último estado do escudo até reconectar
+    // Offline: preserva último estado do escudo, mas expira automaticamente se já passou focusExpiresAt
+    const offline = resolveOfflineFocusActive(stored);
+    if (offline.expired) {
+      await chrome.storage.local.set({ focusActive: false, focusState: 'idle', focusExpiresAt: 0 });
+      chrome.action.setBadgeText({ text: '' });
+    }
     return {
       ok: false,
-      focusActive: Boolean(stored.focusActive),
+      focusActive: offline.active,
       focusState: 'offline',
-      reason: stored.focusReason || '',
+      reason: offline.active ? stored.focusReason || '' : '',
+      passesRemaining,
+      lastSyncAt: stored.lastSyncAt || null,
+      version,
     };
   }
 }
@@ -76,9 +186,31 @@ async function toggleFocus(enable) {
         reason: enable ? 'Foco em tudo · Notebook Windows' : 'Foco encerrado · Notebook',
       }),
     });
+    if (res.status === 401 || res.status === 403) {
+      await chrome.storage.local.set({
+        focusActive: false,
+        focusState: 'invalid_token',
+        focusReason: '',
+        focusExpiresAt: 0,
+      });
+      chrome.action.setBadgeText({ text: '!' });
+      chrome.action.setBadgeBackgroundColor({ color: '#F0A8B0' });
+      return { ok: false, error: 'Chave inválida ou revogada. Atualize sua chave abaixo.' };
+    }
     const data = await res.json();
     if (!res.ok || !data.ok) {
       return { ok: false, error: data.error || 'Falha ao enviar comando.' };
+    }
+    if (enable) {
+      await chrome.storage.local.set({
+        focusActive: true,
+        focusExpiresAt: Date.now() + DEFAULT_FOCUS_MS,
+      });
+    } else {
+      await chrome.storage.local.set({
+        focusActive: false,
+        focusExpiresAt: 0,
+      });
     }
     await syncFocusState();
     return { ok: true, focusActive: enable };
@@ -126,19 +258,23 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'GET_TAB_SHIELD') {
     const site = String(msg.site || 'Redes');
     chrome.storage.local
-      .get(['focusActive', 'focusReason', 'passUntilBySite', 'passCountDate', 'passCountToday'])
-      .then((st) => {
-        const today = getTodayBrtStr();
-        const usedToday = st.passCountDate === today ? Number(st.passCountToday || 0) : 0;
+      .get(['focusActive', 'focusReason', 'focusExpiresAt', 'passUntilBySite', 'passCountDate', 'passCountToday'])
+      .then(async (st) => {
+        const offline = resolveOfflineFocusActive(st);
+        if (offline.expired) {
+          await chrome.storage.local.set({ focusActive: false, focusState: 'idle', focusExpiresAt: 0 });
+          chrome.action.setBadgeText({ text: '' });
+        }
+        const passesRemaining = computePassesRemaining(st);
         const map = st.passUntilBySite && typeof st.passUntilBySite === 'object' ? st.passUntilBySite : {};
         const siteUntil = Number(map[site] || 0);
         const passRemainingMs = Math.max(0, siteUntil - Date.now());
         sendResponse({
-          focusActive: Boolean(st.focusActive),
-          reason: st.focusReason || '',
+          focusActive: offline.active,
+          reason: offline.active ? st.focusReason || '' : '',
           passActive: passRemainingMs > 0,
           passRemainingMs,
-          passesRemaining: Math.max(0, MAX_DAILY_PASSES - usedToday),
+          passesRemaining,
         });
       });
     return true;

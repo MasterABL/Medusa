@@ -8,6 +8,32 @@
 
 export const JUNDIAI_CENTER = { lat: -23.1864, lon: -46.8842 };
 
+export type RoutesWaypoint =
+  | { location: { latLng: { latitude: number; longitude: number } } }
+  | { address: string };
+
+const COORD_WAYPOINT_RE = /^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/;
+
+export function toRoutesWaypoint(raw: string): RoutesWaypoint {
+  const trimmed = String(raw || '').trim();
+  const match = trimmed.match(COORD_WAYPOINT_RE);
+  if (match) {
+    const latitude = Number(match[1]);
+    const longitude = Number(match[2]);
+    if (
+      Number.isFinite(latitude) &&
+      Number.isFinite(longitude) &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180
+    ) {
+      return { location: { latLng: { latitude, longitude } } };
+    }
+  }
+  return { address: trimmed };
+}
+
 export const OPENFREEMAP_STYLES = {
   light: 'https://tiles.openfreemap.org/styles/positron',
   liberty: 'https://tiles.openfreemap.org/styles/liberty',
@@ -60,6 +86,16 @@ export async function autocompletePlacesPhoton(query: string): Promise<PlaceSugg
   }
 }
 
+async function resolveCoordsForOsm(text: string): Promise<{ lat: number; lon: number } | null> {
+  const wp = toRoutesWaypoint(text);
+  if ('location' in wp) {
+    return { lat: wp.location.latLng.latitude, lon: wp.location.latLng.longitude };
+  }
+  const list = await autocompletePlacesPhoton(text);
+  const first = list[0];
+  return first ? { lat: first.lat, lon: first.lon } : null;
+}
+
 export async function computeFreeOsmRoute(
   originText: string,
   destinationText: string,
@@ -72,12 +108,10 @@ export async function computeFreeOsmRoute(
   distanceMeters: number;
 } | null> {
   try {
-    const [origList, destList] = await Promise.all([
-      autocompletePlacesPhoton(originText),
-      autocompletePlacesPhoton(destinationText),
+    const [o, d] = await Promise.all([
+      resolveCoordsForOsm(originText),
+      resolveCoordsForOsm(destinationText),
     ]);
-    const o = origList[0];
-    const d = destList[0];
     if (!o || !d) return null;
 
     const profile = mode === 'WALK' ? 'foot' : 'driving';

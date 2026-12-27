@@ -13,19 +13,16 @@ import { playFeedback } from '@/lib/audioFeedback';
 interface FaculdadeHubProps {
   trackDef: TrackDefinition;
   trackItems: TrackModuleItem[];
+  completedModules?: string[];
   onStartModule?: (moduleId: string) => void;
 }
 
 /**
  * Hub de Faculdade — organização acadêmica. A disciplina selecionada é estado real (não só
  * apresentação): escolher outra disciplina troca a sessão em foco e o conteúdo, tudo dentro do
- * mesmo Hub — nunca uma navegação para outra tela. A troca usa a mesma animação de entrada já
- * usada no painel companheiro do Study Mode (`study-summary-enter`, crossfade + deslocamento
- * sutil), reaproveitada aqui em vez de um sistema de motion novo. Avisos, materiais e prazos da
- * disciplina ativa aparecem no Context Panel (ver FaculdadeContextPanel.tsx) — não duplicados
- * aqui na área principal.
+ * mesmo Hub — nunca uma navegação para outra tela.
  */
-export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeHubProps) {
+export function FaculdadeHub({ trackDef, trackItems, completedModules = [], onStartModule }: FaculdadeHubProps) {
   const accent = getTrackAccent(trackDef.id);
   const {
     faculdadeDisciplineCode: selectedCode,
@@ -34,9 +31,26 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
     addFaculdadeDiscipline,
     openReviewModal,
   } = useEducationPanel();
-  // Fixture + disciplinas adicionadas nesta sessão (ver EducationPanelContext.tsx) — a mesma
-  // lista combinada que o Context Panel usa, para as duas superfícies nunca divergirem.
-  const disciplines = [...(trackDef.disciplines ?? []), ...facultyExtraDisciplines];
+
+  const rawDisciplines = [...(trackDef.disciplines ?? []), ...facultyExtraDisciplines];
+  const primaryCode = trackDef.disciplines?.find((d) => d.isActive)?.code;
+
+  // Aplica completedModules em TODAS as 5 disciplinas (não só na disciplina primária ADM-PROD)
+  const completedSet = new Set(completedModules);
+  const trackItemsById = new Map(trackItems.map((item) => [item.id, item]));
+
+  const disciplines = rawDisciplines.map((disc) => ({
+    ...disc,
+    content: disc.content.map((m) => {
+      if (completedSet.has(m.id)) {
+        return { ...m, status: 'completed' as const, score: m.score || 'Concluído', date: 'Salvo' };
+      }
+      if (disc.code === primaryCode && trackItemsById.has(m.id)) {
+        return trackItemsById.get(m.id)!;
+      }
+      return m;
+    }),
+  }));
 
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -44,12 +58,13 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
   const [newCredits, setNewCredits] = useState('4');
 
   const selected = disciplines.find((d) => d.code === selectedCode) ?? disciplines[0];
-  // FIS-204 é a disciplina com sessão de estudo real (a que o hero "Continuar Sessão" do Hub
-  // inicia) — usa o `trackItems` dinâmico (que reflete conclusão de sessão). As demais
-  // disciplinas mostram seu próprio conteúdo fixture, sem sessão iniciável ainda.
-  const isPrimaryDiscipline = selected?.code === trackDef.disciplines?.find((d) => d.isActive)?.code;
-  const contentToShow = isPrimaryDiscipline ? trackItems : selected?.content ?? [];
+  const contentToShow = selected?.content ?? [];
   const completedContent = contentToShow.filter((m) => m.status === 'completed');
+
+  const allModulesAcrossDisciplines = disciplines.flatMap((d) => d.content);
+  const totalFacCompleted = allModulesAcrossDisciplines.filter((m) => m.status === 'completed').length;
+  const totalFacCount = allModulesAcrossDisciplines.length;
+  const overallFacPct = totalFacCount > 0 ? Math.round((totalFacCompleted / totalFacCount) * 100) : 0;
 
   function resetForm() {
     setNewTitle('');
@@ -90,16 +105,23 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
   return (
     <div className="flex flex-col gap-6">
       <section aria-label="Disciplinas Ativas" className="flex flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <span className="text-[10px] font-mono font-medium uppercase tracking-widest text-text-muted">
-            Disciplinas Ativas
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <span className="text-[10px] font-mono font-medium uppercase tracking-widest text-text-muted">
+              Disciplinas Ativas ({disciplines.length})
+            </span>
+            <div className="h-px bg-border/60 w-16" />
+          </div>
+          <span className="text-[11px] font-mono text-text-secondary tabular-nums">
+            Semestre: <strong className="text-[#2E7D6A] dark:text-[#94DFC8]">{totalFacCompleted}/{totalFacCount}</strong> aulas ({overallFacPct}%)
           </span>
-          <div className="h-px bg-border/60 w-16" />
         </div>
 
         <div id="faculdade-discipline-selector" className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Selecionar disciplina">
           {disciplines.map((d) => {
             const isSelected = d.code === selectedCode;
+            const dDone = d.content.filter((m) => m.status === 'completed').length;
+            const dTotal = d.content.length;
             return (
               <button
                 key={d.code}
@@ -118,7 +140,9 @@ export function FaculdadeHub({ trackDef, trackItems, onStartModule }: FaculdadeH
                 <span className="text-text-muted/40">•</span>
                 <span>{d.title}</span>
                 <span className="text-text-muted/40">•</span>
-                <span className="font-mono text-[10px] text-text-muted">{d.credits} créd.</span>
+                <span className="font-mono text-[10px] text-text-muted tabular-nums">
+                  {dTotal > 0 ? `${dDone}/${dTotal}` : `${d.credits} créd.`}
+                </span>
               </button>
             );
           })}

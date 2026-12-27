@@ -156,8 +156,9 @@ export function FinanceContainer() {
     name: string;
     closing_day: string;
     due_day: string;
+    planned_pay_day: string;
     credit_limit: string;
-  }>({ name: '', closing_day: '18', due_day: '25', credit_limit: '1000' });
+  }>({ name: '', closing_day: '18', due_day: '25', planned_pay_day: '', credit_limit: '1000' });
 
   const [editingInvoiceKey, setEditingInvoiceKey] = useState<string | null>(null);
   const [editInvoiceDraft, setEditInvoiceDraft] = useState<{
@@ -198,13 +199,35 @@ export function FinanceContainer() {
   const transition = reduced ? { duration: 0.01 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const };
   const tapScale = reduced ? undefined : { scale: 0.97 };
 
-  // 5 marcos resumidos da Linha do Caixa (com transparência quando 2+ contas caem no mesmo dia)
+  // Marcos completos da Linha do Caixa (todos os dias com evento, preservando Dia 15 e Dia 30, sem saída sobrescrever saldo positivo)
   const keyMilestones = useMemo(() => {
     if (!cashflow) return [];
+
+    const shortenLabel = (raw: string): string => {
+      const lower = raw.toLowerCase();
+      if (lower.includes('salário') || lower.includes('salario')) return 'Salário';
+      if (lower.includes('prêmio') || lower.includes('premio')) return 'Prêmio';
+      if (lower.includes('virada') || lower.includes('saldo inicial')) return 'Virada';
+      if (lower.startsWith('fatura ')) return raw.slice(7).trim();
+      return raw;
+    };
+
     const grouped = new Map<
       number,
-      { day: number; label: string; count: number; details: string[]; net: number; hasOut: boolean; hasIn: boolean }
+      {
+        day: number;
+        inEvents: Array<{ label: string; amount: number }>;
+        outEvents: Array<{ label: string; amount: number }>;
+        totalIn: number;
+        totalOut: number;
+        count: number;
+        details: string[];
+        net: number;
+        hasOut: boolean;
+        hasIn: boolean;
+      }
     >();
+
     for (const ev of cashflow.events) {
       if (ev.kind === 'info') continue;
       const existing = grouped.get(ev.day);
@@ -213,7 +236,10 @@ export function FinanceContainer() {
       if (!existing) {
         grouped.set(ev.day, {
           day: ev.day,
-          label: ev.label,
+          inEvents: ev.kind === 'in' ? [{ label: ev.label, amount: ev.amount }] : [],
+          outEvents: ev.kind === 'out' ? [{ label: ev.label, amount: ev.amount }] : [],
+          totalIn: ev.kind === 'in' ? ev.amount : 0,
+          totalOut: ev.kind === 'out' ? ev.amount : 0,
           count: 1,
           details: [detailLine],
           net: delta,
@@ -224,12 +250,51 @@ export function FinanceContainer() {
         existing.net = Math.round((existing.net + delta) * 100) / 100;
         existing.count += 1;
         existing.details.push(detailLine);
-        existing.hasIn = existing.hasIn || ev.kind === 'in';
-        existing.hasOut = existing.hasOut || ev.kind === 'out';
-        if (Math.abs(delta) > 250) existing.label = ev.label;
+        if (ev.kind === 'in') {
+          existing.hasIn = true;
+          existing.totalIn = Math.round((existing.totalIn + ev.amount) * 100) / 100;
+          existing.inEvents.push({ label: ev.label, amount: ev.amount });
+        } else {
+          existing.hasOut = true;
+          existing.totalOut = Math.round((existing.totalOut + ev.amount) * 100) / 100;
+          existing.outEvents.push({ label: ev.label, amount: ev.amount });
+        }
       }
     }
-    return Array.from(grouped.values()).sort((a, b) => a.day - b.day).slice(0, 6);
+
+    return Array.from(grouped.values())
+      .sort((a, b) => a.day - b.day)
+      .map((item) => {
+        const topIn = [...item.inEvents].sort((a, b) => b.amount - a.amount)[0];
+        const topOut = [...item.outEvents].sort((a, b) => b.amount - a.amount)[0];
+        let label = '';
+        let splitSummary: string | null = null;
+
+        if (item.hasIn && item.hasOut && topIn && topOut) {
+          const inShort = shortenLabel(topIn.label);
+          const outShort = shortenLabel(topOut.label);
+          label = item.net >= 0 ? `${inShort} − ${outShort}` : `${outShort} · ${inShort}`;
+          splitSummary = `+${formatBrl(item.totalIn)} · −${formatBrl(item.totalOut)}`;
+        } else if (item.hasIn && topIn) {
+          label = topIn.label;
+        } else if (topOut) {
+          label = topOut.label;
+        }
+
+        const extraCount = item.hasIn && item.hasOut ? Math.max(0, item.count - 2) : Math.max(0, item.count - 1);
+
+        return {
+          day: item.day,
+          label,
+          extraCount,
+          splitSummary,
+          count: item.count,
+          details: item.details,
+          net: item.net,
+          hasIn: item.hasIn,
+          hasOut: item.hasOut,
+        };
+      });
   }, [cashflow]);
 
   const switchTab = (next: FinanceTabId) => {
@@ -356,6 +421,7 @@ export function FinanceContainer() {
       name: c.name,
       closing_day: String(c.closing_day),
       due_day: String(c.due_day),
+      planned_pay_day: c.planned_pay_day ? String(c.planned_pay_day) : '',
       credit_limit: String(c.credit_limit).replace('.', ','),
     });
   };
@@ -518,36 +584,60 @@ export function FinanceContainer() {
         {/* MINI-LEDGER BENTO ESTRUTURADO (PASTEL SUAVE) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-2.5">
           {/* 1. Virada */}
-          <motion.button
-            type="button"
-            whileTap={tapScale}
-            onClick={() =>
-              void updateSettings({
-                include_current_balance_in_equation: !includeInitialBalance,
-              })
-            }
-            className={`group p-3 rounded-xl border-l-2 border text-left transition-colors ${
-              equation.balanceAppliedThisMonth
-                ? 'bg-surface/90 dark:bg-[#14191F] border-border/70 dark:border-white/[0.08] border-l-[#94DFC8]'
-                : 'bg-surface/50 dark:bg-[#101419] border-border/50 dark:border-white/[0.05] border-l-slate-500/40 opacity-75'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-text-muted">
-              <span>Virada {formatYmLabel(equation.balanceAnchorMonth)}</span>
-              <span className={equation.balanceAppliedThisMonth ? 'text-[#2E7D6A] dark:text-[#94DFC8]' : 'text-text-muted'}>
-                {equation.balanceAppliedThisMonth ? 'ATIVA' : 'OFF'}
-              </span>
+          {selectedMonth === equation.balanceAnchorMonth ? (
+            <motion.button
+              type="button"
+              whileTap={tapScale}
+              onClick={() =>
+                void updateSettings({
+                  include_current_balance_in_equation: !includeInitialBalance,
+                })
+              }
+              className={`group p-3 rounded-xl border-l-2 border text-left transition-colors ${
+                equation.balanceAppliedThisMonth
+                  ? 'bg-surface/90 dark:bg-[#14191F] border-border/70 dark:border-white/[0.08] border-l-[#94DFC8]'
+                  : 'bg-surface/50 dark:bg-[#101419] border-border/50 dark:border-white/[0.05] border-l-slate-500/40 opacity-80'
+              }`}
+            >
+              <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                <span>Virada {formatYmLabel(equation.balanceAnchorMonth)}</span>
+                <span className={equation.balanceAppliedThisMonth ? 'text-[#2E7D6A] dark:text-[#94DFC8]' : 'text-text-muted'}>
+                  {equation.balanceAppliedThisMonth ? 'Ativa' : 'Pausada'}
+                </span>
+              </div>
+              <div className="text-[15px] font-bold font-mono tabular-nums text-[#2E7D6A] dark:text-[#94DFC8] mt-1">
+                {equation.balanceAppliedThisMonth ? '+' : ''}
+                <AnimatedMoney value={equation.saldoInicial} />
+              </div>
+              <div className="text-[10px] text-text-muted truncate mt-0.5">
+                {equation.balanceAppliedThisMonth
+                  ? bundle.settings.balance_purpose || 'Faculdade, Mãe e Pai'
+                  : 'Toque para incluir no mês'}
+              </div>
+            </motion.button>
+          ) : (
+            <div className="p-3 rounded-xl border-l-2 border bg-surface/55 dark:bg-[#101419] border-border/60 dark:border-white/[0.06] border-l-[#9ACBF5]/60 text-left flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                <span className="truncate">Virada</span>
+                <span className="text-[#3B74A6] dark:text-[#9ACBF5] shrink-0">
+                  Só em {formatYmLabel(equation.balanceAnchorMonth)}
+                </span>
+              </div>
+              <div className="text-[15px] font-bold font-mono tabular-nums text-text-muted mt-1">
+                <AnimatedMoney value={0} />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playFeedback('press');
+                  setSelectedMonth(equation.balanceAnchorMonth);
+                }}
+                className="text-[10.5px] font-medium text-[#2E7D6A] dark:text-[#94DFC8] hover:underline text-left truncate mt-0.5"
+              >
+                Ver em {formatYmLabel(equation.balanceAnchorMonth)} →
+              </button>
             </div>
-            <div className="text-[15px] font-bold font-mono tabular-nums text-[#2E7D6A] dark:text-[#94DFC8] mt-1">
-              {equation.balanceAppliedThisMonth ? '+' : ''}
-              <AnimatedMoney value={equation.saldoInicial} />
-            </div>
-            <div className="text-[10px] text-text-muted truncate mt-0.5">
-              {equation.balanceAppliedThisMonth
-                ? bundle.settings.balance_purpose || 'Faculdade, Mãe e Pai'
-                : `Só em ${formatYmLabel(equation.balanceAnchorMonth)}`}
-            </div>
-          </motion.button>
+          )}
 
           {/* 2. Salário + Prêmio + Extras */}
           <motion.button
@@ -829,7 +919,9 @@ export function FinanceContainer() {
                   <span className="material-symbols-outlined text-[17px] text-[#9E6F32] dark:text-[#F2CFA0]">schedule</span>
                   Radar de vencimentos
                 </h2>
-                <span className="text-[11px] font-mono text-text-muted">Próximos 15 dias · {radar.length}</span>
+                <span className="text-[11px] font-mono text-text-muted">
+                  A partir de hoje · 15 dias · {radar.length}
+                </span>
               </div>
 
               {radar.length === 0 ? (
@@ -870,7 +962,7 @@ export function FinanceContainer() {
                             }`}
                           >
                             {item.daysUntilDue < 0
-                              ? `ATRASADA ${Math.abs(item.daysUntilDue)}D`
+                              ? `ATRASADA ${Math.abs(item.daysUntilDue)} ${Math.abs(item.daysUntilDue) === 1 ? 'DIA' : 'DIAS'}`
                               : item.daysUntilDue === 0
                                 ? 'HOJE'
                                 : item.daysUntilDue === 1
@@ -926,9 +1018,9 @@ export function FinanceContainer() {
                 </div>
 
                 {!showFullTimeline ? (
-                  <div className="relative pt-3 pb-1 overflow-x-auto">
-                    <div className="hidden sm:block absolute left-6 right-6 top-[23px] h-[1px] bg-border/80 dark:bg-white/10" />
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 relative z-10">
+                  <div className="pt-3 pb-1 overflow-x-auto">
+                    <div className="relative flex items-start gap-2.5 min-w-full w-max pb-1">
+                      <div className="hidden sm:block absolute left-8 right-8 top-[16px] h-[1px] bg-border/80 dark:bg-white/10" />
                       {keyMilestones.map((m) => {
                         const isPositive = m.net >= 0;
                         const isCriticalDay = cashflow.tightestDay === m.day && cashflow.lowestBalance < 0;
@@ -936,7 +1028,7 @@ export function FinanceContainer() {
                           <div
                             key={m.day}
                             title={m.details.join(' · ')}
-                            className={`flex flex-col items-center text-center gap-1.5 rounded-xl p-1.5 transition-colors ${
+                            className={`relative z-10 min-w-[132px] max-w-[164px] shrink-0 flex flex-col items-center text-center gap-1 rounded-xl px-2 py-1.5 transition-colors ${
                               isCriticalDay ? 'bg-[#F0A8B0]/[0.09] border border-[#F0A8B0]/30' : ''
                             }`}
                           >
@@ -959,7 +1051,7 @@ export function FinanceContainer() {
                               Dia {String(m.day).padStart(2, '0')}
                             </div>
                             <div className="text-[11px] font-semibold text-text-primary truncate max-w-full">
-                              {m.count > 1 ? `${m.label} (+${m.count - 1})` : m.label}
+                              {m.extraCount > 0 ? `${m.label} (+${m.extraCount})` : m.label}
                             </div>
                             <div
                               className={`text-[11px] font-mono font-semibold tabular-nums ${
@@ -970,6 +1062,11 @@ export function FinanceContainer() {
                             >
                               {formatBrl(m.net, true)}
                             </div>
+                            {m.splitSummary && (
+                              <div className="text-[9.5px] font-mono text-text-muted leading-tight whitespace-nowrap">
+                                {m.splitSummary}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -1597,14 +1694,26 @@ export function FinanceContainer() {
                         {editingPlan2027 ? 'Fechar' : 'Ajustar'}
                       </button>
                     </div>
-                    <h3 className="text-[15px] font-bold text-text-primary">
+                    <h3 className="text-[14.5px] font-bold text-text-primary leading-snug">
                       {projection2027.totalDebtLoad <= 0
                         ? 'Todas as dívidas zeradas ✓'
-                        : lastScheduledInvoiceMonth
-                          ? `Última parcela em ${formatYmLabel(lastScheduledInvoiceMonth)}`
+                        : projection2027.estimatedZeroMonth
+                          ? `Previsão com seu aporte: zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
                           : 'Defina um aporte mensal'}
                     </h3>
                     <div className="text-[11.5px] text-text-secondary space-y-0.5">
+                      {lastScheduledInvoiceMonth && (
+                        <div className="flex justify-between">
+                          <span>Última parcela agendada:</span>
+                          <strong className="font-mono text-text-primary">{formatYmLabel(lastScheduledInvoiceMonth)}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span>Seu aporte mensal:</span>
+                        <strong className="font-mono text-[#2E7D6A] dark:text-[#94DFC8]">
+                          {formatBrl(projection2027.monthlyCommitment)}/mês
+                        </strong>
+                      </div>
                       <div className="flex justify-between">
                         <span>Faturas até {formatYmLabel(selectedMonth)}:</span>
                         <strong className="font-mono text-text-primary">{formatBrl(pastOrCurrentInvoicesSum)}</strong>
@@ -1924,10 +2033,15 @@ export function FinanceContainer() {
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
+                          const plannedRaw = editCardDraft.planned_pay_day.trim();
+                          const parsedPlanned = plannedRaw ? Number(plannedRaw) : null;
+                          const validPlanned =
+                            parsedPlanned && parsedPlanned >= 1 && parsedPlanned <= 31 ? parsedPlanned : null;
                           const ok = await updateEntity('card', card.id, {
                             name: editCardDraft.name,
                             closing_day: Number(editCardDraft.closing_day) || card.closing_day,
                             due_day: Number(editCardDraft.due_day) || card.due_day,
+                            planned_pay_day: validPlanned,
                             credit_limit: parseInputNum(editCardDraft.credit_limit),
                           });
                           if (ok) setEditingCardId(null);
@@ -1940,32 +2054,50 @@ export function FinanceContainer() {
                           onChange={(e) => setEditCardDraft((d) => ({ ...d, name: e.target.value }))}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] text-text-primary"
                         />
-                        <div className="grid grid-cols-3 gap-1.5">
-                          <input
-                            type="number"
-                            min={1}
-                            max={31}
-                            value={editCardDraft.closing_day}
-                            onChange={(e) => setEditCardDraft((d) => ({ ...d, closing_day: e.target.value }))}
-                            title="Dia de fechamento"
-                            className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
-                          />
-                          <input
-                            type="number"
-                            min={1}
-                            max={31}
-                            value={editCardDraft.due_day}
-                            onChange={(e) => setEditCardDraft((d) => ({ ...d, due_day: e.target.value }))}
-                            title="Dia de vencimento"
-                            className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
-                          />
-                          <input
-                            type="text"
-                            value={editCardDraft.credit_limit}
-                            onChange={(e) => setEditCardDraft((d) => ({ ...d, credit_limit: e.target.value }))}
-                            title="Limite R$"
-                            className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
-                          />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <label className="flex flex-col gap-0.5 text-[10px] text-text-muted">
+                            <span>Fecha dia</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={31}
+                              value={editCardDraft.closing_day}
+                              onChange={(e) => setEditCardDraft((d) => ({ ...d, closing_day: e.target.value }))}
+                              className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-text-muted">
+                            <span>Vence dia</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={31}
+                              value={editCardDraft.due_day}
+                              onChange={(e) => setEditCardDraft((d) => ({ ...d, due_day: e.target.value }))}
+                              className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-text-muted">
+                            <span>Dia planejado pag.</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={31}
+                              placeholder="Ex.: 30"
+                              value={editCardDraft.planned_pay_day}
+                              onChange={(e) => setEditCardDraft((d) => ({ ...d, planned_pay_day: e.target.value }))}
+                              className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-text-muted">
+                            <span>Limite R$</span>
+                            <input
+                              type="text"
+                              value={editCardDraft.credit_limit}
+                              onChange={(e) => setEditCardDraft((d) => ({ ...d, credit_limit: e.target.value }))}
+                              className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-mono text-text-primary"
+                            />
+                          </label>
                         </div>
                         <div className="flex justify-between items-center">
                           <button

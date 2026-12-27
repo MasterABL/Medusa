@@ -10,10 +10,88 @@ import { speakAsMascot } from '@/components/conselho/MascotesIA';
 const HOME_ADDRESS = 'Jundiaí - SP';
 
 const DEFAULT_PLACES = [
-  { label: 'TOPPAN', address: 'TOPPAN Jundiaí, Jundiaí - SP' },
-  { label: 'Faculdade', address: 'Universidade Cruzeiro do Sul, Jundiaí - SP' },
-  { label: 'Maxi Shopping', address: 'Maxi Shopping Jundiaí, Av. Antônio Frederico Ozanan, 6000, Jundiaí - SP' },
+  { label: 'TOPPAN', address: 'TOPPAN Jundiaí, Jundiaí - SP', secondaryText: 'Trabalho · Jundiaí' },
+  { label: 'Faculdade', address: 'Universidade Cruzeiro do Sul, Jundiaí - SP', secondaryText: 'Faculdade · Jundiaí' },
+  {
+    label: 'Maxi Shopping',
+    address: 'Maxi Shopping Jundiaí, Av. Antônio Frederico Ozanan, 6000, Jundiaí - SP',
+    secondaryText: 'Av. Antônio Frederico Ozanan, 6000 · Jundiaí',
+  },
 ];
+
+const JUNDIAI_QUICK_PLACES: Array<{ label: string; address: string; secondaryText: string }> = [
+  {
+    label: 'Maxi Shopping',
+    address: 'Maxi Shopping Jundiaí, Av. Antônio Frederico Ozanan, 6000, Jundiaí - SP',
+    secondaryText: 'Av. Antônio Frederico Ozanan, 6000 · Jundiaí',
+  },
+  {
+    label: 'JundiaíShopping',
+    address: 'JundiaíShopping, Av. Nove de Julho, 3333, Jundiaí - SP',
+    secondaryText: 'Av. Nove de Julho, 3333 · Jundiaí',
+  },
+  {
+    label: 'TOPPAN Jundiaí',
+    address: 'TOPPAN Jundiaí, Jundiaí - SP',
+    secondaryText: 'Indústria · Jundiaí - SP',
+  },
+  {
+    label: 'Universidade Cruzeiro do Sul',
+    address: 'Universidade Cruzeiro do Sul, Jundiaí - SP',
+    secondaryText: 'Faculdade · Jundiaí - SP',
+  },
+  {
+    label: 'Terminal Vila Arens',
+    address: 'Terminal Vila Arens, Jundiaí - SP',
+    secondaryText: 'Terminal urbano · Vila Arens, Jundiaí',
+  },
+  {
+    label: 'Terminal Central',
+    address: 'Terminal Central de Jundiaí, Jundiaí - SP',
+    secondaryText: 'Terminal urbano · Centro, Jundiaí',
+  },
+  {
+    label: 'Rodoviária de Jundiaí',
+    address: 'Terminal Rodoviário de Jundiaí, Av. Nove de Julho, 4000, Jundiaí - SP',
+    secondaryText: 'Av. Nove de Julho, 4000 · Jundiaí',
+  },
+  {
+    label: 'Parque da Cidade',
+    address: 'Parque da Cidade de Jundiaí, Rod. João Cereser, Jundiaí - SP',
+    secondaryText: 'Rod. João Cereser · Jundiaí',
+  },
+  {
+    label: 'Parque Eloy Chaves',
+    address: 'Parque Botânico Eloy Chaves, Jundiaí - SP',
+    secondaryText: 'Eloy Chaves · Jundiaí',
+  },
+  {
+    label: 'Sabor de Minas',
+    address: 'Sabor de Minas, Jundiaí - SP',
+    secondaryText: 'Restaurante · Jundiaí - SP',
+  },
+  {
+    label: 'Hospital São Vicente',
+    address: 'Hospital de Caridade São Vicente de Paulo, R. São Vicente de Paulo, 223, Jundiaí - SP',
+    secondaryText: 'Centro · Jundiaí - SP',
+  },
+];
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function sanitizeRouteError(raw?: string | null): string {
+  if (!raw) return 'Não foi possível calcular esse trajeto agora. Tente ajustar o endereço.';
+  if (/\bhttp\b|status\s*\d{3}|fetch|networkerror|json|typeerror|unexpected/i.test(raw)) {
+    return 'Não foi possível calcular esse trajeto agora. Tente outro meio de transporte ou ajuste o endereço.';
+  }
+  return raw;
+}
 
 type TravelMode = 'TRANSIT' | 'DRIVE' | 'WALK';
 
@@ -21,7 +99,7 @@ interface PlaceSuggestion {
   label: string;
   secondaryText: string;
   address: string;
-  source: 'saved' | 'google_places' | 'photon';
+  source: 'saved' | 'local' | 'google_places' | 'photon';
   visitCount?: number;
 }
 
@@ -104,6 +182,7 @@ export function MapaTrajetoHojeCard({
   const [contextualTip, setContextualTip] = useState<ContextualTip | null>(null);
   const [tipDismissed, setTipDismissed] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const placesAbortRef = useRef<AbortController | null>(null);
   const watchIdRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -132,11 +211,67 @@ export function MapaTrajetoHojeCard({
 
     return () => {
       alive = false;
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      placesAbortRef.current?.abort();
       if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
       }
     };
   }, [weatherTemp]);
+
+  const buildLocalPlaceMatches = useCallback(
+    (query: string): PlaceSuggestion[] => {
+      const needle = normalizeSearch(query);
+      if (!needle) return [];
+
+      const candidates: PlaceSuggestion[] = [
+        ...savedPlaces.map((p) => ({
+          label: p.label,
+          secondaryText: p.address,
+          address: p.address,
+          source: 'saved' as const,
+          visitCount: p.visit_count,
+        })),
+        ...DEFAULT_PLACES.map((p) => ({
+          label: p.label,
+          secondaryText: p.secondaryText,
+          address: p.address,
+          source: 'local' as const,
+        })),
+        ...JUNDIAI_QUICK_PLACES.map((p) => ({
+          label: p.label,
+          secondaryText: p.secondaryText,
+          address: p.address,
+          source: 'local' as const,
+        })),
+      ];
+
+      const seen = new Set<string>();
+      const matched: Array<{ item: PlaceSuggestion; score: number }> = [];
+
+      for (const item of candidates) {
+        const key = normalizeSearch(item.label);
+        const addrKey = normalizeSearch(item.address);
+        if (seen.has(key) || seen.has(addrKey)) continue;
+
+        const labelNorm = key;
+        const secNorm = normalizeSearch(item.secondaryText);
+        if (labelNorm.includes(needle) || addrKey.includes(needle) || secNorm.includes(needle)) {
+          seen.add(key);
+          seen.add(addrKey);
+          const startsBonus = labelNorm.startsWith(needle) ? 20 : 0;
+          const savedBonus = item.source === 'saved' ? 30 : 0;
+          matched.push({ item, score: savedBonus + startsBonus });
+        }
+      }
+
+      return matched
+        .sort((a, b) => b.score - a.score)
+        .map((m) => m.item)
+        .slice(0, 6);
+    },
+    [savedPlaces],
+  );
 
   const queryPlaces = (raw: string, field: 'dest' | 'origin') => {
     if (field === 'dest') {
@@ -148,29 +283,57 @@ export function MapaTrajetoHojeCard({
     }
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    placesAbortRef.current?.abort();
+
     const trimmed = raw.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       setSuggestions([]);
       setActiveField(null);
+      setSearchingPlaces(false);
       return;
     }
 
+    // 1) Autocomplete INSTANTÂNEO (0ms, síncrono) já na 1ª letra
+    const localMatches = buildLocalPlaceMatches(trimmed);
+    setSuggestions(localMatches);
     setActiveField(field);
+
+    // 2) Busca remota em paralelo (110ms) com AbortController — mescla sem apagar matches locais
+    const controller = new AbortController();
+    placesAbortRef.current = controller;
     debounceRef.current = setTimeout(async () => {
       setSearchingPlaces(true);
       try {
         const latQ = phoneLoc?.latitude ? `&lat=${phoneLoc.latitude}&lng=${phoneLoc.longitude}` : '';
-        const res = await fetch(`/api/maps/places?q=${encodeURIComponent(trimmed)}${latQ}`, { cache: 'no-store' });
+        const res = await fetch(`/api/maps/places?q=${encodeURIComponent(trimmed)}${latQ}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
         const data = await res.json();
+        if (controller.signal.aborted) return;
         if (res.ok && data.ok && Array.isArray(data.suggestions)) {
-          setSuggestions(data.suggestions);
+          const remote: PlaceSuggestion[] = data.suggestions;
+          const merged: PlaceSuggestion[] = [...localMatches];
+          const existingKeys = new Set(
+            localMatches.flatMap((m) => [normalizeSearch(m.label), normalizeSearch(m.address)]),
+          );
+          for (const r of remote) {
+            const lk = normalizeSearch(r.label);
+            const ak = normalizeSearch(r.address);
+            if (!existingKeys.has(lk) && !existingKeys.has(ak)) {
+              existingKeys.add(lk);
+              existingKeys.add(ak);
+              merged.push(r);
+            }
+          }
+          setSuggestions(merged.slice(0, 7));
         }
       } catch {
-        setSuggestions([]);
+        // Mantém matches locais instantâneos intactos em caso de abort/rede
       } finally {
-        setSearchingPlaces(false);
+        if (!controller.signal.aborted) setSearchingPlaces(false);
       }
-    }, 220);
+    }, 110);
   };
 
   const speakStep = useCallback((step: RouteTurnStep, stepNumber: number, total: number) => {
@@ -185,9 +348,15 @@ export function MapaTrajetoHojeCard({
   }, []);
 
   const calculateRoute = useCallback(
-    async (overrideDest?: string, overrideLabel?: string, autoStartLive = false) => {
+    async (
+      overrideDest?: string,
+      overrideLabel?: string,
+      autoStartLive = false,
+      overrideMode?: TravelMode,
+    ) => {
       const targetDest = (overrideDest ?? destination).trim();
       const targetLabel = (overrideLabel ?? destinationLabel) || targetDest.split(',')[0];
+      const activeMode = overrideMode ?? mode;
       if (!origin.trim() || !targetDest) {
         setError('Digite para onde você quer ir.');
         return;
@@ -205,13 +374,13 @@ export function MapaTrajetoHojeCard({
           body: JSON.stringify({
             origin: origin.trim(),
             destination: targetDest,
-            travelMode: mode,
+            travelMode: activeMode,
             includeSteps: true,
           }),
         });
         const data = await res.json();
         if (!res.ok || !data?.ok) {
-          setError(data?.error || 'Não foi possível calcular o trajeto agora.');
+          setError(sanitizeRouteError(data?.error));
           return;
         }
 
@@ -231,11 +400,11 @@ export function MapaTrajetoHojeCard({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ label: targetLabel, address: targetDest }),
         }).catch(() => null);
-        trackMedusaSignal('place_visit', 'maps', targetLabel, { metadata: { address: targetDest, mode } });
+        trackMedusaSignal('place_visit', 'maps', targetLabel, { metadata: { address: targetDest, mode: activeMode } });
 
         if (autoStartLive) {
           setRouteActive(true);
-          const modeLabel = mode === 'TRANSIT' ? 'ônibus' : mode === 'WALK' ? 'a pé' : 'carro';
+          const modeLabel = activeMode === 'TRANSIT' ? 'ônibus' : activeMode === 'WALK' ? 'a pé' : 'carro';
           const firstInstr = steps[0]?.instruction || `Siga rumo a ${targetLabel}`;
           setIslandActivity({
             title: `Em rota · ${targetLabel}`,
@@ -257,7 +426,7 @@ export function MapaTrajetoHojeCard({
             'maps-route-voice',
           );
           trackMedusaSignal('route_start', 'maps', targetLabel, {
-            metadata: { mode, duration: entry.durationText },
+            metadata: { mode: activeMode, duration: entry.durationText },
           });
 
           // Liga acompanhamento de GPS ao vivo no dispositivo
@@ -274,7 +443,7 @@ export function MapaTrajetoHojeCard({
           }
         }
       } catch {
-        setError('Erro de conexão ao calcular o trajeto.');
+        setError('Sem conexão para calcular o trajeto agora. Verifique sua internet.');
       } finally {
         setLoading(false);
       }
@@ -399,7 +568,13 @@ export function MapaTrajetoHojeCard({
             <button
               key={m.id}
               type="button"
-              onClick={() => setMode(m.id)}
+              onClick={() => {
+                if (m.id === mode) return;
+                setMode(m.id);
+                if (destination.trim() && metric) {
+                  void calculateRoute(destination, destinationLabel, routeActive, m.id);
+                }
+              }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                 mode === m.id
                   ? 'bg-[#94DFC8] text-[#10201B] font-semibold'
@@ -580,10 +755,13 @@ export function MapaTrajetoHojeCard({
             <button
               type="button"
               onClick={() => {
-                setDestination(contextualTip.searchQuery);
-                setDestinationLabel(contextualTip.searchQuery.split(',')[0]);
+                const rawQuery = contextualTip.searchQuery.trim();
+                const resolvedDest = /jundia[ií]/i.test(rawQuery) ? rawQuery : `${rawQuery}, Jundiaí - SP`;
+                const resolvedLabel = rawQuery.split(',')[0].trim();
+                setDestination(resolvedDest);
+                setDestinationLabel(resolvedLabel);
                 trackMedusaSignal('accept', 'maps', contextualTip.key);
-                void calculateRoute(contextualTip.searchQuery, contextualTip.searchQuery.split(',')[0], true);
+                void calculateRoute(resolvedDest, resolvedLabel, true);
               }}
               className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[11px] font-semibold"
             >

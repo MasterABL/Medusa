@@ -212,7 +212,7 @@ async function callGeminiApi(
   userPrompt: string,
   preferredModel?: string,
 ): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
-  const apiKey = (process.env.GEMINI_API_KEY || process.env.Gemini_API_Key || '').trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GEMIENI_API_KEY || process.env.Gemini_API_Key || '').trim();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
   const models = Array.from(

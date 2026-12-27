@@ -147,7 +147,7 @@ export function EnemRealPracticePanel() {
               subTab === 'redacao' ? 'bg-[#94DFC8] text-[#14221E]' : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Redação 900+ · Correção &amp; Comparação
+            Redação 900+ · Correções sugeridas
           </button>
         </div>
       </div>
@@ -291,7 +291,7 @@ export function EnemRealPracticePanel() {
                 onChange={(e) => setShowDiffInput(e.target.checked)}
                 className="rounded border-border"
               />
-              <span>Comparar com versão revisada</span>
+              <span>Comparar com correções sugeridas</span>
             </label>
 
             <div className="flex items-center gap-2">
@@ -300,7 +300,7 @@ export function EnemRealPracticePanel() {
                 disabled={!essayText.trim()}
                 onClick={() =>
                   openDockedAIChat({
-                    prompt: `Corrija este trecho de redação ENEM pelas 5 competências do Inep (nota estimada + versão reescrita para eu comparar no Diff):\n\n${essayText}`,
+                    prompt: `Corrija este trecho de redação ENEM pelas 5 competências do Inep (nota estimada + versão reescrita com correções sugeridas para eu comparar):\n\n${essayText}`,
                   })
                 }
                 className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-medium text-text-primary disabled:opacity-40"
@@ -330,7 +330,7 @@ export function EnemRealPracticePanel() {
 
           {diffSegments && diffSegments.length > 0 && (
             <div className="p-3.5 rounded-xl bg-surface-secondary/40 border border-border/60 space-y-1.5">
-              <span className="text-[11px] font-mono uppercase text-text-muted">Comparação palavra por palavra</span>
+              <span className="text-[11px] font-mono uppercase text-text-muted">Correções sugeridas</span>
               <p className="text-[13px] leading-relaxed">
                 {diffSegments.map((seg, i) => (
                   <span

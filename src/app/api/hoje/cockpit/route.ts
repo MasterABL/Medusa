@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDefaultFinanceReferenceMonth, getNowBrtParts } from '@/lib/dateBrt';
+import { getDefaultFinanceReferenceMonth, getNowBrtParts, getTodayBrtIso } from '@/lib/dateBrt';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
 import { computeRealEquation, diffDaysIso } from '@/lib/finance/engine';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
@@ -97,6 +97,7 @@ export async function GET(req: NextRequest) {
   const nowUtc = new Date();
   const brt = getNowBrtParts(nowUtc);
   const todayIso = brt.todayIso;
+  const tomorrowIso = getTodayBrtIso(new Date(Date.UTC(brt.year, brt.month - 1, brt.day + 1, 12, 0, 0)));
   const currentMonth = getDefaultFinanceReferenceMonth(nowUtc);
   const brtHour = brt.hour;
   const brtDow = brt.dayOfWeek; // 0=Dom, 1=Seg ... 5=Sex, 6=Sab
@@ -115,7 +116,7 @@ export async function GET(req: NextRequest) {
   ] = await Promise.all([
     loadFinanceBundle().catch(() => null),
     sbRest<GoogleEventRow[]>(
-      `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lte.${todayIso}T23:59:59&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=50`,
+      `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lte.${tomorrowIso}T03:00:00Z&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=50`,
     ).catch(() => []),
     sbRest<GoogleTaskRow[]>(
       `google_synced_tasks?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.completed&order=due_iso.asc.nullslast&select=id,title,notes,due_iso,status,tasklist_id&limit=60`,
@@ -157,15 +158,47 @@ export async function GET(req: NextRequest) {
     dayContextLabel = brtHour < 14 ? 'TOPPAN · saída às 14h' : 'Pós-TOPPAN · foco na faculdade e metas';
   }
 
-  // 2. Agenda real (prioriza compromisso futuro com hora marcada; nunca exibe evento já passado!)
+  // 2. Agenda real em BRT (${todayIso}T00:00:00-03:00 .. ${todayIso}T23:59:59-03:00 + all_day de hoje)
   const nowHHMM = brt.hhmm;
-  const cleanEvents = (Array.isArray(events) ? events : []).map((ev) => ({
-    id: ev.id,
-    title: ev.title,
-    timeLabel: ev.all_day ? 'Dia todo' : ev.start_iso?.includes('T') ? ev.start_iso.slice(11, 16) : 'Hoje',
-    location: ev.location || null,
-    allDay: Boolean(ev.all_day),
-  }));
+  const brtDayStartMs = Date.parse(`${todayIso}T00:00:00-03:00`);
+  const brtDayEndMs = Date.parse(`${todayIso}T23:59:59.999-03:00`);
+  const brtTimeFmt = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  const cleanEvents = (Array.isArray(events) ? events : [])
+    .filter((ev) => {
+      if (ev.all_day || !ev.start_iso?.includes('T')) {
+        return String(ev.start_iso || '').slice(0, 10) === todayIso;
+      }
+      const ts = Date.parse(ev.start_iso);
+      return Number.isFinite(ts) && ts >= brtDayStartMs && ts <= brtDayEndMs;
+    })
+    .map((ev) => {
+      let timeLabel = 'Hoje';
+      if (ev.all_day) {
+        timeLabel = 'Dia todo';
+      } else if (ev.start_iso) {
+        const d = new Date(ev.start_iso);
+        if (!Number.isNaN(d.getTime())) {
+          timeLabel = brtTimeFmt.format(d);
+        }
+      }
+      return {
+        id: ev.id,
+        title: ev.title,
+        timeLabel,
+        location: ev.location || null,
+        allDay: Boolean(ev.all_day),
+      };
+    })
+    .sort((a, b) => {
+      if (a.allDay !== b.allDay) return a.allDay ? 1 : -1;
+      return a.timeLabel.localeCompare(b.timeLabel);
+    });
   const nextTimed = cleanEvents.find((ev) => !ev.allDay && ev.timeLabel >= nowHHMM) || null;
   const nextAllDay = cleanEvents.find((ev) => ev.allDay) || null;
   const nextEvent = nextTimed || nextAllDay || null;
@@ -325,13 +358,15 @@ export async function GET(req: NextRequest) {
       },
       energy: {
         hasWatchData: Boolean(health),
+        isTodayWatchData: Boolean(health && health.snapshot_date === todayIso),
+        watchDate: health?.snapshot_date || null,
         steps: health?.steps_count ?? 0,
         sleepMinutes: health?.sleep_minutes ?? 0,
         activeCalories: health?.active_calories ?? 0,
         avgHeartRate: health?.avg_heart_rate ?? null,
         watchUpdatedAt: health?.updated_at ?? null,
         waterMl: metrics?.water_ml ?? 0,
-        waterGoalMl: metrics?.water_goal_ml ?? 2500,
+        waterGoalMl: metrics?.water_goal_ml ?? 2000,
       },
       phone: {
         connected: Boolean(location || health),

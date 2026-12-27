@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useShell } from '@/context/ShellContext';
+import { playFeedback } from '@/lib/audioFeedback';
 import { TrackDefinition } from './types';
 
 interface VoiceExerciseViewProps {
@@ -9,7 +10,30 @@ interface VoiceExerciseViewProps {
   onFinish: () => void;
 }
 
-type VoicePhase = 'idle' | 'listening' | 'processing' | 'response';
+type VoicePhase = 'idle' | 'listening' | 'response';
+
+interface BrowserSpeechRecognitionEvent {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+interface BrowserSpeechRecognitionErrorEvent {
+  error?: string;
+}
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onresult: ((ev: BrowserSpeechRecognitionEvent) => void) | null;
+  onerror: ((ev: BrowserSpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
 const VOICE_TYPE_LABEL: Record<string, string> = {
   repeticao: 'Repetição',
@@ -20,15 +44,48 @@ const VOICE_TYPE_LABEL: Record<string, string> = {
   resposta_contextual: 'Resposta Contextual',
 };
 
+function tokenizeEnglish(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9'\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 0);
+}
+
+function evaluateMatchFeedback(spoken: string, target: string, fallbackNote: string): {
+  isStrong: boolean;
+  message: string;
+} {
+  const targetWords = tokenizeEnglish(target);
+  const spokenSet = new Set(tokenizeEnglish(spoken));
+  if (targetWords.length === 0 || spokenSet.size === 0) {
+    return { isStrong: false, message: 'Tente falar ou digitar a frase completa para comparar com o modelo.' };
+  }
+  const matched = targetWords.filter((w) => spokenSet.has(w)).length;
+  const ratio = matched / targetWords.length;
+  if (ratio >= 0.75) {
+    return {
+      isStrong: true,
+      message: `Ótima resposta! Você acertou a estrutura principal. ${fallbackNote}`,
+    };
+  }
+  if (ratio >= 0.4) {
+    return {
+      isStrong: false,
+      message: 'Bom começo! Compare sua frase com o modelo acima e tente repetir com calma se quiser ajustar algumas palavras.',
+    };
+  }
+  return {
+    isStrong: false,
+    message: 'Ficou diferente do modelo esperado — ouça a referência acima e tente novamente no seu ritmo.',
+  };
+}
+
 /**
- * Exercício de Voz — etapa dedicada do fluxo de Inglês (Aula -> Exercício de Voz -> Live
- * Immersion -> Exercícios -> Flashcards -> Resultado). Reaproveita o MESMO mecanismo de
- * encolhimento/pulsação do Dynamic Island já usado pelo TutorDrawer (isVoiceActive + os
- * estados canônicos `processing`/`success` de islandFixtures.ts) — não um sistema paralelo.
- *
- * PROTÓTIPO DE VOZ: o ciclo Idle -> Listening -> Processing -> Resposta -> Idle é simulado em
- * memória (Local State), sem STT/TTS real no backend. A linguagem exposta ao usuário é sempre
- * humana ("Boa pronúncia.", "Você foi compreendido.") — nunca métricas técnicas.
+ * Exercício de Voz honesto:
+ * Usa reconhecimento real do microfone via Web Speech API do navegador (en-US) quando disponível,
+ * e sempre oferece resposta escrita / autoavaliação real quando o navegador não suporta ou o usuário
+ * está sem microfone — zero simulação falsa com setTimeout.
  */
 export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps) {
   const { setVoiceActive, setIslandState } = useShell();
@@ -36,39 +93,163 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
   const [promptIndex, setPromptIndex] = useState(0);
   const [phase, setPhase] = useState<VoicePhase>('idle');
   const [transcript, setTranscript] = useState('');
+  const [writtenAnswer, setWrittenAnswer] = useState('');
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [feedbackInfo, setFeedbackInfo] = useState<{ isStrong: boolean; message: string } | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   const currentPrompt = prompts[promptIndex];
   const isLastPrompt = promptIndex === prompts.length - 1;
 
-  // Garantir que o Island volte ao normal se o usuário sair desta etapa no meio do ciclo
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const win = window as unknown as {
+      SpeechRecognition?: BrowserSpeechRecognitionConstructor;
+      webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
+    };
+    setSpeechSupported(Boolean(win.SpeechRecognition || win.webkitSpeechRecognition));
+  }, []);
+
   useEffect(() => {
     return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {}
       setVoiceActive(false);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, [setVoiceActive]);
 
-  const handleSpeak = useCallback(() => {
-    if (!currentPrompt) return;
-    setPhase('listening');
-    setTranscript('Ouvindo...');
-    setVoiceActive(true);
+  const handlePlayModelVoice = useCallback(() => {
+    if (!currentPrompt || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    playFeedback('press');
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(currentPrompt.targetPhrase);
+    utter.lang = 'en-US';
+    utter.rate = 0.92;
+    window.speechSynthesis.speak(utter);
+  }, [currentPrompt]);
 
-    window.setTimeout(() => {
-      setTranscript(currentPrompt.simulatedTranscript);
-      setPhase('processing');
+  const finishWithInput = useCallback(
+    (finalText: string) => {
+      if (!currentPrompt) return;
+      const cleaned = finalText.trim();
+      setTranscript(cleaned);
+      const evaluation = evaluateMatchFeedback(cleaned, currentPrompt.targetPhrase, currentPrompt.feedback);
+      setFeedbackInfo(evaluation);
+      setPhase('response');
       setVoiceActive(false);
-      setIslandState('processing');
+      setIslandState(evaluation.isStrong ? 'success' : 'idle');
+      playFeedback(evaluation.isStrong ? 'success' : 'action');
+    },
+    [currentPrompt, setIslandState, setVoiceActive],
+  );
 
-      window.setTimeout(() => {
-        setPhase('response');
-        setIslandState('success');
-      }, 900);
-    }, 1800);
-  }, [currentPrompt, setVoiceActive, setIslandState]);
+  const handleToggleSpeak = useCallback(() => {
+    if (!currentPrompt || typeof window === 'undefined') return;
+
+    if (phase === 'listening') {
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      setVoiceActive(false);
+      setPhase(transcript.trim() ? 'response' : 'idle');
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: BrowserSpeechRecognitionConstructor;
+      webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setMicError('Seu navegador não oferece reconhecimento de voz integrado. Use o campo de resposta escrita abaixo.');
+      return;
+    }
+
+    setMicError(null);
+    setFeedbackInfo(null);
+    setTranscript('');
+    playFeedback('action');
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = 'en-US';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+      recognitionRef.current = recognition;
+
+      let latestCaptured = '';
+
+      recognition.onresult = (event) => {
+        let combined = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const item = event.results[i];
+          if (item && item[0]) combined += `${item[0].transcript} `;
+        }
+        latestCaptured = combined.trim();
+        setTranscript(latestCaptured);
+      };
+
+      recognition.onerror = (ev) => {
+        setVoiceActive(false);
+        setPhase('idle');
+        setIslandState('idle');
+        if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+          setMicError('Permita o uso do microfone no navegador ou digite sua resposta abaixo.');
+        } else if (ev?.error === 'no-speech') {
+          setMicError('Não captei nenhuma fala. Toque no microfone novamente ou digite abaixo.');
+        } else {
+          setMicError('Não foi possível usar o microfone agora. Você pode praticar digitando abaixo.');
+        }
+      };
+
+      recognition.onend = () => {
+        setVoiceActive(false);
+        if (latestCaptured.trim()) {
+          finishWithInput(latestCaptured);
+        } else {
+          setPhase('idle');
+          setIslandState('idle');
+        }
+      };
+
+      setPhase('listening');
+      setVoiceActive(true);
+      setIslandState('active');
+      recognition.start();
+    } catch {
+      setVoiceActive(false);
+      setPhase('idle');
+      setMicError('Não foi possível iniciar o microfone agora. Digite sua resposta abaixo.');
+    }
+  }, [currentPrompt, finishWithInput, phase, setIslandState, setVoiceActive, transcript]);
+
+  const handleSubmitWritten = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!writtenAnswer.trim()) return;
+    finishWithInput(writtenAnswer);
+  };
+
+  const handleSelfConfirm = () => {
+    if (!currentPrompt) return;
+    setTranscript('Praticado em voz alta (autoavaliação)');
+    setFeedbackInfo({ isStrong: true, message: `Boa prática! ${currentPrompt.feedback}` });
+    setPhase('response');
+    setIslandState('success');
+    playFeedback('success');
+  };
 
   const handleTryAgain = useCallback(() => {
     setPhase('idle');
     setTranscript('');
+    setWrittenAnswer('');
+    setFeedbackInfo(null);
+    setMicError(null);
     setIslandState('idle');
   }, [setIslandState]);
 
@@ -81,14 +262,13 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
     setPromptIndex((prev) => prev + 1);
     setPhase('idle');
     setTranscript('');
+    setWrittenAnswer('');
+    setFeedbackInfo(null);
+    setMicError(null);
     setIslandState('idle');
   }, [isLastPrompt, onFinish, setIslandState]);
 
-  if (!currentPrompt) {
-    // Sem prompts de voz definidos para a trilha — não deveria ser alcançável (o container só
-    // monta esta etapa quando `trackDef.voicePrompts` existe), mas evita uma tela em branco.
-    return null;
-  }
+  if (!currentPrompt) return null;
 
   return (
     <div
@@ -97,7 +277,7 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
     >
       <div className="flex flex-col gap-1 border-b border-border/70 pb-4">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[#18534B] dark:text-[#71DBD2] bg-[#71DBD2]/15 px-2.5 py-0.5 rounded-full border border-[#71DBD2]/30 w-fit">
+          <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/18 px-2.5 py-0.5 rounded-full border border-[#94DFC8]/35 w-fit">
             Exercício de Voz · {promptIndex + 1} de {prompts.length}
           </span>
           <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-secondary px-2.5 py-0.5 rounded-full border border-border/60 w-fit">
@@ -107,77 +287,125 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
         <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
           Prática de Pronúncia
         </h1>
-        {/* Trilha de progresso — 6 itens deixam de caber num único rótulo "X de Y" só de texto;
-            pontos dão a sensação de sequência sem exigir contagem mental. */}
         <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
           {prompts.map((p, i) => (
             <span
               key={p.id}
               className={`h-1.5 rounded-full transition-all ${
-                i === promptIndex ? 'w-6 bg-medusa-primary' : i < promptIndex ? 'w-1.5 bg-medusa-support' : 'w-1.5 bg-border'
+                i === promptIndex ? 'w-6 bg-[#94DFC8]' : i < promptIndex ? 'w-1.5 bg-[#2E7D6A] dark:bg-[#94DFC8]/70' : 'w-1.5 bg-border'
               }`}
             />
           ))}
         </div>
       </div>
 
-      <div className="bg-surface rounded-2xl p-6 sm:p-8 border border-border/70 shadow-calm flex flex-col items-center text-center gap-6">
+      <div className="bg-surface rounded-2xl p-6 sm:p-8 border border-border/70 shadow-calm flex flex-col items-center text-center gap-5">
         <p className="text-[13px] text-text-secondary max-w-md">{currentPrompt.instruction}</p>
 
-        <div className="w-full max-w-lg p-4 rounded-xl bg-surface-secondary/70 border border-border/60">
+        <div className="w-full max-w-lg p-4 rounded-xl bg-surface-secondary/70 border border-border/60 space-y-2.5">
           <p className="text-[16px] font-medium text-text-primary leading-relaxed">
             &ldquo;{currentPrompt.targetPhrase}&rdquo;
           </p>
+          <button
+            type="button"
+            onClick={handlePlayModelVoice}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border border-border/70 hover:border-[#9ACBF5] text-[11.5px] font-medium text-text-secondary hover:text-text-primary transition-colors"
+          >
+            <span className="material-symbols-outlined text-[15px] text-[#3B74A6] dark:text-[#9ACBF5]">volume_up</span>
+            <span>Ouvir referência em inglês</span>
+          </button>
         </div>
 
-        {/* Botão central de fala com estado visual claro */}
-        <button
-          type="button"
-          id="btn-voice-exercise-speak"
-          onClick={handleSpeak}
-          disabled={phase === 'listening' || phase === 'processing'}
-          aria-label="Falar"
-          className={`btn-interactive w-16 h-16 rounded-full flex items-center justify-center shadow-lg transition-all disabled:opacity-70 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
-            phase === 'listening' ? 'bg-medusa-primary island-voice-active' : 'bg-medusa-primary/90 hover:bg-medusa-primary'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[30px] text-[#1C2420]">
-            {phase === 'listening' ? 'mic' : phase === 'processing' ? 'more_horiz' : 'mic_none'}
-          </span>
-        </button>
+        {/* Microfone real via Web Speech API quando disponível */}
+        {speechSupported && (
+          <div className="flex flex-col items-center gap-2">
+            <button
+              type="button"
+              id="btn-voice-exercise-speak"
+              onClick={handleToggleSpeak}
+              aria-label={phase === 'listening' ? 'Parar escuta' : 'Falar no microfone'}
+              className={`btn-interactive w-16 h-16 rounded-full flex items-center justify-center shadow-lg transition-all focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                phase === 'listening'
+                  ? 'bg-[#F0A8B0] text-[#1C1416] island-voice-active'
+                  : 'bg-[#94DFC8] hover:bg-[#A6E6D2] text-[#14221E]'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[30px]">
+                {phase === 'listening' ? 'stop' : 'mic'}
+              </span>
+            </button>
+            <span className="text-[11px] font-mono text-text-muted uppercase tracking-wider">
+              {phase === 'listening' ? 'Ouvindo seu microfone... toque para encerrar' : 'Toque para falar em inglês'}
+            </span>
+          </div>
+        )}
 
-        <span className="text-[11px] font-mono text-text-muted uppercase tracking-wider">
-          {phase === 'idle' && 'Toque para falar'}
-          {phase === 'listening' && 'Ouvindo...'}
-          {phase === 'processing' && 'Analisando sua resposta...'}
-          {phase === 'response' && 'Pronto'}
-        </span>
+        {micError && (
+          <p className="text-[12px] text-[#9E6F32] dark:text-[#F2CFA0] max-w-md">{micError}</p>
+        )}
 
-        {/* Transcrição — permanece visível durante e após a fala, nunca escondida */}
+        {/* Alternativa honesta: digitar resposta ou marcar prática em voz alta */}
+        {phase !== 'response' && (
+          <div className="w-full max-w-lg space-y-2.5 pt-1">
+            <form onSubmit={handleSubmitWritten} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={writtenAnswer}
+                onChange={(e) => setWrittenAnswer(e.target.value)}
+                placeholder={
+                  speechSupported
+                    ? 'Ou digite a frase em inglês aqui...'
+                    : 'Digite a frase em inglês para verificar...'
+                }
+                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[13px] text-text-primary outline-none focus:border-[#94DFC8]"
+              />
+              <button
+                type="submit"
+                disabled={!writtenAnswer.trim()}
+                className="px-3.5 py-2 rounded-xl bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold disabled:opacity-45 shrink-0"
+              >
+                Conferir
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={handleSelfConfirm}
+              className="text-[11.5px] text-text-muted hover:text-text-primary underline underline-offset-2"
+            >
+              Já pratiquei em voz alta — avançar
+            </button>
+          </div>
+        )}
+
         {transcript && (
           <div
             id="voice-exercise-transcript"
-            className="w-full max-w-lg p-3 rounded-xl bg-surface-secondary/50 border border-border/50 text-[13px] text-text-secondary italic"
+            className="w-full max-w-lg p-3 rounded-xl bg-surface-secondary/50 border border-border/50 text-[13px] text-text-primary"
           >
-            {transcript}
+            <span className="text-[10px] font-mono uppercase text-text-muted block mb-0.5">Sua resposta</span>
+            <span className="italic">&ldquo;{transcript}&rdquo;</span>
           </div>
         )}
 
-        {/* Feedback humano — nunca métricas técnicas (latência, % de inteligibilidade, etc.) */}
-        {phase === 'response' && (
+        {phase === 'response' && feedbackInfo && (
           <div
             id="voice-exercise-feedback"
-            className="w-full max-w-lg p-4 rounded-xl bg-medusa-support/15 border border-medusa-support/40 text-[13px] text-text-primary font-medium flex items-center gap-2 justify-center"
+            className={`w-full max-w-lg p-4 rounded-xl border text-[13px] text-text-primary font-medium flex items-center gap-2 justify-center ${
+              feedbackInfo.isStrong
+                ? 'bg-[#94DFC8]/16 border-[#94DFC8]/45'
+                : 'bg-[#F2CFA0]/18 border-[#F2CFA0]/45'
+            }`}
           >
-            <span className="material-symbols-outlined text-[18px] text-[#1B502C] dark:text-medusa-support">
-              check_circle
+            <span className="material-symbols-outlined text-[18px] text-[#2E7D6A] dark:text-[#94DFC8] shrink-0">
+              {feedbackInfo.isStrong ? 'check_circle' : 'info'}
             </span>
-            <span>{currentPrompt.feedback}</span>
+            <span>{feedbackInfo.message}</span>
           </div>
         )}
 
         {phase === 'response' && (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap justify-center">
             <button
               type="button"
               id="btn-voice-exercise-retry"
@@ -190,7 +418,7 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
               type="button"
               id="btn-voice-exercise-continue"
               onClick={handleContinue}
-              className="btn-interactive bg-medusa-primary hover:opacity-95 text-[#1C2420] px-5 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              className="btn-interactive bg-[#94DFC8] hover:opacity-95 text-[#14221E] px-5 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
               <span>{isLastPrompt ? 'Continuar para Live Immersion' : 'Próxima frase'}</span>
               <span className="material-symbols-outlined text-[16px]">arrow_forward</span>

@@ -53,13 +53,26 @@ export async function POST(req: NextRequest) {
     // Preserva leituras válidas anteriores se o sync parcial vier com 0 (sem leitura ≠ zero!)
     const incomingSteps = Math.max(0, Math.round(Number(body.stepsCount || 0)));
     const incomingSleep = Math.max(0, Math.round(Number(body.sleepMinutes || 0)));
-    const existingRows = await sbRest<Array<{ steps_count: number; sleep_minutes: number; avg_heart_rate: number | null; resting_heart_rate: number | null }>>(
+    const incomingCalories = Math.max(0, Math.round(Number(body.activeCalories || 0)));
+    const incomingExercise = Math.max(0, Math.round(Number(body.exerciseMinutes || 0)));
+    const existingRows = await sbRest<
+      Array<{
+        steps_count: number;
+        sleep_minutes: number;
+        active_calories: number;
+        exercise_minutes: number;
+        avg_heart_rate: number | null;
+        resting_heart_rate: number | null;
+      }>
+    >(
       `android_health_snapshots?owner_key=eq.${encodeURIComponent(ownerKey)}&snapshot_date=eq.${encodeURIComponent(dateStr)}&limit=1`,
     ).catch(() => []);
     const existing = Array.isArray(existingRows) && existingRows.length > 0 ? existingRows[0] : null;
 
     const finalSteps = incomingSteps > 0 ? incomingSteps : Number(existing?.steps_count || 0);
     const finalSleep = incomingSleep > 0 ? incomingSleep : Number(existing?.sleep_minutes || 0);
+    const finalCalories = incomingCalories > 0 ? incomingCalories : Number(existing?.active_calories || 0);
+    const finalExercise = incomingExercise > 0 ? incomingExercise : Number(existing?.exercise_minutes || 0);
     const finalAvgHr =
       typeof body.avgHeartRate === 'number' && Number.isFinite(body.avgHeartRate)
         ? Math.round(body.avgHeartRate)
@@ -80,8 +93,8 @@ export async function POST(req: NextRequest) {
         sleep_minutes: finalSleep,
         avg_heart_rate: finalAvgHr,
         resting_heart_rate: finalRestHr,
-        active_calories: Math.max(0, Math.round(Number(body.activeCalories || 0))),
-        exercise_minutes: Math.max(0, Math.round(Number(body.exerciseMinutes || 0))),
+        active_calories: finalCalories,
+        exercise_minutes: finalExercise,
         source_app: body.sourceApp ? String(body.sourceApp).slice(0, 80) : 'Health Connect',
         raw_summary: body.rawSummary && typeof body.rawSummary === 'object' ? body.rawSummary : {},
         updated_at: new Date().toISOString(),

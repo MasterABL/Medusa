@@ -1,28 +1,11 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { TRACK_DEFINITIONS } from './educationFixtures';
 import { ContextPanelSection } from '@/components/shell/ContextPanelSection';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { NoticeSeverity } from './types';
 import { playFeedback } from '@/lib/audioFeedback';
-
-const MATERIAL_ICON: Record<string, string> = {
-  pdf: 'picture_as_pdf',
-  slides: 'slideshow',
-  planilha: 'table_chart',
-  imagem: 'image',
-};
-
-// Cor por TIPO de arquivo (identidade funcional, não decoração — ver Refinamento Visual §6.2:
-// "os ícones de materiais podem possuir cor. Não colorir todos automaticamente"). Cada cor já
-// existe no DESIGN.md; nenhuma nova introduzida.
-const MATERIAL_COLOR: Record<string, string> = {
-  pdf: 'text-[#2E7D6A] dark:text-[#94DFC8]',
-  slides: 'text-[#8B7AC9] dark:text-[#C6B7F5]',
-  planilha: 'text-[#3B74A6] dark:text-[#9ACBF5]',
-  imagem: 'text-[#9E6F32] dark:text-[#F2CFA0]',
-};
 
 const NOTICE_STYLE: Record<NoticeSeverity, { icon: string; className: string }> = {
   informativo: { icon: 'info', className: 'text-[#2E7D6A] dark:text-[#94DFC8]' },
@@ -30,132 +13,51 @@ const NOTICE_STYLE: Record<NoticeSeverity, { icon: string; className: string }> 
   urgente: { icon: 'warning', className: 'text-medusa-alert' },
 };
 
-// Semana de referência (mesma âncora usada no cronograma do ENEM): hoje = Terça-feira, 22/Set.
-// Um prazo cujo rótulo é literalmente "hoje" ou "amanhã" (regra <48h) ganha destaque de urgência
-// real — nunca aplicado a datas distantes ("10/Out") só por estarem em uma lista de prazos.
 const URGENT_DEADLINE_LABELS = ['Terça-feira', 'Quarta-feira'];
 
-function inferFileKind(fileName: string): 'pdf' | 'slides' | 'planilha' | 'imagem' {
-  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
-  if (ext === 'pdf') return 'pdf';
-  if (['ppt', 'pptx', 'key'].includes(ext)) return 'slides';
-  if (['xls', 'xlsx', 'csv'].includes(ext)) return 'planilha';
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'imagem';
-  return 'pdf';
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-interface SessionUploadedFile {
-  id: string;
-  name: string;
-  kind: 'pdf' | 'slides' | 'planilha' | 'imagem';
-  sizeLabel: string;
-  objectUrl: string;
-  status: 'validating' | 'processing' | 'ready';
-  isExiting?: boolean;
-}
-
 /**
- * Painel contextual da Faculdade — composição-base (Contexto → Próxima Ação → Domínio →
- * Revisões → Cronograma, ver DESIGN.md) + Avisos com semântica visual real e um card de
- * Materiais com upload de verdade (File API do navegador, arrastar-e-soltar ou seleção manual).
- *
- * AUDITORIA ANTI-FICÇÃO: o upload é real (o navegador lê o arquivo de verdade e permite abri-lo
- * via `URL.createObjectURL`), mas a persistência é escopo-de-sessão — vive só em memória deste
- * componente React. Recarregar a página (F5) ou trocar de disciplina e voltar depois de um
- * refresh perde os arquivos adicionados nesta sessão, porque não existe um backend de Storage
- * real conectado a este fluxo ainda. Isso é dito explicitamente na UI (não fingido como
- * persistência real).
+ * Painel contextual da Faculdade:
+ * Contexto da disciplina ativa, Próxima Ação, Domínio real (sincronizado com módulos concluídos),
+ * Revisões, Prazos, Avisos e atalho honesto para o Leitor de Materiais real (`NDocStudyImporter`) no palco.
  */
 export function FaculdadeContextPanel() {
   const trackDef = TRACK_DEFINITIONS.faculdade;
-  const { faculdadeDisciplineCode, openReviewModal, isSessionCompleted, sessionResultMirror, facultyExtraDisciplines, requestStartStudy } = useEducationPanel();
-  // Fixture + disciplinas adicionadas pelo usuário nesta sessão — mesma lista combinada do
-  // FaculdadeHub.tsx (ver EducationPanelContext.tsx), para as duas superfícies nunca divergirem.
+  const {
+    faculdadeDisciplineCode,
+    openReviewModal,
+    isSessionCompleted,
+    sessionResultMirror,
+    facultyExtraDisciplines,
+    requestStartStudy,
+  } = useEducationPanel();
+
+  const [completedIds, setCompletedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('medusa_edu_completed_modules_v2');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setCompletedIds(parsed);
+      }
+    } catch {}
+  }, [faculdadeDisciplineCode, isSessionCompleted]);
+
   const disciplines = [...(trackDef.disciplines ?? []), ...facultyExtraDisciplines];
   const selected = disciplines.find((d) => d.code === faculdadeDisciplineCode) ?? disciplines[0];
 
-  const [uploadsByDiscipline, setUploadsByDiscipline] = useState<Record<string, SessionUploadedFile[]>>({});
-  const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   if (!selected) return null;
 
-  const sessionUploads = uploadsByDiscipline[selected.code] ?? [];
-
-  const addFiles = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    playFeedback('upload_drop');
-    const added: SessionUploadedFile[] = Array.from(files).map((file) => ({
-      id: `upload-${selected.code}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      name: file.name,
-      kind: inferFileKind(file.name),
-      sizeLabel: formatSize(file.size),
-      objectUrl: URL.createObjectURL(file),
-      status: 'validating',
-    }));
-    setUploadsByDiscipline((prev) => ({
-      ...prev,
-      [selected.code]: [...(prev[selected.code] ?? []), ...added],
-    }));
-
-    // Multi-stage visual progression: DROP -> VALIDANDO -> PROCESSANDO -> PRONTO
-    const fileIds = added.map((f) => f.id);
-    setTimeout(() => {
-      setUploadsByDiscipline((prev) => ({
-        ...prev,
-        [selected.code]: (prev[selected.code] ?? []).map((f) =>
-          fileIds.includes(f.id) ? { ...f, status: 'processing' } : f
-        ),
-      }));
-    }, 450);
-
-    setTimeout(() => {
-      setUploadsByDiscipline((prev) => ({
-        ...prev,
-        [selected.code]: (prev[selected.code] ?? []).map((f) =>
-          fileIds.includes(f.id) ? { ...f, status: 'ready' } : f
-        ),
-      }));
-      playFeedback('upload_ready');
-    }, 1100);
-  };
-
-  const removeUpload = (id: string) => {
-    playFeedback('delete');
-    setUploadsByDiscipline((prev) => ({
-      ...prev,
-      [selected.code]: (prev[selected.code] ?? []).map((f) =>
-        f.id === id ? { ...f, isExiting: true } : f
-      ),
-    }));
-    setTimeout(() => {
-      setUploadsByDiscipline((prev) => ({
-        ...prev,
-        [selected.code]: (prev[selected.code] ?? []).filter((f) => {
-          if (f.id === id) {
-            URL.revokeObjectURL(f.objectUrl);
-            return false;
-          }
-          return true;
-        }),
-      }));
-    }, 180);
-  };
-
-  const contentToShow = selected.content;
+  const completedSet = new Set(completedIds);
+  const contentToShow = selected.content.map((m) =>
+    completedSet.has(m.id) ? { ...m, status: 'completed' as const } : m,
+  );
   const completedCount = contentToShow.filter((m) => m.status === 'completed').length;
   const totalCount = contentToShow.length;
   const masteryPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
   const nextAction = contentToShow.find((m) => m.status !== 'completed');
   const reviewCandidates = contentToShow.filter((m) => m.status === 'completed').slice(0, 2);
 
-  // Revisão gerada pela sessão recém-concluída (ver Refinamento Visual §8) — só existe para a
-  // disciplina primária (FIS-204), a única com sessão de estudo real nesta fase.
   const isPrimaryDiscipline = selected.code === disciplines.find((d) => d.isActive)?.code;
   const justCompletedReview =
     isSessionCompleted && isPrimaryDiscipline && sessionResultMirror?.track === 'faculdade'
@@ -169,6 +71,14 @@ export function FaculdadeContextPanel() {
 
   const notices: { text: string; severity: NoticeSeverity }[] =
     selected.noticeDetails ?? selected.notices.map((text) => ({ text, severity: 'informativo' as NoticeSeverity }));
+
+  const handleJumpToImporter = () => {
+    playFeedback('navigation');
+    const el = document.getElementById('ndoc-study-importer');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   return (
     <div id="context-panel-track-faculdade" key={selected.code} className="flex flex-col gap-6 study-summary-enter">
@@ -186,7 +96,7 @@ export function FaculdadeContextPanel() {
       </div>
       <p className="text-[11px] text-text-secondary -mt-4">{selected.dateRange}</p>
 
-      {/* 2. PRÓXIMA AÇÃO — disponível para TODAS as disciplinas */}
+      {/* 2. PRÓXIMA AÇÃO */}
       {nextAction && (
         <ContextPanelSection label="Próxima Ação">
           {requestStartStudy ? (
@@ -197,7 +107,9 @@ export function FaculdadeContextPanel() {
               className="w-full text-left p-3.5 rounded-xl bg-[#94DFC8]/12 backdrop-blur-sm border border-[#94DFC8]/35 flex flex-col gap-1 transition-all duration-220 hover:-translate-y-0.5 hover:shadow-glass hover:border-[#94DFC8]/55 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
               <h4 className="text-[13px] font-semibold text-text-primary leading-snug">{nextAction.title}</h4>
-              <p className="text-[11px] text-text-secondary">{selected.focusDuration} · {nextAction.code}</p>
+              <p className="text-[11px] text-text-secondary">
+                {selected.focusDuration} · {nextAction.code}
+              </p>
               <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E7D6A] dark:text-[#94DFC8]">
                 <span className="material-symbols-outlined text-[14px]">play_circle</span>
                 Iniciar sessão
@@ -209,17 +121,21 @@ export function FaculdadeContextPanel() {
               className="p-3.5 rounded-xl bg-medusa-primary/10 backdrop-blur-sm border border-medusa-primary/30 flex flex-col gap-1"
             >
               <h4 className="text-[13px] font-semibold text-text-primary leading-snug">{nextAction.title}</h4>
-              <p className="text-[11px] text-text-secondary">{selected.focusDuration} · {nextAction.code}</p>
+              <p className="text-[11px] text-text-secondary">
+                {selected.focusDuration} · {nextAction.code}
+              </p>
             </div>
           )}
         </ContextPanelSection>
       )}
 
-      {/* 3. DOMÍNIO — calculado ao vivo a partir do progresso real de conteúdos da disciplina */}
+      {/* 3. DOMÍNIO — calculado ao vivo a partir do progresso real da disciplina */}
       <ContextPanelSection label="Domínio da Disciplina Ativa">
         <div className="p-3 rounded-xl bg-surface/60 border border-border/50 flex items-baseline justify-between">
           <span className="text-2xl font-bold tracking-tight text-text-primary tabular-nums">{masteryPercent}%</span>
-          <span className="text-[11px] text-text-secondary">{completedCount}/{totalCount} conteúdos</span>
+          <span className="text-[11px] text-text-secondary">
+            {completedCount}/{totalCount} conteúdos
+          </span>
         </div>
         <div className="w-full bg-surface-subtle h-1.5 rounded-full overflow-hidden mt-1.5">
           <div
@@ -229,7 +145,7 @@ export function FaculdadeContextPanel() {
         </div>
       </ContextPanelSection>
 
-      {/* 4. PRÓXIMAS REVISÕES — destino real: mesmo modal usado por "Aulas Concluídas" no Hub */}
+      {/* 4. PRÓXIMAS REVISÕES */}
       {(justCompletedReview || reviewCandidates.length > 0) && (
         <ContextPanelSection label="Próximas Revisões">
           <div id="panel-reviews-faculdade" className="flex flex-col gap-2">
@@ -239,10 +155,12 @@ export function FaculdadeContextPanel() {
                 className="p-3 rounded-xl bg-medusa-support/10 border border-medusa-support/40 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <span className="text-[9px] font-mono uppercase tracking-wider text-[#1B502C] dark:text-medusa-support">Recém-concluída</span>
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-[#1B502C] dark:text-medusa-support">
+                    Recém-concluída
+                  </span>
                   <h5 className="text-[12px] font-semibold text-text-primary truncate">{justCompletedReview.title}</h5>
                   <p className="text-[11px] text-text-muted truncate">
-                    Revisão agendada: {justCompletedReview.nextReviewDate} · pode revisar antes
+                    Revisão agendada: {justCompletedReview.nextReviewDate}
                   </p>
                 </div>
                 <button
@@ -267,7 +185,9 @@ export function FaculdadeContextPanel() {
               <div key={m.id} className="p-3 rounded-xl bg-surface/70 border border-border/50 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h5 className="text-[12px] font-semibold text-text-primary truncate">{m.title}</h5>
-                  <p className="text-[11px] text-text-muted truncate">{m.code} · Próxima revisão: {trackDef.nextReviewSuggestion}</p>
+                  <p className="text-[11px] text-text-muted truncate">
+                    {m.code} · Próxima revisão: {trackDef.nextReviewSuggestion}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -291,7 +211,7 @@ export function FaculdadeContextPanel() {
         </ContextPanelSection>
       )}
 
-      {/* 5. CRONOGRAMA DA SEMANA = prazos com urgência semântica real (<48h) */}
+      {/* 5. CRONOGRAMA DA SEMANA */}
       {selected.deadlines.length > 0 && (
         <ContextPanelSection label="Cronograma da Semana">
           <div className="flex flex-col gap-1.5">
@@ -313,7 +233,7 @@ export function FaculdadeContextPanel() {
         </ContextPanelSection>
       )}
 
-      {/* Avisos — semântica visual real (informativo/atenção/urgente), nunca tudo vermelho */}
+      {/* 6. AVISOS */}
       {notices.length > 0 && (
         <ContextPanelSection label="Avisos">
           <div id="context-panel-faculdade-notices" className="flex flex-col gap-1.5">
@@ -332,124 +252,25 @@ export function FaculdadeContextPanel() {
         </ContextPanelSection>
       )}
 
-      {/* Materiais — upload real via File API (sessão apenas, sem backend de Storage) */}
+      {/* 7. MATERIAIS — atalho honesto para o Leitor de Materiais real no palco principal */}
       <ContextPanelSection label="Materiais" noBorder>
-        <div
-          id="faculdade-materials-dropzone"
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDraggingOver(true);
-          }}
-          onDragLeave={() => setIsDraggingOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDraggingOver(false);
-            addFiles(e.dataTransfer.files);
-          }}
-          className={`rounded-xl border-2 border-dashed p-3 flex flex-col items-center gap-1.5 text-center transition-colors ${
-            isDraggingOver ? 'border-medusa-primary bg-medusa-primary/10' : 'border-border/60 bg-surface-subtle/50'
-          }`}
-        >
-          {/* Round 7 §1C: o ícone reage ao drag-enter (não só a cor de fundo do container) —
-              pequeno deslocamento vertical, coerente com o "arquivo entrando". */}
-          <span
-            className={`material-symbols-outlined text-[22px] transition-transform duration-200 ${
-              isDraggingOver ? 'text-medusa-primary -translate-y-0.5' : 'text-text-muted'
-            }`}
-          >
-            upload_file
-          </span>
-          <p className="text-[11px] text-text-secondary">Arraste o PDF da aula aqui</p>
+        <div className="rounded-xl border border-[#9ACBF5]/35 bg-[#9ACBF5]/10 p-3.5 space-y-2.5">
+          <div className="flex items-start gap-2">
+            <span className="material-symbols-outlined text-[18px] text-[#3B74A6] dark:text-[#9ACBF5] shrink-0 mt-0.5">
+              description
+            </span>
+            <p className="text-[11.5px] text-text-secondary leading-snug">
+              Importe PDFs, Word ou planilhas de <strong className="text-text-primary">{selected.title}</strong> no Leitor de Materiais para gerar resumo e cartões de revisão.
+            </p>
+          </div>
           <button
             type="button"
-            id="btn-faculdade-select-file"
-            onClick={() => fileInputRef.current?.click()}
-            className="text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] hover:opacity-80 underline underline-offset-2"
+            onClick={handleJumpToImporter}
+            className="w-full py-1.5 px-3 rounded-lg bg-[#94DFC8] text-[#14221E] text-[11.5px] font-semibold hover:bg-[#A6E6D2] transition-colors flex items-center justify-center gap-1"
           >
-            ou selecionar arquivo
+            <span>Abrir Leitor de Materiais</span>
+            <span className="material-symbols-outlined text-[14px]">arrow_downward</span>
           </button>
-          <input
-            ref={fileInputRef}
-            id="faculdade-material-file-input"
-            type="file"
-            multiple
-            accept=".pdf,.ppt,.pptx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.gif,.webp"
-            className="hidden"
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = '';
-            }}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5 mt-2">
-          {selected.materials.map((mat) => (
-            <div key={mat.id} className="flex items-center justify-between gap-2 text-[12px] p-1.5 -mx-1.5 rounded-lg transition-colors hover:bg-surface-secondary/60">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className={`material-symbols-outlined text-[15px] flex-shrink-0 ${MATERIAL_COLOR[mat.kind]}`}>
-                  {MATERIAL_ICON[mat.kind]}
-                </span>
-                <span className="text-text-secondary truncate">{mat.name}</span>
-              </div>
-              <span className="text-[10px] font-mono text-text-muted flex-shrink-0">{mat.sizeLabel}</span>
-            </div>
-          ))}
-
-          {sessionUploads.map((file) => (
-            <a
-              key={file.id}
-              href={file.objectUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`stagger-item flex items-center justify-between gap-2 text-[12px] group transition-all duration-200 ${
-                file.isExiting ? 'opacity-0 -translate-x-2' : ''
-              }`}
-              title="Abrir arquivo enviado nesta sessão"
-            >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className={`material-symbols-outlined text-[15px] flex-shrink-0 ${MATERIAL_COLOR[file.kind]}`}>
-                  {MATERIAL_ICON[file.kind]}
-                </span>
-                <span className="text-text-primary truncate underline-offset-2 group-hover:underline">{file.name}</span>
-                {file.status === 'validating' && (
-                  <span className="text-[9px] font-mono uppercase text-amber-500 bg-amber-500/15 px-1.5 py-0.5 rounded flex items-center gap-1 flex-shrink-0 animate-pulse">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                    validando
-                  </span>
-                )}
-                {file.status === 'processing' && (
-                  <span className="text-[9px] font-mono uppercase text-medusa-primary bg-medusa-primary/15 px-1.5 py-0.5 rounded flex items-center gap-1 flex-shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary animate-pulse"></span>
-                    processando
-                  </span>
-                )}
-                {file.status === 'ready' && (
-                  <span className="text-[9px] font-mono uppercase text-medusa-primary bg-medusa-primary/15 px-1.5 py-0.5 rounded flex-shrink-0">
-                    novo
-                  </span>
-                )}
-              </div>
-              <span className="flex items-center gap-2 flex-shrink-0">
-                <span className="text-[10px] font-mono text-text-muted">{file.sizeLabel}</span>
-                <button
-                  type="button"
-                  aria-label={`Remover ${file.name}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    removeUpload(file.id);
-                  }}
-                  className="text-text-muted hover:text-medusa-alert focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none rounded-full"
-                >
-                  <span className="material-symbols-outlined text-[15px]">close</span>
-                </button>
-              </span>
-            </a>
-          ))}
-
-          {selected.materials.length === 0 && sessionUploads.length === 0 && (
-            <p className="text-[11px] text-text-muted italic">Nenhum material disponível ainda para esta disciplina.</p>
-          )}
         </div>
       </ContextPanelSection>
     </div>

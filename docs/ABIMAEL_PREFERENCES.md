@@ -45,4 +45,5 @@
 - **2026-12 · Não colocar notificação teimosa em subguias (ex.: "Para onde vai (IA)"):** se não some após agir, vira ruído.
 - **2026-12 · Não mostrar códigos de segurança de e-mail abertos nem oferecer "Enviar pra IA":** mascarar sempre e esconder botões de IA.
 - **2026-12 · Não colocar Acessibilidade no APK do Medusa:** bloqueia acesso ao Nubank.
+- **2026-12 · Não sugerir podcast/áudio de estudo no ônibus:** no ônibus o Abimael só escuta música.
 - **2026-12 · Não chamar 5+ agentes por protocolo em ajuste pequeno:** respeitar níveis 0/1/2 de cota e nunca editar o mesmo arquivo com 2 agentes ao mesmo tempo.

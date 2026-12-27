@@ -22,8 +22,9 @@ const VOICE_CACHE_TTL_MS = 15 * 60 * 1000;
 
 function getGeminiApiKey(): string {
   return (
-    process.env.GEMIENI_API_KEY ||
     process.env.GEMINI_API_KEY ||
+    process.env.GEMIENI_API_KEY ||
+    process.env.Gemini_API_Key ||
     process.env.GOOGLE_AI_API_KEY ||
     ''
   ).trim();

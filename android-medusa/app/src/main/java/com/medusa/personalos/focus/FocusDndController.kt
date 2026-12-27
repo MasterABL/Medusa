@@ -45,13 +45,17 @@ object FocusDndController {
         return owned
     }
 
+    fun isToppanSoundFreeActive(context: Context): Boolean {
+        return MedusaPrefs.getActivePlace(context).equals("TOPPAN", ignoreCase = true)
+    }
+
     fun setDoNotDisturb(context: Context, enabled: Boolean, durationMinutes: Int = 45): Boolean {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return false
         if (!nm.isNotificationPolicyAccessGranted) return false
 
         // Regra dura do Abimael: na TOPPAN o celular NUNCA entra em Não Perturbe!
-        if (enabled && MedusaPrefs.getActivePlace(context).equals("TOPPAN", ignoreCase = true)) {
+        if (enabled && isToppanSoundFreeActive(context)) {
             return false
         }
 
@@ -83,6 +87,12 @@ object FocusDndController {
         val pending = MedusaApiClient.fetchPendingFocusCommands(context)
         var applied = 0
         for ((commandId, command) in pending) {
+            if (command == "enable_dnd" && isToppanSoundFreeActive(context)) {
+                // Regra dura TOPPAN: nunca ativa Não Perturbe, mas envia ack reconhecido para drenar a fila
+                // e impedir que o comando fique pendente e dispare horas depois ao sair da TOPPAN.
+                MedusaApiClient.ackFocusCommand(context, commandId, "blocked_by_toppan_rule")
+                continue
+            }
             val ok = when (command) {
                 "enable_dnd" -> setDoNotDisturb(context, true, 45)
                 "disable_dnd" -> setDoNotDisturb(context, false)
