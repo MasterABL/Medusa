@@ -109,13 +109,7 @@ export function EnglishShadowingStudio() {
             .catch(() => resolve(false));
         });
 
-      // 1) MP3 nativo do dictionaryapi.dev quando existir
-      if (directMp3Url) {
-        const okDirect = await tryPlayUrl(directMp3Url, speed);
-        if (okDirect || !isMedusaVoiceChannelActive(channelToken)) return;
-      }
-
-      // 2) Voz neural EN-US via backend (com cache em memória por texto + velocidade)
+      // 1) Voz neural EN-US via backend (retorna blob: 100% compatível com CSP 'self' blob: e sem CORS)
       const cacheKey = `${clean.toLowerCase()}|${speed}`;
       try {
         let blobUrl = audioCacheRef.current.get(cacheKey);
@@ -140,6 +134,12 @@ export function EnglishShadowingStudio() {
         }
       } catch {
         // segue para fallback local
+      }
+
+      // 2) Fallback MP3 direto caso CSP permita
+      if (directMp3Url) {
+        const okDirect = await tryPlayUrl(directMp3Url, speed);
+        if (okDirect || !isMedusaVoiceChannelActive(channelToken)) return;
       }
 
       // 3) Fallback local EN-US
