@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { GEMINI_VISION_MODELS } from '@/lib/ai/modelRegistry';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
@@ -74,7 +75,7 @@ REGRAS CRÍTICAS:
     });
   }
 
-  for (const model of ['gemini-2.5-flash', 'gemini-flash-latest']) {
+  for (const model of GEMINI_VISION_MODELS) {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,

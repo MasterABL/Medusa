@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import type { CouncilAgentId } from '@/components/conselho/MascotesIA';
+import { claimMedusaVoiceChannel } from '@/lib/voice/globalAudioCoordinator';
 
 export type MascotViseme = 'rest' | 'mm' | 'aa' | 'ee' | 'oo';
 
@@ -236,6 +237,7 @@ class MascotVoiceEngine {
     if (this.state.muted) return;
 
     this.stop();
+    claimMedusaVoiceChannel(() => this.stop());
     const token = ++this.runToken;
     const isDialogue = items.length > 1;
 

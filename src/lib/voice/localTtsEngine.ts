@@ -4,6 +4,8 @@
  * com suporte a ajuste de ritmo (para Shadowing em Inglês) e fallback para /api/tts (Edge TTS).
  */
 
+import { claimMedusaVoiceChannel } from '@/lib/voice/globalAudioCoordinator';
+
 export interface SpeakLocalOptions {
   lang?: 'pt-BR' | 'en-US';
   rate?: number;
@@ -27,6 +29,7 @@ export function speakLocalFirst(text: string, opts: SpeakLocalOptions = {}): boo
   if (!clean || !isLocalSpeechSupported()) return false;
 
   const lang = opts.lang || 'pt-BR';
+  claimMedusaVoiceChannel(() => stopLocalSpeech());
   window.speechSynthesis.cancel();
 
   const utter = new SpeechSynthesisUtterance(clean);

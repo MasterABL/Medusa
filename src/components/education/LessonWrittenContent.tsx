@@ -6,6 +6,11 @@ import { TrackDefinition } from './types';
 import { getTrackAccent } from './trackAccent';
 import { getRealModuleLesson } from './admRealLessons';
 import { AnimatedIcon } from '@/components/ui/AnimatedIcon';
+import {
+  claimMedusaVoiceChannel,
+  isMedusaVoiceChannelActive,
+  releaseMedusaVoiceChannel,
+} from '@/lib/voice/globalAudioCoordinator';
 import { playFeedback } from '@/lib/audioFeedback';
 
 const LabSkeleton = () => (
@@ -59,12 +64,19 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   // Áudio-Resumo da Aula sob demanda (ideal para descansar a vista)
   const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [ttsChunkInfo, setTtsChunkInfo] = useState<string>('');
-  const ttsAbortRef = useRef<boolean>(false);
+  const ttsRunIdRef = useRef<number>(0);
+  const ttsAbortCtrlRef = useRef<AbortController | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
 
   const stopAudioSummary = () => {
-    ttsAbortRef.current = true;
+    ttsRunIdRef.current += 1;
+    if (ttsAbortCtrlRef.current) {
+      ttsAbortCtrlRef.current.abort();
+      ttsAbortCtrlRef.current = null;
+    }
     if (audioElRef.current) {
+      audioElRef.current.onended = null;
+      audioElRef.current.onerror = null;
       audioElRef.current.pause();
       audioElRef.current.src = '';
       audioElRef.current = null;
@@ -96,8 +108,13 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       playFeedback('close');
       return;
     }
+    stopAudioSummary();
+    const localRunId = ++ttsRunIdRef.current;
+    const channelToken = claimMedusaVoiceChannel(stopAudioSummary);
+    const isCancelled = () =>
+      localRunId !== ttsRunIdRef.current || !isMedusaVoiceChannelActive(channelToken);
+
     playFeedback('action');
-    ttsAbortRef.current = false;
     setTtsState('loading');
 
     const rawChunks: string[] = [
@@ -109,34 +126,39 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       .filter((s) => s.length > 10);
 
     for (let i = 0; i < rawChunks.length; i++) {
-      if (ttsAbortRef.current) break;
+      if (isCancelled()) break;
       setTtsChunkInfo(`${i + 1}/${rawChunks.length}`);
+      const controller = new AbortController();
+      ttsAbortCtrlRef.current = controller;
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mascot: 'gemini', text: rawChunks[i] }),
+          body: JSON.stringify({ mascotId: 'gemini', text: rawChunks[i] }),
+          signal: controller.signal,
         });
+        if (isCancelled()) break;
         if (!res.ok) throw new Error('TTS fallback');
         const blob = await res.blob();
-        if (ttsAbortRef.current) break;
+        if (isCancelled()) break;
         const url = URL.createObjectURL(blob);
         setTtsState('playing');
         await new Promise<void>((resolve) => {
           const audio = new Audio(url);
           audioElRef.current = audio;
-          audio.onended = () => {
+          const done = () => {
+            if (audioElRef.current === audio) audioElRef.current = null;
             URL.revokeObjectURL(url);
             resolve();
           };
-          audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            resolve();
-          };
-          audio.play().catch(() => resolve());
+          audio.onended = done;
+          audio.onerror = done;
+          audio.play().catch(done);
         });
-      } catch {
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window && !ttsAbortRef.current) {
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') break;
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window && !isCancelled()) {
+          window.speechSynthesis.cancel();
           setTtsState('playing');
           await new Promise<void>((resolve) => {
             const utter = new SpeechSynthesisUtterance(rawChunks[i]);
@@ -149,7 +171,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         }
       }
     }
-    if (!ttsAbortRef.current) {
+    if (!isCancelled()) {
+      releaseMedusaVoiceChannel(channelToken);
       setTtsState('idle');
       setTtsChunkInfo('');
     }

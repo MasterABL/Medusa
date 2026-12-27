@@ -15,18 +15,19 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       messageId?: string;
-      op?: 'ler' | 'arquivar' | 'excluir';
+      op?: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta';
+      labelName?: string;
     };
     const messageId = (body.messageId || '').trim();
     const op = body.op;
-    if (!messageId || !op || !['ler', 'arquivar', 'excluir'].includes(op)) {
+    if (!messageId || !op || !['ler', 'arquivar', 'excluir', 'mover_pasta'].includes(op)) {
       return NextResponse.json(
         { ok: false, error: 'Parâmetros inválidos (messageId e op são obrigatórios).' },
         { status: 400 },
       );
     }
 
-    const result = await performGmailAction(messageId, op, FINANCE_OWNER_KEY);
+    const result = await performGmailAction(messageId, op, FINANCE_OWNER_KEY, body.labelName);
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     return NextResponse.json(

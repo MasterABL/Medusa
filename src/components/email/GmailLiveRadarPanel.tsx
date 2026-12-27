@@ -4,7 +4,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { MascotAvatar } from '@/components/conselho/MascotesIA';
-import { summonMascotCompanion } from '@/lib/mascotCompanionBus';
+import {
+  classifyEmailTriage,
+  maskSecurityCodeText,
+  type ArchiveFolder,
+  type PriorityBucket,
+} from '@/lib/email/triageRules';
 
 interface ActionableEmail {
   id: string;
@@ -15,8 +20,6 @@ interface ActionableEmail {
   date: string;
   url: string;
 }
-
-type PriorityBucket = 'urgente' | 'acao' | 'arquivar' | 'excluir';
 
 const BUCKET_META: Record<
   PriorityBucket,
@@ -33,105 +36,43 @@ const BUCKET_META: Record<
     label: 'Urgente',
     subtitle: 'Saúde, TOPPAN, prazos críticos',
     icon: 'priority_high',
-    badgeClass: 'bg-medusa-alert/18 border-medusa-alert/45 text-medusa-alert',
-    cardBorder: 'border-medusa-alert/45 hover:border-medusa-alert/75',
+    badgeClass: 'bg-[#F0A8B0]/20 border-[#F0A8B0]/50 text-[#B95C68] dark:text-[#F0A8B0]',
+    cardBorder: 'border-[#F0A8B0]/45 hover:border-[#F0A8B0]/75',
     order: 0,
   },
   acao: {
     label: 'Precisa de ação',
     subtitle: 'Faturas, respostas e decisões',
     icon: 'task_alt',
-    badgeClass: 'bg-medusa-primary/18 border-medusa-primary/45 text-[#2A7A73] dark:text-medusa-primary',
-    cardBorder: 'border-medusa-primary/45 hover:border-medusa-primary/75',
+    badgeClass: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#2E7D6A] dark:text-[#94DFC8]',
+    cardBorder: 'border-[#94DFC8]/45 hover:border-[#94DFC8]/75',
     order: 1,
+  },
+  notas_fiscais: {
+    label: 'Notas Fiscais',
+    subtitle: 'Pasta Financeiro/Notas Fiscais',
+    icon: 'receipt_long',
+    badgeClass: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#3B74A6] dark:text-[#9ACBF5]',
+    cardBorder: 'border-[#9ACBF5]/45 hover:border-[#9ACBF5]/75',
+    order: 2,
   },
   arquivar: {
     label: 'Candidatas a arquivar',
-    subtitle: 'Informativos e IA-Hub resolvido',
-    icon: 'archive',
-    badgeClass: 'bg-medusa-support/18 border-medusa-support/45 text-[#2E6F40] dark:text-medusa-support',
-    cardBorder: 'border-medusa-support/40 hover:border-medusa-support/70',
-    order: 2,
+    subtitle: 'Separadas por assunto',
+    icon: 'folder_copy',
+    badgeClass: 'bg-[#C6B7F5]/20 border-[#C6B7F5]/45 text-[#6E5EB0] dark:text-[#C6B7F5]',
+    cardBorder: 'border-[#C6B7F5]/40 hover:border-[#C6B7F5]/70',
+    order: 3,
   },
   excluir: {
     label: 'Candidatas a exclusão',
-    subtitle: 'Promoções e descartáveis (você decide)',
+    subtitle: 'Promoções, vagas e spams',
     icon: 'delete_sweep',
     badgeClass: 'bg-surface-secondary border-border/70 text-text-muted',
     cardBorder: 'border-border/70 hover:border-border-strong',
-    order: 3,
+    order: 4,
   },
 };
-
-function isSecurityCodeEmailClient(em: ActionableEmail): boolean {
-  const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
-  return /(security code|verification code|c[óo]digo de verifica|c[óo]digo de seguran|one-time|otp|2fa|sign-?in code|vercel.*code|openai.*code)/.test(
-    hay,
-  );
-}
-
-function maskSecurityCodeText(text: string, isSec: boolean): string {
-  if (!isSec) return text;
-  return text.replace(/\b\d{4,8}\b/g, '[código oculto]');
-}
-
-function classifyEmailBucket(em: ActionableEmail): PriorityBucket {
-  const subjectLower = (em.subject || '').toLowerCase();
-  const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
-
-  // 1. Mensagens internas [IA-HUB] nunca poluem o topo como Urgente
-  if (/\[ia-?hub\]/.test(subjectLower) || /ia-hub\s*2\.?1/.test(subjectLower)) {
-    return 'arquivar';
-  }
-
-  // 2. Códigos de segurança / OTP são avisos descartáveis, nunca ação nem IA
-  if (isSecurityCodeEmailClient(em)) {
-    return 'arquivar';
-  }
-
-  // 3. Promoções e newsletters
-  if (
-    /(pinterest|chess\.com|prime video|promo[çc][ãa]o|oferta|desconto|cupom|black friday|unsubscribe|descadastrar|newsletter|vagas? recomendadas|linkedin.*alert)/.test(
-      hay,
-    )
-  ) {
-    return 'excluir';
-  }
-
-  // 4. Urgente real
-  if (
-    /(toppan|\brh\b|\bciee\b|cruzeiro do sul|\bunicid\b|m[eé]dico|laudo|exame|consulta|holerite|efetiva[çc][ãa]o|\bprova\b|matr[íi]cula|processo seletivo|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\])/.test(
-      hay,
-    )
-  ) {
-    return 'urgente';
-  }
-
-  // 5. Financeiro real (com fronteira de palavra \binter\b!)
-  if (/(\bbanco inter\b|\binter\b|nubank|picpay|\bfatura\b|\bboleto\b|vencimento|\bpix\b|comprovante)/.test(hay)) {
-    return 'acao';
-  }
-
-  return 'arquivar';
-}
-
-function explainBucketReason(em: ActionableEmail, bucket: PriorityBucket): string {
-  const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
-  if (isSecurityCodeEmailClient(em)) return 'Código de segurança ocultado por privacidade — seguro para arquivar.';
-  if (/\[ia-?hub\]/.test((em.subject || '').toLowerCase())) return 'Registro do Conselho — já disponível na aba Conselho.';
-  if (bucket === 'urgente') {
-    if (/(m[eé]dico|laudo|exame|consulta)/.test(hay)) return 'Envolve saúde, exame ou consulta médica.';
-    if (/(toppan|\brh\b|\bciee\b|efetiva)/.test(hay)) return 'Assunto direto de trabalho (TOPPAN/CIEE/RH).';
-    if (/(cruzeiro do sul|\bprova\b|matr[íi]cula)/.test(hay)) return 'Prazo ou aviso acadêmico da faculdade.';
-    return 'Contém prazo crítico ou decisão prioritária.';
-  }
-  if (bucket === 'excluir') return 'Padrão promocional ou newsletter — seguro para descartar.';
-  if (bucket === 'arquivar') return 'Informativo — seguro para arquivar.';
-  if (/(\bbanco inter\b|\binter\b|nubank|picpay|\bfatura\b|\bboleto\b|vencimento|\bpix\b)/.test(hay)) {
-    return 'Movimentação bancária ou fatura para conferir em Finanças.';
-  }
-  return 'Pode exigir resposta curta ou registro na Agenda.';
-}
 
 async function callIaHub(payload: Record<string, unknown>) {
   const res = await fetch('/api/iahub', {
@@ -158,6 +99,7 @@ export function GmailLiveRadarPanel() {
 
   // Padrão = 'dashboard' (prioridades em destaque, NÃO lista crua de todos os e-mails)
   const [activeView, setActiveView] = useState<'dashboard' | PriorityBucket | 'all'>('dashboard');
+  const [selectedArchiveFolder, setSelectedArchiveFolder] = useState<ArchiveFolder | 'todas'>('todas');
 
   const loadEmails = async (forcePulse = false) => {
     setLoading(true);
@@ -225,7 +167,10 @@ export function GmailLiveRadarPanel() {
 
   const classified = useMemo(() => {
     return emails
-      .map((em) => ({ em, bucket: classifyEmailBucket(em) }))
+      .map((em) => {
+        const triage = classifyEmailTriage(em);
+        return { em, bucket: triage.bucket, triage };
+      })
       .sort((a, b) => BUCKET_META[a.bucket].order - BUCKET_META[b.bucket].order);
   }, [emails]);
 
@@ -233,6 +178,7 @@ export function GmailLiveRadarPanel() {
     const acc: Record<PriorityBucket, ActionableEmail[]> = {
       urgente: [],
       acao: [],
+      notas_fiscais: [],
       arquivar: [],
       excluir: [],
     };
@@ -240,18 +186,36 @@ export function GmailLiveRadarPanel() {
     return acc;
   }, [classified]);
 
+  const archiveFoldersCount = useMemo(() => {
+    const map = new Map<ArchiveFolder, number>();
+    for (const item of classified) {
+      if (item.bucket === 'arquivar' && item.triage.archiveFolder) {
+        map.set(item.triage.archiveFolder, (map.get(item.triage.archiveFolder) || 0) + 1);
+      }
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [classified]);
+
   const displayedList = useMemo(() => {
     if (activeView === 'all') return classified;
     if (activeView === 'dashboard') {
-      // No Dashboard principal: foco APENAS em Urgente e Precisa de ação
-      return classified.filter((x) => x.bucket === 'urgente' || x.bucket === 'acao');
+      // No Dashboard principal: foco em Urgente, Precisa de ação e Notas Fiscais
+      return classified.filter(
+        (x) => x.bucket === 'urgente' || x.bucket === 'acao' || x.bucket === 'notas_fiscais',
+      );
+    }
+    if (activeView === 'arquivar' && selectedArchiveFolder !== 'todas') {
+      return classified.filter(
+        (x) => x.bucket === 'arquivar' && x.triage.archiveFolder === selectedArchiveFolder,
+      );
     }
     return classified.filter((x) => x.bucket === activeView);
-  }, [classified, activeView]);
+  }, [classified, activeView, selectedArchiveFolder]);
 
   const handleAction = async (
     em: ActionableEmail,
-    op: 'ler' | 'arquivar' | 'excluir' | 'analisar_ia' | 'ignorar'
+    op: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta' | 'analisar_ia' | 'ignorar',
+    labelName?: string,
   ) => {
     if (op === 'ignorar') {
       setEmails((prev) => prev.filter((x) => x.id !== em.id));
@@ -260,7 +224,8 @@ export function GmailLiveRadarPanel() {
     }
 
     if (op === 'analisar_ia') {
-      const bucket = classifyEmailBucket(em);
+      const triage = classifyEmailTriage(em);
+      const bucket = triage.bucket;
       setBusyId(em.id);
       setIslandState('processing');
       try {
@@ -270,8 +235,8 @@ export function GmailLiveRadarPanel() {
           body: JSON.stringify({
             provider: 'auto',
             prompt: `Analise este e-mail do Abimael e responda em 3 tópicos curtos:
-1) Por que classificar como "${BUCKET_META[bucket].label}" (ou se deve arquivar/excluir)
-2) Ação recomendada (Agenda, Finanças, Responder ou Arquivar)
+1) Por que classificar como "${BUCKET_META[bucket].label}" (ou se deve mover para pasta / arquivar / excluir)
+2) Ação recomendada (Agenda, Finanças, Financeiro/Notas Fiscais, Responder ou Arquivar)
 3) Rascunho curto de resposta (se precisar responder)
 
 De: ${em.from}
@@ -284,10 +249,10 @@ Trecho: ${em.snippet}`,
           setAiNotes((prev) => ({ ...prev, [em.id]: String(data.text) }));
           playFeedback('success');
         } else {
-          setAiNotes((prev) => ({ ...prev, [em.id]: explainBucketReason(em, bucket) }));
+          setAiNotes((prev) => ({ ...prev, [em.id]: triage.reason }));
         }
       } catch {
-        setAiNotes((prev) => ({ ...prev, [em.id]: explainBucketReason(em, bucket) }));
+        setAiNotes((prev) => ({ ...prev, [em.id]: triage.reason }));
       } finally {
         setBusyId(null);
         setIslandState('idle');
@@ -309,21 +274,20 @@ Trecho: ${em.snippet}`,
         ? await fetch('/api/google/gmail/action', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messageId: em.id, op }),
+            body: JSON.stringify({ messageId: em.id, op, labelName }),
           }).then((res) => res.json())
-        : await callIaHub({ action: 'gmail_acao', threadId: em.threadId, op });
+        : await callIaHub({ action: 'gmail_acao', threadId: em.threadId, op: op === 'mover_pasta' ? 'arquivar' : op });
       if (r && r.ok) {
         if (op === 'ler' && r.body) {
           setExpandedBody((prev) => ({ ...prev, [em.id]: r.body }));
-        } else if (op === 'arquivar' || op === 'excluir') {
+        } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta') {
           setEmails((prev) => prev.filter((x) => x.id !== em.id));
           playFeedback('success');
           setNotice(r.message || r.mensagem || 'Ação confirmada pelo Gmail.');
         }
-      } else if (op === 'arquivar' || op === 'excluir') {
-        // Não esconde nem afirma sucesso: a mensagem continua na fila, sinalizada.
+      } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta') {
         setNotice(
-          `Ação não concluída: o Gmail não confirmou (${op === 'arquivar' ? 'arquivar' : 'excluir'}). Nada foi alterado na caixa. Use Dispensar para tirar só desta tela.`
+          `Ação não concluída: o Gmail não confirmou (${op === 'mover_pasta' ? `mover para ${labelName}` : op}). Nada foi alterado na caixa.`
         );
         playFeedback('error');
       } else if (op === 'ler') {
@@ -389,9 +353,9 @@ Trecho: ${em.snippet}`,
         </div>
       </div>
 
-      {/* 2. QUATRO CARTÕES DE KPI POR PRIORIDADE (CLICÁVEIS) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {(['urgente', 'acao', 'arquivar', 'excluir'] as PriorityBucket[]).map((b) => {
+      {/* 2. CINCO CARTÕES DE KPI POR PRIORIDADE (INCLUINDO NOTAS FISCAIS) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+        {(['urgente', 'acao', 'notas_fiscais', 'arquivar', 'excluir'] as PriorityBucket[]).map((b) => {
           const meta = BUCKET_META[b];
           const count = byBucket[b].length;
           const isSelected = activeView === b;
@@ -401,6 +365,7 @@ Trecho: ${em.snippet}`,
               type="button"
               onClick={() => {
                 playFeedback('press');
+                setSelectedArchiveFolder('todas');
                 setActiveView(isSelected ? 'dashboard' : b);
               }}
               className={`p-4 rounded-2xl border text-left transition-colors duration-75 flex flex-col justify-between gap-2 shadow-subtle ${
@@ -523,16 +488,47 @@ Trecho: ${em.snippet}`,
           </button>
         </div>
 
+        {/* Subpastas de 'Candidatas a arquivar' separadas por assunto */}
+        {activeView === 'arquivar' && archiveFoldersCount.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap pt-1">
+            <button
+              type="button"
+              onClick={() => setSelectedArchiveFolder('todas')}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                selectedArchiveFolder === 'todas'
+                  ? 'bg-[#C6B7F5]/25 border-[#C6B7F5]/60 text-text-primary'
+                  : 'bg-surface-secondary/50 border-border/60 text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              Todas ({byBucket.arquivar.length})
+            </button>
+            {archiveFoldersCount.map(([folder, count]) => (
+              <button
+                key={folder}
+                type="button"
+                onClick={() => setSelectedArchiveFolder(folder)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                  selectedArchiveFolder === folder
+                    ? 'bg-[#C6B7F5]/25 border-[#C6B7F5]/60 text-text-primary'
+                    : 'bg-surface-secondary/50 border-border/60 text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {folder} ({count})
+              </button>
+            ))}
+          </div>
+        )}
+
         {!loading && displayedList.length === 0 ? (
           <div className="p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">
             {activeView === 'dashboard'
-              ? 'Nenhum e-mail urgente ou pedindo ação agora. Os demais estão separados nos cartões acima.'
+              ? 'Nenhum e-mail urgente, pedindo ação ou nota fiscal pendente agora. Os demais estão separados nos cartões acima.'
               : 'Nenhuma mensagem nesta categoria.'}
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {displayedList.slice(0, visibleCount).map(({ em, bucket }) => {
-              const isSecCode = isSecurityCodeEmailClient(em);
+            {displayedList.slice(0, visibleCount).map(({ em, bucket, triage }) => {
+              const isSecCode = triage.isSecurityCode;
               return (
               <div
                 key={em.id}
@@ -547,11 +543,18 @@ Trecho: ${em.snippet}`,
                       <span>·</span>
                       <span className="shrink-0">{em.date}</span>
                     </div>
-                    <span
-                      className={`text-[10.5px] font-medium px-2 py-0.5 rounded-full border ${BUCKET_META[bucket].badgeClass}`}
-                    >
-                      {BUCKET_META[bucket].label}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {triage.archiveFolder && (
+                        <span className="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-surface border border-border/70 text-text-secondary">
+                          Pasta: {triage.archiveFolder}
+                        </span>
+                      )}
+                      <span
+                        className={`text-[10.5px] font-medium px-2 py-0.5 rounded-full border ${BUCKET_META[bucket].badgeClass}`}
+                      >
+                        {BUCKET_META[bucket].label}
+                      </span>
+                    </div>
                   </div>
                   <h4 className="text-[13.5px] font-semibold text-text-primary mt-1">
                     {maskSecurityCodeText(em.subject, isSecCode)}
@@ -560,7 +563,7 @@ Trecho: ${em.snippet}`,
                     {maskSecurityCodeText(em.snippet, isSecCode)}
                   </p>
                   <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary mt-1">
-                    {explainBucketReason(em, bucket)}
+                    {triage.reason}
                   </p>
                 </div>
 
@@ -605,7 +608,7 @@ Trecho: ${em.snippet}`,
                               payload: {
                                 emailId: em.id,
                                 from: em.from.replace(/<.*>/, '').trim(),
-                                reason: explainBucketReason(em, bucket),
+                                reason: triage.reason,
                                 url: em.url,
                               },
                             }),
@@ -653,14 +656,34 @@ Trecho: ${em.snippet}`,
                   >
                     Abrir no Gmail
                   </a>
-                  <button
-                    type="button"
-                    disabled={busyId === em.id}
-                    onClick={() => handleAction(em, 'arquivar')}
-                    className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-support/20 border border-medusa-support/45 text-[11.5px] font-medium text-text-primary"
-                  >
-                    Arquivar
-                  </button>
+                  {bucket === 'notas_fiscais' ? (
+                    <button
+                      type="button"
+                      disabled={busyId === em.id}
+                      onClick={() => handleAction(em, 'mover_pasta', 'Financeiro/Notas Fiscais')}
+                      className="btn-interactive px-2.5 py-1 rounded-lg bg-[#9ACBF5]/25 border border-[#9ACBF5]/55 text-[11.5px] font-semibold text-text-primary"
+                    >
+                      Mover p/ Financeiro/Notas Fiscais
+                    </button>
+                  ) : triage.targetFolder ? (
+                    <button
+                      type="button"
+                      disabled={busyId === em.id}
+                      onClick={() => handleAction(em, 'mover_pasta', triage.targetFolder || undefined)}
+                      className="btn-interactive px-2.5 py-1 rounded-lg bg-[#C6B7F5]/20 border border-[#C6B7F5]/45 text-[11.5px] font-medium text-text-primary"
+                    >
+                      Mover p/ {triage.targetFolder}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyId === em.id}
+                      onClick={() => handleAction(em, 'arquivar')}
+                      className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-support/20 border border-medusa-support/45 text-[11.5px] font-medium text-text-primary"
+                    >
+                      Arquivar
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busyId === em.id}

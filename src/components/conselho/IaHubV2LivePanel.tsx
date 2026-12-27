@@ -130,6 +130,14 @@ const STATUS_DOT: Record<string, string> = {
   offline: 'bg-zinc-600',
 };
 
+const TASK_STATUS_PT: Record<string, string> = {
+  open: 'aguardando',
+  in_progress: 'respondendo',
+  blocked: 'travada',
+  done: 'concluída',
+  cancelled: 'cancelada',
+};
+
 function formatBrtShort(iso: string | null | undefined, mounted: boolean): string {
   if (!iso || !mounted) return '—';
   try {
@@ -254,7 +262,7 @@ export function IaHubV2LivePanel() {
     }
   };
 
-  const handleTaskAction = async (task: HubTaskRow, mode: 'done' | 'release') => {
+  const handleTaskAction = async (task: HubTaskRow, mode: 'done' | 'release' | 'cancelled') => {
     setBusyActionId(task.id);
     try {
       const r = await postAction(
@@ -266,12 +274,20 @@ export function IaHubV2LivePanel() {
               expected_version: task.version,
               result_summary: 'Concluída pelo Abimael no Medusa',
             }
-          : {
-              action: 'update_task',
-              task_code: task.task_code,
-              release_claim: true,
-              expected_version: task.version,
-            },
+          : mode === 'cancelled'
+            ? {
+                action: 'update_task',
+                task_code: task.task_code,
+                status: 'cancelled',
+                expected_version: task.version,
+                result_summary: 'Cancelada pelo Abimael no Medusa',
+              }
+            : {
+                action: 'update_task',
+                task_code: task.task_code,
+                release_claim: true,
+                expected_version: task.version,
+              },
       );
       if (!r.ok) {
         setError(r.error || 'Erro ao atualizar tarefa');
@@ -706,10 +722,14 @@ export function IaHubV2LivePanel() {
                         {groupTasks.map((t) => (
                           <span
                             key={t.id}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-surface border border-border/60 text-text-secondary"
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${
+                              t.status === 'blocked'
+                                ? 'bg-[#F0A8B0]/15 border-[#F0A8B0]/45 text-[#B95C68] dark:text-[#F0A8B0]'
+                                : 'bg-surface border-border/60 text-text-secondary'
+                            }`}
                           >
                             <span className="font-semibold text-text-primary capitalize">{t.assigned_to || 'IA'}</span>
-                            <span className="text-text-muted">· {t.status}</span>
+                            <span className="opacity-80">· {TASK_STATUS_PT[t.status] || t.status}</span>
                           </span>
                         ))}
                       </div>
@@ -722,6 +742,15 @@ export function IaHubV2LivePanel() {
                         className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[11px] font-semibold"
                       >
                         {runningWorker ? 'Rodando...' : 'Responder agora'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          groupTasks.forEach((t) => void handleTaskAction(t, 'cancelled'));
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-surface border border-[#F0A8B0]/50 text-[11px] text-[#B95C68] dark:text-[#F0A8B0] hover:bg-[#F0A8B0]/10"
+                      >
+                        Limpar
                       </button>
                       <button
                         type="button"

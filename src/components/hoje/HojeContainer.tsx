@@ -7,6 +7,11 @@ import { IaHubV2LivePanel } from '@/components/conselho/IaHubV2LivePanel';
 import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 import { trackMedusaSignal, useDomainDwell } from '@/lib/learning/medusaLearner';
 import { formatYmShortPt } from '@/lib/dateBrt';
+import {
+  claimMedusaVoiceChannel,
+  isMedusaVoiceChannelActive,
+  releaseMedusaVoiceChannel,
+} from '@/lib/voice/globalAudioCoordinator';
 
 type HojeTab = 'visao' | 'conselho' | 'tarefas';
 type TaskCategory = 'todas' | 'atrasadas' | 'estudo' | 'trabalho' | 'saude' | 'financas' | 'pessoal';
@@ -372,14 +377,24 @@ export function HojeContainer() {
     }
   };
 
-  const handleToggleBriefing = async () => {
-    if (loadingBriefing) return;
-    if (playingBriefing) {
-      briefingAudioRef.current?.pause();
+  const stopBriefingAudio = useCallback(() => {
+    if (briefingAudioRef.current) {
+      briefingAudioRef.current.onended = null;
+      briefingAudioRef.current.onerror = null;
+      briefingAudioRef.current.pause();
+      briefingAudioRef.current.currentTime = 0;
       briefingAudioRef.current = null;
-      setPlayingBriefing(false);
+    }
+    setPlayingBriefing(false);
+    setLoadingBriefing(false);
+  }, []);
+
+  const handleToggleBriefing = async () => {
+    if (loadingBriefing || playingBriefing) {
+      stopBriefingAudio();
       return;
     }
+    const channelToken = claimMedusaVoiceChannel(stopBriefingAudio);
     playFeedback('press');
     trackMedusaSignal('voice_play', 'hoje', 'ouvir_meu_dia');
     setLoadingBriefing(true);
@@ -392,20 +407,30 @@ export function HojeContainer() {
         url = URL.createObjectURL(await res.blob());
         shouldRevoke = true;
       }
+      if (!isMedusaVoiceChannelActive(channelToken)) {
+        if (shouldRevoke && url) URL.revokeObjectURL(url);
+        return;
+      }
       const audio = new Audio(url);
       briefingAudioRef.current = audio;
-      audio.onended = () => {
+      const cleanup = () => {
+        if (briefingAudioRef.current === audio) briefingAudioRef.current = null;
+        releaseMedusaVoiceChannel(channelToken);
         setPlayingBriefing(false);
         if (shouldRevoke && url) URL.revokeObjectURL(url);
       };
-      audio.onerror = () => {
-        setPlayingBriefing(false);
-        if (shouldRevoke && url) URL.revokeObjectURL(url);
-      };
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
       await audio.play();
+      if (!isMedusaVoiceChannelActive(channelToken)) {
+        audio.pause();
+        cleanup();
+        return;
+      }
       setLoadingBriefing(false);
       setPlayingBriefing(true);
     } catch {
+      releaseMedusaVoiceChannel(channelToken);
       setLoadingBriefing(false);
       setPlayingBriefing(false);
       triggerIslandNotification({

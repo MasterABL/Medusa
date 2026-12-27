@@ -1,12 +1,18 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 import { speakLocalFirst } from '@/lib/voice/localTtsEngine';
+import {
+  claimMedusaVoiceChannel,
+  isMedusaVoiceChannelActive,
+  releaseMedusaVoiceChannel,
+} from '@/lib/voice/globalAudioCoordinator';
 
 interface EnglishLookupResult {
   word: string;
   phonetic: string | null;
+  wordAudioUrl?: string | null;
   definitions: Array<{ partOfSpeech: string; definition: string; example?: string }>;
   tatoebaSentences: Array<{
     id: number;
@@ -19,10 +25,12 @@ interface EnglishLookupResult {
 export function EnglishShadowingStudio() {
   const [query, setQuery] = useState('actually');
   const [loading, setLoading] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [result, setResult] = useState<EnglishLookupResult | null>(null);
-  const [activeAudioUrl, setActiveAudioUrl] = useState<string | null>(null);
+  const [activeSentence, setActiveSentence] = useState<string | null>(null);
   const [speed, setSpeed] = useState<0.75 | 1>(1);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [loadingAudioKey, setLoadingAudioKey] = useState<string | null>(null);
   const [savedWord, setSavedWord] = useState(false);
 
   // Gravação da própria voz para Shadowing
@@ -31,70 +39,158 @@ export function EnglishShadowingStudio() {
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
-  // WaveSurfer.js container
-  const waveContainerRef = useRef<HTMLDivElement | null>(null);
-  const waveRef = useRef<{
-    load: (url: string) => void;
-    playPause: () => void;
-    setPlaybackRate: (rate: number) => void;
-    destroy: () => void;
-  } | null>(null);
+  // Player único de áudio neural (sem CORS quebrado e sem sobreposição)
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioCacheRef = useRef<Map<string, string>>(new Map());
 
-  const searchWord = async (w: string) => {
+  const stopPlayback = useCallback(() => {
+    if (audioElRef.current) {
+      audioElRef.current.onended = null;
+      audioElRef.current.onerror = null;
+      audioElRef.current.pause();
+      audioElRef.current.currentTime = 0;
+      audioElRef.current = null;
+    }
+    setIsPlaying(false);
+    setLoadingAudioKey(null);
+  }, []);
+
+  useEffect(() => {
+    const cache = audioCacheRef.current;
+    return () => {
+      stopPlayback();
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, [stopPlayback]);
+
+  /**
+   * Reproduz pronúncia natural em inglês:
+   * 1) Se houver MP3 nativo do dicionário (para a palavra isolada), tenta primeiro;
+   * 2) Caso contrário (ou para frases completas), usa nossa rota neural EN-US (/api/educacao/english?speak=...);
+   * 3) Último fallback: Web Speech local EN-US.
+   */
+  const playEnglishAudio = useCallback(
+    async (text: string, key: string, directMp3Url?: string | null) => {
+      const clean = text.trim();
+      if (!clean) return;
+
+      stopPlayback();
+      const channelToken = claimMedusaVoiceChannel(stopPlayback);
+      setLoadingAudioKey(key);
+      playFeedback('press');
+
+      const tryPlayUrl = (url: string, rate: number): Promise<boolean> =>
+        new Promise((resolve) => {
+          const audio = new Audio(url);
+          audio.playbackRate = rate;
+          audioElRef.current = audio;
+          audio.onended = () => {
+            if (audioElRef.current === audio) audioElRef.current = null;
+            releaseMedusaVoiceChannel(channelToken);
+            setIsPlaying(false);
+            resolve(true);
+          };
+          audio.onerror = () => {
+            if (audioElRef.current === audio) audioElRef.current = null;
+            resolve(false);
+          };
+          audio
+            .play()
+            .then(() => {
+              if (!isMedusaVoiceChannelActive(channelToken)) {
+                audio.pause();
+                resolve(true);
+                return;
+              }
+              setLoadingAudioKey(null);
+              setIsPlaying(true);
+            })
+            .catch(() => resolve(false));
+        });
+
+      // 1) MP3 nativo do dictionaryapi.dev quando existir
+      if (directMp3Url) {
+        const okDirect = await tryPlayUrl(directMp3Url, speed);
+        if (okDirect || !isMedusaVoiceChannelActive(channelToken)) return;
+      }
+
+      // 2) Voz neural EN-US via backend (com cache em memória por texto + velocidade)
+      const cacheKey = `${clean.toLowerCase()}|${speed}`;
+      try {
+        let blobUrl = audioCacheRef.current.get(cacheKey);
+        if (!blobUrl) {
+          const slowParam = speed < 1 ? '&slow=1' : '';
+          const res = await fetch(
+            `/api/educacao/english?speak=${encodeURIComponent(clean)}${slowParam}`,
+            { cache: 'force-cache' },
+          );
+          if (!isMedusaVoiceChannelActive(channelToken)) return;
+          if (res.ok && (res.headers.get('content-type') || '').includes('audio')) {
+            const blob = await res.blob();
+            if (blob.size > 200) {
+              blobUrl = URL.createObjectURL(blob);
+              audioCacheRef.current.set(cacheKey, blobUrl);
+            }
+          }
+        }
+        if (blobUrl && isMedusaVoiceChannelActive(channelToken)) {
+          const okNeural = await tryPlayUrl(blobUrl, 1);
+          if (okNeural || !isMedusaVoiceChannelActive(channelToken)) return;
+        }
+      } catch {
+        // segue para fallback local
+      }
+
+      // 3) Fallback local EN-US
+      setLoadingAudioKey(null);
+      if (isMedusaVoiceChannelActive(channelToken)) {
+        speakLocalFirst(clean, {
+          lang: 'en-US',
+          rate: speed,
+          onStart: () => setIsPlaying(true),
+          onEnd: () => {
+            releaseMedusaVoiceChannel(channelToken);
+            setIsPlaying(false);
+          },
+        });
+      }
+    },
+    [speed, stopPlayback],
+  );
+
+  const searchWord = useCallback(async (w: string) => {
     const clean = w.trim();
     if (!clean) return;
     setLoading(true);
+    setLookupError(null);
     setSavedWord(false);
     try {
       const res = await fetch(`/api/educacao/english?word=${encodeURIComponent(clean)}`, { cache: 'no-store' });
-      const data = (await res.json()) as { ok?: boolean; result?: EnglishLookupResult };
-      if (data.ok && data.result) {
-        setResult(data.result);
-        const firstAudio = data.result.tatoebaSentences.find((s) => s.audioUrl)?.audioUrl || null;
-        setActiveAudioUrl(firstAudio);
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        result?: EnglishLookupResult;
+      };
+      if (!res.ok || !data.ok || !data.result) {
+        setLookupError(data.error || 'Não foi possível consultar o dicionário agora. Tente novamente.');
+        return;
       }
+      setResult(data.result);
+      setActiveSentence(data.result.tatoebaSentences[0]?.english || data.result.word);
+      if (data.result.definitions.length === 0 && data.result.tatoebaSentences.length === 0) {
+        setLookupError(`Não encontramos definições para "${clean}". Você ainda pode ouvir a pronúncia acima.`);
+      }
+    } catch {
+      setLookupError('Sem conexão com o dicionário agora. Tente novamente em instantes.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void searchWord('actually');
-  }, []);
-
-  // Initialize WaveSurfer.js when an audio URL is selected
-  useEffect(() => {
-    let cancelled = false;
-    if (!activeAudioUrl || !waveContainerRef.current) return;
-
-    (async () => {
-      const WaveSurfer = (await import('wavesurfer.js')).default;
-      if (cancelled || !waveContainerRef.current) return;
-      waveRef.current?.destroy();
-      const ws = WaveSurfer.create({
-        container: waveContainerRef.current,
-        waveColor: '#94DFC8',
-        progressColor: '#9ACBF5',
-        cursorColor: '#F2CFA0',
-        height: 44,
-        barWidth: 2,
-        barGap: 2,
-        barRadius: 2,
-      });
-      ws.on('play', () => setIsPlaying(true));
-      ws.on('pause', () => setIsPlaying(false));
-      ws.on('finish', () => setIsPlaying(false));
-      ws.load(activeAudioUrl);
-      ws.setPlaybackRate(speed);
-      waveRef.current = ws;
-    })();
-
-    return () => {
-      cancelled = true;
-      waveRef.current?.destroy();
-      waveRef.current = null;
-    };
-  }, [activeAudioUrl, speed]);
+  }, [searchWord]);
 
   const toggleRecording = async () => {
     if (recording) {
@@ -179,33 +275,42 @@ export function EnglishShadowingStudio() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Digite uma palavra ou expressão em inglês (ex.: schedule, actually, though)..."
+          placeholder="Digite uma palavra ou expressão em inglês (ex.: hello, schedule, actually)..."
           className="flex-1 px-3.5 py-2 rounded-xl bg-surface-secondary/55 dark:bg-[#141A21] border border-border/70 text-[13px] text-text-primary"
         />
         <button
           type="submit"
           disabled={loading}
-          className="px-4 py-2 rounded-xl bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold shrink-0"
+          className="px-4 py-2 rounded-xl bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold shrink-0 disabled:opacity-60"
         >
           {loading ? 'Buscando...' : 'Buscar'}
         </button>
       </form>
 
+      {lookupError && (
+        <div className="px-3 py-2 rounded-xl bg-[#F2CFA0]/15 border border-[#F2CFA0]/45 text-[12px] text-[#9E6F32] dark:text-[#F2CFA0]">
+          {lookupError}
+        </div>
+      )}
+
       {result && (
         <div className="space-y-3.5">
-          {/* Definição + Fonética */}
-          <div className="flex items-baseline gap-2.5 flex-wrap">
+          {/* Definição + Fonética + Pronúncia Natural */}
+          <div className="flex items-center gap-2.5 flex-wrap">
             <span className="text-lg font-bold text-text-primary">{result.word}</span>
             {result.phonetic && (
               <span className="text-[12.5px] font-mono text-[#3B74A6] dark:text-[#9ACBF5]">{result.phonetic}</span>
             )}
             <button
               type="button"
-              onClick={() => speakLocalFirst(result.word, { lang: 'en-US', rate: speed })}
-              className="px-2.5 py-0.5 rounded-lg bg-surface-secondary border border-border/60 text-[11px] text-text-primary flex items-center gap-1"
+              onClick={() => void playEnglishAudio(result.word, 'word', result.wordAudioUrl)}
+              disabled={loadingAudioKey === 'word'}
+              className="px-3 py-1 rounded-lg bg-[#94DFC8]/20 border border-[#94DFC8]/45 text-[11.5px] font-medium text-[#2E7D6A] dark:text-[#94DFC8] flex items-center gap-1 hover:bg-[#94DFC8]/30 disabled:opacity-60"
             >
-              <span className="material-symbols-outlined text-[14px]">volume_up</span>
-              Ouvir
+              <span className="material-symbols-outlined text-[15px]">
+                {loadingAudioKey === 'word' ? 'progress_activity' : 'volume_up'}
+              </span>
+              {loadingAudioKey === 'word' ? 'Carregando...' : 'Ouvir pronúncia'}
             </button>
           </div>
 
@@ -220,11 +325,11 @@ export function EnglishShadowingStudio() {
             </div>
           )}
 
-          {/* Player WaveSurfer.js + Gravação da sua voz */}
+          {/* Controles de Shadowing + Gravação da própria voz */}
           <div className="rounded-xl bg-surface-secondary/45 dark:bg-[#141A21] border border-border/60 p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[11px] font-mono uppercase text-text-muted">Onda sonora · Shadowing</span>
-              <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-mono uppercase text-text-muted">Treino de pronúncia · Shadowing</span>
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setSpeed((s) => (s === 1 ? 0.75 : 1))}
@@ -232,16 +337,35 @@ export function EnglishShadowingStudio() {
                 >
                   {speed}x
                 </button>
-                {activeAudioUrl && (
-                  <button
-                    type="button"
-                    onClick={() => waveRef.current?.playPause()}
-                    className="px-3 py-1 rounded-lg bg-[#94DFC8] text-[#14221E] text-[11.5px] font-semibold flex items-center gap-1"
-                  >
-                    <span className="material-symbols-outlined text-[15px]">{isPlaying ? 'pause' : 'play_arrow'}</span>
-                    {isPlaying ? 'Pausar' : 'Ouvir nativo'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isPlaying) {
+                      stopPlayback();
+                    } else {
+                      const target = activeSentence || result.word;
+                      void playEnglishAudio(
+                        target,
+                        'shadowing',
+                        target === result.word ? result.wordAudioUrl : null,
+                      );
+                    }
+                  }}
+                  className="px-3 py-1 rounded-lg bg-[#94DFC8] text-[#14221E] text-[11.5px] font-semibold flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[15px]">
+                    {loadingAudioKey === 'shadowing'
+                      ? 'progress_activity'
+                      : isPlaying
+                        ? 'stop'
+                        : 'play_arrow'}
+                  </span>
+                  {loadingAudioKey === 'shadowing'
+                    ? 'Preparando...'
+                    : isPlaying
+                      ? 'Parar'
+                      : 'Ouvir nativo'}
+                </button>
                 <button
                   type="button"
                   onClick={() => void toggleRecording()}
@@ -257,11 +381,9 @@ export function EnglishShadowingStudio() {
               </div>
             </div>
 
-            {activeAudioUrl ? (
-              <div ref={waveContainerRef} className="w-full min-h-[44px]" />
-            ) : (
-              <p className="text-[11.5px] text-text-muted">
-                Use o botão <strong>Ouvir</strong> nas frases abaixo para praticar pronúncia.
+            {activeSentence && (
+              <p className="text-[12px] text-text-secondary">
+                Frase selecionada: <strong className="text-text-primary">&ldquo;{activeSentence}&rdquo;</strong>
               </p>
             )}
 
@@ -276,28 +398,34 @@ export function EnglishShadowingStudio() {
           {/* Frases reais do Tatoeba com tradução PT-BR */}
           {result.tatoebaSentences.length > 0 && (
             <div className="space-y-2">
-              {result.tatoebaSentences.map((s) => (
-                <div
-                  key={s.id}
-                  className="p-3 rounded-xl bg-surface-secondary/35 border border-border/50 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-[13px] font-medium text-text-primary">{s.english}</div>
-                    {s.portuguese && <div className="text-[11.5px] text-text-secondary">{s.portuguese}</div>}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (s.audioUrl) setActiveAudioUrl(s.audioUrl);
-                      speakLocalFirst(s.english, { lang: 'en-US', rate: speed });
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-primary shrink-0 flex items-center gap-1 hover:border-[#94DFC8]"
+              {result.tatoebaSentences.map((s) => {
+                const key = `sent-${s.id}`;
+                return (
+                  <div
+                    key={s.id}
+                    className="p-3 rounded-xl bg-surface-secondary/35 border border-border/50 flex items-center justify-between gap-3"
                   >
-                    <span className="material-symbols-outlined text-[14px]">play_arrow</span>
-                    Ouvir
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[13px] font-medium text-text-primary">{s.english}</div>
+                      {s.portuguese && <div className="text-[11.5px] text-text-secondary">{s.portuguese}</div>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSentence(s.english);
+                        void playEnglishAudio(s.english, key);
+                      }}
+                      disabled={loadingAudioKey === key}
+                      className="px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-primary shrink-0 flex items-center gap-1 hover:border-[#94DFC8] disabled:opacity-60"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">
+                        {loadingAudioKey === key ? 'progress_activity' : 'play_arrow'}
+                      </span>
+                      Ouvir
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

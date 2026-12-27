@@ -5,6 +5,13 @@ import { formatMacroContextBlock, getBrasilMacroSnapshot } from '@/lib/finance/m
 import { sanitizeModelOutput, shieldSensitivePayload, unshieldText } from '@/lib/security/aiPrivacyShield';
 import { processAiNotificationDirective } from '@/lib/personalOs/notificationRouter';
 import { formatRagContextBlock, retrieveRelevantMemory } from '@/lib/ai/medusaRag';
+import {
+  GEMINI_FAST_MODELS,
+  OPENROUTER_FREE_MODELS,
+  XAI_DEFAULT_MODELS,
+  getGeminiApiKeyFromEnv,
+  resolveGroqChatModels,
+} from '@/lib/ai/modelRegistry';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -211,7 +218,7 @@ async function prepareAttachmentsAndTexts(
 
 function getKeys() {
   return {
-    gemini: (process.env.GEMINI_API_KEY || process.env.GEMIENI_API_KEY || process.env.Gemini_API_Key || '').trim(),
+    gemini: getGeminiApiKeyFromEnv(),
     openai: (process.env.OPENAI_API_KEY || process.env.OpenAI_api_key || '').trim(),
     groqOrGrok: (process.env.GROQ_API_KEY || process.env.GROK_API_KEY || '').trim(),
     openrouter: (process.env.OPENROUTER_API_KEY || '').trim(),
@@ -311,7 +318,7 @@ async function callGemini(
   cfGatewayUrl = '',
   cfAigToken = '',
 ): Promise<{ text: string; model: string; usedGateway: boolean }> {
-  const models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'];
+  const models = [...GEMINI_FAST_MODELS];
   const errs: string[] = [];
   for (const model of models) {
     const directUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -693,12 +700,7 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
             buildGatewayUrl(keys.cfGatewayUrl, keys.cfAigToken, 'openrouter', '/v1/chat/completions'),
             'https://openrouter.ai/api/v1/chat/completions',
             keys.openrouter,
-            [
-              'nvidia/nemotron-3.5-lightning:free',
-              'google/gemma-3-27b-it:free',
-              'meta-llama/llama-3.3-70b-instruct:free',
-              'openrouter/free',
-            ],
+            [...OPENROUTER_FREE_MODELS],
             shieldedSystemRes.shieldedText,
             shieldedHistory,
             finalShieldedPrompt,
@@ -735,8 +737,8 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
             ? null
             : buildGatewayUrl(keys.cfGatewayUrl, keys.cfAigToken, 'groq', '/chat/completions');
           const models = isXai
-            ? ['grok-3-mini', 'grok-2-latest']
-            : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+            ? [...XAI_DEFAULT_MODELS]
+            : await resolveGroqChatModels(keys.groqOrGrok);
           const out = await callOpenAICompatible(
             gatewayUrl,
             directUrl,

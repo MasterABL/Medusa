@@ -7,6 +7,13 @@ import {
   CORS_HEADERS,
   type IaHubAgentId,
 } from '@/lib/iaHubV2';
+import {
+  GEMINI_FAST_MODELS,
+  OPENROUTER_FREE_MODELS,
+  XAI_DEFAULT_MODELS,
+  getGeminiApiKeyFromEnv,
+  resolveGroqChatModels,
+} from '@/lib/ai/modelRegistry';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -54,13 +61,7 @@ const PERSONAS: Record<string, string> = {
     'Você é o Agente Revisor Crítico (Segurança, Privacidade, Viabilidade Real e Advogado do Diabo) do Conselho IA-Hub 2.1 do Projeto Medusa. Corte ideias frágeis ou mirabolantes, aponte riscos reais (Android/HyperOS, Windows, privacidade, bateria) e proponha a alternativa mais sólida.',
 };
 
-const OPENROUTER_FREE_MODELS = [
-  'meta-llama/llama-3.3-70b-instruct:free',
-  'deepseek/deepseek-r1:free',
-  'google/gemma-3-27b-it:free',
-  'nvidia/nemotron-3.5-lightning:free',
-  'openrouter/free',
-];
+// Modelos OpenRouter gratuitos centralizados em modelRegistry.ts
 
 async function callSingleOpenRouterModel(
   apiKey: string,
@@ -110,8 +111,8 @@ async function callGroqOrXai(
     ? 'https://api.x.ai/v1/chat/completions'
     : 'https://api.groq.com/openai/v1/chat/completions';
   const models = isXai
-    ? ['grok-3-mini', 'grok-2-latest']
-    : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+    ? [...XAI_DEFAULT_MODELS]
+    : await resolveGroqChatModels(apiKey);
 
   let lastErr = 'Groq/xAI falhou';
   for (const model of models) {
@@ -212,11 +213,11 @@ async function callGeminiApi(
   userPrompt: string,
   preferredModel?: string,
 ): Promise<{ ok: boolean; text?: string; model?: string; error?: string }> {
-  const apiKey = (process.env.GEMINI_API_KEY || process.env.GEMIENI_API_KEY || process.env.Gemini_API_Key || '').trim();
+  const apiKey = getGeminiApiKeyFromEnv();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY não configurada' };
 
   const models = Array.from(
-    new Set([preferredModel, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest'].filter(Boolean) as string[]),
+    new Set([preferredModel, ...GEMINI_FAST_MODELS].filter(Boolean) as string[]),
   );
   let lastErr = 'Gemini falhou';
   for (const model of models) {
@@ -286,12 +287,12 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
     const gemModel = (process.env.IAHUB_MODEL_GEMINI || '').trim() || undefined;
     const gem = await callGeminiApi(systemPrompt, userPrompt, gemModel);
     if (gem.ok && gem.text) {
-      return { ok: true, text: gem.text, provider: 'google_ai_studio', model: gem.model || 'gemini-2.5-flash', errors };
+      return { ok: true, text: gem.text, provider: 'google_ai_studio', model: gem.model || GEMINI_FAST_MODELS[0], errors };
     }
     if (gem.error) errors.push(gem.error);
 
     const orRes = await callOpenRouterForModels(
-      ['google/gemma-3-27b-it:free', ...OPENROUTER_FREE_MODELS],
+      [...OPENROUTER_FREE_MODELS].slice(0, 2),
       systemPrompt,
       userPrompt,
     );
@@ -305,7 +306,7 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
   if (agentId === 'chatgpt') {
     const envModel = (process.env.IAHUB_MODEL_CHATGPT || '').trim();
     const orModels = Array.from(
-      new Set([envModel, 'openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free'].filter(Boolean)),
+      new Set([envModel, 'openrouter/free', 'google/gemma-3-27b-it:free'].filter(Boolean)),
     ).slice(0, 2);
     const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
     if (orRes.ok && orRes.text) {
@@ -339,7 +340,7 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
   if (agentId === 'claude') {
     const envModel = (process.env.IAHUB_MODEL_CLAUDE || '').trim();
     const orModels = Array.from(
-      new Set([envModel, 'deepseek/deepseek-r1:free', 'openrouter/free'].filter(Boolean)),
+      new Set([envModel, 'openrouter/free', 'nvidia/nemotron-3.5-lightning:free'].filter(Boolean)),
     ).slice(0, 2);
     const orRes = await callOpenRouterForModels(orModels, systemPrompt, userPrompt);
     if (orRes.ok && orRes.text) {
@@ -351,7 +352,7 @@ async function executeAgentLlm(agentId: IaHubAgentId, systemPrompt: string, user
   // Fallback final seguro: Google AI Studio (sempre honesto no cabeçalho)
   const gem = await callGeminiApi(systemPrompt, userPrompt);
   if (gem.ok && gem.text) {
-    return { ok: true, text: gem.text, provider: 'google_ai_studio_fallback', model: gem.model || 'gemini-2.5-flash', errors };
+    return { ok: true, text: gem.text, provider: 'google_ai_studio_fallback', model: gem.model || GEMINI_FAST_MODELS[0], errors };
   }
   if (gem.error) errors.push(gem.error);
 

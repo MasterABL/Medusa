@@ -627,10 +627,53 @@ function extractPlainBodyFromPayload(payload?: GmailPart): string {
   return '';
 }
 
+async function ensureGmailLabelId(accessToken: string, labelName: string): Promise<string> {
+  const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: 'no-store',
+  });
+  if (listRes.ok) {
+    const data = (await listRes.json()) as { labels?: Array<{ id?: string; name?: string }> };
+    const existing = (data.labels || []).find(
+      (l) => l.name?.toLowerCase() === labelName.toLowerCase() && l.id,
+    );
+    if (existing?.id) return existing.id;
+  }
+
+  // Se for subpasta (ex.: Financeiro/Notas Fiscais), garante o pai primeiro
+  if (labelName.includes('/')) {
+    const parent = labelName.split('/')[0].trim();
+    if (parent) {
+      await ensureGmailLabelId(accessToken, parent).catch(() => null);
+    }
+  }
+
+  const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: labelName,
+      labelListVisibility: 'labelShow',
+      messageListVisibility: 'show',
+    }),
+    cache: 'no-store',
+  });
+  if (!createRes.ok) {
+    throw new Error(`Gmail create label '${labelName}' HTTP ${createRes.status}`);
+  }
+  const created = (await createRes.json()) as { id?: string };
+  if (!created.id) throw new Error(`Gmail não retornou ID para a pasta '${labelName}'.`);
+  return created.id;
+}
+
 export async function performGmailAction(
   messageId: string,
-  op: 'ler' | 'arquivar' | 'excluir',
+  op: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta',
   ownerKey = FINANCE_OWNER_KEY,
+  labelName?: string,
 ): Promise<{ ok: boolean; body?: string; message?: string }> {
   const { accessToken } = await getValidGoogleAccessToken(ownerKey);
   const cleanId = messageId.replace(/^gmail:/, '');
@@ -644,6 +687,29 @@ export async function performGmailAction(
     const data = (await res.json()) as { snippet?: string; payload?: GmailPart };
     const text = extractPlainBodyFromPayload(data.payload) || data.snippet || '';
     return { ok: true, body: text.slice(0, 6000) };
+  }
+
+  if (op === 'mover_pasta') {
+    const folder = (labelName || 'Financeiro/Notas Fiscais').trim().slice(0, 80);
+    const labelId = await ensureGmailLabelId(accessToken, folder);
+    const res = await fetch(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(cleanId)}/modify`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ addLabelIds: [labelId], removeLabelIds: ['INBOX'] }),
+        cache: 'no-store',
+      },
+    );
+    if (!res.ok) throw new Error(`Gmail move to '${folder}' HTTP ${res.status}`);
+    await sbRest(
+      `google_synced_emails?owner_key=eq.${encodeURIComponent(ownerKey)}&message_id=eq.${encodeURIComponent(cleanId)}`,
+      { method: 'DELETE', prefer: 'return=minimal' },
+    ).catch(() => null);
+    return { ok: true, message: `Movido para a pasta "${folder}" no Gmail.` };
   }
 
   if (op === 'arquivar') {

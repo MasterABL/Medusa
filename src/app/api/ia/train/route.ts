@@ -10,6 +10,7 @@ import {
   type RagMemoryMatch,
 } from '@/lib/ai/medusaRag';
 import { sanitizeModelOutput } from '@/lib/security/aiPrivacyShield';
+import { GEMINI_FAST_MODELS, OPENROUTER_FREE_MODELS } from '@/lib/ai/modelRegistry';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -20,7 +21,7 @@ async function callEvalModel(system: string, prompt: string): Promise<{ provider
   const errs: string[] = [];
   const geminiKey = getGeminiEmbeddingKey();
   if (geminiKey) {
-    for (const model of ['gemini-2.5-flash-lite', 'gemini-2.5-flash']) {
+    for (const model of GEMINI_FAST_MODELS) {
       try {
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
@@ -51,7 +52,7 @@ async function callEvalModel(system: string, prompt: string): Promise<{ provider
 
   const orKey = (process.env.OPENROUTER_API_KEY || '').trim();
   if (orKey) {
-    for (const model of ['nvidia/nemotron-3.5-lightning:free', 'google/gemma-3-27b-it:free', 'openrouter/free']) {
+    for (const model of OPENROUTER_FREE_MODELS) {
       try {
         const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
