@@ -23,6 +23,7 @@ import com.medusa.personalos.data.MedusaPrefs
 import com.medusa.personalos.focus.FocusDndController
 import com.medusa.personalos.location.MedusaLocationHelper
 import com.medusa.personalos.network.MedusaApiClient
+import com.medusa.personalos.notifications.NativeNotificationSync
 import com.medusa.personalos.service.MedusaNotificationListenerService
 import com.medusa.personalos.update.AppUpdateManager
 import com.medusa.personalos.usage.ScreenTimeGuardian
@@ -45,6 +46,8 @@ class HealthConnectSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        NativeNotificationSync.poll(applicationContext)
+
         // 0. Reenvia compras bancárias filtradas que ficaram na fila local durante queda de rede
         MedusaNotificationListenerService.flushQueuedExpenseRetries(applicationContext)
 
