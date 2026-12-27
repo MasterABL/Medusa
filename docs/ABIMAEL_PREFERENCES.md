@@ -27,7 +27,7 @@
 - **Layout geral** *(2026-12)*: cards compactos e minimalistas (sem espaços gigantes sobrando); painéis laterais empurram o conteúdo de forma consistente em Notebook (`1280px`), Tablet (`768px`) e Celular (`390px`); painel lateral sempre complementar e nunca repetindo o palco principal.
 - **Animações & Som** *(2026-12)*: transições fluidas, micro-interações táteis, count-up/down em valores e micro-sons sutis controláveis — sempre respeitando `prefers-reduced-motion`. Dynamic Island nunca desmonta entre telas.
 - **Urgência visual** *(2026-12)*: alertas urgentes têm cor pastel visível (blush/pêssego) + borda nítida + pulso suave de respiração (`~2.4s–3.2s`) no tema claro e escuro.
-- **Finanças** *(2026-12)*: tudo editável na tela; entradas pontuais (ex.: virada Jan/27) isoladas no mês sem vazar para outros meses; textos de análise recalculam ao vivo quando edita valores; aceita CSV bancário (vírgula e ponto-e-vírgula), PDF e foto.
+- **Finanças** *(2026-12)*: foco total em **aperfeiçoamento pessoal e domínio financeiro** (sem sugerir "renda extra" genérica); tudo editável na tela; entradas pontuais (ex.: virada Jan/27) isoladas no mês sem vazar; textos de análise recalculam ao vivo; aceita CSV, PDF e foto.
 - **Hoje & Mapas** *(2026-12)*: visão limpa acima da dobra; busca de endereço inteligente perto da localização atual (Jundiaí/GPS) com sugestões reais, lugares salvos, rota integrada à Island e voz natural.
 - **Conselho de IAs** *(2026-12)*: 1 único campo para perguntar ao Conselho; tarefas da mesma pergunta agrupadas em 1 cartão compacto com selos por IA.
 - **Voz** *(2026-12)*: voz masculina brasileira natural (Gemini TTS · Enceladus) unificada em todo o site e app — nunca disparar áudio pago sem clique do usuário, usar cache após gerar.

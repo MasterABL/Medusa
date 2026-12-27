@@ -98,11 +98,15 @@ export function MobileIsland() {
   const getBadgeStyle = () => {
     switch (fixture.badgeType) {
       case 'primary':
-        return 'text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/15 border border-[#94DFC8]/35';
+        return 'text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/20 dark:bg-[#94DFC8]/15 border border-[#2E7D6A]/30 dark:border-[#94DFC8]/35';
+      case 'secondary':
+        return 'text-[#3B74A6] dark:text-[#9ACBF5] bg-[#9ACBF5]/20 dark:bg-[#9ACBF5]/15 border border-[#3B74A6]/30 dark:border-[#9ACBF5]/35';
       case 'accent':
-        return 'text-[#9E6F32] dark:text-[#F2CFA0] bg-[#F2CFA0]/15 border border-[#F2CFA0]/35';
+        return 'text-[#9E6F32] dark:text-[#F2CFA0] bg-[#F2CFA0]/24 dark:bg-[#F2CFA0]/15 border border-[#9E6F32]/30 dark:border-[#F2CFA0]/35';
+      case 'support':
+        return 'text-[#8B7AC9] dark:text-[#C6B7F5] bg-[#C6B7F5]/20 dark:bg-[#C6B7F5]/15 border border-[#8B7AC9]/30 dark:border-[#C6B7F5]/35';
       case 'tertiary':
-        return 'text-[#B95C68] dark:text-[#F0A8B0] bg-[#F0A8B0]/15 border border-[#F0A8B0]/35';
+        return 'text-[#B95C68] dark:text-[#F0A8B0] bg-[#F0A8B0]/22 dark:bg-[#F0A8B0]/15 border border-[#B95C68]/35 dark:border-[#F0A8B0]/35';
       default:
         return 'text-text-muted bg-surface-secondary border border-border/60';
     }
@@ -110,10 +114,10 @@ export function MobileIsland() {
 
   const dotColor =
     effectiveState === 'error' || fixture.badgeType === 'tertiary'
-      ? 'bg-[#F0A8B0]'
+      ? 'bg-[#B95C68] dark:bg-[#F0A8B0]'
       : effectiveState === 'processing' || effectiveState === 'attention'
-        ? 'bg-[#F2CFA0]'
-        : 'bg-[#94DFC8]';
+        ? 'bg-[#9E6F32] dark:bg-[#F2CFA0]'
+        : 'bg-[#2E7D6A] dark:bg-[#94DFC8]';
 
   return (
     <div className="w-full flex flex-col items-center select-none" id="mobile-island-container">

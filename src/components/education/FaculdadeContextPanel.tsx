@@ -18,15 +18,15 @@ const MATERIAL_ICON: Record<string, string> = {
 // "os ícones de materiais podem possuir cor. Não colorir todos automaticamente"). Cada cor já
 // existe no DESIGN.md; nenhuma nova introduzida.
 const MATERIAL_COLOR: Record<string, string> = {
-  pdf: 'text-[#18534B] dark:text-[#71DBD2]',
-  slides: 'text-[#3D4C1D] dark:text-[#D0EAA3]',
-  planilha: 'text-[#1B502C] dark:text-medusa-support',
-  imagem: 'text-[#8A6D00] dark:text-medusa-accent',
+  pdf: 'text-[#2E7D6A] dark:text-[#94DFC8]',
+  slides: 'text-[#8B7AC9] dark:text-[#C6B7F5]',
+  planilha: 'text-[#3B74A6] dark:text-[#9ACBF5]',
+  imagem: 'text-[#9E6F32] dark:text-[#F2CFA0]',
 };
 
 const NOTICE_STYLE: Record<NoticeSeverity, { icon: string; className: string }> = {
-  informativo: { icon: 'info', className: 'text-medusa-primary' },
-  atencao: { icon: 'error_outline', className: 'text-[#8A6D00] dark:text-medusa-accent' },
+  informativo: { icon: 'info', className: 'text-[#2E7D6A] dark:text-[#94DFC8]' },
+  atencao: { icon: 'error_outline', className: 'text-[#9E6F32] dark:text-[#F2CFA0]' },
   urgente: { icon: 'warning', className: 'text-medusa-alert' },
 };
 
@@ -175,8 +175,8 @@ export function FaculdadeContextPanel() {
       {/* 1. CONTEXTO DA TRILHA — compacto */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-6 h-6 rounded-lg bg-[#71DBD2]/15 border border-[#71DBD2]/30 flex items-center justify-center flex-shrink-0">
-            <span className="material-symbols-outlined text-[14px] text-[#18534B] dark:text-[#71DBD2]">school</span>
+          <span className="w-6 h-6 rounded-lg bg-[#94DFC8]/18 border border-[#94DFC8]/35 flex items-center justify-center flex-shrink-0">
+            <span className="material-symbols-outlined text-[14px] text-[#2E7D6A] dark:text-[#94DFC8]">school</span>
           </span>
           <span className="text-[11px] font-semibold text-text-primary truncate">
             {selected.code} · {selected.title}
@@ -194,11 +194,11 @@ export function FaculdadeContextPanel() {
               type="button"
               id="panel-next-action-faculdade"
               onClick={requestStartStudy}
-              className="w-full text-left p-3.5 rounded-xl bg-medusa-primary/10 backdrop-blur-sm border border-medusa-primary/30 flex flex-col gap-1 transition-all duration-220 hover:-translate-y-0.5 hover:shadow-glass hover:border-[#71DBD2]/50 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+              className="w-full text-left p-3.5 rounded-xl bg-[#94DFC8]/12 backdrop-blur-sm border border-[#94DFC8]/35 flex flex-col gap-1 transition-all duration-220 hover:-translate-y-0.5 hover:shadow-glass hover:border-[#94DFC8]/55 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
             >
               <h4 className="text-[13px] font-semibold text-text-primary leading-snug">{nextAction.title}</h4>
               <p className="text-[11px] text-text-secondary">{selected.focusDuration} · {nextAction.code}</p>
-              <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#18534B] dark:text-[#71DBD2]">
+              <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E7D6A] dark:text-[#94DFC8]">
                 <span className="material-symbols-outlined text-[14px]">play_circle</span>
                 Iniciar sessão
               </span>
@@ -281,7 +281,7 @@ export function FaculdadeContextPanel() {
                       durationMinutes: undefined,
                     })
                   }
-                  className="flex-shrink-0 text-[11px] font-mono text-[#18534B] dark:text-[#71DBD2] bg-[#71DBD2]/15 px-2.5 py-1 rounded-full border border-[#71DBD2]/30 hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+                  className="flex-shrink-0 text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/18 px-2.5 py-1 rounded-full border border-[#94DFC8]/35 hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
                 >
                   Revisão
                 </button>
@@ -364,7 +364,7 @@ export function FaculdadeContextPanel() {
             type="button"
             id="btn-faculdade-select-file"
             onClick={() => fileInputRef.current?.click()}
-            className="text-[11px] font-mono text-[#18534B] dark:text-[#71DBD2] hover:opacity-80 underline underline-offset-2"
+            className="text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] hover:opacity-80 underline underline-offset-2"
           >
             ou selecionar arquivo
           </button>

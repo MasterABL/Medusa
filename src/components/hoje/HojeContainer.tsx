@@ -1040,7 +1040,13 @@ export function HojeContainer() {
               <section className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[13.5px] font-bold text-text-primary">Compromissos de Hoje</h2>
-                  <span className="text-[11px] text-text-muted">{data?.agenda.todayEvents.length ?? 0} na Agenda</span>
+                  <span className="text-[11px] text-text-muted">
+                    {data?.agenda.todayEvents.length
+                      ? data.agenda.todayEvents.length === 1
+                        ? '1 hoje'
+                        : `${data.agenda.todayEvents.length} hoje`
+                      : 'Livre'}
+                  </span>
                 </div>
                 {data && data.agenda.todayEvents.length > 0 ? (
                   <div className="space-y-1.5">

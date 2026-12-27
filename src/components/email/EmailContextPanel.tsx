@@ -56,22 +56,22 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
     <div className="flex flex-col gap-5 text-text-primary">
       {/* 1. STATUS DE INTEGRAÇÃO & PROVEDORES (ESTADO HONESTO) */}
       <ContextPanelSection
-        label="Provedores de E-mail"
+        label="Contas de E-mail"
         rightSlot={
-          <span className="text-[10px] font-mono text-[#18534B] dark:text-[#71DBD2] font-semibold">
-            Ponte D1 Ativa
+          <span className="text-[10px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] font-semibold">
+            Sincronizado na nuvem
           </span>
         }
       >
         <div className="flex flex-col gap-2 text-[11px]">
           <div className="flex flex-col gap-1.5">
-            {/* Gmail via Ponte D1 */}
+            {/* Gmail sincronizado */}
             <div className="flex items-center justify-between p-2 rounded-xl bg-surface-secondary/70 border border-border/60">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#18534B] dark:bg-[#71DBD2]" />
-                <span className="font-semibold text-text-primary text-[12px]">Gmail (Ponte IA-Hub)</span>
+                <span className="w-2 h-2 rounded-full bg-[#2E7D6A] dark:bg-[#94DFC8]" />
+                <span className="font-semibold text-text-primary text-[12px]">Gmail principal</span>
               </div>
-              <span className="text-[10px] font-mono font-bold text-[#18534B] dark:text-[#71DBD2] px-2 py-0.5 rounded bg-medusa-primary/15 border border-medusa-primary/30">
+              <span className="text-[10px] font-mono font-bold text-[#2E7D6A] dark:text-[#94DFC8] px-2 py-0.5 rounded bg-[#94DFC8]/18 border border-[#2E7D6A]/25 dark:border-[#94DFC8]/35">
                 CONECTADO
               </span>
             </div>
@@ -79,10 +79,10 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
             {/* Provedor Local */}
             <div className="flex items-center justify-between p-2 rounded-xl bg-surface-secondary/70 border border-border/60">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#18534B] dark:bg-[#71DBD2]" />
-                <span className="font-semibold text-text-primary text-[12px]">Importação Local</span>
+                <span className="w-2 h-2 rounded-full bg-[#2E7D6A] dark:bg-[#94DFC8]" />
+                <span className="font-semibold text-text-primary text-[12px]">Importação manual</span>
               </div>
-              <span className="text-[10px] font-mono font-bold text-[#18534B] dark:text-[#71DBD2] px-2 py-0.5 rounded bg-medusa-primary/15 border border-medusa-primary/30">
+              <span className="text-[10px] font-mono font-bold text-[#2E7D6A] dark:text-[#94DFC8] px-2 py-0.5 rounded bg-[#94DFC8]/18 border border-[#2E7D6A]/25 dark:border-[#94DFC8]/35">
                 ATIVO
               </span>
             </div>
@@ -90,9 +90,9 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
         </div>
       </ContextPanelSection>
 
-      {/* 2. TELEMETRIA DA CAIXA CONTEXTUAL */}
+      {/* 2. RESUMO DA CAIXA */}
       <ContextPanelSection
-        label="Síntese Situacional"
+        label="Resumo da caixa"
         rightSlot={
           <span className="text-[10px] font-mono text-text-secondary font-semibold tabular-nums">
             {counts.total} {counts.total === 1 ? 'mensagem' : 'mensagens'}
@@ -109,7 +109,7 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
 
           <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
             <span className="text-[10px] font-mono uppercase text-text-muted block">Precisa Agir</span>
-            <span className="text-base font-bold font-mono text-[#C45B5B] tabular-nums">
+            <span className="text-base font-bold font-mono text-[#B95C68] dark:text-[#F0A8B0] tabular-nums">
               {counts.actions}
             </span>
           </div>
@@ -123,7 +123,7 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
 
           <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
             <span className="text-[10px] font-mono uppercase text-text-muted block">Com Evento</span>
-            <span className="text-base font-bold font-mono text-[#18534B] dark:text-[#71DBD2] tabular-nums">
+            <span className="text-base font-bold font-mono text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
               {counts.events}
             </span>
           </div>
@@ -134,7 +134,7 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
       <ContextPanelSection
         label="Propostas Guardian"
         rightSlot={
-          <span className="text-[11px] font-mono font-bold text-[#18534B] dark:text-[#71DBD2] tabular-nums">
+          <span className="text-[11px] font-mono font-bold text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
             {proposals.length > 0 ? `${proposals.length} aguardando` : '0 pendentes'}
           </span>
         }
@@ -174,9 +174,9 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
                     playFeedback('press');
                     onSelectSubView('workspace');
                   }}
-                  className="w-full text-center text-[11px] font-medium text-[#18534B] dark:text-[#71DBD2] hover:underline pt-1"
+                  className="w-full text-center text-[11px] font-medium text-[#2E7D6A] dark:text-[#94DFC8] hover:underline pt-1"
                 >
-                  Ver no Workspace de Ações →
+                  Ver ações pendentes →
                 </button>
               )}
             </div>
@@ -184,8 +184,8 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
         </div>
       </ContextPanelSection>
 
-      {/* 4. AÇÕES RÁPIDAS DE INGESTÃO */}
-      <ContextPanelSection label="Ingestão Operacional" noBorder>
+      {/* 4. ATALHOS DE E-MAIL */}
+      <ContextPanelSection label="Atalhos de E-mail" noBorder>
         <div className="flex flex-col gap-2 pt-1">
           {onOpenImport && (
             <button
@@ -194,7 +194,7 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
                 playFeedback('press');
                 onOpenImport();
               }}
-              className="w-full py-2.5 px-3 rounded-xl bg-medusa-primary text-[#1C2420] font-semibold text-[12px] flex items-center justify-center gap-1.5 shadow-subtle hover:opacity-90 active:scale-[0.98] transition-all"
+              className="w-full py-2.5 px-3 rounded-xl bg-medusa-primary text-[#14221E] font-semibold text-[12px] flex items-center justify-center gap-1.5 shadow-subtle hover:opacity-90 active:scale-[0.98] transition-all"
             >
               <span className="material-symbols-outlined text-[16px]">content_paste</span>
               <span>Colar / Importar E-mail</span>
@@ -202,9 +202,9 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
           )}
 
           <div className="flex items-center justify-between px-1 pt-1 text-[11px] text-text-muted">
-            <span>Modo Demonstração:</span>
+            <span>Modo de demonstração:</span>
             <span className="font-mono font-semibold text-text-secondary">
-              {demo ? 'Ativo (?demo=1)' : 'Desativado'}
+              {demo ? 'Ativo' : 'Desativado'}
             </span>
           </div>
         </div>

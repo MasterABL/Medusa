@@ -344,7 +344,7 @@ Trecho: ${em.snippet}`,
     playFeedback('press');
     setEmails((prev) => prev.filter((x) => !ids.has(x.id)));
     setNotice(
-      `${ids.size} mensagem(ns) dispensada(s) apenas desta tela. Nada foi arquivado ou excluído no Gmail.`
+      `${ids.size === 1 ? '1 mensagem dispensada' : `${ids.size} mensagens dispensadas`} apenas desta tela. Nada foi arquivado ou excluído no Gmail.`
     );
   };
 
@@ -354,16 +354,16 @@ Trecho: ${em.snippet}`,
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-[15px] font-semibold text-text-primary">
-            Dashboard de prioridades
+            Prioridades do e-mail
           </h2>
           <p className="text-[12px] text-text-muted">
             {updatedAt
-              ? `Origem: Gmail via ponte D1 · atualizado em ${new Date(updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${
-                  Date.now() - Date.parse(updatedAt) > 60 * 60 * 1000 ? ' · DESATUALIZADO (mais de 1h)' : ''
+              ? `Sincronizado na nuvem · Última atualização em ${new Date(updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${
+                  Date.now() - Date.parse(updatedAt) > 60 * 60 * 1000 ? ' · mais de 1h atrás' : ''
                 }`
               : source
-              ? `Origem: ${source} · sem horário de sincronização`
-              : 'Sem sincronização confirmada'}
+              ? `${source} · aguardando atualização`
+              : 'Aguardando atualização'}
           </p>
         </div>
 
@@ -437,7 +437,9 @@ Trecho: ${em.snippet}`,
             <div className="p-3.5 rounded-2xl bg-surface border border-border/70 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-semibold text-text-primary">
-                  {byBucket.arquivar.length} candidata(s) a arquivar
+                  {byBucket.arquivar.length === 1
+                    ? '1 sugestão para arquivar'
+                    : `${byBucket.arquivar.length} sugestões para arquivar`}
                 </div>
                 <div className="text-[11px] text-text-muted truncate">
                   {byBucket.arquivar[0]?.subject}
@@ -466,7 +468,9 @@ Trecho: ${em.snippet}`,
             <div className="p-3.5 rounded-2xl bg-surface border border-border/70 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[12.5px] font-semibold text-text-primary">
-                  {byBucket.excluir.length} candidata(s) à exclusão
+                  {byBucket.excluir.length === 1
+                    ? '1 sugestão para excluir'
+                    : `${byBucket.excluir.length} sugestões para excluir`}
                 </div>
                 <div className="text-[11px] text-text-muted truncate">
                   {byBucket.excluir[0]?.subject}

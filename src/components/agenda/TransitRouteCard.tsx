@@ -3,10 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 
-const HOME_ADDRESS = 'Rua Pastor Luís Gonçalves Albano, Parque Residencial Jundiaí, Jundiaí - SP';
+// Origem padrão sem expor endereço residencial no bundle cliente (Portão 2)
+const HOME_ADDRESS = 'Jundiaí - SP';
 
 const DESTINATIONS = [
-  { id: 'inapel', label: 'Inapel (Trabalho)', address: 'Inapel Jundiaí, Jundiaí - SP', targetTime: '08:00' },
+  { id: 'inapel', label: 'TOPPAN (Trabalho)', address: 'TOPPAN Jundiaí, Jundiaí - SP', targetTime: '08:00' },
   { id: 'facul', label: 'Cruzeiro do Sul', address: 'Universidade Cruzeiro do Sul, Jundiaí - SP', targetTime: null },
   { id: 'centro', label: 'Centro / Exames', address: 'Centro, Jundiaí - SP', targetTime: null },
 ] as const;
@@ -63,7 +64,7 @@ export function TransitRouteCard() {
       });
       const data = await res.json();
       if (!res.ok || !data?.ok) {
-        setError(data?.error || 'Não foi possível calcular a rota.');
+        setError(data?.error || 'Não foi possível calcular a rota agora.');
       } else {
         const entry: CachedRoute = {
           key: currentKey,
@@ -81,7 +82,7 @@ export function TransitRouteCard() {
         playFeedback('success');
       }
     } catch {
-      setError('Falha ao consultar /api/routes.');
+      setError('Não foi possível calcular a rota agora.');
     } finally {
       setLoading(false);
     }
@@ -145,7 +146,7 @@ export function TransitRouteCard() {
               )}
             </div>
           ) : (
-            <span className="text-[11px] text-text-muted">Pq. Res. Jundiaí → {selected.label}</span>
+            <span className="text-[11px] text-text-muted">Jundiaí → {selected.label}</span>
           )}
         </div>
         <button

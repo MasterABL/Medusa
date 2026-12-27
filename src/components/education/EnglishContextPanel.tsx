@@ -88,7 +88,7 @@ export function EnglishContextPanel() {
       </div>
 
       {isVoiceActive && (
-        <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#18534B] dark:text-[#71DBD2] bg-[#71DBD2]/15 border border-[#71DBD2]/30 rounded-full px-2.5 py-1 w-fit">
+        <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/18 border border-[#94DFC8]/35 rounded-full px-2.5 py-1 w-fit">
           <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary living-pulse" />
           Treino por voz em andamento
         </div>
@@ -185,7 +185,7 @@ export function EnglishContextPanel() {
                       durationMinutes: item.durationMinutes,
                     })
                   }
-                  className="flex-shrink-0 text-[11px] font-mono text-[#18534B] dark:text-[#71DBD2] bg-[#71DBD2]/15 px-2.5 py-1 rounded-full border border-[#71DBD2]/30 hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+                  className="flex-shrink-0 text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/18 px-2.5 py-1 rounded-full border border-[#94DFC8]/35 hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
                 >
                   Revisão
                 </button>

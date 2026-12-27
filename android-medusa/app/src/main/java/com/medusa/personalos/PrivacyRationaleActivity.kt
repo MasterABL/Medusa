@@ -34,7 +34,7 @@ class PrivacyRationaleActivity : ComponentActivity() {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "O Medusa lê apenas seus dados de passos, sono, frequência cardíaca, calorias ativas e treinos exclusivamente para exibir na sua guia Corpo e no Painel Agora. Nenhum dado é vendido ou compartilhado com terceiros.",
+                    text = "O Medusa lê apenas seus dados de passos, sono, batimentos cardíacos (média e em repouso), calorias ativas e treinos — inclusive em segundo plano quando autorizado — exclusivamente para atualizar sua guia Corpo e o Painel Agora. Nenhum dado é vendido ou compartilhado com terceiros.",
                     color = Color(0xFFE6EFEA),
                     fontSize = 14.sp,
                 )

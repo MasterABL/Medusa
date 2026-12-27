@@ -53,15 +53,34 @@ const ProgressContainer = dynamic(
 export default function HomePage() {
   const { activeRoute } = useShell();
 
-  if (activeRoute === 'agenda') return <AgendaContainer />;
-  if (activeRoute === 'educacao') return <EducationContainer />;
-  if (activeRoute === 'hoje') return <HojeContainer />;
-  if (activeRoute === 'financas') return <FinanceContainer />;
-  if (activeRoute === 'corpo') return <BodyContainer />;
-  if (activeRoute === 'guardian') return <GuardianContainer />;
-  if (activeRoute === 'espiritual') return <SpiritualContainer />;
-  if (activeRoute === 'email') return <EmailContainer />;
-  if (activeRoute === 'progresso') return <ProgressContainer />;
+  const renderActiveStage = () => {
+    switch (activeRoute) {
+      case 'agenda':
+        return <AgendaContainer />;
+      case 'educacao':
+        return <EducationContainer />;
+      case 'hoje':
+        return <HojeContainer />;
+      case 'financas':
+        return <FinanceContainer />;
+      case 'corpo':
+        return <BodyContainer />;
+      case 'guardian':
+        return <GuardianContainer />;
+      case 'espiritual':
+        return <SpiritualContainer />;
+      case 'email':
+        return <EmailContainer />;
+      case 'progresso':
+        return <ProgressContainer />;
+      default:
+        return <HojeContainer />;
+    }
+  };
 
-  return <HojeContainer />;
+  return (
+    <div key={activeRoute} className="medusa-stage-enter w-full flex-1 flex flex-col min-w-0">
+      {renderActiveStage()}
+    </div>
+  );
 }

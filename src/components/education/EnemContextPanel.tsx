@@ -49,10 +49,10 @@ export function EnemContextPanel() {
     { id: 'proximo-simulado', icon: 'event', value: nextSimulado?.date ?? '—', label: 'Próximo simulado', color: 'support' as const },
   ];
   const TILE_COLOR: Record<string, string> = {
-    tertiary: 'bg-medusa-tertiary/15 border-medusa-tertiary/30 text-[#3D4C1D] dark:text-[#D0EAA3]',
-    accent: 'bg-medusa-accent/15 border-medusa-accent/30 text-[#8A6D00] dark:text-medusa-accent',
-    alert: 'bg-medusa-alert/10 border-medusa-alert/30 text-medusa-alert',
-    support: 'bg-medusa-support/15 border-medusa-support/30 text-[#1B502C] dark:text-medusa-support',
+    tertiary: 'bg-[#C6B7F5]/18 border-[#C6B7F5]/35 text-[#8B7AC9] dark:text-[#C6B7F5]',
+    accent: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/40 text-[#9E6F32] dark:text-[#F2CFA0]',
+    alert: 'bg-[#F0A8B0]/18 border-[#F0A8B0]/40 text-[#B95C68] dark:text-[#F0A8B0]',
+    support: 'bg-[#9ACBF5]/18 border-[#9ACBF5]/35 text-[#3B74A6] dark:text-[#9ACBF5]',
   };
 
   // Revisão gerada pela sessão recém-concluída (ver Refinamento Visual §8) — mesmo `SessionResult`
@@ -199,7 +199,7 @@ export function EnemContextPanel() {
                       durationMinutes: undefined,
                     })
                   }
-                  className="flex-shrink-0 text-[11px] font-mono text-[#18534B] dark:text-[#71DBD2] bg-[#71DBD2]/15 px-2.5 py-1 rounded-full border border-[#71DBD2]/30 hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+                  className="flex-shrink-0 text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/18 px-2.5 py-1 rounded-full border border-[#94DFC8]/35 hover:opacity-80 transition-opacity focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
                 >
                   Revisão
                 </button>

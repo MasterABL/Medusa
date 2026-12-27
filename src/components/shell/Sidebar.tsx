@@ -178,7 +178,7 @@ export function Sidebar() {
                 >
                   {isActive && (
                     <div
-                      className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-medusa-primary rounded-r transition-opacity duration-200 ${
+                      className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-[#2E7D6A] dark:bg-[#94DFC8] rounded-r transition-opacity duration-200 ${
                         showLabels ? 'opacity-100' : 'opacity-0'
                       }`}
                     />
@@ -188,7 +188,7 @@ export function Sidebar() {
                     state={isActive ? 'active' : 'idle'}
                     size={19}
                     className={`flex-shrink-0 ${
-                      isActive ? 'text-[#2c6956] dark:text-medusa-primary' : 'text-text-muted'
+                      isActive ? 'text-[#2E7D6A] dark:text-[#94DFC8]' : 'text-text-muted'
                     }`}
                   />
 
@@ -199,10 +199,10 @@ export function Sidebar() {
                   >
                     <span className="text-[14px] truncate">{item.label}</span>
                     {item.dot && isActive && (
-                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-medusa-primary flex-shrink-0" />
+                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#2E7D6A] dark:bg-[#94DFC8] flex-shrink-0" />
                     )}
                     {item.accentDot && (
-                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-medusa-accent flex-shrink-0" />
+                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#9E6F32] dark:bg-[#F2CFA0] flex-shrink-0" />
                     )}
                     {item.badge && !item.badgePill && (
                       <span className="ml-auto text-[11px] text-text-muted tabular-nums">
@@ -210,7 +210,7 @@ export function Sidebar() {
                       </span>
                     )}
                     {item.badge && item.badgePill && (
-                      <span className="ml-auto font-medium text-[11px] px-2 py-0.5 rounded-full bg-medusa-secondary text-[#1C2420] tabular-nums">
+                      <span className="ml-auto font-semibold text-[11px] px-2 py-0.5 rounded-full bg-[#F2CFA0]/30 dark:bg-[#F2CFA0]/18 text-[#9E6F32] dark:text-[#F2CFA0] border border-[#F2CFA0]/45 tabular-nums">
                         {item.badge}
                       </span>
                     )}

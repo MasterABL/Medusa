@@ -17,6 +17,17 @@ const config: Config = {
           tertiary: "rgb(var(--color-tertiary-rgb) / <alpha-value>)",
           accent: "rgb(var(--color-accent-rgb) / <alpha-value>)",
           alert: "rgb(var(--color-alert-rgb) / <alpha-value>)",
+          // 5 tons pastéis oficiais do Medusa Personal OS (claro & escuro)
+          mint: "rgb(var(--color-pastel-mint-rgb) / <alpha-value>)",
+          "mint-ink": "rgb(var(--color-pastel-mint-ink-rgb) / <alpha-value>)",
+          blush: "rgb(var(--color-pastel-blush-rgb) / <alpha-value>)",
+          "blush-ink": "rgb(var(--color-pastel-blush-ink-rgb) / <alpha-value>)",
+          peach: "rgb(var(--color-pastel-peach-rgb) / <alpha-value>)",
+          "peach-ink": "rgb(var(--color-pastel-peach-ink-rgb) / <alpha-value>)",
+          sky: "rgb(var(--color-pastel-sky-rgb) / <alpha-value>)",
+          "sky-ink": "rgb(var(--color-pastel-sky-ink-rgb) / <alpha-value>)",
+          lavender: "rgb(var(--color-pastel-lavender-rgb) / <alpha-value>)",
+          "lavender-ink": "rgb(var(--color-pastel-lavender-ink-rgb) / <alpha-value>)",
           // Identidade de disciplina do Cronograma (Round 5 §16) — extensão explícita da
           // paleta oficial, só usada em elementos pequenos do Cronograma do ENEM (ver
           // disciplineColor.ts). Nunca usada fora dali.

@@ -64,13 +64,13 @@ function getPluggyStatusInfo(status: PluggyItemStatus) {
     PLUGGY_STATUS_META[String(status || '').toUpperCase()] || {
       label: String(status || 'Desconhecido'),
       tone: 'bg-surface border-border/70 text-text-secondary',
-      hint: 'Status reportado diretamente pela Pluggy.',
+      hint: 'Status informado pela conexão bancária.',
     }
   );
 }
 
 function formatSyncTime(iso?: string | null): string {
-  if (!iso) return 'Nunca sincronizado';
+  if (!iso) return 'Ainda não atualizado';
   try {
     return new Date(iso).toLocaleString('pt-BR', {
       day: '2-digit',
@@ -120,18 +120,18 @@ export function FinanceRealDecisionsPanel() {
       });
       const data = (await res.json()) as { ok?: boolean; connectUrl?: string; error?: string };
       if (!res.ok || !data.connectUrl) {
-        setPluggyFeedback(data.error || 'Não foi possível gerar o connect_token da Pluggy.');
+        setPluggyFeedback(data.error || 'Não foi possível iniciar a conexão bancária agora.');
         playFeedback('error');
       } else {
         setPluggyConnectUrl(data.connectUrl);
         setPluggyFeedback(
           options.includeSandbox
-            ? 'Modo Sandbox ativo: escolha "Pluggy Bank" no widget para provar a integração antes de conectar seus bancos reais.'
-            : 'Conecte Inter, Nubank ou PicPay no widget oficial. Ao concluir, os dados sincronizam direto no Supabase.',
+            ? 'Modo de teste ativo: escolha "Pluggy Bank" na janela para testar antes de conectar seus bancos reais.'
+            : 'Conecte Inter, Nubank ou PicPay na janela segura. Ao concluir, tudo fica salvo na nuvem.',
         );
       }
     } catch {
-      setPluggyFeedback('Erro de rede ao solicitar connect_token.');
+      setPluggyFeedback('Erro de conexão ao abrir a conexão bancária.');
       playFeedback('error');
     } finally {
       setPluggyLoading(false);
@@ -165,8 +165,10 @@ export function FinanceRealDecisionsPanel() {
         applyBundle(data.bundle);
         setLiveTxs(null);
         setNextCursor(null);
+        const accCount = data.accountsSynced ?? 0;
+        const txCount = data.transactionsSynced ?? 0;
         setPluggyFeedback(
-          `Sincronizado agora: ${data.accountsSynced ?? 0} conta(s) e ${data.transactionsSynced ?? 0} lançamento(s) atualizados no Supabase.`,
+          `Atualizado agora: ${accCount === 1 ? '1 conta' : `${accCount} contas`} e ${txCount === 1 ? '1 lançamento' : `${txCount} lançamentos`} salvos na nuvem.`,
         );
         triggerReactiveHighlight('finance-pluggy', 'focus', 'Open Finance atualizado');
         playFeedback('finance_confirm');
@@ -307,7 +309,7 @@ export function FinanceRealDecisionsPanel() {
               onClick={() => setShowLinkById((v) => !v)}
               className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 hover:border-[#94DFC8]/60 text-[12px] font-medium text-text-secondary hover:text-text-primary"
             >
-              {showLinkById ? 'Fechar link' : 'Vincular Passport'}
+              {showLinkById ? 'Fechar vínculo' : 'Vincular código'}
             </motion.button>
             <motion.button
               type="button"
@@ -331,15 +333,15 @@ export function FinanceRealDecisionsPanel() {
               type="text"
               value={manualItemInput}
               onChange={(e) => setManualItemInput(e.target.value)}
-              placeholder="Cole o link do Pluggy Passport (ex.: passport.pluggy.ai/connections/...) ou ID"
+              placeholder="Cole o link ou código da sua conexão bancária..."
               className="flex-1 min-w-[220px] px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary"
             />
             <button
               type="submit"
               disabled={syncingAll || !manualItemInput.trim()}
-              className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-50"
+              className="px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#14221E] text-[12px] font-semibold disabled:opacity-50"
             >
-              Sincronizar conexão
+              Salvar conexão
             </button>
           </form>
         )}
@@ -358,7 +360,7 @@ export function FinanceRealDecisionsPanel() {
               Nenhum banco conectado ainda
             </p>
             <p className="text-[12px] text-text-muted max-w-md mx-auto">
-              Recomendado: valide o fluxo primeiro clicando em <strong>Testar Sandbox</strong> (Pluggy Bank) e depois conecte <strong>Inter</strong>, <strong>Nubank</strong> e <strong>PicPay</strong> reais.
+              Clique em <strong>Conectar Banco</strong> acima para vincular <strong>Inter</strong>, <strong>Nubank</strong> ou <strong>PicPay</strong> com segurança e acompanhar saldos salvos na nuvem.
             </p>
           </div>
         ) : (
@@ -375,7 +377,7 @@ export function FinanceRealDecisionsPanel() {
                   ? conn.connector_color.startsWith('#')
                     ? conn.connector_color
                     : `#${conn.connector_color}`
-                  : '#71DBD2';
+                  : '#94DFC8';
                 return (
                   <div
                     key={conn.item_id}
@@ -394,12 +396,12 @@ export function FinanceRealDecisionsPanel() {
                             </span>
                             {conn.is_sandbox && (
                               <span className="px-1.5 py-0.5 rounded bg-surface border border-border/70 text-[9.5px] font-mono text-text-muted">
-                                SANDBOX
+                                MODO DE TESTE
                               </span>
                             )}
                           </div>
                           <p className="text-[10.5px] font-mono text-text-muted mt-0.5">
-                            Último sync: {formatSyncTime(conn.last_synced_at)}
+                            Última atualização: {formatSyncTime(conn.last_synced_at)}
                           </p>
                         </div>
 
@@ -585,7 +587,7 @@ export function FinanceRealDecisionsPanel() {
                     onClick={() => void handleLoadCursorPage(selectedAccountId, nextCursor)}
                     className="px-3.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] font-semibold text-text-primary"
                   >
-                    {loadingMoreTx ? 'Carregando...' : 'Carregar mais (cursor)'}
+                    {loadingMoreTx ? 'Carregando...' : 'Mostrar mais lançamentos'}
                   </button>
                 </div>
               )}

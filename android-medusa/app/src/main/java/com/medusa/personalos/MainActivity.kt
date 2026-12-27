@@ -109,6 +109,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -355,16 +356,18 @@ private fun MedusaAppShell(
     var usageAccessAllowed by remember { mutableStateOf(false) }
     var shieldServiceEnabled by remember { mutableStateOf(false) }
     var healthGrantedCount by remember { mutableIntStateOf(0) }
+    var healthFullReady by remember { mutableStateOf(false) }
     var socialLimitMin by remember { mutableIntStateOf(MedusaPrefs.getSocialLimitMinutes(context)) }
     var socialUsage by remember { mutableStateOf<List<TrackedAppUsage>>(emptyList()) }
 
     var biometricEnabled by remember { mutableStateOf(MedusaPrefs.isBiometricLockEnabled(context)) }
     var soundsEnabled by remember { mutableStateOf(MedusaPrefs.isSoundsEnabled(context)) }
 
-    val initialHealth = remember { MedusaPrefs.getHealthNumbers(context) }
-    var stepsCount by remember { mutableIntStateOf(initialHealth.first) }
-    var kcalCount by remember { mutableIntStateOf(initialHealth.second) }
-    var sleepMinutes by remember { mutableIntStateOf(initialHealth.third) }
+    val initialCache = remember { MedusaPrefs.getDailyHealthCache(context) }
+    var stepsCount by remember { mutableIntStateOf(initialCache.steps) }
+    var kcalCount by remember { mutableIntStateOf(initialCache.kcal) }
+    var sleepMinutes by remember { mutableIntStateOf(initialCache.sleepMinutes) }
+    var restingHr by remember { mutableIntStateOf(initialCache.restingHeartRate ?: 0) }
 
     var activePlace by remember { mutableStateOf(MedusaPrefs.getActivePlace(context)) }
     var currentWifi by remember { mutableStateOf<String?>(null) }
@@ -389,9 +392,23 @@ private fun MedusaAppShell(
         contract = PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
         healthGrantedCount = granted.size
+        val bgOk = granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+        healthFullReady = granted.containsAll(HealthConnectSyncWorker.BASE_HEALTH_PERMISSIONS) && bgOk
         if (granted.isNotEmpty()) {
             MedusaSoundFx.playConfirm(context)
-            statusBanner = "Relógio conectado (${granted.size} métricas)!"
+            statusBanner = if (bgOk) {
+                "Relógio conectado com sincronização em 2º plano ativa!"
+            } else {
+                "Relógio conectado (${granted.size} métricas)!"
+            }
+            scope.launch {
+                withContext(Dispatchers.IO) { HealthConnectSyncWorker.syncHealthNow(context) }
+                val c = MedusaPrefs.getDailyHealthCache(context)
+                stepsCount = c.steps
+                kcalCount = c.kcal
+                sleepMinutes = c.sleepMinutes
+                restingHr = c.restingHeartRate ?: 0
+            }
         }
     }
 
@@ -404,7 +421,9 @@ private fun MedusaAppShell(
         if (ok) {
             scope.launch {
                 statusBanner = "Enviando GPS exato pro Maps..."
-                statusBanner = withContext(Dispatchers.IO) { MedusaLocationHelper.syncLocationAndWifiContext(context) }
+                statusBanner = withContext(Dispatchers.IO) {
+                    MedusaLocationHelper.syncLocationAndWifiContext(context, forceActiveGps = true)
+                }
                 MedusaSoundFx.playConfirm(context)
             }
         }
@@ -424,17 +443,28 @@ private fun MedusaAppShell(
         socialUsage = withContext(Dispatchers.IO) { ScreenTimeGuardian.checkAndNotifyIfLimitReached(context) }
         currentWifi = MedusaLocationHelper.getCurrentWifiSsid(context)
 
-        val h = MedusaPrefs.getHealthNumbers(context)
-        stepsCount = h.first
-        kcalCount = h.second
-        sleepMinutes = h.third
+        val hcCache = MedusaPrefs.getDailyHealthCache(context)
+        stepsCount = hcCache.steps
+        kcalCount = hcCache.kcal
+        sleepMinutes = hcCache.sleepMinutes
+        restingHr = hcCache.restingHeartRate ?: 0
 
-        healthGrantedCount = try {
+        try {
             if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE) {
-                HealthConnectClient.getOrCreate(context).permissionController.getGrantedPermissions().size
-            } else 0
+                val hcClient = HealthConnectClient.getOrCreate(context)
+                val grantedSet = hcClient.permissionController.getGrantedPermissions()
+                healthGrantedCount = grantedSet.size
+                val bgSupported = HealthConnectSyncWorker.isBackgroundReadSupported(hcClient)
+                val bgOk = !bgSupported || grantedSet.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+                val baseOk = grantedSet.containsAll(HealthConnectSyncWorker.BASE_HEALTH_PERMISSIONS)
+                healthFullReady = baseOk && bgOk
+            } else {
+                healthGrantedCount = 0
+                healthFullReady = false
+            }
         } catch (_: Exception) {
-            0
+            healthGrantedCount = 0
+            healthFullReady = false
         }
 
         if (MedusaPrefs.getToken(context).isNotBlank()) {
@@ -611,6 +641,7 @@ private fun MedusaAppShell(
                         steps = stepsCount,
                         kcal = kcalCount,
                         sleepMin = sleepMinutes,
+                        restingHr = restingHr,
                         isSpeaking = isSpeaking,
                         activePlace = activePlace,
                         currentWifi = currentWifi,
@@ -687,7 +718,9 @@ private fun MedusaAppShell(
                             } else {
                                 scope.launch {
                                     statusBanner = "Buscando GPS exato..."
-                                    statusBanner = withContext(Dispatchers.IO) { MedusaLocationHelper.syncLocationAndWifiContext(context) }
+                                    statusBanner = withContext(Dispatchers.IO) {
+                                        MedusaLocationHelper.syncLocationAndWifiContext(context, forceActiveGps = true)
+                                    }
                                     MedusaSoundFx.playConfirm(context)
                                 }
                             }
@@ -697,10 +730,11 @@ private fun MedusaAppShell(
                             scope.launch {
                                 statusBanner = "Lendo dados do relógio..."
                                 val msg = withContext(Dispatchers.IO) { HealthConnectSyncWorker.syncHealthNow(context) }
-                                val h = MedusaPrefs.getHealthNumbers(context)
-                                stepsCount = h.first
-                                kcalCount = h.second
-                                sleepMinutes = h.third
+                                val c = MedusaPrefs.getDailyHealthCache(context)
+                                stepsCount = c.steps
+                                kcalCount = c.kcal
+                                sleepMinutes = c.sleepMinutes
+                                restingHr = c.restingHeartRate ?: 0
                                 statusBanner = msg
                                 MedusaSoundFx.playConfirm(context)
                             }
@@ -793,6 +827,7 @@ private fun MedusaAppShell(
                         usageAccessAllowed = usageAccessAllowed,
                         shieldServiceEnabled = shieldServiceEnabled,
                         healthGrantedCount = healthGrantedCount,
+                        healthFullReady = healthFullReady,
                         biometricEnabled = biometricEnabled,
                         soundsEnabled = soundsEnabled,
                         installedVersion = installedVersion,
@@ -812,7 +847,9 @@ private fun MedusaAppShell(
                         onOpenAccessibilityShield = onOpenAccessibilityShield,
                         onOpenXiaomiAutostart = onOpenXiaomiAutostart,
                         onOpenBatterySettings = onOpenBatterySettings,
-                        onRequestHealth = { healthPermissionLauncher.launch(HealthConnectSyncWorker.REQUIRED_PERMISSIONS) },
+                        onRequestHealth = {
+                            healthPermissionLauncher.launch(HealthConnectSyncWorker.buildPermissionsToRequest(context))
+                        },
                         onToggleBiometric = {
                             biometricEnabled = it
                             onBiometricToggle(it)
@@ -846,7 +883,7 @@ private fun MedusaTopHeader(
     dndActive: Boolean,
     installedVersion: String,
 ) {
-    val hour = remember { LocalTime.now().hour }
+    val hour = remember { LocalTime.now(MedusaPrefs.BRT_ZONE).hour }
     val greeting = when {
         hour < 12 -> "Bom dia, Abimael"
         hour < 18 -> "Boa tarde, Abimael"
@@ -912,6 +949,7 @@ private fun HomeTabContent(
     steps: Int,
     kcal: Int,
     sleepMin: Int,
+    restingHr: Int,
     isSpeaking: Boolean,
     activePlace: String,
     currentWifi: String?,
@@ -976,6 +1014,11 @@ private fun HomeTabContent(
                         value = if (sleepMin > 0) "${sleepMin / 60}h${String.format("%02d", sleepMin % 60)}" else "—",
                         label = "sono",
                         accent = PastelLavender,
+                    )
+                    MetricCol(
+                        value = if (restingHr > 0) "$restingHr" else "—",
+                        label = "bpm rep.",
+                        accent = PastelBlush,
                     )
                 }
 
@@ -1251,7 +1294,7 @@ private fun HomeTabContent(
 @Composable
 private fun MetricCol(value: String, label: String, accent: Color) {
     Column {
-        Text(value, color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(label, color = TextMuted, fontSize = 11.5.sp)
     }
 }
@@ -1450,6 +1493,7 @@ private fun SettingsTabContent(
     usageAccessAllowed: Boolean,
     shieldServiceEnabled: Boolean,
     healthGrantedCount: Int,
+    healthFullReady: Boolean,
     biometricEnabled: Boolean,
     soundsEnabled: Boolean,
     installedVersion: String,
@@ -1513,7 +1557,12 @@ private fun SettingsTabContent(
                 PermissionRow("Não Perturbe (Modo Foco)", dndAllowed, onOpenDnd)
                 PermissionRow("Localização exata (GPS)", gpsAllowed, onRequestGps)
                 PermissionRow("Tempo de Tela (TikTok · Insta · YT)", usageAccessAllowed, onOpenUsageAccess)
-                PermissionRow("Relógio / Saúde ($healthGrantedCount)", healthGrantedCount > 0, onRequestHealth)
+                val healthLabel = when {
+                    healthFullReady -> "Relógio / Saúde (2º plano ativo)"
+                    healthGrantedCount > 0 -> "Relógio / Saúde (ativar 2º plano)"
+                    else -> "Relógio / Saúde"
+                }
+                PermissionRow(healthLabel, healthFullReady, onRequestHealth)
             }
         }
 

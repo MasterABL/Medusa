@@ -147,7 +147,7 @@ export function EnemRealPracticePanel() {
               subTab === 'redacao' ? 'bg-[#94DFC8] text-[#14221E]' : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Redação 900+ · Corretor &amp; Diff
+            Redação 900+ · Correção &amp; Comparação
           </button>
         </div>
       </div>
@@ -255,7 +255,7 @@ export function EnemRealPracticePanel() {
                     onClick={() => void handleSaveErrorToFsrs()}
                     className="px-3 py-1.5 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] font-medium text-text-primary hover:border-[#94DFC8]"
                   >
-                    {savedToFsrs ? 'Salvo no FSRS ✓' : '+ Salvar no FSRS'}
+                    {savedToFsrs ? 'Salvo na Revisão inteligente ✓' : '+ Revisão inteligente'}
                   </button>
                   <button
                     type="button"
@@ -279,7 +279,7 @@ export function EnemRealPracticePanel() {
             value={essayText}
             onChange={(e) => setEssayText(e.target.value)}
             rows={5}
-            placeholder="Escreva ou cole um parágrafo da sua redação aqui para correção gramatical instantânea (LanguageTool PT-BR)..."
+            placeholder="Escreva ou cole um parágrafo da sua redação aqui para correção gramatical instantânea..."
             className="w-full p-3.5 rounded-xl bg-surface-secondary/45 dark:bg-[#141A21] border border-border/70 text-[13px] text-text-primary leading-relaxed resize-y"
           />
 
@@ -291,7 +291,7 @@ export function EnemRealPracticePanel() {
                 onChange={(e) => setShowDiffInput(e.target.checked)}
                 className="rounded border-border"
               />
-              <span>Comparar com versão revisada (Diff visual)</span>
+              <span>Comparar com versão revisada</span>
             </label>
 
             <div className="flex items-center gap-2">
@@ -330,7 +330,7 @@ export function EnemRealPracticePanel() {
 
           {diffSegments && diffSegments.length > 0 && (
             <div className="p-3.5 rounded-xl bg-surface-secondary/40 border border-border/60 space-y-1.5">
-              <span className="text-[11px] font-mono uppercase text-text-muted">Diff visual palavra por palavra</span>
+              <span className="text-[11px] font-mono uppercase text-text-muted">Comparação palavra por palavra</span>
               <p className="text-[13px] leading-relaxed">
                 {diffSegments.map((seg, i) => (
                   <span
@@ -354,7 +354,7 @@ export function EnemRealPracticePanel() {
             <div className="space-y-2">
               {issues.length === 0 ? (
                 <p className="text-[12.5px] font-medium text-[#2E7D6A] dark:text-[#94DFC8]">
-                  Nenhum desvio gramatical encontrado pelo LanguageTool ✓
+                  Nenhum desvio gramatical encontrado ✓
                 </p>
               ) : (
                 issues.slice(0, 8).map((iss, idx) => (

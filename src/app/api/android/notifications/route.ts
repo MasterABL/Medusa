@@ -69,7 +69,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const safe = sanitizeCapturedAndroidNotification(rawTitle, rawText);
+    // Defesa em profundidade v1.7.0: nunca persiste texto bruto de bancos ou conversas privadas (WhatsApp/Telegram)
+    const lowerPkg = packageName.toLowerCase();
+    const isBankPkg =
+      lowerPkg.includes('nu.production') ||
+      lowerPkg.includes('intermedium') ||
+      lowerPkg.includes('picpay') ||
+      lowerPkg.includes('itau') ||
+      lowerPkg.includes('bradesco') ||
+      lowerPkg.includes('santander') ||
+      lowerPkg.includes('c6bank');
+    if (isBankPkg) {
+      return NextResponse.json(
+        { ok: true, ignored: true, reason: 'bank_raw_notification_blocked_for_privacy' },
+        { headers: NO_STORE },
+      );
+    }
+
+    const isPrivateChatPkg =
+      lowerPkg.includes('whatsapp') ||
+      lowerPkg.includes('telegram') ||
+      lowerPkg.includes('instagram') ||
+      lowerPkg.includes('messenger');
+
+    const safe = sanitizeCapturedAndroidNotification(
+      isPrivateChatPkg ? `Mensagem recebida (${body.appLabel || 'Chat'})` : rawTitle,
+      isPrivateChatPkg ? '[conteúdo privado protegido no aparelho]' : rawText,
+    );
     const category = classifyAndroidNotificationCategory(packageName, safe.title, safe.body);
 
     await sbRest('android_captured_notifications', {

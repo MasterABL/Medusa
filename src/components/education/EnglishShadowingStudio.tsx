@@ -163,7 +163,7 @@ export function EnglishShadowingStudio() {
             onClick={() => void handleSaveToFsrs()}
             className="px-3 py-1 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] font-medium text-text-primary hover:border-[#94DFC8]"
           >
-            {savedWord ? 'Salvo no FSRS ✓' : '+ Salvar palavra no FSRS'}
+            {savedWord ? 'Salva na Revisão inteligente ✓' : '+ Revisão inteligente'}
           </button>
         )}
       </div>

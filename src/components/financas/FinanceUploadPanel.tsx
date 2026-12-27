@@ -277,14 +277,14 @@ export function FinanceUploadPanel() {
               ) : (
                 <span className="material-symbols-outlined text-[36px] text-text-muted">picture_as_pdf</span>
               )}
-              <div className="finance-scan-beam absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#71DBD2] to-transparent shadow-[0_0_12px_#71DBD2]" />
+              <div className="finance-scan-beam absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#94DFC8] to-transparent shadow-[0_0_12px_#94DFC8]" />
             </div>
 
             <div className="flex-1 space-y-2.5 w-full">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-medusa-primary living-pulse" />
                 <span className="text-[13px] font-semibold text-text-primary">
-                  {machine === 'enviando' ? 'Enviando para o cofre privado (Storage)...' : 'Analisando documento e montando diff...'}
+                  {machine === 'enviando' ? 'Enviando documento com segurança...' : 'Lendo valores e preparando conferência...'}
                 </span>
               </div>
               <p className="text-[11.5px] font-mono text-text-muted truncate">{fileName}</p>
@@ -322,18 +322,18 @@ export function FinanceUploadPanel() {
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                       isUpdateOp
-                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
-                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        ? 'bg-[#F2CFA0]/20 border-[#9E6F32]/40 dark:border-[#F2CFA0]/40 text-[#9E6F32] dark:text-[#F2CFA0]'
+                        : 'bg-[#94DFC8]/20 border-[#2E7D6A]/35 dark:border-[#94DFC8]/40 text-[#2E7D6A] dark:text-[#94DFC8]'
                     }`}
                   >
-                    {isUpdateOp ? 'ATUALIZAÇÃO (DIFF)' : 'NOVO LANÇAMENTO'}
+                    {isUpdateOp ? 'ATUALIZAÇÃO DE VALOR' : 'NOVO LANÇAMENTO'}
                   </span>
                   <span className="text-[11px] font-mono text-text-muted">
-                    Confiança IA: {Math.round(preview.confidence * 100)}%
+                    Leitura estimada: {Math.round(preview.confidence * 100)}%
                   </span>
                   {isScannedPdf && (
                     <span className="px-2 py-0.5 rounded-full text-[10.5px] bg-surface border border-border/70 text-text-secondary">
-                      PDF escaneado (OCR visual)
+                      PDF escaneado (leitura por imagem)
                     </span>
                   )}
                   {preview.needsReview && (
@@ -371,7 +371,7 @@ export function FinanceUploadPanel() {
             {/* Campos revisáveis pelo humano antes de gravar */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                <span>Ação no banco</span>
+                <span>Como registrar</span>
                 <select
                   value={editOp}
                   onChange={(e) => setEditOp(e.target.value as UploadDiffPreview['operation'])}
@@ -487,10 +487,10 @@ export function FinanceUploadPanel() {
                 type="button"
                 onClick={handleConfirm}
                 disabled={confirming}
-                className="px-4 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60 flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-medusa-primary text-[#14221E] text-[12px] font-semibold disabled:opacity-60 flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                {confirming ? 'Gravando no Supabase...' : 'Confirmar e gravar'}
+                {confirming ? 'Salvando na nuvem...' : 'Confirmar e salvar'}
               </button>
             </div>
           </motion.div>

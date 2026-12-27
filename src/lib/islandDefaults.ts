@@ -148,7 +148,11 @@ export function routeIslandDefault(
       return {
         ...cleanBase,
         tag: 'Corpo',
-        desc: sessions.length ? `${sessions.length} treino(s) registrado(s)` : 'Nenhum treino registrado ainda',
+        desc: sessions.length
+          ? sessions.length === 1
+            ? '1 treino registrado'
+            : `${sessions.length} treinos registrados`
+          : 'Nenhum treino registrado ainda',
         timerBadge: sessions.length ? `${sessions[0].startedAt.slice(8, 10)}/${sessions[0].startedAt.slice(5, 7)}` : 'SEM REGISTRO',
         badgeType: 'secondary',
       };
@@ -159,7 +163,11 @@ export function routeIslandDefault(
       return {
         ...cleanBase,
         tag: 'Guardian',
-        desc: pending ? `${pending} ação(ões) aguardando aprovação` : 'Cofre protegido · sem pendências',
+        desc: pending
+          ? pending === 1
+            ? '1 ação aguardando aprovação'
+            : `${pending} ações aguardando aprovação`
+          : 'Cofre protegido · sem pendências',
         timerBadge: pending ? `${pending} PENDENTE${pending > 1 ? 'S' : ''}` : 'EM DIA',
         badgeType: pending ? 'accent' : 'primary',
       };
@@ -191,7 +199,7 @@ export function routeIslandDefault(
         ...cleanBase,
         tag: 'E-mail',
         desc: 'Triagem de prioridades ativa',
-        timerBadge: 'INBOX',
+        timerBadge: 'Caixa de entrada',
         badgeType: 'secondary',
       };
     }
@@ -218,7 +226,10 @@ export function routeIslandDefault(
           return {
             ...cleanBase,
             tag: upcoming.title.length > 26 ? `${upcoming.title.slice(0, 26)}…` : upcoming.title,
-            desc: `${remainingCount} compromisso(s) restante(s) hoje`,
+            desc:
+              remainingCount === 1
+                ? '1 compromisso restante hoje'
+                : `${remainingCount} compromissos restantes hoje`,
             timerBadge: upcoming.startTime || 'HOJE',
             badgeType: upcoming.domain === 'finance' ? 'accent' : 'primary',
           };

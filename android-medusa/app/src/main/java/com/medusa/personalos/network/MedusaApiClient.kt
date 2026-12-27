@@ -287,9 +287,11 @@ object MedusaApiClient {
         stepsCount: Long,
         sleepMinutes: Long,
         avgHeartRate: Long?,
+        restingHeartRate: Long? = null,
         activeCalories: Long,
         exerciseMinutes: Long,
         sourceApp: String = "Health Connect",
+        rawSummary: JSONObject? = null,
     ): Boolean {
         val token = MedusaPrefs.getToken(context)
         if (token.isBlank()) return false
@@ -298,9 +300,11 @@ object MedusaApiClient {
             put("stepsCount", stepsCount)
             put("sleepMinutes", sleepMinutes)
             if (avgHeartRate != null && avgHeartRate > 0) put("avgHeartRate", avgHeartRate)
+            if (restingHeartRate != null && restingHeartRate > 0) put("restingHeartRate", restingHeartRate)
             put("activeCalories", activeCalories)
             put("exerciseMinutes", exerciseMinutes)
             put("sourceApp", sourceApp)
+            if (rawSummary != null) put("rawSummary", rawSummary)
         }
         return executePost("${MedusaPrefs.getBaseUrl(context)}/api/android/health", token, body)
     }

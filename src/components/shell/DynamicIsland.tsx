@@ -142,24 +142,24 @@ export function DynamicIsland() {
   const getBadgeStyle = () => {
     switch (fixture.badgeType) {
       case 'primary':
-        return 'text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/15 border border-[#94DFC8]/35';
+        return 'text-[#2E7D6A] dark:text-[#94DFC8] bg-[#94DFC8]/20 dark:bg-[#94DFC8]/15 border border-[#2E7D6A]/30 dark:border-[#94DFC8]/35';
       case 'secondary':
-        return 'text-[#343A36] dark:text-[#EEFFDB] bg-[#EEFFDB]/60 dark:bg-white/[0.08] border border-border/70';
+        return 'text-[#3B74A6] dark:text-[#9ACBF5] bg-[#9ACBF5]/20 dark:bg-[#9ACBF5]/15 border border-[#3B74A6]/30 dark:border-[#9ACBF5]/35';
       case 'accent':
-        return 'text-[#9E6F32] dark:text-[#F2CFA0] bg-[#F2CFA0]/15 border border-[#F2CFA0]/35';
+        return 'text-[#9E6F32] dark:text-[#F2CFA0] bg-[#F2CFA0]/24 dark:bg-[#F2CFA0]/15 border border-[#9E6F32]/30 dark:border-[#F2CFA0]/35';
       case 'support':
-        return 'text-[#1B502C] dark:text-[#ADE4B5] bg-[#ADE4B5]/20 border border-[#ADE4B5]/35';
+        return 'text-[#8B7AC9] dark:text-[#C6B7F5] bg-[#C6B7F5]/20 dark:bg-[#C6B7F5]/15 border border-[#8B7AC9]/30 dark:border-[#C6B7F5]/35';
       case 'tertiary':
-        return 'text-[#B95C68] dark:text-[#F0A8B0] bg-[#F0A8B0]/15 border border-[#F0A8B0]/35';
+        return 'text-[#B95C68] dark:text-[#F0A8B0] bg-[#F0A8B0]/22 dark:bg-[#F0A8B0]/15 border border-[#B95C68]/35 dark:border-[#F0A8B0]/35';
       default:
         return 'text-text-muted bg-surface-secondary border border-border/60';
     }
   };
 
   const getIndicatorColor = () => {
-    if (effectiveState === 'processing' || effectiveState === 'attention') return 'bg-[#F2CFA0]';
-    if (effectiveState === 'error' || fixture.badgeType === 'tertiary') return 'bg-[#F0A8B0]';
-    return 'bg-[#94DFC8]';
+    if (effectiveState === 'processing' || effectiveState === 'attention') return 'bg-[#9E6F32] dark:bg-[#F2CFA0]';
+    if (effectiveState === 'error' || fixture.badgeType === 'tertiary') return 'bg-[#B95C68] dark:bg-[#F0A8B0]';
+    return 'bg-[#2E7D6A] dark:bg-[#94DFC8]';
   };
 
   const showDesc = Boolean(fixture.desc && !isFocusMode && !isCollapsed && !isMobile);
@@ -238,10 +238,10 @@ export function DynamicIsland() {
               </div>
             </div>
 
-            {/* Selo semântico (SEM CAIXA / COBERTA / HOJE / EM DIA) */}
+            {/* Selo semântico (SEM CAIXA / COBERTA / HOJE / EM DIA / Caixa de entrada) */}
             <div
               className={`island-collapsible flex items-center overflow-hidden flex-shrink-0 ${
-                showBadge ? 'island-item-in max-w-[110px]' : 'island-item-out max-w-0 pointer-events-none'
+                showBadge ? 'island-item-in max-w-[148px]' : 'island-item-out max-w-0 pointer-events-none'
               }`}
             >
               {fixture.timerBadge && (

@@ -174,8 +174,8 @@ interface EnemHubProps {
 
 const SIMULADO_STATUS_STYLE: Record<string, string> = {
   planejado: 'bg-surface-secondary text-text-muted border-border/60',
-  concluido: 'bg-medusa-support/15 text-[#1B502C] dark:text-medusa-support border-medusa-support/30',
-  atrasado: 'bg-[#FFF18C]/20 text-[#6B4E00] dark:text-[#FFF18C] border-[#FFF18C]/40',
+  concluido: 'bg-[#94DFC8]/18 text-[#2E7D6A] dark:text-[#94DFC8] border-[#94DFC8]/35',
+  atrasado: 'bg-[#F0A8B0]/20 text-[#B95C68] dark:text-[#F0A8B0] border-[#F0A8B0]/45',
 };
 const SIMULADO_STATUS_LABEL: Record<string, string> = {
   planejado: 'Programado',

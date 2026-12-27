@@ -119,14 +119,14 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
   if (!open || typeof document === 'undefined') return null;
 
   const rows = [
-    { name: 'Gemini API', ok: Boolean(iaStatus.gemini) },
-    { name: 'OpenRouter', ok: Boolean(iaStatus.openrouter) },
-    { name: 'Groq / Grok', ok: Boolean(iaStatus.groq) },
-    { name: 'Pluggy Open Finance', ok: pluggyConfigured },
-    { name: 'Supabase Postgres', ok: supabase.isConfigured },
-    { name: `Notificações 24/7 (${pushDevices} aparelho${pushDevices === 1 ? '' : 's'})`, ok: pushConfigured && pushDevices > 0 },
+    { name: 'Google Gemini (IA)', ok: Boolean(iaStatus.gemini) },
+    { name: 'Conselho de IAs', ok: Boolean(iaStatus.openrouter) },
+    { name: 'Respostas rápidas (IA)', ok: Boolean(iaStatus.groq) },
+    { name: 'Conexão bancária (Open Finance)', ok: pluggyConfigured },
+    { name: 'Banco na nuvem (Salvo & seguro)', ok: supabase.isConfigured },
+    { name: `Notificações 24/7 (${pushDevices} ${pushDevices === 1 ? 'aparelho' : 'aparelhos'})`, ok: pushConfigured && pushDevices > 0 },
     { name: 'Google (Gmail · Agenda · Tasks)', ok: googleStatus.connected },
-    { name: `Android Nativo (${androidDevices.length} pareado${androidDevices.length === 1 ? '' : 's'})`, ok: androidDevices.length > 0 },
+    { name: `Celular Android (${androidDevices.length} ${androidDevices.length === 1 ? 'pareado' : 'pareados'})`, ok: androidDevices.length > 0 },
   ];
 
   const handleCreateAndroidPair = async () => {
@@ -278,14 +278,14 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
       const res = await scheduleCloudTestJob(1);
       if (res.ok) {
         playFeedback('action');
-        setPushFeedback('Job agendado na nuvem (~5 min). Pode fechar o navegador para testar.');
+        setPushFeedback('Teste agendado na nuvem (~5 min). Pode fechar o navegador para conferir.');
       } else {
         playFeedback('error');
         setPushFeedback(res.error || 'Não foi possível agendar.');
       }
     } catch (err) {
       playFeedback('error');
-      setPushFeedback(err instanceof Error ? err.message : 'Erro ao agendar job.');
+      setPushFeedback(err instanceof Error ? err.message : 'Não foi possível agendar o teste agora.');
     } finally {
       setPushBusy(false);
     }
@@ -318,7 +318,9 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
         <div className="rounded-xl bg-surface-secondary/50 border border-border/60 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12.5px] font-semibold text-text-primary">Notificações 24/7 (app fechado)</span>
-            <span className="text-[10.5px] font-mono text-text-muted">{pushDevices} ativo(s)</span>
+            <span className="text-[10.5px] font-mono text-text-muted">
+              {pushDevices === 1 ? '1 ativo' : `${pushDevices} ativos`}
+            </span>
           </div>
           {isBrowserPushSupported() ? (
             <div className="flex items-center gap-2 flex-wrap">
@@ -370,7 +372,7 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
 
           {!googleStatus.configured ? (
             <p className="text-[11.5px] text-text-muted">
-              Aguardando credenciais OAuth do Google na Vercel para liberar o login direto.
+              Login direto com o Google ainda não configurado neste ambiente.
             </p>
           ) : googleStatus.connected ? (
             <div className="space-y-2">
@@ -415,9 +417,9 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
         {/* Seção App Android Nativo (Fase 5B: HyperOS · DND · Health Connect) */}
         <div className="rounded-xl bg-surface-secondary/50 border border-border/60 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-semibold text-text-primary">Android Nativo (HyperOS · Saúde)</span>
+            <span className="text-[12.5px] font-semibold text-text-primary">Celular Android (Saúde &amp; Rotina)</span>
             <span className="text-[10.5px] font-mono text-text-muted">
-              {androidDevices.length} aparelho(s)
+              {androidDevices.length === 1 ? '1 aparelho' : `${androidDevices.length} aparelhos`}
             </span>
           </div>
 

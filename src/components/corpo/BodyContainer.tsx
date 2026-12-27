@@ -70,9 +70,9 @@ export function BodyContainer() {
           }),
         });
         const data = await res.json();
-        setLaudoSummary(data?.ok && data.text ? String(data.text) : data?.error || 'Não foi possível ler o laudo.');
+        setLaudoSummary(data?.ok && data.text ? String(data.text) : data?.error || 'Não foi possível analisar o documento agora.');
       } catch {
-        setLaudoSummary('Erro ao enviar laudo para /api/ia.');
+        setLaudoSummary('Não foi possível analisar o documento agora.');
       } finally {
         setLaudoLoading(false);
       }
@@ -202,7 +202,9 @@ export function BodyContainer() {
           </p>
         </div>
         <span className="text-[12px] text-text-muted">
-          {(profile.exames || []).length} exame(s) acompanhado(s)
+          {(profile.exames || []).length === 1
+            ? '1 exame acompanhado'
+            : `${(profile.exames || []).length} exames acompanhados`}
         </span>
       </header>
 

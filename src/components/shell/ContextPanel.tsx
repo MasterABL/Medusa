@@ -162,42 +162,27 @@ export function ContextPanel() {
   const panelWidth = geometry.contextWidth;
 
   return (
-    <>
-      <aside
-        id="context-panel"
-        aria-label="Painel de Contexto Regional"
-        aria-hidden={!isOpen}
-        style={{
-          width: `${panelWidth}px`,
-          pointerEvents: isOpen ? 'auto' : 'none',
+    <aside
+      id="context-panel"
+      aria-label="Painel de Contexto Regional"
+      aria-hidden={!isOpen}
+      style={{
+        width: `${panelWidth}px`,
+        pointerEvents: isOpen ? 'auto' : 'none',
+      }}
+      className={`fixed right-0 top-0 h-full bg-surface z-30 shadow-sm flex flex-col pt-16 pb-6 overflow-y-auto panel-transition ${
+        isOpen
+          ? 'translate-x-0 border-l border-border opacity-100'
+          : 'translate-x-full border-l-0 border-transparent opacity-0'
+      }`}
+    >
+      <ContextPanelBody
+        onRequestClose={() => {
+          closeChat();
+          setContextOpen(false);
         }}
-        className={`fixed right-0 top-0 h-full bg-surface z-30 shadow-sm flex flex-col pt-16 pb-6 overflow-y-auto panel-transition ${
-          isOpen
-            ? 'translate-x-0 border-l border-border opacity-100'
-            : 'translate-x-full border-l-0 border-transparent opacity-0'
-        }`}
-      >
-        <ContextPanelBody
-          onRequestClose={() => {
-            closeChat();
-            setContextOpen(false);
-          }}
-          closeIcon="chevron_right"
-        />
-      </aside>
-
-      {geometry.isContextAvailable && !isOpen && (
-        <button
-          type="button"
-          id="btn-reopen-context"
-          onClick={() => setContextOpen(true)}
-          title="Reabrir Painel de Contexto"
-          aria-label="Reabrir Painel de Contexto"
-          className="btn-interactive fixed right-4 bottom-6 z-30 bg-surface border border-border p-2.5 rounded-full shadow-lg text-text-secondary hover:text-text-primary flex items-center justify-center focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
-        >
-          <span className="material-symbols-outlined text-[20px]">dock_to_left</span>
-        </button>
-      )}
-    </>
+        closeIcon="chevron_right"
+      />
+    </aside>
   );
 }

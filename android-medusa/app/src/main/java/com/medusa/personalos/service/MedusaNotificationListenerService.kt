@@ -14,9 +14,11 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 
 /**
- * Serviço nativo de leitura seletiva de notificações (Fase 5B).
+ * Serviço nativo de leitura seletiva de notificações (v1.7.0 — Privacidade Blindada).
  * - Só escuta pacotes na allowlist do Abimael.
+ * - Ignora resumos agrupados do Android (FLAG_GROUP_SUMMARY) para evitar disparos duplicados.
  * - Descarta códigos OTP / 2FA localmente ANTES de sair do celular.
+ * - NUNCA envia texto bruto de bancos ou mensagens privadas (WhatsApp) para /api/android/notifications.
  */
 class MedusaNotificationListenerService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -26,12 +28,30 @@ class MedusaNotificationListenerService : NotificationListenerService() {
         option = RegexOption.IGNORE_CASE,
     )
 
+    private val bankPackages = setOf(
+        "com.nu.production",
+        "br.com.intermedium",
+        "com.picpay",
+    )
+
+    private val privateChatPackages = setOf(
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "org.telegram.messenger",
+        "com.instagram.android",
+    )
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        val notif = sbn.notification ?: return
+
+        // Ignora notificações de resumo de grupo (evita duplicatas no celular e no relógio)
+        if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+
         val pkg = sbn.packageName.orEmpty()
         if (pkg !in MedusaPrefs.DEFAULT_ALLOWED_PACKAGES) return
 
-        val extras = sbn.notification?.extras ?: return
+        val extras = notif.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
         if (title.isBlank()) return
@@ -48,11 +68,12 @@ class MedusaNotificationListenerService : NotificationListenerService() {
 
         val postedIso = Instant.ofEpochMilli(sbn.postTime).toString()
         val ctx = applicationContext
-        val parsedPurchase = BankNotificationParser.parse(pkg, title, text)
+        val isBank = pkg in bankPackages || BankNotificationParser.isBankPackage(pkg)
+        val parsedPurchase = if (isBank) BankNotificationParser.parse(pkg, title, text) else null
 
         scope.launch {
             if (parsedPurchase != null) {
-                // Guardião "Quanto Me Sobra" v1.6: compra real do banco já entra automaticamente + botão Desfazer!
+                // Guardião "Quanto Me Sobra" (Opção B): compra aprovada entra com filtro rígido + botão Desfazer
                 val detected = MedusaApiClient.detectExpense(
                     context = ctx,
                     bankName = parsedPurchase.bankName,
@@ -71,12 +92,20 @@ class MedusaNotificationListenerService : NotificationListenerService() {
                 }
             }
 
+            // Privacidade v1.7.0: notificações bancárias NÃO enviam texto bruto para /api/android/notifications!
+            if (isBank) return@launch
+
+            // Mensagens privadas (WhatsApp/chats) nunca saem com o conteúdo da conversa aberto
+            val isPrivateChat = pkg in privateChatPackages
+            val safeTitle = if (isPrivateChat) "Mensagem recebida ($appLabel)" else title.take(120)
+            val safeBody = if (isPrivateChat) "[conteúdo privado protegido no aparelho]" else text.take(280)
+
             MedusaApiClient.postNotification(
                 context = ctx,
                 packageName = pkg,
                 appLabel = appLabel,
-                title = title.take(120),
-                text = text.take(280),
+                title = safeTitle,
+                text = safeBody,
                 postedAtIso = postedIso,
             )
         }

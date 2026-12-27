@@ -20,6 +20,8 @@ object BankNotificationParser {
         "com.picpay" to "PicPay",
     )
 
+    fun isBankPackage(packageName: String): Boolean = packageName in bankMap
+
     // Sinais claros de gasto real efetuado (sem "fatura"!)
     private val purchaseHints = Regex(
         pattern = "(compra\\s+(aprovada|realizada|no\\s+cr[eé]dito|no\\s+d[eé]bito|de\\s+r\\$)|pix\\s+enviado|transfer[eê]ncia\\s+enviada|voc[eê]\\s+pagou|voc[eê]\\s+gastou|pagamento\\s+aprovado|pagamento\\s+via\\s+pix)",
