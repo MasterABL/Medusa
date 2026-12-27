@@ -9,6 +9,7 @@ import { FinanceProvider } from '@/context/FinanceContext';
 import { MedusaChatProvider } from '@/context/MedusaChatContext';
 import { ShellLayout } from '@/components/shell/ShellLayout';
 import { PwaRegister } from '@/components/shell/PwaRegister';
+import { ClientErrorSentinel } from '@/components/telemetry/ClientErrorSentinel';
 
 export const metadata: Metadata = {
   title: 'Medusa · Personal OS',
@@ -57,6 +58,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased selection:bg-medusa-primary selection:text-[#1C2420]">
         <PwaRegister />
+        <ClientErrorSentinel />
         <ShellProvider>
           <AgendaProvider>
             <PersonalOSProvider>

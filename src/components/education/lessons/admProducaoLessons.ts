@@ -179,6 +179,46 @@ export const ADM_PRODUCAO_LESSONS: Record<string, RichModuleLesson> = {
           { label: 'Variação & Visibilidade', text: 'Alta Variação = hotel na praia (verão lotado, inverno vazio). Alta Visibilidade = cliente assiste ao serviço (recepção, salão), exigindo ótima apresentação e postura.' },
         ] },
         { id: 'u2-b3', type: 'formula', title: '3. Os 5 Objetivos de Desempenho (Slack)', formula: 'Qualidade · Velocidade · Confiabilidade · Flexibilidade · Custo', formulaLabel: 'Fazer certo · Fazer rápido · Cumprir prazo · Adaptar-se · Gastar menos', body: 'Melhorar os 4 primeiros reduz retrabalho, esperas, imprevistos e paradas de máquina — o que automaticamente derruba o Custo no fim das contas!' },
+        {
+          id: 'u2-b4',
+          type: 'comparison',
+          title: '4. Os 4 Processos de Manufatura (com exemplos visuais reais)',
+          body: 'Cada tipo de fábrica se organiza conforme o volume e a variedade do que produz:',
+          items: [
+            {
+              label: '🏗️ Projeto Único (Pontes, Navios, Prédios)',
+              text: 'Produto exclusivo, sob encomenda e de grande porte. A equipe e os materiais vão até o local da obra; prazo longo e altíssima personalização.',
+            },
+            {
+              label: '🛠️ Jobbing / Sob Medida (Móveis planejados, Ferramentaria)',
+              text: 'Encomendas pequenas e personalizadas feitas por especialistas. Cada pedido exige um ajuste diferente das máquinas (alta variedade, baixo volume).',
+            },
+            {
+              label: '🚗 Produção em Massa (Carros, Eletrodomésticos)',
+              text: 'Linha de montagem padronizada produzindo milhares de unidades muito parecidas com custo unitário baixo e ritmo constante.',
+            },
+            {
+              label: '⛽ Processo Contínuo (Refinarias, Usinas elétricas, Papel)',
+              text: 'Fluxo ininterrupto 24h por dia em equipamentos altamente automatizados — parar a linha custa muito caro (volume altíssimo, variedade mínima).',
+            },
+          ],
+        },
+        {
+          id: 'u2-b5',
+          type: 'comparison',
+          title: '5. Riscos Técnicos e de Mercado (sem complicação)',
+          body: 'Ao investir em máquinas ou linhas rígidas, a empresa enfrenta dois riscos práticos:',
+          items: [
+            {
+              label: '⚙️ Risco Técnico (Obsolescência Tecnológica)',
+              text: 'Comprar uma máquina cara demais que fica ultrapassada antes de se pagar porque surgiu uma tecnologia mais rápida, econômica ou digital.',
+            },
+            {
+              label: '📉 Risco de Mercado (Queda Súbita de Demanda)',
+              text: 'O cliente mudar de gosto ou a economia esfriar de repente, deixando uma fábrica gigantesca parada com custo fixo alto rodando.',
+            },
+          ],
+        },
       ],
     },
     flashcards: [

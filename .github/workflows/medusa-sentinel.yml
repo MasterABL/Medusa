@@ -1,0 +1,33 @@
+name: Medusa E2E Sentinel (Diário)
+
+on:
+  schedule:
+    # Roda todo dia às 06:00 horário de Brasília (09:00 UTC) — 100% gratuito no GitHub Actions
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+jobs:
+  sentinel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Medusa
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Regression Tests (Vitest)
+        run: npx vitest run src/lib/__tests__/loteAB.regressions.test.ts
+
+      - name: Run Medusa E2E Sentinel (Chrome Headless)
+        env:
+          MEDUSA_E2E_URL: https://medusa-livid-iota.vercel.app
+          CHROME_PATH: /usr/bin/google-chrome
+        run: npm run test:e2e

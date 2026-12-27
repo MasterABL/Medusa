@@ -40,8 +40,18 @@ export function LessonReviewModal() {
   const [cardFlipped, setCardFlipped] = useState(false);
   const [cardRatings, setCardRatings] = useState<Record<number, 'good' | 'reinforce'>>({});
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
+  const [extraQuestions, setExtraQuestions] = useState<typeof trackDef.exerciseQuestions>([]);
+  const [questionDifficulty, setQuestionDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
+  const [generatingQuestions, setGeneratingQuestions] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const [savedRevision, setSavedRevision] = useState<SavedRevisionRecord | null>(null);
   const [silentBookmarks, setSilentBookmarks] = useState<string[]>([]);
+
+  const DIFFICULTY_PRESETS = {
+    facil: { label: 'Fácil', count: 3 },
+    medio: { label: 'Médio', count: 5 },
+    dificil: { label: 'Difícil', count: 7 },
+  } as const;
 
   const trackDef = TRACK_DEFINITIONS[currentTrack];
   const realModule = getRealModuleLesson(reviewModalItem?.id);
@@ -53,6 +63,8 @@ export function LessonReviewModal() {
     setCardFlipped(false);
     setCardRatings({});
     setQuizAnswers({});
+    setExtraQuestions([]);
+    setGenerationError(null);
 
     try {
       const revRaw = localStorage.getItem(REVISION_STORAGE_KEY);
@@ -100,9 +112,14 @@ export function LessonReviewModal() {
     return fromVocab.length > 0 ? [...fromSummary, ...fromVocab] : fromSummary;
   }, [realModule, trackDef]);
 
-  const quizQuestions = useMemo(
+  const baseQuizQuestions = useMemo(
     () => (realModule ? realModule.exercises : trackDef.exerciseQuestions),
     [realModule, trackDef.exerciseQuestions],
+  );
+
+  const quizQuestions = useMemo(
+    () => [...baseQuizQuestions, ...extraQuestions],
+    [baseQuizQuestions, extraQuestions],
   );
 
   const answeredCount = Object.keys(quizAnswers).length;
@@ -150,7 +167,12 @@ export function LessonReviewModal() {
       ? `Pontos marcados pelo aluno anteriormente nas aulas (use internamente para direcionar exemplos/questões, sem listar mecanicamente): ${silentBookmarks.join(' | ')}`
       : undefined;
 
-  const handleAskAIQuestions = () => {
+  const handleAskAIQuestions = async () => {
+    if (generatingQuestions || !reviewModalItem) return;
+    setGeneratingQuestions(true);
+    setGenerationError(null);
+
+    const preset = DIFFICULTY_PRESETS[questionDifficulty];
     const toReinforce = Object.entries(cardRatings)
       .filter(([, r]) => r === 'reinforce')
       .map(([idx]) => flashcards[Number(idx)]?.front)
@@ -159,14 +181,77 @@ export function LessonReviewModal() {
       .filter((q) => quizAnswers[q.id] && quizAnswers[q.id] !== q.correctOptionId)
       .map((q) => q.topic);
 
-    closeReviewModal();
-    openChat({
-      prompt: `Crie 3 questões inéditas estilo prova A1/A2 sobre "${reviewModalItem.title}" em linguagem clara, com gabarito comentado no final.${
-        toReinforce.length > 0 ? `\nFoque nos flashcards que marquei para reforçar: ${toReinforce.join('; ')}.` : ''
-      }${missed.length > 0 ? `\nReforce estes temas em que errei no quiz: ${missed.join('; ')}.` : ''}`,
-      autoSend: true,
-      extraContext: silentBookmarkContext,
-    });
+    const prompt = `Gere EXATAMENTE ${preset.count} questões inéditas de múltipla escolha de nível ${preset.label} sobre "${reviewModalItem.title}" em português do Brasil.
+REGRAS OBRIGATÓRIAS:
+1) Retorne APENAS um array JSON válido (sem markdown, sem texto antes ou depois).
+2) Cada item deve ter: {"topic":"string curta","question":"enunciado claro","options":[{"id":"a","label":"..."},{"id":"b","label":"..."},{"id":"c","label":"..."},{"id":"d","label":"..."}],"correctOptionId":"a|b|c|d","explanation":"gabarito comentado curto"}.
+3) ANTI-VIÉS: TODAS as 4 alternativas devem ter tamanhos parecidos (entre 45 e 95 caracteres cada). NUNCA deixe a alternativa correta sistematicamente mais longa ou mais detalhada que as incorretas. Varie a letra correta entre a, b, c e d.
+${toReinforce.length > 0 ? `Foque nos conceitos para reforçar: ${toReinforce.join('; ')}.` : ''}
+${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('; ')}.` : ''}`;
+
+    try {
+      const res = await fetch('/api/ia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: 'auto',
+          prompt,
+          context: silentBookmarkContext,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; text?: string; error?: string };
+      if (!res.ok || !data.ok || !data.text) {
+        throw new Error(data.error || 'A IA não conseguiu gerar perguntas agora.');
+      }
+
+      const raw = data.text.trim();
+      const jsonMatch = raw.match(/\[[\s\S]*\]/);
+      if (!jsonMatch) throw new Error('Resposta fora do formato de questões.');
+      const parsed = JSON.parse(jsonMatch[0]) as Array<{
+        topic?: string;
+        question?: string;
+        options?: Array<{ id?: string; letter?: string; label?: string; text?: string }>;
+        correctOptionId?: string;
+        explanation?: string;
+        confusionDiagnosis?: string;
+      }>;
+
+      const baseId = 900 + extraQuestions.length * 20;
+      const letters = ['A', 'B', 'C', 'D'] as const;
+      const valid = (Array.isArray(parsed) ? parsed : [])
+        .filter((q) => q?.question && Array.isArray(q.options) && q.options.length >= 2 && q.correctOptionId)
+        .map((q, i) => ({
+          id: baseId + i + 1,
+          topic: String(q.topic || `${preset.label} · IA`).slice(0, 60),
+          question: String(q.question),
+          options: q.options!.slice(0, 4).map((o, oi) => ({
+            id: String(o.id || letters[oi].toLowerCase()),
+            letter: letters[oi],
+            text: String(o.text || o.label || ''),
+          })),
+          correctOptionId: String(q.correctOptionId),
+          explanation: String(q.explanation || 'Confira o conceito-chave da aula.'),
+          confusionDiagnosis: String(
+            q.confusionDiagnosis || 'Reveja a diferença entre os conceitos centrais desta unidade.',
+          ),
+        }));
+
+      if (valid.length === 0) throw new Error('Nenhuma questão válida retornada.');
+
+      setExtraQuestions((prev) => [...prev, ...valid]);
+      playFeedback('success');
+      triggerIslandNotification({
+        title: `+${valid.length} perguntas adicionadas`,
+        desc: `Nível ${preset.label} · integradas nesta mesma tela`,
+        state: 'success',
+        durationMs: 4000,
+      });
+    } catch (err) {
+      setGenerationError(err instanceof Error ? err.message : 'Falha ao gerar novas perguntas.');
+      playFeedback('error');
+    } finally {
+      setGeneratingQuestions(false);
+    }
   };
 
   return createPortal(
@@ -468,6 +553,54 @@ export function LessonReviewModal() {
           {/* ================= ETAPA 2: BATERIA DE EXERCÍCIOS PRÁTICOS (~15 MIN) ================= */}
           {stage === 'exercicios' && (
             <div className="space-y-5">
+              {/* Seletor adaptativo de dificuldade (Fácil 3 / Médio 5 / Difícil 7) + Gerar na mesma tela */}
+              <div className="p-4 rounded-2xl bg-surface border border-border/70 flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted mr-1">
+                    Dificuldade:
+                  </span>
+                  {(['facil', 'medio', 'dificil'] as const).map((lvl) => {
+                    const p = DIFFICULTY_PRESETS[lvl];
+                    const active = questionDifficulty === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setQuestionDifficulty(lvl)}
+                        className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-colors ${
+                          active
+                            ? 'bg-[#94DFC8]/25 border-[#94DFC8] text-[#1C2420] dark:text-[#94DFC8] font-semibold'
+                            : 'bg-surface-secondary/50 border-border/60 text-text-secondary hover:text-text-primary'
+                        }`}
+                      >
+                        {p.label} · {p.count}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  disabled={generatingQuestions}
+                  onClick={() => void handleAskAIQuestions()}
+                  className="px-4 py-1.5 rounded-full bg-medusa-primary text-[#1C2420] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <span className={`material-symbols-outlined text-[15px] ${generatingQuestions ? 'animate-spin' : ''}`}>
+                    {generatingQuestions ? 'progress_activity' : 'add_circle'}
+                  </span>
+                  <span>
+                    {generatingQuestions
+                      ? 'Gerando perguntas...'
+                      : `Gerar mais ${DIFFICULTY_PRESETS[questionDifficulty].count} perguntas`}
+                  </span>
+                </button>
+              </div>
+
+              {generationError && (
+                <div className="px-4 py-2.5 rounded-xl bg-[#F0A8B0]/15 border border-[#F0A8B0]/45 text-[12px] text-[#B95C68] dark:text-[#F0A8B0]">
+                  {generationError}
+                </div>
+              )}
+
               {quizFinished && (
                 <div className="p-5 rounded-2xl bg-medusa-support/15 border border-medusa-support/45 flex items-center justify-between gap-4 flex-wrap">
                   <div className="space-y-1">
@@ -479,7 +612,7 @@ export function LessonReviewModal() {
                       Prazo marcado como cumprido e resultado salvo no seu histórico.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
                       onClick={() => setQuizAnswers({})}
@@ -489,10 +622,13 @@ export function LessonReviewModal() {
                     </button>
                     <button
                       type="button"
-                      onClick={handleAskAIQuestions}
-                      className="px-4 py-2 rounded-full bg-medusa-primary text-[#1C2420] text-[12px] font-semibold"
+                      disabled={generatingQuestions}
+                      onClick={() => void handleAskAIQuestions()}
+                      className="px-4 py-2 rounded-full bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-60"
                     >
-                      Gerar +3 questões com Medusa IA
+                      {generatingQuestions
+                        ? 'Gerando...'
+                        : `Gerar +${DIFFICULTY_PRESETS[questionDifficulty].count} perguntas (${DIFFICULTY_PRESETS[questionDifficulty].label})`}
                     </button>
                   </div>
                 </div>

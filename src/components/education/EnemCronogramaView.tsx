@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CronogramaBlock } from './types';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useShell } from '@/context/ShellContext';
@@ -227,9 +228,11 @@ export function EnemCronogramaView({ blocks, onStartStudy, plan }: EnemCronogram
         </button>
       </div>
 
-      {/* Modal de Confirmação para Refazer Cronograma (Fase 2 Gate) */}
-      {showResetModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+      {/* Modal de Confirmação para Refazer Cronograma — via Portal no body para nunca cortar/bugar renderização */}
+      {showResetModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
           <div
             role="dialog"
             aria-modal="true"
@@ -284,7 +287,8 @@ export function EnemCronogramaView({ blocks, onStartStudy, plan }: EnemCronogram
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* Barra de período + resumo */}

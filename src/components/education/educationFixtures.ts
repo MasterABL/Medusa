@@ -19,8 +19,8 @@ import { StudyTrack, TrackDefinition, TrackModuleItem } from './types';
 
 // Conteúdo real de Administração da Produção e Operações (6 PDFs reais — Profa. Giovana Gavioli / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_PROD_MODULES: TrackModuleItem[] = [
-  { id: 'fac-mod-1', code: 'ADM-PROD-U1', title: 'Unidade I · Evolução da Produção (Artesão → Massa → Enxuta)', status: 'completed', score: '9.2', date: 'PDF Real · 20 pág.', duration: '30 min' },
-  { id: 'fac-mod-2', code: 'ADM-PROD-U2', title: 'Unidade II · Processo Produtivo, Os 4 Vs e Objetivos de Desempenho', status: 'completed', score: '8.8', date: 'PDF Real · 24 pág.', duration: '35 min' },
+  { id: 'fac-mod-1', code: 'ADM-PROD-U1', title: 'Unidade I · Evolução da Produção (Artesão → Massa → Enxuta)', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'fac-mod-2', code: 'ADM-PROD-U2', title: 'Unidade II · Processo Produtivo, Os 4 Vs e Objetivos de Desempenho', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 24 pág.', duration: '35 min' },
   { id: 'fac-mod-3', code: 'ADM-PROD-U3', title: 'Unidade III · Projetos Produtivos, Tipos de Layout e Localização', status: 'in_progress', score: 'Pendente', date: 'PDF Real · 22 pág.', duration: '35 min' },
   { id: 'fac-mod-4', code: 'ADM-PROD-U4', title: 'Unidade IV · PPCP I: Demanda, Árvore do Produto e Cálculo do MRP', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 24 pág.', duration: '35 min' },
   { id: 'fac-mod-5', code: 'ADM-PROD-U5', title: 'Unidade V · PPCP II: Setup, Capacidade, Gargalos, PERT-CPM e OPT', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 22 pág.', duration: '35 min' },
@@ -29,7 +29,7 @@ const FACULDADE_ADM_PROD_MODULES: TrackModuleItem[] = [
 
 // Psicologia do Trabalho (6 PDFs reais — Profa. Dra. Gisele L. Fernandes / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_PSIC_MODULES: TrackModuleItem[] = [
-  { id: 'psic-mod-1', code: 'ADM-PSIC-U1', title: 'Unidade I · Da Psicologia Industrial à Psicologia do Trabalho (Hawthorne/Trist)', status: 'completed', score: '9.0', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'psic-mod-1', code: 'ADM-PSIC-U1', title: 'Unidade I · Da Psicologia Industrial à Psicologia do Trabalho (Hawthorne/Trist)', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
   { id: 'psic-mod-2', code: 'ADM-PSIC-U2', title: 'Unidade II · Motivação, Ciclo Motivacional (Lewin) e Frustração', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 26 pág.', duration: '30 min' },
   { id: 'psic-mod-3', code: 'ADM-PSIC-U3', title: 'Unidade III · Teorias da Motivação: Maslow, Herzberg e Equidade', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
   { id: 'psic-mod-4', code: 'ADM-PSIC-U4', title: 'Unidade IV · Liderança: Traços, Grid Gerencial, Situacional e Transformacional', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
@@ -39,7 +39,7 @@ const FACULDADE_ADM_PSIC_MODULES: TrackModuleItem[] = [
 
 // Gestão da Demanda e dos Estoques (6 PDFs reais — Prof. Ms. José Joaquim do Nascimento / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_DEMANDA_MODULES: TrackModuleItem[] = [
-  { id: 'dem-mod-1', code: 'ADM-DEM-U1', title: 'Unidade I · A Gestão do Estoque nas Empresas, CMV e Giro', status: 'completed', score: '8.9', date: 'PDF Real · 28 pág.', duration: '30 min' },
+  { id: 'dem-mod-1', code: 'ADM-DEM-U1', title: 'Unidade I · A Gestão do Estoque nas Empresas, CMV e Giro', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 28 pág.', duration: '30 min' },
   { id: 'dem-mod-2', code: 'ADM-DEM-U2', title: 'Unidade II · Custos de Manutenção, Carregamento (Cc) e Custo Total', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 28 pág.', duration: '35 min' },
   { id: 'dem-mod-3', code: 'ADM-DEM-U3', title: 'Unidade III · Previsão de Demanda, Suavização Exponencial e Erros', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 28 pág.', duration: '35 min' },
   { id: 'dem-mod-4', code: 'ADM-DEM-U4', title: 'Unidade IV · Ponto de Pedido (PP), Estoque Mínimo, MRP e LEC', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 27 pág.', duration: '35 min' },
@@ -49,7 +49,7 @@ const FACULDADE_ADM_DEMANDA_MODULES: TrackModuleItem[] = [
 
 // Estrutura das Demonstrações Financeiras (6 PDFs reais — Prof. Wellington Rodrigues & Prof. João Luiz / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_FIN_MODULES: TrackModuleItem[] = [
-  { id: 'fin-mod-1', code: 'ADM-FIN-U1', title: 'Unidade I · Contabilidade: Usuários, Partidas Dobradas e Contas', status: 'completed', score: '9.1', date: 'PDF Real · 20 pág.', duration: '30 min' },
+  { id: 'fin-mod-1', code: 'ADM-FIN-U1', title: 'Unidade I · Contabilidade: Usuários, Partidas Dobradas e Contas', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 20 pág.', duration: '30 min' },
   { id: 'fin-mod-2', code: 'ADM-FIN-U2', title: 'Unidade II · Balanço Patrimonial (Imobilizado/Intangível) e DRE', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 26 pág.', duration: '35 min' },
   { id: 'fin-mod-3', code: 'ADM-FIN-U3', title: 'Unidade III · DRA (Resultados Abrangentes) e DFC (Fluxos de Caixa)', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 24 pág.', duration: '35 min' },
   { id: 'fin-mod-4', code: 'ADM-FIN-U4', title: 'Unidade IV · DMPL (Mutações do PL) e DVA (Valor Adicionado)', status: 'in_progress', score: 'Disponível', date: 'PDF Real · 26 pág.', duration: '35 min' },

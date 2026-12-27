@@ -199,6 +199,14 @@ export function DayView({
 
   // Lista de horas para as linhas do grid
   const hours = Array.from({ length: TOTAL_HOURS + 1 }, (_, i) => START_HOUR + i);
+  const HOUR_ROW_PX = 64;
+  const GRID_HEIGHT_PX = TOTAL_HOURS * HOUR_ROW_PX;
+
+  const dayHeaderLabel = currentDate.toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+  });
 
   // Encontra o conflito associado a um item específico (se houver)
   const getItemConflict = (item: AgendaItem): TimeConflict | undefined => {
@@ -209,22 +217,18 @@ export function DayView({
 
   return (
     <div className="flex flex-col gap-4 w-full">
-      {/* Faixa Superior: All-Day & Deadlines (Nunca ocupa horário arbitrário na timeline) */}
+      {/* Faixa Superior: All-Day & Deadlines */}
       {allDayAndDeadlines.length > 0 && (
         <div className="bg-surface rounded-2xl border border-border/70 p-3.5 sm:p-4 shadow-subtle flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-text-muted flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[14px]">flag</span>
-              <span>Prazos &amp; Dia Todo ({allDayAndDeadlines.length})</span>
-            </span>
-            <span className="text-[10px] font-mono text-text-muted">
-              Não ocupam horários rígidos na timeline
+              <span>Dia Todo &amp; Prazos ({allDayAndDeadlines.length})</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap pt-1">
+          <div className="flex items-center gap-2 flex-wrap pt-0.5">
             {allDayAndDeadlines.map((item) => {
-              const cat = categories.find((c) => c.id === item.categoryId);
               const colorStyle = getPastelThemeStyle(item.colorId, theme);
               const isSelected = selectedItemId === item.id;
 
@@ -239,20 +243,14 @@ export function DayView({
                     borderColor: isSelected ? colorStyle.accent : colorStyle.border,
                     color: colorStyle.text,
                   }}
-                  className={`btn-interactive px-3 py-1.5 rounded-xl border text-[11px] sm:text-[12px] font-medium flex items-center gap-2 shadow-subtle transition-all ${
-                    isSelected ? 'ring-2 ring-medusa-primary shadow-calm scale-[1.02]' : 'hover:scale-[1.01]'
+                  className={`btn-interactive px-3 py-1.5 rounded-xl border text-[11.5px] sm:text-[12px] font-medium flex items-center gap-2 shadow-subtle transition-all ${
+                    isSelected ? 'ring-2 ring-medusa-primary shadow-calm' : ''
                   }`}
                 >
                   <span className="material-symbols-outlined text-[14px]">
                     {item.kind === 'deadline' ? 'flag' : 'event'}
                   </span>
                   <span className="font-semibold">{item.title}</span>
-                  <span
-                    className="text-[9px] uppercase font-mono px-1.5 py-0.2 rounded border"
-                    style={{ backgroundColor: colorStyle.subtle }}
-                  >
-                    {item.kind === 'deadline' ? 'Deadline' : 'Dia Todo'}
-                  </span>
                 </button>
               );
             })}
@@ -260,46 +258,76 @@ export function DayView({
         </div>
       )}
 
-      {/* Grid Principal da Timeline Operacional */}
-      <div className="bg-surface rounded-2xl border border-border/70 shadow-calm p-3 sm:p-6 overflow-x-hidden">
-        <div className="relative min-h-[920px] sm:min-h-[1020px] flex">
-          {/* Coluna Esquerda: Rótulos de Horário */}
-          <div className="w-12 sm:w-16 flex-shrink-0 flex flex-col justify-between py-1 select-none pointer-events-none pr-2">
-            {hours.map((hour) => (
+      {/* Redesign Modo Dia: Tabela limpa em 2 colunas dedicadas (Horário | Eventos), alinhada igual Semana/Mês */}
+      <div className="bg-surface rounded-2xl border border-border/70 shadow-calm overflow-hidden">
+        {/* Cabeçalho fixo de 2 colunas */}
+        <div className="grid grid-cols-[64px_1fr] sm:grid-cols-[80px_1fr] border-b border-border/70 bg-surface-secondary/50">
+          <div className="px-2 py-2.5 text-[10.5px] font-mono uppercase tracking-wider text-text-muted text-right border-r border-border/60">
+            Hora
+          </div>
+          <div className="px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isToday ? 'bg-[#94DFC8] living-pulse' : 'bg-border-strong'
+                }`}
+              />
+              <span className="text-[13px] font-semibold text-text-primary capitalize truncate">
+                {dayHeaderLabel}
+              </span>
+              {isToday && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#94DFC8]/25 text-[#2E7D6A] dark:text-[#94DFC8]">
+                  Hoje
+                </span>
+              )}
+            </div>
+            <span className="text-[11px] font-mono text-text-muted shrink-0">
+              {timedItems.length === 0
+                ? 'Dia livre'
+                : timedItems.length === 1
+                  ? '1 compromisso'
+                  : `${timedItems.length} compromissos`}
+            </span>
+          </div>
+        </div>
+
+        {/* Corpo em 2 colunas com altura exata (64px/hora) para alinhamento pixel-perfeito */}
+        <div className="grid grid-cols-[64px_1fr] sm:grid-cols-[80px_1fr] overflow-x-hidden">
+          {/* Coluna 1: Horários */}
+          <div
+            className="relative border-r border-border/60 bg-surface-secondary/20 select-none pointer-events-none"
+            style={{ height: `${GRID_HEIGHT_PX}px` }}
+          >
+            {hours.slice(0, -1).map((hour, idx) => (
               <div
                 key={hour}
-                className="text-[11px] font-mono text-text-muted/80 text-right tabular-nums h-0 -translate-y-2"
+                style={{ top: `${idx * HOUR_ROW_PX}px`, height: `${HOUR_ROW_PX}px` }}
+                className="absolute left-0 right-0 pr-2.5 pt-1 text-[11px] font-mono text-text-muted text-right tabular-nums border-b border-border/30"
               >
                 {String(hour).padStart(2, '0')}:00
               </div>
             ))}
           </div>
 
-          {/* Coluna Direita: Área da Timeline e Grid Horário */}
-          <div className="relative flex-1 border-l border-border/60 ml-1 sm:ml-2">
+          {/* Coluna 2: Eventos alinhados exatamente com as faixas de hora */}
+          <div
+            id="day-view-timeline-area"
+            className="relative"
+            style={{ height: `${GRID_HEIGHT_PX}px` }}
+          >
             {/* Linhas Horizontais de Cada Hora */}
-            {hours.map((hour, idx) => {
-              const topPercent = (idx / TOTAL_HOURS) * 100;
-              return (
+            {hours.slice(0, -1).map((hour, idx) => (
+              <div
+                key={hour}
+                style={{ top: `${idx * HOUR_ROW_PX}px`, height: `${HOUR_ROW_PX}px` }}
+                className="absolute left-0 right-0 border-b border-border/35 pointer-events-none"
+              >
                 <div
-                  key={hour}
-                  style={{ top: `${topPercent}%` }}
-                  className="absolute left-0 right-0 border-t border-border/40 pointer-events-none"
+                  style={{ top: `${HOUR_ROW_PX / 2}px` }}
+                  className="absolute left-0 right-0 border-t border-dashed border-border/20"
                 />
-              );
-            })}
-
-            {/* Linhas intermediárias de meia hora */}
-            {hours.slice(0, -1).map((hour, idx) => {
-              const topPercent = ((idx + 0.5) / TOTAL_HOURS) * 100;
-              return (
-                <div
-                  key={`half-${hour}`}
-                  style={{ top: `${topPercent}%` }}
-                  className="absolute left-0 right-0 border-t border-dashed border-border/20 pointer-events-none"
-                />
-              );
-            })}
+              </div>
+            ))}
 
             {/* Indicadores Discretos de Tempo Livre (>= 30 min) */}
             {freeSlots.map((slot) => {

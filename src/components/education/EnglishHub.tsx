@@ -79,8 +79,8 @@ export function EnglishHub({ trackDef, trackItems, onStartModule }: EnglishHubPr
           {modulesWithLessons.map((mod) => {
             const lessons = mod.lessons ?? [];
             const modCompleted = lessons.filter((l) => l.status === 'completed').length;
-            const isActiveModule = mod.status === 'in_progress';
-            const isModCompleted = mod.status === 'completed';
+            const isModCompleted = lessons.length > 0 && modCompleted === lessons.length;
+            const isActiveModule = !isModCompleted && (mod.status === 'in_progress' || mod.status === 'completed');
             const resumeLesson = lessons.find((l) => l.status === 'current');
 
             return (

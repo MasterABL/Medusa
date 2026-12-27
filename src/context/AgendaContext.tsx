@@ -139,7 +139,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const [viewMode, setViewModeState] = useState<AgendaViewMode>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem('medusa-agenda-view-mode-v2') as AgendaViewMode;
+        const saved = localStorage.getItem('medusa-agenda-view-mode-v3') as AgendaViewMode;
         if (saved && ['dia', 'semana', 'mes', 'lista'].includes(saved)) return saved;
       } catch {}
     }
@@ -149,7 +149,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
   const setViewMode = useCallback((mode: AgendaViewMode) => {
     setViewModeState(mode);
     try {
-      localStorage.setItem('medusa-agenda-view-mode-v2', mode);
+      localStorage.setItem('medusa-agenda-view-mode-v3', mode);
     } catch {}
   }, []);
 
@@ -627,7 +627,17 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        // Atualização direta preservando ID e cor
+        // Atualização direta preservando ID e cor + sync bidirecional com Google Calendar
+        const updatedPayload: AgendaItem | null = target
+          ? ({
+              ...target,
+              ...itemData,
+              id: target.id,
+              colorId: itemData.colorId || target.colorId,
+              updatedAt: nowISO,
+            } as AgendaItem)
+          : null;
+
         setItems((prev) =>
           prev.map((it) => {
             if (it.id === itemData.id || it.id === baseId) {
@@ -643,10 +653,34 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           })
         );
         playFeedback('ready');
+
+        if (updatedPayload) {
+          const gcalId = updatedPayload.id.startsWith('gcal-')
+            ? updatedPayload.id.replace(/^gcal-/, '')
+            : updatedPayload.source?.sourceId?.startsWith('gcal:')
+              ? updatedPayload.source.sourceId.replace(/^gcal:/, '')
+              : undefined;
+          void fetch('/api/google/calendar/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              op: gcalId ? 'update' : 'create',
+              googleEventId: gcalId,
+              title: updatedPayload.title,
+              description: updatedPayload.description,
+              date: updatedPayload.date,
+              startTime: updatedPayload.startTime,
+              endTime: updatedPayload.endTime,
+              allDay: updatedPayload.allDay,
+              location: updatedPayload.location,
+            }),
+          }).catch(() => null);
+        }
       } else {
-        // Criação de novo item
+        // Criação de novo item + sync bidirecional com Google Calendar do celular
+        const localId = `item-local-${Date.now()}`;
         const newItem: AgendaItem = {
-          id: `item-local-${Date.now()}`,
+          id: localId,
           title: itemData.title || 'Sem Título',
           kind: itemData.kind || 'event',
           domain: itemData.domain || 'personal',
@@ -672,6 +706,42 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
         setItems((prev) => [newItem, ...prev]);
         playFeedback('success');
+
+        void fetch('/api/google/calendar/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            op: 'create',
+            title: newItem.title,
+            description: newItem.description,
+            date: newItem.date,
+            startTime: newItem.startTime,
+            endTime: newItem.endTime,
+            allDay: newItem.allDay,
+            location: newItem.location,
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data: { ok?: boolean; googleEventId?: string } | null) => {
+            if (data?.ok && data.googleEventId) {
+              setItems((prev) =>
+                prev.map((it) =>
+                  it.id === localId
+                    ? {
+                        ...it,
+                        source: {
+                          ...it.source,
+                          sourceType: 'manual',
+                          sourceId: `gcal:${data.googleEventId}`,
+                          sourceLabel: 'Medusa ↔ Google Calendar',
+                        },
+                      }
+                    : it,
+                ),
+              );
+            }
+          })
+          .catch(() => null);
       }
     },
     [categories, currentDate, items, updateRecurringItem]
@@ -685,6 +755,18 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       if (target) {
         setUndoSnapshot(items);
         setLastDeletedItems([target]);
+        const gcalId = target.id.startsWith('gcal-')
+          ? target.id.replace(/^gcal-/, '')
+          : target.source?.sourceId?.startsWith('gcal:')
+            ? target.source.sourceId.replace(/^gcal:/, '')
+            : undefined;
+        if (gcalId) {
+          void fetch('/api/google/calendar/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ op: 'delete', googleEventId: gcalId }),
+          }).catch(() => null);
+        }
       }
       setItems((prev) => prev.filter((it) => it.id !== baseId));
       playFeedback('delete');
