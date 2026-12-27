@@ -170,10 +170,16 @@ export async function GET(req: NextRequest) {
   const nextAllDay = cleanEvents.find((ev) => ev.allDay) || null;
   const nextEvent = nextTimed || nextAllDay || null;
 
-  // 3. Finanças reais + faturas ≤ 5 dias
+  // 3. Finanças reais + faturas ≤ 5 dias (alinhado 100% com buildDueRadar: valor > 0 e janela de -30d a +5d)
   const eq = bundle ? computeRealEquation(bundle, currentMonth) : null;
   const urgentInvoices = (bundle?.invoices || [])
-    .filter((inv): inv is typeof inv & { due_date: string } => inv.status !== 'paga' && typeof inv.due_date === 'string' && inv.due_date.length >= 10)
+    .filter(
+      (inv): inv is typeof inv & { due_date: string } =>
+        inv.status !== 'paga' &&
+        Number(inv.amount || 0) > 0 &&
+        typeof inv.due_date === 'string' &&
+        inv.due_date.length >= 10,
+    )
     .map((inv) => {
       const daysLeft = diffDaysIso(todayIso, inv.due_date);
       const card = bundle?.creditCards.find((c) => c.id === inv.card_id);
@@ -185,7 +191,7 @@ export async function GET(req: NextRequest) {
         daysLeft,
       };
     })
-    .filter((inv) => inv.daysLeft <= 5)
+    .filter((inv) => inv.daysLeft >= -30 && inv.daysLeft <= 5)
     .sort((a, b) => a.daysLeft - b.daysLeft);
 
   const recentPhoneExpenses = Array.isArray(expenseRows) ? expenseRows : [];
@@ -235,12 +241,13 @@ export async function GET(req: NextRequest) {
   if (eq && (eq.saldoReal < 0 || urgentInvoices.length > 0)) {
     const firstInv = urgentInvoices[0];
     const overdueCount = urgentInvoices.filter((i) => i.daysLeft < 0).length;
+    const absDays = firstInv ? Math.abs(firstInv.daysLeft) : 0;
     const duePhrase = firstInv
       ? firstInv.daysLeft < 0
-        ? `está atrasada há ${Math.abs(firstInv.daysLeft)} dia(s)`
+        ? `está atrasada há ${absDays} ${absDays === 1 ? 'dia' : 'dias'}`
         : firstInv.daysLeft === 0
           ? 'vence hoje'
-          : `vence em ${firstInv.daysLeft} dia(s)`
+          : `vence em ${absDays} ${absDays === 1 ? 'dia' : 'dias'}`
       : '';
     insights.push({
       id: 'caixa-faturas',
@@ -248,10 +255,10 @@ export async function GET(req: NextRequest) {
       urgent: true,
       title:
         overdueCount > 0
-          ? `${overdueCount} fatura(s) atrasada(s) — conferir agora`
+          ? `${overdueCount} ${overdueCount === 1 ? 'fatura atrasada' : 'faturas atrasadas'} — conferir agora`
           : eq.saldoReal < 0
             ? `Atenção no mês: faltam R$ ${Math.abs(eq.saldoReal).toFixed(2).replace('.', ',')}`
-            : `${urgentInvoices.length} fatura(s) vencendo nos próximos dias`,
+            : `${urgentInvoices.length} ${urgentInvoices.length === 1 ? 'fatura vencendo' : 'faturas vencendo'} nos próximos dias`,
       detail: firstInv
         ? `${firstInv.cardName} ${duePhrase}. Segure extras até o próximo salário.`
         : 'Revise seus gastos variáveis antes de novas compras.',

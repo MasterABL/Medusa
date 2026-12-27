@@ -155,20 +155,40 @@ export async function syncPluggyItemToSupabase(
               );
               const existingByYm = new Map((existingInvs || []).map((inv) => [inv.reference_month, inv]));
 
+              // Descobre o vencimento mais recente já quitado no cartão (no Pluggy ou no banco)
+              // para nunca ressuscitar faturas históricas antigas (ou zeradas) como "em aberto".
+              let newestPaidDueDate = '';
+              for (const inv of existingInvs || []) {
+                if (inv.status === 'paga' && inv.due_date && inv.due_date > newestPaidDueDate) {
+                  newestPaidDueDate = inv.due_date;
+                }
+              }
+              for (const b of bills) {
+                const bDue = String(b.dueDate || '').slice(0, 10);
+                const bAmt = Math.max(0, Number(b.totalAmount) || 0);
+                const bPaid = Array.isArray(b.payments)
+                  ? b.payments.reduce((s, p) => s + (Number(p?.amount) || 0), 0)
+                  : 0;
+                if (bAmt > 0 && bPaid >= bAmt * 0.98 && bDue > newestPaidDueDate) {
+                  newestPaidDueDate = bDue;
+                }
+              }
+
               for (const bill of bills.slice(0, 6)) {
                 const dueDate = String(bill.dueDate || '').slice(0, 10);
                 if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) continue;
                 const refMonth = dueDate.slice(0, 7);
                 const existing = existingByYm.get(refMonth);
-                // Respect manual user overrides
-                if (existing?.is_manual_override) continue;
+                // Respeita overrides manuais e nunca regride fatura já marcada como paga
+                if (existing?.is_manual_override || existing?.status === 'paga') continue;
 
                 const closingDate = bill.billClosingDate ? String(bill.billClosingDate).slice(0, 10) : null;
                 const totalPaid = Array.isArray(bill.payments)
                   ? bill.payments.reduce((s, p) => s + (Number(p?.amount) || 0), 0)
                   : 0;
                 const billAmt = Math.max(0, Number(bill.totalAmount) || 0);
-                const isPaid = billAmt > 0 && totalPaid >= billAmt * 0.98;
+                const olderThanPaidCycle = Boolean(newestPaidDueDate && dueDate < newestPaidDueDate);
+                const isPaid = billAmt <= 0 || totalPaid >= billAmt * 0.98 || olderThanPaidCycle;
                 const isClosed = closingDate ? closingDate <= nowIso.slice(0, 10) : false;
                 const status = isPaid ? 'paga' : isClosed ? 'fechada' : 'aberta';
 

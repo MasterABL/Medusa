@@ -9,7 +9,7 @@ describe('Medusa Onda 1 — Motores e Segurança', () => {
   it('aiPrivacyShield mascara PII sem remover valores em R$ nem dados clínicos e restaura perfeitamente', () => {
     const raw =
       'Titular Abimael Balbino, CPF 123.456.789-00, email teste@exemplo.com, tel (11) 98765-4321, ' +
-      'Rua Pastor Luis Goncalves Albano, 120. Fatura Inter R$ 810,10 e exame HbA1c 5.4% TSH 2.1.';
+      'Rua Joaquim Nabuco, 120. Fatura Inter R$ 810,10 e exame HbA1c 5.4% TSH 2.1.';
     const res = shieldSensitivePayload(raw);
 
     expect(res.containsSensitiveDomain).toBe(true);

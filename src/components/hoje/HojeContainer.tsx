@@ -616,7 +616,7 @@ export function HojeContainer() {
 
   return (
     <main
-      className="w-full pb-12 px-4 sm:px-6 max-w-[1440px] mx-auto flex flex-col gap-4 pt-4 flex-1 study-stage-enter"
+      className="w-full pb-24 sm:pb-12 px-4 sm:px-6 max-w-[1440px] mx-auto flex flex-col gap-4 pt-4 flex-1 study-stage-enter"
       aria-label="Central Hoje do Medusa"
     >
       {/* 1. CABEÇALHO VIVO */}
