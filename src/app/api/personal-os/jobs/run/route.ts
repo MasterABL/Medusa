@@ -330,8 +330,7 @@ export async function POST(req: NextRequest) {
         jobId: job.id,
       });
 
-      const deliveredOrNoDevice = dispatch.ok || dispatch.skippedReason === 'no_active_devices';
-      if (deliveredOrNoDevice) {
+      if (dispatch.ok) {
         await sbRest(`/rest/v1/personal_os_jobs?id=eq.${encodeURIComponent(job.id)}`, {
           method: 'PATCH',
           prefer: 'return=minimal',
