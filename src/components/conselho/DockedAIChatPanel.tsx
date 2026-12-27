@@ -19,11 +19,15 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
     draftInput,
     setDraftInput,
     sendMessage,
+    submitFeedback,
     clearHistory,
   } = useMedusaChat();
 
   const [attachment, setAttachment] = useState<MedusaChatAttachment | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [improvingMsgId, setImprovingMsgId] = useState<string | null>(null);
+  const [improveDraft, setImproveDraft] = useState('');
+  const [savingFeedbackId, setSavingFeedbackId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -155,33 +159,118 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
             ) : (
               msg.text && <div>{msg.text}</div>
             )}
-            <div className="flex items-center justify-between gap-2 mt-1.5">
-              {msg.meta ? (
-                <span className="text-[9.5px] font-mono text-text-muted">{msg.meta}</span>
-              ) : (
-                <span />
-              )}
-              {msg.role === 'ai' && msg.text && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const msgKey = `docked-msg-${msg.id}`;
-                    if (speech.sourceInstanceId === msgKey) {
-                      stopMascotSpeech();
-                    } else {
-                      speakAsMascot('gemini', msg.text, undefined, msgKey);
-                    }
-                  }}
-                  title="Ouvir esta resposta na voz natural do Medusa"
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] text-text-muted hover:text-text-primary hover:bg-surface/80 transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[13px]">
-                    {speech.sourceInstanceId === `docked-msg-${msg.id}` ? 'stop_circle' : 'volume_up'}
+            <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {msg.meta ? (
+                  <span className="text-[9.5px] font-mono text-text-muted truncate">{msg.meta}</span>
+                ) : (
+                  <span />
+                )}
+                {msg.role === 'ai' && (msg.memoryUsed || 0) > 0 && (
+                  <span
+                    title="A Medusa consultou sua memória pessoal para responder melhor"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#C6B7F5]/20 border border-[#C6B7F5]/40 text-[9.5px] font-medium text-[#5D499E] dark:text-[#C6B7F5]"
+                  >
+                    Memória pessoal
                   </span>
-                  <span>{speech.sourceInstanceId === `docked-msg-${msg.id}` ? 'Parar' : 'Ouvir'}</span>
-                </button>
+                )}
+              </div>
+              {msg.role === 'ai' && msg.text && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={savingFeedbackId === msg.id}
+                    onClick={async () => {
+                      setSavingFeedbackId(msg.id);
+                      setImprovingMsgId(null);
+                      await submitFeedback(msg.id, 'up');
+                      setSavingFeedbackId(null);
+                    }}
+                    title="Resposta boa — manter esse estilo"
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] transition-colors ${
+                      msg.feedbackRating === 'up'
+                        ? 'bg-[#94DFC8]/25 text-[#246657] dark:text-[#94DFC8] font-semibold'
+                        : 'text-text-muted hover:text-[#246657] dark:hover:text-[#94DFC8] hover:bg-surface/80'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[12.5px]">thumb_up</span>
+                    <span>Útil</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingFeedbackId === msg.id}
+                    onClick={() => {
+                      if (improvingMsgId === msg.id) {
+                        setImprovingMsgId(null);
+                      } else {
+                        setImprovingMsgId(msg.id);
+                        setImproveDraft('');
+                      }
+                    }}
+                    title="Ensinar a Medusa a responder melhor da próxima vez"
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] transition-colors ${
+                      msg.feedbackRating === 'down' || improvingMsgId === msg.id
+                        ? 'bg-[#F2CFA0]/30 text-[#8A5D24] dark:text-[#F2CFA0] font-semibold'
+                        : 'text-text-muted hover:text-[#8A5D24] dark:hover:text-[#F2CFA0] hover:bg-surface/80'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[12.5px]">tune</span>
+                    <span>Melhorar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msgKey = `docked-msg-${msg.id}`;
+                      if (speech.sourceInstanceId === msgKey) {
+                        stopMascotSpeech();
+                      } else {
+                        speakAsMascot('gemini', msg.text, undefined, msgKey);
+                      }
+                    }}
+                    title="Ouvir esta resposta na voz natural do Medusa"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] text-text-muted hover:text-text-primary hover:bg-surface/80 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">
+                      {speech.sourceInstanceId === `docked-msg-${msg.id}` ? 'stop_circle' : 'volume_up'}
+                    </span>
+                    <span>{speech.sourceInstanceId === `docked-msg-${msg.id}` ? 'Parar' : 'Ouvir'}</span>
+                  </button>
+                </div>
               )}
             </div>
+            {msg.role === 'ai' && msg.feedbackMessage && improvingMsgId !== msg.id && (
+              <div className="mt-1.5 text-[10.5px] text-[#2E7D6A] dark:text-[#94DFC8] font-medium">
+                {msg.feedbackMessage}
+              </div>
+            )}
+            {msg.role === 'ai' && improvingMsgId === msg.id && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSavingFeedbackId(msg.id);
+                  await submitFeedback(msg.id, 'down', improveDraft);
+                  setSavingFeedbackId(null);
+                  setImprovingMsgId(null);
+                  setImproveDraft('');
+                }}
+                className="mt-2 flex items-center gap-1.5 pt-2 border-t border-border/50"
+              >
+                <input
+                  type="text"
+                  value={improveDraft}
+                  onChange={(e) => setImproveDraft(e.target.value)}
+                  placeholder="Como deveria responder? (ensina a memória)"
+                  className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-primary placeholder:text-text-muted outline-none focus:border-[#94DFC8]"
+                />
+                <button
+                  type="submit"
+                  disabled={savingFeedbackId === msg.id}
+                  className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[10.5px] font-semibold shrink-0 disabled:opacity-50"
+                >
+                  {savingFeedbackId === msg.id ? '...' : 'Ensinar'}
+                </button>
+              </form>
+            )}
           </div>
         ))}
         {loading && (

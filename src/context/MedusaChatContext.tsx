@@ -18,6 +18,12 @@ export interface MedusaChatMessage {
   text: string;
   attachmentName?: string;
   meta?: string;
+  promptUsed?: string;
+  providerName?: string;
+  modelName?: string;
+  memoryUsed?: number;
+  feedbackRating?: 'up' | 'down';
+  feedbackMessage?: string;
   createdAt?: string;
 }
 
@@ -41,6 +47,11 @@ interface MedusaChatContextValue {
     attachment?: MedusaChatAttachment | null;
     extraContext?: string;
   }) => Promise<void>;
+  submitFeedback: (
+    messageId: string,
+    rating: 'up' | 'down',
+    correctionNote?: string,
+  ) => Promise<{ ok: boolean; message: string }>;
   clearHistory: () => void;
 }
 
@@ -249,6 +260,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             provider: 'auto',
+            activeRoute,
             messages: historyPayload,
             prompt: trimmed,
             context: baseContext,
@@ -290,6 +302,10 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               role: 'ai',
               text: reply,
               meta: `${data.provider} · ${data.model}`,
+              promptUsed: trimmed || (attachment ? `Anexo: ${attachment.name}` : ''),
+              providerName: String(data.provider || ''),
+              modelName: String(data.model || ''),
+              memoryUsed: Number(data?.memory?.used || 0),
               createdAt: new Date().toISOString(),
             },
           ]);
@@ -368,6 +384,46 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
     setIsChatOpen(false);
   }, []);
 
+  const submitFeedback = useCallback(
+    async (
+      messageId: string,
+      rating: 'up' | 'down',
+      correctionNote?: string,
+    ): Promise<{ ok: boolean; message: string }> => {
+      const target = messagesRef.current.find((m) => m.id === messageId && m.role === 'ai');
+      if (!target) return { ok: false, message: 'Mensagem não encontrada.' };
+      try {
+        const res = await fetch('/api/ia/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rating,
+            activeRoute,
+            userPrompt: target.promptUsed || '',
+            aiResponse: target.text,
+            correctionNote: correctionNote?.trim() || undefined,
+            provider: target.providerName,
+            model: target.modelName,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          return { ok: false, message: data?.error || 'Não foi possível salvar agora.' };
+        }
+        const msg = String(data.message || (rating === 'up' ? 'Salvo no treino ✓' : 'Feedback registrado ✓'));
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId ? { ...m, feedbackRating: rating, feedbackMessage: msg } : m,
+          ),
+        );
+        return { ok: true, message: msg };
+      } catch {
+        return { ok: false, message: 'Sem conexão para salvar feedback.' };
+      }
+    },
+    [activeRoute],
+  );
+
   const clearHistory = useCallback(() => {
     setMessages([]);
     try {
@@ -401,6 +457,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
         openChat,
         closeChat,
         sendMessage,
+        submitFeedback,
         clearHistory,
       }}
     >

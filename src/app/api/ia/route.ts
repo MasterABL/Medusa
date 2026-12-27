@@ -4,6 +4,7 @@ import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 import { formatMacroContextBlock, getBrasilMacroSnapshot } from '@/lib/finance/macroBrasilApi';
 import { sanitizeModelOutput, shieldSensitivePayload, unshieldText } from '@/lib/security/aiPrivacyShield';
 import { processAiNotificationDirective } from '@/lib/personalOs/notificationRouter';
+import { formatRagContextBlock, retrieveRelevantMemory } from '@/lib/ai/medusaRag';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -27,6 +28,7 @@ interface IaRequestBody {
   system?: string;
   provider?: ProviderId | 'auto';
   context?: string;
+  activeRoute?: string;
   attachments?: IaAttachment[];
   untrustedContent?: boolean;
 }
@@ -548,6 +550,24 @@ export async function POST(req: NextRequest) {
       // Ignore macro enrichment errors
     }
 
+    // Memória Vetorial pgvector isolada por domínio (ZERO consulta privada em quarentena!)
+    let ragBlock = '';
+    let ragMeta: { used: number; mode: string; domains: string[] } = { used: 0, mode: 'skipped', domains: [] };
+    if (allowDirectives && rawPrompt) {
+      try {
+        const ragRes = await retrieveRelevantMemory({
+          activeRoute: body.activeRoute,
+          prompt: rawPrompt,
+          untrustedContent: !allowDirectives,
+          topK: 4,
+        });
+        ragBlock = formatRagContextBlock(ragRes.matches);
+        ragMeta = { used: ragRes.matches.length, mode: ragRes.mode, domains: ragRes.domains };
+      } catch {
+        // Fallback silencioso: chat nunca quebra se RAG oscilar
+      }
+    }
+
     const combinedContext = [safeContext, macroBlock].filter(Boolean).join('\n\n');
     const notifyCapabilityHint = `
 [Notificações Push 24/7 — uso apenas quando o Abimael pedir explicitamente um lembrete/aviso]:
@@ -563,6 +583,9 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
       systemParts.push(notifyCapabilityHint);
     } else {
       systemParts.push(quarantineNotice);
+    }
+    if (ragBlock) {
+      systemParts.push(ragBlock);
     }
     if (combinedContext) {
       systemParts.push(
@@ -655,6 +678,7 @@ Se o Abimael pedir para você lembrar ou enviar uma notificação push em um hor
           text: finalText,
           ...(notification ? { notificationScheduled: notification } : {}),
           privacyShield: shieldMeta,
+          memory: ragMeta,
           gateway: gatewayActive,
           ...(extra || {}),
         },
