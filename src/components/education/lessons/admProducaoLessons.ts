@@ -160,7 +160,7 @@ export const ADM_PRODUCAO_LESSONS: Record<string, RichModuleLesson> = {
     discipline: 'Administração da Produção',
     topic: 'Unidade II · Processo Produtivo, Os 4 Vs e Objetivos de Desempenho',
     estimatedDuration: '35 min',
-    youtubeQuery: 'Administração da Produção processo de transformação 4 Vs objetivos de desempenho Slack aula',
+    youtubeQuery: 'Administração da Produção processo produtivo 4 Vs objetivos de desempenho aula faculdade',
     sessionObjective: 'Entender o modelo Entrada → Transformação → Saída, os 4 Vs da produção e como os 5 Objetivos de Desempenho (Slack) guiam a estratégia.',
     simpleAnalogy: 'Imagine uma padaria: farinha e fermento são entradas; o padeiro e o forno fazem a transformação; o pão quentinho é a saída; e o elogio ou reclamação do cliente é o feedback que melhora a receita.',
     examTip: 'Decore os 4 Vs (Volume, Variedade, Variação da demanda, Visibilidade) e os 5 Objetivos de Slack (Qualidade, Velocidade, Confiabilidade, Flexibilidade, Custo).',

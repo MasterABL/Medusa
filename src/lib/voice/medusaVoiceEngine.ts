@@ -148,63 +148,105 @@ async function synthesizeWithGemini38(
   return null;
 }
 
-async function synthesizeWithGemini25(
+async function synthesizeWithGeminiGenerateContent(
   plainText: string,
   apiKey: string,
   timeoutMs: number,
 ): Promise<SynthesizedVoiceResult | null> {
-  const model = 'gemini-2.5-flash-preview-tts';
+  const models = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts'];
   const prompt = `Fale em português brasileiro natural de São Paulo, com voz masculina grave, calorosa e relaxada, como um amigo próximo conversando com fluidez e pausas naturais: ${plainText}`;
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: 'Enceladus' },
+  for (const model of models) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 8000));
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: 'Enceladus' },
+                },
               },
             },
-          },
-        }),
-      },
-    );
-    clearTimeout(timer);
+          }),
+        },
+      );
+      clearTimeout(timer);
 
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{
-            inlineData?: { mimeType?: string; data?: string };
-          }>;
-        };
-      }>;
-    };
-    const inline = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-    if (!inline?.data) return null;
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{
+              inlineData?: { mimeType?: string; data?: string };
+            }>;
+          };
+        }>;
+      };
+      const inline = data?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+      if (!inline?.data) continue;
 
-    const rawBuf = Buffer.from(inline.data, 'base64');
-    if (rawBuf.length < 1000) return null;
-    const isWav = rawBuf.subarray(0, 4).toString('ascii') === 'RIFF';
-    cachedWorkingTier = 'g25';
-    return {
-      buffer: isWav ? rawBuf : wrapPcm16MonoAsWav(rawBuf, 24000),
-      contentType: 'audio/wav',
-      engine: `${model}:Enceladus`,
-    };
-  } catch {
-    return null;
+      const rawBuf = Buffer.from(inline.data, 'base64');
+      if (rawBuf.length < 1000) continue;
+      const isWav = rawBuf.subarray(0, 4).toString('ascii') === 'RIFF';
+      cachedWorkingTier = 'g25';
+      return {
+        buffer: isWav ? rawBuf : wrapPcm16MonoAsWav(rawBuf, 24000),
+        contentType: 'audio/wav',
+        engine: `${model}:Enceladus`,
+      };
+    } catch {
+      // tenta próximo modelo
+    }
   }
+  return null;
+}
+
+async function synthesizeWithHttpFallback(plainText: string, lang = 'pt-BR'): Promise<SynthesizedVoiceResult | null> {
+  // Fallback HTTP puro (sem WebSocket — imune a corte 'no turn.end received' em serverless)
+  const words = plainText.split(/\s+/);
+  const chunks: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if ((cur + ' ' + w).trim().length > 175) {
+      if (cur) chunks.push(cur.trim());
+      cur = w;
+    } else {
+      cur = (cur + ' ' + w).trim();
+    }
+  }
+  if (cur) chunks.push(cur.trim());
+
+  const buffers: Buffer[] = [];
+  for (const piece of chunks.slice(0, 4)) {
+    try {
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(lang)}&q=${encodeURIComponent(piece)}`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!res.ok) return null;
+      const ab = await res.arrayBuffer();
+      if (ab.byteLength < 100) return null;
+      buffers.push(Buffer.from(ab));
+    } catch {
+      return null;
+    }
+  }
+  if (buffers.length === 0) return null;
+  return {
+    buffer: Buffer.concat(buffers),
+    contentType: 'audio/mpeg',
+    engine: `http-tts:${lang}`,
+  };
 }
 
 async function synthesizeWithEdgeFallback(plainText: string): Promise<SynthesizedVoiceResult> {
@@ -257,18 +299,25 @@ export async function synthesizeMedusaVoice(
 
   let result: SynthesizedVoiceResult | null = null;
   if (apiKey) {
-    // Vai direto pro tier que já respondeu rápido antes — elimina 5-8s de tentativas vazias!
     if (cachedWorkingTier === 'g25') {
-      result = await synthesizeWithGemini25(plainText, apiKey, timeoutMs);
+      result = await synthesizeWithGeminiGenerateContent(plainText, apiKey, timeoutMs);
       if (!result) result = await synthesizeWithGemini38(transcriptWithTags, apiKey, stylePrompt, timeoutMs);
     } else {
       result = await synthesizeWithGemini38(transcriptWithTags, apiKey, stylePrompt, Math.min(timeoutMs, 7000));
-      if (!result) result = await synthesizeWithGemini25(plainText, apiKey, timeoutMs);
+      if (!result) result = await synthesizeWithGeminiGenerateContent(plainText, apiKey, timeoutMs);
     }
   }
 
   if (!result) {
-    result = await synthesizeWithEdgeFallback(plainText);
+    try {
+      result = await synthesizeWithEdgeFallback(plainText);
+    } catch {
+      result = await synthesizeWithHttpFallback(plainText, 'pt-BR');
+    }
+  }
+
+  if (!result) {
+    throw new Error('Síntese de voz temporariamente indisponível.');
   }
 
   if (voiceBufferCache.size > 25) {

@@ -202,5 +202,22 @@ export async function synthesizeEnglishPronunciation(rawText: string, slow = fal
       } catch {}
     }
   }
+
+  // Fallback HTTP puro EN-US (imune a corte WebSocket em datacenter serverless)
+  try {
+    const piece = clean.slice(0, 180);
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-US&ttsspeed=${slow ? '0.65' : '1'}&q=${encodeURIComponent(piece)}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.ok) {
+      const ab = await res.arrayBuffer();
+      if (ab.byteLength >= 200) return Buffer.from(ab);
+    }
+  } catch (err) {
+    lastErr = err;
+  }
+
   throw lastErr instanceof Error ? lastErr : new Error('Falha ao gerar pronúncia em inglês.');
 }
