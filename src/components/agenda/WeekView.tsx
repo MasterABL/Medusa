@@ -267,6 +267,18 @@ export function WeekView({
     }
   };
 
+  // Dia selecionado na visão compacta mobile (< md)
+  const [mobileSelectedDate, setMobileSelectedDate] = React.useState<string>(() => formatDateISO(currentDate));
+  React.useEffect(() => {
+    setMobileSelectedDate(formatDateISO(currentDate));
+  }, [currentDate]);
+
+  const mobileDayItems = React.useMemo(() => {
+    return items
+      .filter((it) => it.date === mobileSelectedDate)
+      .sort((a, b) => (a.startTime || '00:00').localeCompare(b.startTime || '00:00'));
+  }, [items, mobileSelectedDate]);
+
   return (
     <div
       id="week-view-container"
@@ -276,6 +288,79 @@ export function WeekView({
       onPointerCancel={(e) => finishWeekSwipe(e.clientX)}
       className="relative bg-surface rounded-2xl border border-border/70 shadow-calm p-3 sm:p-5 overflow-x-auto select-none cursor-grab active:cursor-grabbing"
     >
+      {/* ================= VISÃO MOBILE LIMPA (< md): 7 dias no topo + lista vertical sem esmagar colunas ================= */}
+      <div className="md:hidden flex flex-col gap-3">
+        <div className="grid grid-cols-7 gap-1 border-b border-border/60 pb-2.5">
+          {weekDays.map((day) => {
+            const dStr = formatDateISO(day);
+            const isSel = dStr === mobileSelectedDate;
+            const isToday = dStr === formatDateISO(new Date());
+            const dayCount = items.filter((it) => it.date === dStr).length;
+            return (
+              <button
+                key={dStr}
+                type="button"
+                onClick={() => {
+                  playFeedback('navigation');
+                  setMobileSelectedDate(dStr);
+                  onSelectDayDate?.(day);
+                }}
+                className={`py-2 rounded-xl flex flex-col items-center gap-0.5 border transition-colors ${
+                  isSel
+                    ? 'bg-[#94DFC8]/25 border-[#94DFC8] text-text-primary font-semibold'
+                    : isToday
+                      ? 'bg-surface-secondary/70 border-border/70 text-text-primary'
+                      : 'bg-transparent border-transparent text-text-muted'
+                }`}
+              >
+                <span className="text-[10px] font-mono uppercase">{WEEK_DAY_NAMES[day.getDay()].short}</span>
+                <span className="text-[13px] font-semibold tabular-nums">{day.getDate()}</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    dayCount > 0 ? 'bg-[#94DFC8]' : 'bg-transparent'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {mobileDayItems.length === 0 ? (
+          <div className="py-8 text-center text-[12.5px] text-text-muted rounded-xl bg-surface-secondary/35 border border-border/50">
+            Nenhum compromisso neste dia. Toque em outro dia acima ou adicione um novo.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {mobileDayItems.map((item) => {
+              const colorStyle = getPastelThemeStyle(item.colorId, theme);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectItem(item)}
+                  style={{
+                    backgroundColor: colorStyle.bg,
+                    borderColor: colorStyle.border,
+                    color: colorStyle.text,
+                  }}
+                  className="w-full text-left p-3 rounded-xl border flex items-center justify-between gap-3 shadow-subtle"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-mono opacity-80">
+                      {item.allDay ? 'Dia todo' : `${item.startTime || '--:--'} – ${item.endTime || '--:--'}`}
+                    </div>
+                    <div className="text-[13px] font-semibold truncate">{item.title}</div>
+                  </div>
+                  <span className="material-symbols-outlined text-[16px] opacity-70 shrink-0">chevron_right</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ================= VISÃO DESKTOP / TABLET (>= md): Grade semanal 7 colunas ================= */}
+      <div className="hidden md:block">
       {Math.abs(swipeDx) > 20 && (
         <div className="pointer-events-none sticky top-2 left-1/2 -translate-x-1/2 z-30 w-fit mx-auto mb-1 px-3 py-1 rounded-full bg-surface-elevated border border-medusa-primary/60 shadow-calm text-[11.5px] font-semibold text-text-primary flex items-center gap-1.5">
           <span className="material-symbols-outlined text-[15px] text-medusa-primary">
@@ -588,6 +673,7 @@ export function WeekView({
             })}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

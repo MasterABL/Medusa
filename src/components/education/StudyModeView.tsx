@@ -482,18 +482,6 @@ export function StudyModeView({
             </div>
           )}
 
-          {trackDef.id === 'vestibular' && (
-            <button
-              type="button"
-              id="btn-open-cronograma-from-study-mode"
-              onClick={openCronogramaOverlay}
-              className="btn-interactive group bg-surface hover:bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary px-3 py-1.5 rounded-full text-[11.5px] font-medium transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
-            >
-              <AnimatedIcon name="calendar" size={14} className="text-[#8A6D00] dark:text-medusa-accent" />
-              <span>Cronograma</span>
-            </button>
-          )}
-
           <button
             type="button"
             id="btn-trigger-tutor"

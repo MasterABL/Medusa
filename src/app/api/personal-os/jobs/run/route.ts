@@ -7,6 +7,8 @@ import {
 } from '@/lib/personalOs/notificationRouter';
 import { getGoogleConnection, syncAllGoogleSources } from '@/lib/google/googleClient';
 import { callIaHubRpc } from '@/lib/iaHubV2';
+import { getTodayBrtIso } from '@/lib/dateBrt';
+import { classifyEmailTriage } from '@/lib/email/triageRules';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -34,39 +36,91 @@ function isAuthorizedJobCaller(req: NextRequest): boolean {
   return false;
 }
 
-async function enqueueDailyMorningCheckIfDue(): Promise<boolean> {
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const dailyKey = `daily-briefing-${todayIso}`;
+async function fetchJundiaiWeatherSummary(): Promise<string | null> {
+  try {
+    const res = await fetch(
+      'https://api.open-meteo.com/v1/forecast?latitude=-23.1864&longitude=-46.8842&current=temperature_2m&daily=precipitation_probability_max&timezone=America%2FSao_Paulo&forecast_days=1',
+      { signal: AbortSignal.timeout(4500), cache: 'no-store' },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      current?: { temperature_2m?: number };
+      daily?: { precipitation_probability_max?: number[] };
+    };
+    const temp = typeof data.current?.temperature_2m === 'number' ? Math.round(data.current.temperature_2m) : null;
+    const rain = data.daily?.precipitation_probability_max?.[0];
+    if (temp === null) return null;
+    return typeof rain === 'number' && rain >= 40
+      ? `Jundiaí ${temp}°C (${rain}% chance de chuva)`
+      : `Jundiaí ${temp}°C`;
+  } catch {
+    return null;
+  }
+}
 
-  // Se Google OAuth estiver conectado, faz sync fresco de Calendar + Gmail + Tasks antes do resumo das 08h
+async function enqueueDailyMorningCheckIfDue(slotTag?: string): Promise<boolean> {
+  const todayIso = getTodayBrtIso();
+  const limitDate = new Date(Date.parse(`${todayIso}T12:00:00-03:00`) + 3 * 86400000).toISOString().slice(0, 10);
+  const dailyKey = `proactive-check-${todayIso}-${slotTag || 'day'}`;
+
+  // Se Google OAuth estiver conectado, faz sync fresco de Calendar + Gmail + Tasks antes de checar alertas
   const gConn = await getGoogleConnection(FINANCE_OWNER_KEY).catch(() => null);
   if (gConn?.status === 'connected') {
     await syncAllGoogleSources(FINANCE_OWNER_KEY).catch(() => null);
   }
 
-  const [dueFsrs, openInvoices, todayEvents, urgentEmails] = await Promise.all([
+  const [dueFsrs, openInvoices, cards, todayEvents, recentEmails, weatherText] = await Promise.all([
     sbRest<Array<{ id: string }>>(
       `/rest/v1/edu_fsrs_cards?owner_key=eq.${FINANCE_OWNER_KEY}&due=lte.${encodeURIComponent(new Date().toISOString())}&select=id&limit=30`,
     ).catch(() => []),
-    sbRest<Array<{ id: string; due_date: string }>>(
-      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.paga&due_date=lte.${encodeURIComponent(
-        new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
-      )}&select=id,due_date&limit=10`,
+    sbRest<Array<{ id: string; card_id?: string; due_date?: string; status?: string }>>(
+      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(limitDate)}&select=id,card_id,due_date,status&limit=10`,
     ).catch(() => []),
-    sbRest<Array<{ id: string }>>(
-      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id&limit=20`,
+    sbRest<Array<{ id: string; name?: string }>>(
+      `/rest/v1/finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&select=id,name&limit=12`,
     ).catch(() => []),
-    sbRest<Array<{ id: string }>>(
-      `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&priority_bucket=eq.urgente&is_unread=eq.true&select=id&limit=20`,
+    sbRest<Array<{ id: string; summary?: string }>>(
+      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id,summary&limit=20`,
     ).catch(() => []),
+    sbRest<Array<{ id: string; from_header?: string; subject?: string; snippet?: string; is_unread?: boolean }>>(
+      `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&order=received_at.desc&limit=20`,
+    ).catch(() => []),
+    fetchJundiaiWeatherSummary(),
   ]);
 
+  const cardNameById = new Map((Array.isArray(cards) ? cards : []).map((c) => [c.id, c.name || 'Cartão']));
+  const overdueCards = (Array.isArray(openInvoices) ? openInvoices : [])
+    .filter((inv) => inv.due_date && inv.due_date < todayIso)
+    .map((inv) => cardNameById.get(inv.card_id || '') || 'Fatura');
+  const dueSoonCards = (Array.isArray(openInvoices) ? openInvoices : [])
+    .filter((inv) => inv.due_date && inv.due_date >= todayIso)
+    .map((inv) => cardNameById.get(inv.card_id || '') || 'Fatura');
+
+  const urgentEmails = (Array.isArray(recentEmails) ? recentEmails : []).filter((em) => {
+    if (em.is_unread === false) return false;
+    const t = classifyEmailTriage({
+      from: em.from_header || '',
+      subject: em.subject || '',
+      snippet: em.snippet || '',
+    });
+    return t.bucket === 'urgente';
+  });
+
   const parts: string[] = [];
-  if (openInvoices.length > 0) parts.push(`${openInvoices.length} fatura(s) vencendo`);
-  if (todayEvents.length > 0) parts.push(`${todayEvents.length} evento(s) na Agenda`);
+  if (overdueCards.length > 0) parts.push(`Fatura atrasada: ${Array.from(new Set(overdueCards)).join(', ')}`);
+  else if (dueSoonCards.length > 0) parts.push(`Fatura vencendo: ${Array.from(new Set(dueSoonCards)).join(', ')}`);
   if (urgentEmails.length > 0) parts.push(`${urgentEmails.length} e-mail(s) urgente(s)`);
-  if (dueFsrs.length > 0) parts.push(`${dueFsrs.length} revisão(ões) FSRS`);
+  if (todayEvents.length > 0) parts.push(`${todayEvents.length} compromisso(s) hoje`);
+  if (weatherText) parts.push(weatherText);
+  if (dueFsrs.length > 0) parts.push(`${dueFsrs.length} revisão(ões) pendente(s)`);
   if (parts.length === 0) return false;
+
+  const title =
+    overdueCards.length > 0
+      ? `Medusa · Atenção: ${Array.from(new Set(overdueCards))[0]} em atraso`
+      : urgentEmails.length > 0
+        ? `Medusa · ${urgentEmails.length} e-mail(s) urgente(s)`
+        : 'Medusa · Resumo do dia';
 
   await sbRest('/rest/v1/personal_os_jobs?on_conflict=idempotency_key', {
     method: 'POST',
@@ -75,9 +129,9 @@ async function enqueueDailyMorningCheckIfDue(): Promise<boolean> {
       owner_key: FINANCE_OWNER_KEY,
       idempotency_key: dailyKey,
       job_type: 'daily_briefing',
-      title: 'Medusa · Resumo do dia',
+      title,
       body: `${parts.join(' · ')}. Toque para abrir.`,
-      target_url: '/',
+      target_url: overdueCards.length > 0 ? '/#financas' : urgentEmails.length > 0 ? '/#email' : '/',
       run_at: new Date().toISOString(),
       status: 'queued',
     },
@@ -108,6 +162,19 @@ async function triggerIaHubWorkerIfTasksOpen(originUrl: string): Promise<{ trigg
   } catch {
     return { triggered: false, openTasks, processedCount: 0 };
   }
+}
+
+export async function GET(req: NextRequest) {
+  const tokenAuth = isAuthorizedJobCaller(req);
+  if (!tokenAuth) {
+    const owner = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: true });
+    if (!owner.ok) {
+      return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
+    }
+  }
+  const slot = req.nextUrl.searchParams.get('slot') || new Date().toISOString().slice(11, 13);
+  await enqueueDailyMorningCheckIfDue(slot);
+  return POST(req);
 }
 
 export async function POST(req: NextRequest) {
