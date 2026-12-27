@@ -1,6 +1,6 @@
 # Notificações nativas no Android
 
-O app Android conectado usa sua chave de pareamento para consultar `/api/android/notification-feed` no ciclo existente do WorkManager. A resposta inclui jobs vencidos desde o último cursor salvo, com título e corpo mascarados para a tela bloqueada. O aparelho mostra cada ID uma vez em um canal de notificações do app. O feed é paginado em lotes de 100, ordenados por horário e ID. O cursor avança após cada lote processado. Se houver mais de 2.000 avisos pendentes, o restante continua na próxima execução.
+O app Android conectado usa sua chave de pareamento para consultar `/api/android/notification-feed` no ciclo existente do WorkManager. A resposta inclui jobs vencidos desde o último cursor salvo, com título e corpo mascarados para a tela bloqueada. O aparelho mostra cada ID uma vez em um canal de notificações do app. O feed é paginado em lotes de 100, ordenados por horário e ID. O cursor preserva a precisão do horário do banco e avança após cada lote processado. Ao terminar, a consulta relê a última hora para captar jobs registrados tardiamente, enquanto os IDs vistos impedem novo aviso no app. Se houver mais de 2.000 avisos pendentes, o restante continua na próxima execução.
 
 Para funcionar, o APK precisa ser atualizado, estar pareado ao Medusa e ter permissão de notificações do Android. O agendamento do WorkManager é periódico, com intervalo mínimo configurado de 15 minutos. O HyperOS pode atrasar a execução em segundo plano. Esta solução não garante chegada instantânea.
 

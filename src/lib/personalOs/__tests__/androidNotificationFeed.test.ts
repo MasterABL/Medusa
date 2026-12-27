@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/android/androidBridge', () => ({ authenticateAndroidDevice: vi.fn() }));
 vi.mock('@/lib/finance/supabaseRest', () => ({ FINANCE_OWNER_KEY: 'test-owner', sbRest: vi.fn() }));
@@ -8,7 +8,8 @@ import { GET } from '@/app/api/android/notification-feed/route';
 import { NextRequest } from 'next/server';
 
 describe('Android native notification feed', () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date('2027-01-05T16:00:00Z')); });
+  afterEach(() => vi.useRealTimers());
   it('rejects an unpaired device', async () => {
     vi.mocked(authenticateAndroidDevice).mockResolvedValue(null);
     expect((await GET(new NextRequest('http://localhost/api/android/notification-feed'))).status).toBe(401);
@@ -25,7 +26,7 @@ describe('Android native notification feed', () => {
   });
   it('pages past 100 jobs sharing the same scheduled time without advancing to now', async () => {
     vi.mocked(authenticateAndroidDevice).mockResolvedValue({ id: 'phone' } as never);
-    const scheduledAt = '2027-01-05T15:00:00Z';
+    const scheduledAt = '2027-01-05T15:00:00.123456+00:00';
     const jobs = Array.from({ length: 101 }, (_, index) => ({
       id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
       title: 'Lembrete', body: 'Abra o Medusa', target_url: '/', run_at: scheduledAt,
@@ -39,6 +40,16 @@ describe('Android native notification feed', () => {
     const second = await (await GET(new NextRequest(`http://localhost/api/android/notification-feed?since=${encodeURIComponent(first.cursorSince)}&afterId=${first.cursorAfterId}`))).json();
     expect(second.notifications.map((item: { id: string }) => item.id)).toEqual([jobs[100].id]);
     expect(second.hasMore).toBe(false);
-    expect(sbRest).toHaveBeenLastCalledWith(expect.stringContaining(encodeURIComponent(`id.gt.${jobs[99].id}`)));
+    const lastQuery = vi.mocked(sbRest).mock.lastCall?.[0] || '';
+    expect(lastQuery).toContain(encodeURIComponent(`run_at.eq.${scheduledAt}`));
+    expect(lastQuery).toContain(encodeURIComponent(`id.gt.${jobs[99].id}`));
+  });
+  it('rechecks a recent window so a late-inserted due job is not skipped', async () => {
+    vi.mocked(authenticateAndroidDevice).mockResolvedValue({ id: 'phone' } as never);
+    vi.mocked(sbRest).mockResolvedValue([] as never);
+    const response = await GET(new NextRequest('http://localhost/api/android/notification-feed?since=2027-01-05T14:00:00Z'));
+    const body = await response.json();
+    expect(body.cursorSince).toBe('2027-01-05T15:00:00.000Z');
+    expect(body.cursorAfterId).toBeNull();
   });
 });
