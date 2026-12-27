@@ -42,6 +42,7 @@ function isMachineAuthenticatedApi(pathname: string): boolean {
     pathname === '/api/health/keepalive' ||
     pathname === '/api/google/sync' ||
     pathname === '/api/android/notifications' ||
+    pathname === '/api/android/notification-feed' ||
     pathname === '/api/android/health' ||
     pathname === '/api/android/focus' ||
     pathname === '/api/android/ping' ||
