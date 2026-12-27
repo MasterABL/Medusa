@@ -4,11 +4,11 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const ANDROID_LATEST_RELEASE = {
-  versionCode: 12,
-  versionName: '1.7.1',
+  versionCode: 13,
+  versionName: '1.8.0',
   downloadUrl: 'https://github.com/MasterABL/Medusa/releases/download/android-latest/medusa-android.apk',
   notes:
-    'Versão 1.7.1 (100% compatível com Nubank): relógio Xiaomi sincronizando em segundo plano com batimento em repouso e proteção contra sono/calorias zerados, freio inteligente de bateria no HyperOS, deduplicação cruzada de compras e privacidade blindada nas notificações.',
+    'Versão 1.8.0 (100% compatível com Nubank): agora o app abre direto no Medusa completo em tela cheia com login persistente, upload de PDF/CSV/OFX, microfone para inglês e botão discreto "Sensores" para acessar relógio Xiaomi, Radar de compras e Modo Foco em 1 toque.',
 };
 
 export async function GET() {

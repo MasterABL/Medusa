@@ -1,6 +1,7 @@
 package com.medusa.personalos
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -8,12 +9,17 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -51,6 +57,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
@@ -123,6 +130,7 @@ import com.medusa.personalos.health.HealthConnectSyncWorker
 import com.medusa.personalos.location.MedusaLocationHelper
 import com.medusa.personalos.network.MedusaApiClient
 import com.medusa.personalos.network.PendingExpenseUi
+import com.medusa.personalos.ui.MedusaWebAppView
 import com.medusa.personalos.update.AppUpdateInfo
 import com.medusa.personalos.update.AppUpdateManager
 import com.medusa.personalos.usage.ScreenTimeGuardian
@@ -157,6 +165,55 @@ private enum class MedusaTab(val label: String, val icon: ImageVector) {
 class MainActivity : FragmentActivity() {
     private lateinit var speaker: VoiceBriefingSpeaker
     private var unlockedState = mutableStateOf(true)
+    private var activeWebView: WebView? = null
+    private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = pendingFilePathCallback
+        pendingFilePathCallback = null
+        if (callback == null) return@registerForActivityResult
+
+        val uris: Array<Uri>? = try {
+            if (result.resultCode == Activity.RESULT_OK) {
+                val data = result.data
+                val clip = data?.clipData
+                when {
+                    clip != null && clip.itemCount > 0 -> {
+                        Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+                    }
+                    data?.data != null -> arrayOf(data.data!!)
+                    else -> WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+                }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        try {
+            callback.onReceiveValue(uris)
+        } catch (_: Exception) {
+        }
+    }
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val request = pendingWebPermissionRequest
+        pendingWebPermissionRequest = null
+        if (request == null) return@registerForActivityResult
+        try {
+            if (granted) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            } else {
+                request.deny()
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -172,6 +229,7 @@ class MainActivity : FragmentActivity() {
         val autoSpeak = intent?.getBooleanExtra("auto_speak_briefing", false) == true
         val initialTab = if (intent?.getStringExtra("open_tab") == "radar") MedusaTab.RADAR else MedusaTab.HOME
         val enableFocusNow = intent?.getBooleanExtra("enable_focus_now", false) == true
+        val startInSensors = autoSpeak || enableFocusNow || initialTab == MedusaTab.RADAR
 
         setContent {
             val isUnlocked by unlockedState
@@ -183,6 +241,26 @@ class MainActivity : FragmentActivity() {
                     autoSpeakBriefing = autoSpeak,
                     initialTab = initialTab,
                     enableFocusNow = enableFocusNow,
+                    startInSensors = startInSensors,
+                    onWebViewReady = { webView -> activeWebView = webView },
+                    onWebViewDisposed = { activeWebView = null },
+                    onGoBackWebView = {
+                        val wv = activeWebView
+                        if (wv != null && wv.canGoBack()) {
+                            wv.goBack()
+                        }
+                    },
+                    onShowFileChooser = { callback, params ->
+                        launchFileChooser(callback, params)
+                    },
+                    onPermissionRequest = { request ->
+                        handleWebPermissionRequest(request)
+                    },
+                    onPermissionRequestCanceled = { request ->
+                        if (pendingWebPermissionRequest === request) {
+                            pendingWebPermissionRequest = null
+                        }
+                    },
                     onBiometricToggle = { enabled ->
                         MedusaPrefs.setBiometricLockEnabled(this, enabled)
                         if (enabled) {
@@ -190,10 +268,6 @@ class MainActivity : FragmentActivity() {
                         } else {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         }
-                    },
-                    onOpenMedusaWeb = {
-                        val customTabs = CustomTabsIntent.Builder().setShowTitle(false).build()
-                        customTabs.launchUrl(this, Uri.parse(MedusaPrefs.getBaseUrl(this)))
                     },
                     onOpenNotificationAccess = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -248,6 +322,79 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun launchFileChooser(
+        filePathCallback: ValueCallback<Array<Uri>>,
+        fileChooserParams: WebChromeClient.FileChooserParams?,
+    ): Boolean {
+        // Sempre limpa qualquer callback anterior pendente para nunca travar uploads futuros
+        try {
+            pendingFilePathCallback?.onReceiveValue(null)
+        } catch (_: Exception) {
+        }
+        pendingFilePathCallback = filePathCallback
+
+        return try {
+            val allowMultiple = fileChooserParams?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
+            }
+            fileChooserLauncher.launch(Intent.createChooser(intent, "Escolher arquivo para o Medusa"))
+            true
+        } catch (_: Exception) {
+            pendingFilePathCallback?.onReceiveValue(null)
+            pendingFilePathCallback = null
+            false
+        }
+    }
+
+    private fun handleWebPermissionRequest(request: PermissionRequest) {
+        runOnUiThread {
+            val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+            if (!wantsAudio) {
+                try {
+                    request.deny()
+                } catch (_: Exception) {
+                }
+                return@runOnUiThread
+            }
+
+            val hasMic = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (hasMic) {
+                try {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } catch (_: Exception) {
+                }
+            } else {
+                try {
+                    pendingWebPermissionRequest?.deny()
+                } catch (_: Exception) {
+                }
+                pendingWebPermissionRequest = request
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activeWebView?.onResume()
+    }
+
+    override fun onPause() {
+        try {
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+        }
+        activeWebView?.onPause()
+        super.onPause()
+    }
+
     private fun promptBiometricUnlock() {
         val canAuth = BiometricManager.from(this)
             .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
@@ -274,6 +421,18 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            pendingFilePathCallback?.onReceiveValue(null)
+        } catch (_: Exception) {
+        }
+        pendingFilePathCallback = null
+        try {
+            pendingWebPermissionRequest?.deny()
+        } catch (_: Exception) {
+        }
+        pendingWebPermissionRequest = null
+        activeWebView?.destroy()
+        activeWebView = null
         super.onDestroy()
         if (::speaker.isInitialized) speaker.shutdown()
     }
@@ -323,8 +482,14 @@ private fun MedusaAppShell(
     autoSpeakBriefing: Boolean,
     initialTab: MedusaTab,
     enableFocusNow: Boolean,
+    startInSensors: Boolean,
+    onWebViewReady: (WebView) -> Unit,
+    onWebViewDisposed: () -> Unit,
+    onGoBackWebView: () -> Unit,
+    onShowFileChooser: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Boolean,
+    onPermissionRequest: (PermissionRequest) -> Unit,
+    onPermissionRequestCanceled: (PermissionRequest) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
-    onOpenMedusaWeb: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onOpenDndAccess: () -> Unit,
     onOpenUsageAccess: () -> Unit,
@@ -336,6 +501,18 @@ private fun MedusaAppShell(
     val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+
+    val baseUrl = remember { MedusaPrefs.getBaseUrl(context) }
+    var showSensorsPanel by remember { mutableStateOf(startInSensors) }
+    var webCanGoBack by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showSensorsPanel || webCanGoBack) {
+        if (showSensorsPanel) {
+            showSensorsPanel = false
+        } else if (webCanGoBack) {
+            onGoBackWebView()
+        }
+    }
 
     var activeTab by remember { mutableStateOf(initialTab) }
     var tokenInput by remember { mutableStateOf(MedusaPrefs.getToken(context)) }
@@ -515,40 +692,112 @@ private fun MedusaAppShell(
 
     val pendingCount = pendingExpenses.count { it.status == "pending" }
 
-    Scaffold(
-        containerColor = BgDeep,
-        bottomBar = {
-            MedusaBottomBar(
-                activeTab = activeTab,
-                pendingBadge = pendingCount,
-                onSelect = { tab ->
-                    if (tab != activeTab) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        MedusaSoundFx.playTap(context)
-                        activeTab = tab
-                        if (tab == MedusaTab.RADAR) {
-                            scope.launch {
-                                pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
+    Box(modifier = Modifier.fillMaxSize().background(BgDeep)) {
+        // Tela Principal: Site Completo do Medusa em Tela Cheia (sempre vivo para não recarregar ao abrir Sensores)
+        MedusaWebAppView(
+            baseUrl = baseUrl,
+            onWebViewReady = onWebViewReady,
+            onWebViewDisposed = onWebViewDisposed,
+            onCanGoBackChanged = { webCanGoBack = it },
+            onFileChooserRequest = onShowFileChooser,
+            onWebPermissionRequest = onPermissionRequest,
+            onWebPermissionCanceled = onPermissionRequestCanceled,
+            onOpenSensors = {
+                MedusaSoundFx.playTap(context)
+                showSensorsPanel = true
+            },
+            sensorsBadgeCount = pendingCount,
+            hasUpdateAvailable = availableUpdate != null,
+        )
+
+        // Overlay alternável: Painel completo de Sensores & Xiaomi (100% dos recursos nativos preservados)
+        AnimatedVisibility(
+            visible = showSensorsPanel,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 16 },
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Scaffold(
+                containerColor = BgDeep,
+                bottomBar = {
+                    MedusaBottomBar(
+                        activeTab = activeTab,
+                        pendingBadge = pendingCount,
+                        onSelect = { tab ->
+                            if (tab != activeTab) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                MedusaSoundFx.playTap(context)
+                                activeTab = tab
+                                if (tab == MedusaTab.RADAR) {
+                                    scope.launch {
+                                        pendingExpenses = withContext(Dispatchers.IO) { MedusaApiClient.fetchPendingExpenses(context) }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(BgDeep)
+                        .statusBarsPadding()
+                        .padding(innerPadding),
+                ) {
+                    // Botão claro no topo para voltar direto ao site completo do Medusa
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            color = PastelMint.copy(alpha = 0.14f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, PastelMint.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    MedusaSoundFx.playTap(context)
+                                    showSensorsPanel = false
+                                },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Voltar para o Medusa",
+                                    tint = PastelMint,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Voltar para o Medusa",
+                                    color = PastelMint,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
+
+                        Text(
+                            text = "Sensores & Xiaomi",
+                            color = TextMuted,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(BgDeep)
-                .statusBarsPadding()
-                .padding(innerPadding),
-        ) {
-            // Cabeçalho vivo minimalista
-            MedusaTopHeader(
-                connectionOk = connectionOk,
-                dndActive = dndActive,
-                installedVersion = installedVersion,
-            )
+
+                    // Cabeçalho vivo minimalista
+                    MedusaTopHeader(
+                        connectionOk = connectionOk,
+                        dndActive = dndActive,
+                        installedVersion = installedVersion,
+                    )
 
             // Toast suave animado
             AnimatedVisibility(
@@ -664,7 +913,7 @@ private fun MedusaAppShell(
                         },
                         onOpenWeb = {
                             MedusaSoundFx.playTap(context)
-                            onOpenMedusaWeb()
+                            showSensorsPanel = false
                         },
                         onQuickCapture = {
                             MedusaSoundFx.playTap(context)
@@ -873,6 +1122,8 @@ private fun MedusaAppShell(
                     )
                 }
             }
+        }
+        }
         }
     }
 }
