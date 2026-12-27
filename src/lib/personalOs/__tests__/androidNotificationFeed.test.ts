@@ -23,4 +23,22 @@ describe('Android native notification feed', () => {
     expect(body.notifications).toMatchObject([{ id: 'job-1', title: 'Fatura R$ •••', url: '/financas' }]);
     expect(sbRest).toHaveBeenCalledWith(expect.stringContaining('status=in.(queued,processing,done,dead_letter)'));
   });
+  it('pages past 100 jobs sharing the same scheduled time without advancing to now', async () => {
+    vi.mocked(authenticateAndroidDevice).mockResolvedValue({ id: 'phone' } as never);
+    const scheduledAt = '2027-01-05T15:00:00Z';
+    const jobs = Array.from({ length: 101 }, (_, index) => ({
+      id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
+      title: 'Lembrete', body: 'Abra o Medusa', target_url: '/', run_at: scheduledAt,
+    }));
+    vi.mocked(sbRest).mockResolvedValueOnce(jobs.slice(0, 100) as never).mockResolvedValueOnce(jobs.slice(100) as never);
+    const first = await (await GET(new NextRequest('http://localhost/api/android/notification-feed?since=2027-01-05T14:00:00Z'))).json();
+    expect(first.notifications).toHaveLength(100);
+    expect(first.hasMore).toBe(true);
+    expect(first.cursorSince).toBe(scheduledAt);
+    expect(first.cursorAfterId).toBe(jobs[99].id);
+    const second = await (await GET(new NextRequest(`http://localhost/api/android/notification-feed?since=${encodeURIComponent(first.cursorSince)}&afterId=${first.cursorAfterId}`))).json();
+    expect(second.notifications.map((item: { id: string }) => item.id)).toEqual([jobs[100].id]);
+    expect(second.hasMore).toBe(false);
+    expect(sbRest).toHaveBeenLastCalledWith(expect.stringContaining(encodeURIComponent(`id.gt.${jobs[99].id}`)));
+  });
 });

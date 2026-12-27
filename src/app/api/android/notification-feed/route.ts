@@ -16,18 +16,30 @@ export async function GET(req: NextRequest) {
   const supplied = req.nextUrl.searchParams.get('since');
   const parsed = supplied ? new Date(supplied) : new Date(NaN);
   const since = Number.isFinite(parsed.getTime()) && parsed.getTime() <= now.getTime()
-    ? new Date(Math.max(parsed.getTime(), now.getTime() - 24 * 60 * 60 * 1000))
+    ? parsed
     : new Date(now.getTime() - 15 * 60 * 1000);
+  const afterId = req.nextUrl.searchParams.get('afterId');
+  if (afterId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(afterId)) {
+    return NextResponse.json({ ok: false, error: 'Cursor inválido.' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const cursorFilter = afterId
+    ? '&or=' + encodeURIComponent(`(run_at.gt.${since.toISOString()},and(run_at.eq.${since.toISOString()},id.gt.${afterId}))`)
+    : '&run_at=gte.' + encodeURIComponent(since.toISOString());
   const rows = await sbRest<Array<{ id: string; title: string; body: string; target_url: string | null; run_at: string }>>(
     'personal_os_jobs?owner_key=eq.' + FINANCE_OWNER_KEY +
-    '&run_at=gte.' + encodeURIComponent(since.toISOString()) +
+    cursorFilter +
     '&run_at=lte.' + encodeURIComponent(now.toISOString()) +
     '&status=in.(queued,processing,done,dead_letter)' +
-    '&select=id,title,body,target_url,run_at&order=run_at.asc&limit=100',
+    '&select=id,title,body,target_url,run_at&order=run_at.asc,id.asc&limit=100',
   );
+  const hasMore = rows.length === 100;
+  const last = rows[rows.length - 1];
   return NextResponse.json({
     ok: true,
     checkedAt: now.toISOString(),
+    hasMore,
+    cursorSince: hasMore ? last.run_at : now.toISOString(),
+    cursorAfterId: hasMore ? last.id : null,
     notifications: rows.map((row) => ({
       id: row.id,
       ...sanitizeLockscreenNotification(row.title, row.body),

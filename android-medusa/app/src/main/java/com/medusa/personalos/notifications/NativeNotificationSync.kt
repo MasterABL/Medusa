@@ -29,25 +29,30 @@ object NativeNotificationSync {
         val token = MedusaPrefs.getToken(context)
         if (token.isBlank()) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = Instant.now()
-        val since = prefs.getString("since", null) ?: now.minusSeconds(15 * 60).toString()
-        val url = MedusaPrefs.getBaseUrl(context) +
-            "/api/android/notification-feed?since=" + java.net.URLEncoder.encode(since, "UTF-8")
-        val request = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
-        val result = try {
-            http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return
-                JSONObject(response.body?.string().orEmpty())
-            }
-        } catch (_: Exception) { return }
-        if (!result.optBoolean("ok")) return
-        val notifications = result.optJSONArray("notifications") ?: return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Medusa Vivo", NotificationManager.IMPORTANCE_HIGH))
         val canNotify = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (!canNotify) return
-        for (index in 0 until notifications.length()) {
+        var since = prefs.getString("cursor_since", null)
+            ?: prefs.getString("since", null)
+            ?: Instant.now().minusSeconds(15 * 60).toString()
+        var afterId = prefs.getString("cursor_after_id", null)
+        // A cursor is saved after each complete page, so a failed request resumes without losing jobs.
+        for (page in 0 until 20) {
+            val url = MedusaPrefs.getBaseUrl(context) +
+                "/api/android/notification-feed?since=" + java.net.URLEncoder.encode(since, "UTF-8") +
+                (afterId?.let { "&afterId=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
+            val request = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
+            val result = try {
+                http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return
+                    JSONObject(response.body?.string().orEmpty())
+                }
+            } catch (_: Exception) { return }
+            if (!result.optBoolean("ok")) return
+            val notifications = result.optJSONArray("notifications") ?: return
+            for (index in 0 until notifications.length()) {
             val item = notifications.optJSONObject(index) ?: continue
             val id = item.optString("id")
             if (id.isBlank() || prefs.getBoolean("seen_$id", false)) continue
@@ -68,7 +73,12 @@ object NativeNotificationSync {
                 .build()
             manager.notify(notificationId, notification)
             prefs.edit().putBoolean("seen_$id", true).apply()
+            }
+            since = result.optString("cursorSince", "")
+            if (since.isBlank()) return
+            afterId = result.optString("cursorAfterId").takeIf { it.isNotBlank() && it != "null" }
+            prefs.edit().putString("cursor_since", since).putString("cursor_after_id", afterId).commit()
+            if (!result.optBoolean("hasMore")) return
         }
-        prefs.edit().putString("since", result.optString("checkedAt", now.toString())).apply()
     }
 }
