@@ -17,3 +17,17 @@ export function progressIndex(water:number|null, education:number|null, days:num
 export function studyFields<T extends {aacHoras:number;updatedAt?:string;studyTimeline?:unknown}>(profile:T) {
   return {aacHoras:profile.aacHoras,updatedAt:profile.updatedAt,studyTimeline:profile.studyTimeline as T['studyTimeline']};
 }
+
+export function mergeStudyProfile<T extends {
+  aacHoras: number;
+  updatedAt?: string;
+  studyTimeline?: unknown;
+}>(local: T, remote: Partial<T> | null, editedWhileLoading: boolean) {
+  const localTime = Date.parse(local.updatedAt ?? '') || 0;
+  const remoteTime = Date.parse(remote?.updatedAt ?? '') || 0;
+  const pending = editedWhileLoading || localTime > remoteTime;
+  return {
+    profile: { ...local, ...remote, ...(pending ? studyFields(local) : {}) },
+    pending,
+  };
+}

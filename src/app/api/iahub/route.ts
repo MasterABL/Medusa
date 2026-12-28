@@ -338,7 +338,8 @@ export async function POST(req: NextRequest) {
         if (!profile) {
           return NextResponse.json({ ok: false, error: 'Perfil inválido.' }, { status: 400 });
         }
-        const payload = JSON.stringify({ ...profile, updatedAt: new Date().toISOString() });
+        const updatedAt = new Date().toISOString();
+        const payload = JSON.stringify({ ...profile, updatedAt });
         if (payload.length > 3800) {
           return NextResponse.json({ok:false,error:'Perfil excede o limite de sincronização.'}, {status:413});
         }
@@ -350,7 +351,7 @@ export async function POST(req: NextRequest) {
           source: 'medusa_web',
           confirmed: true,
         });
-        return NextResponse.json({ ok: Boolean(d1Res?.ok), source: 'cloudflare_d1' }, { status: 200 });
+        return NextResponse.json({ ok: Boolean(d1Res?.ok), updatedAt, source: 'cloudflare_d1' }, { status: 200 });
       } catch {
         return NextResponse.json({ ok: false, error: 'Falha ao salvar perfil no D1.' }, { status: 200 });
       }
