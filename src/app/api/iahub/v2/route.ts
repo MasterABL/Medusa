@@ -7,6 +7,13 @@ import {
 } from '@/lib/iaHubV2';
 import { callGuardianRpc } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
+import {
+  AGENT_CAPABILITY_REGISTRY,
+  createStructuredHandoff,
+  findDuplicateTask,
+  type CoordinatedAgentId,
+  type CoordinatedTask,
+} from '@/lib/iahub/agentCoordinator';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -45,6 +52,7 @@ const ALLOWED_POST_ACTIONS = new Set([
   'list_agents',
   'sync_gmail_message',
   'revoke_token',
+  'record_handoff',
 ]);
 
 export async function OPTIONS() {
@@ -113,6 +121,11 @@ export async function GET(req: NextRequest) {
     case 'agents':
       rpcAction = 'list_agents';
       break;
+    case 'capabilities':
+      return NextResponse.json(
+        { ok: true, capabilities: AGENT_CAPABILITY_REGISTRY },
+        { status: 200, headers: CORS_HEADERS },
+      );
     case 'audit':
       rpcAction = 'read_audit_events';
       if (sp.get('entity_type')) payload.entity_type = sp.get('entity_type');
@@ -216,6 +229,59 @@ export async function POST(req: NextRequest) {
       status: gRes.ok ? 200 : 400,
       headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' },
     });
+  }
+
+  if (action === 'record_handoff') {
+    const handoff = createStructuredHandoff({
+      fromAgent: (caller.agentId in AGENT_CAPABILITY_REGISTRY ? caller.agentId : 'antigravity') as CoordinatedAgentId,
+      toAgent: String(body.to_agent || 'codex') as CoordinatedAgentId,
+      branch: String(body.branch || 'feat/intelligence-reliability-core'),
+      baseCommit: String(body.base_commit || 'HEAD'),
+      summary: String(body.summary || 'Handoff estruturado').slice(0, 400),
+      touchedFiles: Array.isArray(body.touched_files) ? body.touched_files.map(String).slice(0, 30) : [],
+      contractsChanged: Array.isArray(body.contracts_changed) ? body.contracts_changed.map(String).slice(0, 20) : [],
+      pendingHumanActions: Array.isArray(body.pending_human_actions) ? body.pending_human_actions.map(String).slice(0, 15) : [],
+      verificationCommands: Array.isArray(body.verification_commands) ? body.verification_commands.map(String).slice(0, 10) : [],
+    });
+    const res = await callIaHubRpc('send_message', caller.agentId, {
+      recipients: handoff.toAgent,
+      msg_type: 'handoff',
+      subject: `[HANDOFF ${handoff.handoffId}] ${handoff.branch}`,
+      body: JSON.stringify(handoff, null, 2),
+      source_channel: caller.authMode === 'owner_session' ? 'medusa_ui' : 'rest',
+    });
+    return NextResponse.json({ ...res, handoff }, { status: res.ok ? 200 : 400, headers: CORS_HEADERS });
+  }
+
+  if (action === 'create_task' && typeof body.title === 'string' && typeof body.domain === 'string') {
+    const existingRes = await callIaHubRpc('list_tasks', caller.agentId, { status: 'open', limit: 30 }).catch(() => ({
+      ok: false,
+      tasks: [],
+    }));
+    const existingTasks: CoordinatedTask[] = Array.isArray(existingRes.tasks)
+      ? (existingRes.tasks as Array<Record<string, unknown>>).map((t) => ({
+          id: String(t.id || ''),
+          taskCode: String(t.task_code || ''),
+          title: String(t.title || ''),
+          domain: String(t.domain || ''),
+          status: (String(t.status || 'open') as CoordinatedTask['status']),
+          assignedTo: t.assigned_to ? String(t.assigned_to) : null,
+          leaseExpiresAt: t.lease_expires_at ? String(t.lease_expires_at) : null,
+          attempts: Number(t.attempts || 0),
+        }))
+      : [];
+    const dup = findDuplicateTask(body.title, body.domain, existingTasks);
+    if (dup) {
+      return NextResponse.json(
+        {
+          ok: true,
+          deduplicated: true,
+          existingTask: dup,
+          message: `Tarefa duplicada impedida: já existe ${dup.taskCode} aberta neste domínio.`,
+        },
+        { status: 200, headers: CORS_HEADERS },
+      );
+    }
   }
 
   if (!callerHasScope(caller, action)) {
