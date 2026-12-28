@@ -1,7 +1,7 @@
 // Medusa PWA Service Worker — Sprint 1 (Offline-First seguro)
 // REGRA DE SEGURANÇA: NUNCA faz cache de /api/* (dados financeiros, médicos ou pessoais privados).
-const SHELL_CACHE = 'medusa-shell-v1';
-const STATIC_ASSETS = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL_CACHE = 'medusa-shell-v2';
+const STATIC_ASSETS = ['/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -14,7 +14,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('medusa-shell-') && k !== SHELL_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -51,15 +51,8 @@ self.addEventListener('fetch', (event) => {
   // Navegação HTML -> Network-first com fallback para o shell offline
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then((c) => c.put('/', copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('/').then((cached) => cached || new Response('Offline', { status: 503 }))),
+      fetch(req).catch(async () => (await caches.match('/offline.html')) ||
+        new Response('Sem conexão. Tente novamente.', { status: 503 })),
     );
   }
 });
@@ -75,6 +68,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
+      tag: payload.tag,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       data: { url: payload.url || '/' },
@@ -84,11 +78,14 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const path = event.notification.data?.url;
+  const targetUrl = typeof path === 'string' && /^\/(?![\/\\])/.test(path) ? path : '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const c of clients) {
-        if ('focus' in c) return c.focus();
+        if ('focus' in c && new URL(c.url).pathname === '/') {
+          return c.navigate(targetUrl).then(client => (client || c).focus());
+        }
       }
       if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
     }),

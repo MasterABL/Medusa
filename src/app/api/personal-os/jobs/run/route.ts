@@ -241,7 +241,7 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
       await enqueueOne(
         `live-email-${em.message_id || em.id}`,
         'Medusa · E-mail urgente',
-        `${String(em.subject || 'Nova mensagem importante').slice(0, 90)} — toque para ver.`,
+        'Abra o Medusa para ler a mensagem.',
         '/#email',
       );
     }
@@ -250,9 +250,9 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
   // 3) Compromissos nos próximos 35 minutos (1 alerta por evento)
   for (const ev of Array.isArray(soonEvents) ? soonEvents : []) {
     await enqueueOne(
-      `live-event-${ev.event_id || ev.id}`,
+      `live-event-${ev.event_id || ev.id}-${ev.start_iso}`,
       'Medusa · Compromisso em breve',
-      `${String(ev.summary || 'Evento na Agenda').slice(0, 90)} começa em poucos minutos.`,
+      'Consulte a Agenda para ver os detalhes.',
       '/#agenda',
     );
   }
@@ -328,7 +328,7 @@ export async function POST(req: NextRequest) {
         body: job.body,
         url: job.target_url || '/',
         jobId: job.id,
-      });
+      }).catch(() => ({ ok: false, skippedReason: 'push_unavailable' }));
 
       if (dispatch.ok) {
         await sbRest(`/rest/v1/personal_os_jobs?id=eq.${encodeURIComponent(job.id)}`, {

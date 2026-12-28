@@ -20,6 +20,7 @@ const EXACT_PUBLIC_PATHS = new Set([
   '/icon.svg',
   '/manifest.json',
   '/manifest.webmanifest',
+  '/offline.html',
   '/sw.js',
   '/robots.txt',
 ]);

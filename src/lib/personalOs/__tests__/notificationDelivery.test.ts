@@ -59,3 +59,28 @@ describe('delivery without active devices', () => {
     },
   );
 });
+
+import { sanitizeLockscreenNotification, adjustForQuietHoursBrt } from '../notificationRouter';
+
+it.each(['R$ 1234,56', 'R$ 1.234.567,80', '12345 reais', 'BRL 1987.54'])('oculta todo o valor %s', amount => {
+  const safe = sanitizeLockscreenNotification(amount, amount);
+  expect(safe.title + safe.body).not.toMatch(/\d/);
+});
+
+it('adia aviso comum às 22h em Brasília e preserva urgência crítica', () => {
+  const night = new Date('2027-01-06T01:00:00Z');
+  expect(adjustForQuietHoursBrt(night).scheduledAt.toISOString()).toBe('2027-01-06T10:15:00.000Z');
+  expect(adjustForQuietHoursBrt(night, 'critical').scheduledAt).toEqual(night);
+});
+
+it('prioriza celular e não repete envio aceito após erro de registro', async () => {
+  vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', 'public-test');
+  vi.stubEnv('VAPID_PRIVATE_KEY', 'private-test');
+  try {
+    vi.mocked(sbRest).mockResolvedValueOnce([{device_label:'Windows',endpoint:'pc'}, {device_label:'Android',endpoint:'phone'}])
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]);
+    const result = await sendWebPushToOwnerDevices({title:'Teste',body:'Aviso',jobId:'id'});
+    expect(result).toEqual({ok:true,sent:2,failed:0});
+    expect(vi.mocked(webpush.sendNotification).mock.calls.map(([sub])=>sub.endpoint)).toEqual(['phone','pc']);
+  } finally { vi.unstubAllEnvs(); }
+});

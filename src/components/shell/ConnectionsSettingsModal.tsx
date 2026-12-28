@@ -258,7 +258,7 @@ export function ConnectionsSettingsModal({ open, onClose }: ConnectionsSettingsM
       const res = await sendImmediateTestPush();
       if (res.ok) {
         playFeedback('action');
-        setPushFeedback(`Notificação de teste enviada (${res.sent ?? 1} aparelho).`);
+        setPushFeedback(`O serviço aceitou o teste para ${res.sent} dispositivo(s). Confira se o aviso apareceu.`);
       } else {
         playFeedback('error');
         setPushFeedback(res.error || 'Ative neste aparelho antes de testar.');

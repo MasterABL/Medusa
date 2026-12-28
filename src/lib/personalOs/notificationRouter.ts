@@ -50,15 +50,15 @@ export function sanitizeLockscreenNotification(
   body: string,
   opts: { maskCurrency?: boolean } = {},
 ): { title: string; body: string } {
-  const maskMoney = (s: string) =>
-    opts.maskCurrency === false
-      ? s
-      : s.replace(/R\$\s*\d{1,3}(?:\.\d{3})*(?:,\d{2})?|R\$\s*\d+(?:[.,]\d{2})?/gi, 'R$ •••');
-
-  const safeTitle = maskMoney(shieldSensitivePayload(String(title || 'Medusa').slice(0, 90)).shieldedText);
-  const safeBody = maskMoney(
-    shieldSensitivePayload(String(body || 'Abra o Medusa para ver os detalhes.').slice(0, 180)).shieldedText,
-  );
+  // Redact before truncation so long values and credentials cannot leak partial digits.
+  const redact = (text: string, limit: number) => {
+    const safe = opts.maskCurrency === false ? text : text
+      .replace(/(?:R\$|BRL|US\$|\$|€)\s*[-+]?\s*\d+(?:[.,\s]\d+)*/gi, 'R$ •••')
+      .replace(/\d+(?:[.,]\d+)*\s*(?:reais|BRL)\b/gi, '•••');
+    return shieldSensitivePayload(safe).shieldedText.slice(0, limit);
+  };
+  const safeTitle = redact(String(title || 'Medusa'), 90);
+  const safeBody = redact(String(body || 'Abra o Medusa para ver os detalhes.'), 180);
   return { title: safeTitle, body: safeBody };
 }
 
@@ -151,7 +151,8 @@ export async function scheduleAiOwnerNotification(
   const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const recentAiJobs = await sbRest<Array<{ id: string }>>(
     `personal_os_jobs?owner_key=eq.${FINANCE_OWNER_KEY}&job_type=eq.ai_custom&created_at=gte.${encodeURIComponent(sinceIso)}&select=id&limit=20`,
-  ).catch(() => []);
+  ).catch(() => null);
+  if (!Array.isArray(recentAiJobs)) return { ok: false, error: 'Não foi possível conferir o limite de avisos. Tente mais tarde.' };
   const usedCount = Array.isArray(recentAiJobs) ? recentAiJobs.length : 0;
   const effectiveCap = urgency === 'critical' ? AI_CRITICAL_DAILY_CAP : AI_DAILY_NOTIFICATION_LIMIT;
 
@@ -320,13 +321,16 @@ export async function sendWebPushToOwnerDevices(
   const payloadStr = JSON.stringify({
     title: safe.title,
     body: safe.body,
+    tag: input.jobId ? `medusa-${input.jobId}` : undefined,
     url: input.url || '/',
   });
 
   let sent = 0;
   let failed = 0;
 
-  for (const sub of subs) {
+  // Prefer the phone while preserving the other active subscriptions.
+  const mobile = (sub: PushSubscriptionRow) => Number(/android|iphone|xiaomi/i.test(sub.device_label));
+  for (const sub of [...subs].sort((a, b) => mobile(b) - mobile(a))) {
     try {
       await webpush.sendNotification(
         {
@@ -341,11 +345,11 @@ export async function sendWebPushToOwnerDevices(
         method: 'PATCH',
         prefer: 'return=minimal',
         body: { last_sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() },
-      });
+      }).catch(() => console.warn('Medusa: metadados do envio não foram salvos.'));
     } catch (err) {
       failed += 1;
       const statusCode = (err as { statusCode?: number })?.statusCode;
-      const msg = err instanceof Error ? err.message : 'push_error';
+      const msg = statusCode ? `push_http_${statusCode}` : 'push_error';
       await sbRest(`/rest/v1/personal_push_subscriptions?id=eq.${encodeURIComponent(sub.id)}`, {
         method: 'PATCH',
         prefer: 'return=minimal',
@@ -354,7 +358,7 @@ export async function sendWebPushToOwnerDevices(
           last_error: msg.slice(0, 240),
           updated_at: new Date().toISOString(),
         },
-      });
+      }).catch(() => console.warn('Medusa: falha ao atualizar inscrição.'));
     }
   }
 
@@ -366,10 +370,10 @@ export async function sendWebPushToOwnerDevices(
       job_id: input.jobId || null,
       channel: 'web_push',
       status: sent > 0 ? 'sent' : 'failed',
-      summary: `${safe.title} (${sent} enviado(s), ${failed} falha(s))`,
+      summary: `${sent} aceito(s) pelo provedor, ${failed} falha(s)`,
       error_detail: failed > 0 && sent === 0 ? 'Falha ao entregar em todos os dispositivos ativos' : null,
     },
-  });
+  }).catch(() => console.warn('Medusa: registro do envio indisponível.'));
 
   return { ok: sent > 0, sent, failed };
 }
