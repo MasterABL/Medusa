@@ -4,8 +4,10 @@ import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import {
   adjustForQuietHoursBrt,
   computeRetryBackoffSeconds,
+  isNotificationJobExpired,
   sendWebPushToOwnerDevices,
 } from '@/lib/personalOs/notificationRouter';
+import { withResilientRetry } from '@/lib/reliability/resilienceEngine';
 import { getGoogleConnection, syncAllGoogleSources } from '@/lib/google/googleClient';
 import { callIaHubRpc } from '@/lib/iaHubV2';
 import { getTodayBrtIso } from '@/lib/dateBrt';
@@ -165,10 +167,14 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
   const in35MinIso = new Date(nowMs + 35 * 60 * 1000).toISOString();
   const nowIso = new Date(nowMs).toISOString();
 
-  // Sync leve do Google antes de checar novidades reais
+  // Sync leve do Google com autorrecuperação e circuit breaker (evita loops de falha)
   const gConn = await getGoogleConnection(FINANCE_OWNER_KEY).catch(() => null);
   if (gConn?.status === 'connected') {
-    await syncAllGoogleSources(FINANCE_OWNER_KEY).catch(() => null);
+    await withResilientRetry(() => syncAllGoogleSources(FINANCE_OWNER_KEY), {
+      serviceName: 'google_sync',
+      maxAttempts: 2,
+      baseDelayMs: 300,
+    }).catch(() => null);
   }
 
   const [openInvoices, soonEvents, recentEmails, weatherText] = await Promise.all([
@@ -329,11 +335,30 @@ async function processJobs(req:NextRequest, queued?:number, quiet = false) {
     let deadLettered = 0;
 
     for (const job of claimed) {
+      const expiresAt = (job as ClaimedJobRow & { expires_at?: string | null }).expires_at ?? null;
+      if (expiresAt && isNotificationJobExpired(null, 180, new Date(), expiresAt)) {
+        await sbRest(`/rest/v1/personal_os_jobs?id=eq.${encodeURIComponent(job.id)}`, {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: {
+            status: 'done',
+            lease_until: null,
+            completed_at: new Date().toISOString(),
+            last_error: 'job_expired',
+            updated_at: new Date().toISOString(),
+          },
+        });
+        done += 1;
+        continue;
+      }
+
       const dispatch = await sendWebPushToOwnerDevices({
         title: job.title,
         body: job.body,
         url: job.target_url || '/',
         jobId: job.id,
+        preferMobileOnly: job.job_type === 'realtime_alert',
+        expiresAtIso: expiresAt,
       }).catch(() => ({ ok: false, skippedReason: 'push_unavailable' }));
 
       if (dispatch.ok) {

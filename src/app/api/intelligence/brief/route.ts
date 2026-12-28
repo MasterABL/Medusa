@@ -9,6 +9,10 @@ import {
   type ContextPendingInvoice,
   type ContextUrgentEmail,
 } from '@/lib/intelligence/intelligenceCore';
+import {
+  shouldSuppressRecommendation,
+  type RejectedSuggestionRecord,
+} from '@/lib/learning/memoryEngine';
 import { ContextualCache } from '@/lib/reliability/resilienceEngine';
 
 export const dynamic = 'force-dynamic';
@@ -53,29 +57,33 @@ export async function GET(req: NextRequest) {
   }
 
   const todayIso = getTodayBrtIso();
+  const ownerKey = FINANCE_OWNER_KEY;
   const force = req.nextUrl.searchParams.get('fresh') === '1';
-  if (force) briefCache.invalidate();
+  if (force) briefCache.invalidate(`brief:${ownerKey}:`);
 
-  const payload = await briefCache.getOrCompute(`brief:${todayIso}`, 60_000, async () => {
+  const payload = await briefCache.getOrCompute(`brief:${ownerKey}:${todayIso}`, 60_000, async () => {
     const limitDate = new Date(Date.parse(`${todayIso}T12:00:00-03:00`) + 3 * 86_400_000)
       .toISOString()
       .slice(0, 10);
 
-    const [eventsRaw, invoicesRaw, cardsRaw, emailsRaw, reviewsRaw] = await Promise.all([
+    const [eventsRaw, invoicesRaw, cardsRaw, emailsRaw, reviewsRaw, signalsRaw] = await Promise.all([
       sbRest<Array<{ id: string; summary?: string; start_iso?: string; end_iso?: string }>>(
-        `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id,summary,start_iso,end_iso&limit=30`,
+        `google_synced_events?owner_key=eq.${ownerKey}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id,summary,start_iso,end_iso&limit=30`,
       ).catch(() => []),
       sbRest<Array<{ id: string; card_id?: string; due_date?: string }>>(
-        `finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(limitDate)}&select=id,card_id,due_date&limit=10`,
+        `finance_invoices?owner_key=eq.${ownerKey}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(limitDate)}&select=id,card_id,due_date&limit=10`,
       ).catch(() => []),
       sbRest<Array<{ id: string; name?: string }>>(
-        `finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&select=id,name&limit=12`,
+        `finance_credit_cards?owner_key=eq.${ownerKey}&select=id,name&limit=12`,
       ).catch(() => []),
       sbRest<Array<{ id: string; from_header?: string; subject?: string; snippet?: string; is_unread?: boolean }>>(
-        `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&order=received_at.desc&limit=15`,
+        `google_synced_emails?owner_key=eq.${ownerKey}&order=received_at.desc&limit=15`,
       ).catch(() => []),
       sbRest<Array<{ id: string }>>(
-        `edu_fsrs_cards?owner_key=eq.${FINANCE_OWNER_KEY}&due=lte.${encodeURIComponent(new Date().toISOString())}&select=id&limit=30`,
+        `edu_fsrs_cards?owner_key=eq.${ownerKey}&due=lte.${encodeURIComponent(new Date().toISOString())}&select=id&limit=30`,
+      ).catch(() => []),
+      sbRest<Array<{ event_type?: string; signal_key?: string; created_at?: string }>>(
+        `medusa_user_signals?owner_key=eq.${ownerKey}&event_type=eq.dismiss&order=created_at.desc&limit=25`,
       ).catch(() => []),
     ]);
 
@@ -124,8 +132,18 @@ export async function GET(req: NextRequest) {
         from: em.from_header || '',
       }));
 
-    const nowBrtIso = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replace(' ', 'T') + '-03:00';
-    const snapshot = evaluateIntelligenceContext({
+    const nowDate = new Date();
+    const rejections: RejectedSuggestionRecord[] = (Array.isArray(signalsRaw) ? signalsRaw : [])
+      .filter((s) => s.signal_key && s.created_at)
+      .map((s) => ({
+        recommendationId: String(s.signal_key),
+        category: String(s.signal_key),
+        rejectedAtIso: String(s.created_at),
+        suppressUntilIso: new Date(Date.parse(String(s.created_at)) + 24 * 60 * 60 * 1000).toISOString(),
+      }));
+
+    const nowBrtIso = nowDate.toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replace(' ', 'T') + '-03:00';
+    const rawSnapshot = evaluateIntelligenceContext({
       nowBrtIso,
       todayBrtIso: todayIso,
       nowMinutesBrt: getNowMinutesBrt(),
@@ -135,9 +153,21 @@ export async function GET(req: NextRequest) {
       overdueReviewsCount: Array.isArray(reviewsRaw) ? reviewsRaw.length : 0,
     });
 
+    const snapshot = {
+      ...rawSnapshot,
+      needsAttention: rawSnapshot.needsAttention.filter(
+        (r) => !shouldSuppressRecommendation(r.id, r.category, r.priority, rejections, nowDate),
+      ),
+      canDefer: rawSnapshot.canDefer.filter(
+        (r) => !shouldSuppressRecommendation(r.id, r.category, r.priority, rejections, nowDate),
+      ),
+    };
+
     return {
       ok: true,
+      ownerScoped: true,
       snapshot,
+      suppressedRejectionsLoaded: rejections.length,
       cacheStats: briefCache.getStats(),
     };
   });

@@ -67,3 +67,20 @@ END $$;
 
 ALTER TABLE public.personal_os_jobs
   ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+
+CREATE INDEX IF NOT EXISTS idx_personal_os_jobs_expires_at
+  ON public.personal_os_jobs (expires_at)
+  WHERE expires_at IS NOT NULL AND status IN ('queued', 'dead_letter');
+
+CREATE INDEX IF NOT EXISTS idx_medusa_memory_expires_at
+  ON public.medusa_memory_entries (expires_at)
+  WHERE expires_at IS NOT NULL;
+
+-- ============================================================================
+-- ROLLBACK PLAN (manual, caso seja necessário reverter esta migração):
+--   DROP INDEX IF EXISTS public.idx_medusa_memory_expires_at;
+--   DROP INDEX IF EXISTS public.idx_personal_os_jobs_expires_at;
+--   ALTER TABLE public.personal_os_jobs DROP COLUMN IF EXISTS expires_at;
+--   DROP TABLE IF EXISTS public.medusa_guardian_audit_log;
+--   DROP TABLE IF EXISTS public.medusa_memory_entries;
+-- ============================================================================
