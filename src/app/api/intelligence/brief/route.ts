@@ -14,6 +14,7 @@ import {
   type RejectedSuggestionRecord,
 } from '@/lib/learning/memoryEngine';
 import { ContextualCache } from '@/lib/reliability/resilienceEngine';
+import { parseEventMinutesBrt } from '@/lib/intelligence/calendarTime';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -28,23 +29,6 @@ function getNowMinutesBrt(): number {
     minute: '2-digit',
     hour12: false,
   }).format(new Date());
-  const [hh, mm] = fmt.split(':').map(Number);
-  return (Number.isFinite(hh) ? hh : 0) * 60 + (Number.isFinite(mm) ? mm : 0);
-}
-
-export function parseEventMinutesBrt(iso?: string | null): number | null {
-  if (!iso || !iso.includes('T')) return null;
-  // Google sync stores local São Paulo timestamps without a timezone offset.
-  // Preserve explicit offsets and Z; treat offset-free values as BRT.
-  const normalizedIso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}-03:00`;
-  const d = new Date(normalizedIso);
-  if (Number.isNaN(d.getTime())) return null;
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'America/Sao_Paulo',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d);
   const [hh, mm] = fmt.split(':').map(Number);
   return (Number.isFinite(hh) ? hh : 0) * 60 + (Number.isFinite(mm) ? mm : 0);
 }
