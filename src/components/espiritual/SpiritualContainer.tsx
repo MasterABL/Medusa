@@ -893,7 +893,7 @@ export function SpiritualContainer() {
       {/* SUBVIEW 4: ORAÇÃO CONTEMPLATIVA & SILÊNCIO                */}
       {/* ========================================================= */}
       {subView === 'oracao' && (
-        <div className="flex flex-col items-center justify-center gap-8 py-6 text-center animate-in fade-in duration-700">
+        <div className="flex flex-col items-center justify-center gap-8 py-6 text-center motion-local-enter">
           {/* Versículo Âncora */}
           <div className="space-y-1 max-w-xl">
             <span className="text-[11px] font-mono uppercase tracking-widest text-[#ADE4B5] font-semibold">
@@ -906,18 +906,12 @@ export function SpiritualContainer() {
           </div>
 
           {/* CÍRCULO VIVO DE RESPIRAÇÃO GUIADA (4 TEMPOS REAIS) */}
-          <div className="relative w-64 h-64 flex items-center justify-center my-4">
+          <div className="relative w-full max-w-64 aspect-square flex items-center justify-center my-4">
             {/* Círculo Externo com Escala Suave */}
             <div
-              className={`absolute rounded-full border border-[#ADE4B5]/30 transition-all duration-1000 ease-in-out ${
-                breathPhase === 'inspira'
-                  ? 'w-60 h-60 bg-[#ADE4B5]/10 scale-105'
-                  : breathPhase === 'retém1'
-                  ? 'w-60 h-60 bg-[#ADE4B5]/15 scale-105'
-                  : breathPhase === 'expira'
-                  ? 'w-44 h-44 bg-[#ADE4B5]/5 scale-90'
-                  : 'w-44 h-44 bg-[#ADE4B5]/5 scale-90'
-              }`}
+              aria-hidden="true"
+              className="motion-breath absolute inset-4 rounded-full border border-[#ADE4B5]/40 bg-[#ADE4B5]/10"
+              data-full={breathPhase === 'inspira' || breathPhase === 'retém1'}
             />
 
             {/* Núcleo Central de Respiração */}

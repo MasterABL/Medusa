@@ -1,5 +1,7 @@
 'use client';
 
+import { motion, useReducedMotion } from 'framer-motion';
+import { motionSpring } from '@/lib/medusaMotion';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -64,6 +66,7 @@ function formatRelativeTime(iso: string | null): string {
 }
 
 export function HojeContainer() {
+  const reduced = useReducedMotion();
   const { setActiveRoute, triggerIslandNotification } = useShell();
   useDomainDwell('hoje', 'visao_hoje');
 
@@ -553,7 +556,7 @@ export function HojeContainer() {
 
   return (
     <main
-      className="w-full pb-24 sm:pb-12 px-4 sm:px-6 max-w-[1440px] mx-auto flex flex-col gap-4 pt-4 flex-1 study-stage-enter"
+      className="w-full pb-24 sm:pb-12 px-4 sm:px-6 max-w-[1440px] mx-auto flex flex-col gap-4 pt-4 flex-1"
       aria-label="Central Hoje do Medusa"
     >
       {/* 1. CABEÇALHO VIVO */}
@@ -656,12 +659,14 @@ export function HojeContainer() {
                   trackMedusaSignal('click', 'hoje', `subtab_${item.id}`);
                   setTab(item.id);
                 }}
-                className={`px-2.5 py-1 rounded-xl text-[12px] font-medium flex items-center gap-1.5 transition-all ${
+                aria-pressed={active}
+                className={`motion-nav-item relative px-2.5 py-1 rounded-xl text-[12px] font-medium flex items-center gap-1.5 transition-colors ${
                   active
-                    ? 'bg-surface-elevated border border-border/80 text-text-primary shadow-subtle font-semibold'
+                    ? 'text-text-primary font-semibold'
                     : 'text-text-muted hover:text-text-primary hover:bg-surface/60'
                 }`}
               >
+                {active && <motion.span className="motion-selection" layoutId={reduced ? undefined : 'hoje-selection'} transition={motionSpring.precise} aria-hidden="true" />}
                 <span className="material-symbols-outlined text-[15px]">{item.icon}</span>
                 <span>{item.label}</span>
               </button>

@@ -248,6 +248,11 @@ export function BodyContainer() {
             </span>
           </div>
 
+          {hydrated && aguaMl !== null && (
+            <div className="motion-cadence" role="progressbar" aria-label="Meta diária de hidratação" aria-valuenow={pct}>
+              <span style={{ width: '100%', transform: `scaleX(${pct / 100})` }} />
+            </div>
+          )}
           <div className="flex flex-col sm:flex-row items-center gap-5">
             {waterError && <p role="alert" className="text-sm">Sem confirmação. Confira o total antes de repetir.</p>}
             <CopoAguaAnimado ml={aguaMl ?? 0} meta={WATER_GOAL_ML} splashKey={splashKey} />

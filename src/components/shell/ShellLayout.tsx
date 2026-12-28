@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { MotionConfig } from 'framer-motion';
+import { motionVariables } from '@/lib/medusaMotion';
 import { usePathname } from 'next/navigation';
 import { useShell } from '@/context/ShellContext';
 import { Sidebar } from './Sidebar';
@@ -16,13 +18,15 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { geometry } = useShell();
 
-  if (pathname === '/login') {
-    return <>{children}</>;
+  if (pathname === '/login') return <>{children}</>;
+  if (pathname === '/dev/motion') {
+    return <MotionConfig reducedMotion="user"><div className="medusa-motion" style={motionVariables}>{children}</div></MotionConfig>;
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <CockpitProvider>
-    <div className="min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
+    <div style={motionVariables} className="medusa-motion min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
       {/* 1. Sidebar Estrutural e Drawer */}
       <Sidebar />
 
@@ -55,5 +59,6 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
       <MobileDock />
     </div>
     </CockpitProvider>
+    </MotionConfig>
   );
 }

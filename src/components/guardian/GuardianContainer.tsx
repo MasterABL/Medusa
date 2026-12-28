@@ -535,10 +535,12 @@ export function GuardianContainer() {
 
             {/* Linha da Cadeia e Nós */}
             <div className="relative py-4">
-              <div className="absolute top-1/2 left-6 right-6 -translate-y-1/2 h-1 bg-surface-secondary/70 rounded-full" />
+              <div className="motion-cadence absolute top-[38px] left-6 right-6" aria-hidden="true">
+                <span style={{ transform: `scaleX(${Math.max(0, currentCase.steps.findIndex((step) => step.id === activeStepId)) / Math.max(1, currentCase.steps.length - 1)})` }} />
+              </div>
 
               <div className="relative flex items-center justify-between z-10">
-                {currentCase.steps.map((step, idx) => {
+                {currentCase.steps.map((step) => {
                   const isActive = step.id === activeStepId;
                   const stepOrder = ['evento', 'contexto', 'decisao', 'acao', 'resultado'];
                   const isPassed = stepOrder.indexOf(step.id) <= stepOrder.indexOf(activeStepId);
@@ -551,15 +553,16 @@ export function GuardianContainer() {
                         setActiveStepId(step.id);
                         playFeedback('press');
                       }}
-                      className="group flex flex-col items-center gap-2 focus:outline-none"
+                      aria-pressed={isActive}
+                      className="motion-guardian-node group flex flex-col items-center gap-2 rounded-xl"
                     >
                       <div
-                        className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-300 shadow-subtle border ${
+                        className={`h-9 w-9 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center transition-colors duration-200 shadow-subtle border ${
                           isActive
-                            ? 'scale-115 ring-4 ring-[#71DBD2]/30 shadow-calm z-20'
+                            ? 'ring-2 ring-[#2E7D6A]/60 dark:ring-[#94DFC8]/65 shadow-calm z-20'
                             : isPassed
                             ? 'scale-100 opacity-90'
-                            : 'scale-90 opacity-40 bg-surface border-border/60'
+                            : 'opacity-65 bg-surface border-border/60'
                         }`}
                         style={{
                           backgroundColor: isActive ? step.highlightColor : isPassed ? step.highlightColor : undefined,
@@ -590,7 +593,7 @@ export function GuardianContainer() {
             </div>
 
             {/* Painel do Nó Ativo Selecionado */}
-            <div className="p-6 rounded-2xl bg-surface-secondary/40 border border-border/60 flex flex-col gap-4 animate-in fade-in duration-200">
+            <div key={activeStepId} className="motion-local-enter p-4 sm:p-6 rounded-2xl bg-surface-secondary/40 border border-border/60 flex flex-col gap-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-3">
                 <div className="flex items-center gap-3">
                   <div
