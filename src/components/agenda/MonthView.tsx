@@ -137,19 +137,19 @@ export function MonthView({
                     <button
                       type="button"
                       key={item.id}
+                      type="button"
+                      data-status={item.status}
+                      aria-label={`${item.title}, ${item.status === 'completed' ? 'concluído' : item.status === 'cancelled' ? 'cancelado' : 'agendado'}`}
                       onClick={() => onSelectItem(item)}
-                      title={`${item.title} (${item.startTime || 'Dia todo'})`}
+                      title={`${item.title} (${item.startTime || 'Dia todo'}) · ${item.status === 'completed' ? 'concluído' : item.status === 'cancelled' ? 'cancelado' : 'agendado'}`}
                       style={{
                         backgroundColor: colorStyle.bg,
                         borderColor: colorStyle.border,
                         color: colorStyle.text,
                       }}
-                      className="text-[10px] font-medium px-1.5 py-0.5 rounded border truncate flex items-center gap-1 hover:brightness-95 transition-all shadow-subtle group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      className={`text-[10px] font-medium px-1.5 py-0.5 rounded border truncate flex items-center gap-1 hover:brightness-95 transition-all shadow-subtle group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${item.status === 'completed' ? 'opacity-85 line-through' : ''}`}
                     >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                        style={{ backgroundColor: colorStyle.accent }}
-                      />
+                      {item.status === 'completed' ? <span aria-hidden="true" className="material-symbols-outlined text-[11px] shrink-0 font-bold">check</span> : <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: colorStyle.accent }} />}
                       <span className="truncate">{item.title}</span>
                     </button>
                   );

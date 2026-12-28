@@ -38,7 +38,7 @@ for (const screen of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mo
     await page.getByRole('button', { name: /Mostrar 2 mais compromissos/ }).waitFor();
     await page.getByRole('button', { name: /Mostrar 2 mais compromissos/ }).click();
     await page.getByRole('button', { name: 'Prazo âncora' }).waitFor();
-    await page.locator('[data-agenda-item][data-status="completed"]').first().waitFor();
+    await page.locator('[data-status="completed"]').first().waitFor();
     await page.screenshot({ path: evidence + '/' + screen.name + '-month-expanded.png' });
 
     // Rapid view changes and mobile detail panel focus/scroll.
