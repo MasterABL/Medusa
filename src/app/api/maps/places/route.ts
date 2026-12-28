@@ -1,3 +1,4 @@
+import {validOrigin} from '@/lib/maps/location';
 import { NextRequest, NextResponse } from 'next/server';
 import { getNowBrtParts } from '@/lib/dateBrt';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
@@ -96,11 +97,11 @@ function normalizeSearch(s: string): string {
 }
 
 async function getLatestPhoneCoords(): Promise<{ lat: number; lng: number; placeLabel: string | null }> {
-  const rows = await sbRest<Array<{ latitude: number; longitude: number; place_label: string | null }>>(
-    `android_device_locations?owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}&order=recorded_at.desc&select=latitude,longitude,place_label&limit=1`,
+  const rows = await sbRest<Array<{ updated_at:string; latitude: number; longitude: number; place_label: string | null }>>(
+    `android_device_locations?owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}&order=updated_at.desc&select=updated_at,latitude,longitude,place_label&limit=1`,
   ).catch(() => []);
   const first = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
-  if (first && Number.isFinite(first.latitude) && Number.isFinite(first.longitude)) {
+  if (first && validOrigin(first)) {
     return { lat: first.latitude, lng: first.longitude, placeLabel: first.place_label };
   }
   return { ...JUNDIAI_DEFAULT, placeLabel: 'Jundiaí' };
@@ -281,7 +282,7 @@ export async function GET(req: NextRequest) {
     } else if (!isWeekend && hour >= 14 && hour <= 19) {
       contextualTip = {
         key: `weekday-afternoon-${brt.todayIso}`,
-        title: 'Pós-expediente · Trajeto rápido salvo',
+        title: 'Sugestão para a tarde',
         subtitle: 'Quer calcular a ida pro Maxi Shopping ou Faculdade?',
         searchQuery: 'Maxi Shopping Jundiaí, Jundiaí - SP',
         placeSuggestion: null,
@@ -347,7 +348,7 @@ export async function GET(req: NextRequest) {
   if (q.length === 1) {
     return NextResponse.json(
       { ok: true, suggestions: merged.slice(0, 6), biasCoords: { lat, lng } },
-      { headers: { 'Cache-Control': 'private, max-age=120' } },
+      { headers: NO_STORE },
     );
   }
 
@@ -360,7 +361,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(
     { ok: true, suggestions: merged.slice(0, 6), biasCoords: { lat, lng } },
-    { headers: { 'Cache-Control': 'private, max-age=120' } },
+    { headers: NO_STORE },
   );
 }
 
@@ -386,7 +387,7 @@ export async function POST(req: NextRequest) {
 
     const existing = await sbRest<SavedPlaceRow[]>(
       `medusa_saved_places?owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}&address=eq.${encodeURIComponent(address)}&limit=1`,
-    ).catch(() => []);
+    );
 
     const prev = Array.isArray(existing) && existing.length > 0 ? existing[0] : null;
     const nextCount = prev ? (prev.visit_count || 1) + 1 : 1;
@@ -409,7 +410,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, label, address, visitCount: nextCount }, { headers: NO_STORE });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Erro ao salvar lugar' },
+      { ok: false, error: 'Erro ao salvar lugar' },
       { status: 500, headers: NO_STORE },
     );
   }
