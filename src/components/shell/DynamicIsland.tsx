@@ -37,7 +37,7 @@ export function DynamicIsland({ mobile = false }: { mobile?: boolean }) {
     islandState, islandNotification, islandActivity, isVoiceActive,
     setVoiceActive, setIslandState, isQuiet, activeRoute, breakpoint,
   } = useShell();
-  const { os } = usePersonalOS();
+  const { os, syncState } = usePersonalOS();
   const finance = useFinance();
   const { items: agendaItems } = useAgenda();
   const online = useSyncExternalStore(watchConnection, isOnline, serverOnline);
@@ -93,6 +93,12 @@ export function DynamicIsland({ mobile = false }: { mobile?: boolean }) {
     view.detail = 'O Medusa volta a se conectar quando a rede retornar.';
     view.badge = undefined;
     view.action = undefined;
+  } else if (!event && syncState.syncing && syncState.pendingCount > 0) {
+    view.title = 'Enviando alterações';
+    view.tone = 'sync';
+    view.detail = syncState.pendingCount === 1 ? 'Uma alteração pendente.' : `${syncState.pendingCount} alterações pendentes.`;
+    view.badge = undefined;
+    view.action = undefined;
   } else if (!view.detail) {
     view.detail = !event && state === 'idle' ? fixture.desc : undefined;
   }
@@ -101,10 +107,11 @@ export function DynamicIsland({ mobile = false }: { mobile?: boolean }) {
   useEffect(() => {
     if (mobile || previousTone.current === view.tone) return;
     previousTone.current = view.tone;
+    if (isQuiet) return;
     if (view.tone === 'success') playFeedback('success');
     if (view.tone === 'error') playFeedback('error');
     if (view.tone === 'attention') playFeedback('notification');
-  }, [mobile, view.tone]);
+  }, [isQuiet, mobile, view.tone]);
 
   if (mobile !== (breakpoint === 'mobile')) return null;
   return (

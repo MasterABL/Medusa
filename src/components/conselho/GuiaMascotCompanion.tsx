@@ -71,9 +71,6 @@ export function GuiaMascotCompanion() {
     return subscribeMascotSummon((payload) => {
       setSummoned(payload);
       setOpen(true);
-      if (payload.autoSpeak && !mascotVoiceEngine.getSnapshot().muted) {
-        speakAsMascot(payload.agentId, payload.summary, undefined, CORNER_INSTANCE_ID);
-      }
     });
   }, []);
 
@@ -336,7 +333,7 @@ export function GuiaMascotCompanion() {
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="motion-figure" key={contextNote.agentId}>
+              <div className="motion-figure" data-mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')} key={contextNote.agentId}>
               <MascotAvatar
                 id={contextNote.agentId}
                 instanceId={CORNER_INSTANCE_ID}

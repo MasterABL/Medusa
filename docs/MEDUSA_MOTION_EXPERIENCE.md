@@ -16,10 +16,17 @@ A frente `renascimento/motion-experience` parte de `ceb302a5981f2cfe335815dfe8d4
 | Corpo e oração | A meta de hidratação só aparece com volume confirmado. A expansão da respiração contemplativa usa transformações e preserva a contagem no modo reduzido. |
 | Laboratório | `/dev/motion` fica atrás do acesso do proprietário e usa dados de demonstração. Botões de teste ficam nessa rota. |
 
-A implementação aproveita Framer Motion, CSS, SVG e o motor de áudio existentes. Rive permanece disponível para assets validados. A interface principal usa o estado do motor de voz, do cronômetro, da rede e das operações existentes. O exercício de pronúncia informa microfone ativo quando o navegador confirma a captura. O estado de sincronização seletiva está disponível como exemplo no laboratório, sem acionar serviços.
+A implementação aproveita Framer Motion, CSS, SVG e o motor de áudio existentes. Sons de início, pausa e retomada usam envelopes próprios e ficam desligados até o usuário ativar Sessão de estudo no controle de som. Rive permanece disponível para assets validados. A interface principal usa o estado do motor de voz, do cronômetro, da rede e das operações existentes. O exercício de pronúncia informa microfone ativo quando o navegador confirma a captura. A sincronização aparece enquanto há alterações pendentes em processamento; o laboratório oferece uma demonstração independente dos serviços.
 
 ## Retomada Windows e Antigravity
 
 O terminal local falhou antes de executar comandos porque o helper `codex-windows-sandbox-setup.exe` estava ausente. O trabalho foi gravado na branch remota isolada. Na retomada, confirme o checkout e abra um worktree com `git fetch origin renascimento/motion-experience` e `git worktree add --track -b renascimento/motion-local ../Medusa-motion origin/renascimento/motion-experience`. A branch local com sufixo `motion-local` evita sobrepor outra frente.
 
 Arquivos de maior convergência para revisão com Antigravity são `ShellContext.tsx`, `src/components/financas/FinanceContainer.tsx`, `StudyModeView.tsx`, `WeekView.tsx` e o motor de voz. O teste de Chromium usa duas instâncias locais com sessão efêmera, sem dados da conta e sem acessos externos. A evidência disponível deve ser lida na execução do [GitHub Actions](https://github.com/MasterABL/Medusa/actions/workflows/medusa-motion-qa.yml) e no PR.
+
+## Referências de movimento
+
+- Continuidade entre a ação e seu resultado. [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/motion)
+- Hierarquia e densidade de navegação. [Linear](https://linear.app/changelog/2024-03-20-new-linear-ui)
+- Movimento contextual e formas expressivas. [Material Design](https://m3.material.io/styles/motion/overview)
+- Reações dirigidas por estados. [Rive](https://rive.app/docs/runtimes/state-machines)

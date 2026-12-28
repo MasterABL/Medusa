@@ -38,7 +38,7 @@ jobs:
           (cd "$RUNNER_TEMP/medusa-before" && npm run build)
       - name: Instalar o navegador de teste
         run: |
-          npm install --prefix "$RUNNER_TEMP/motion-qa" --no-audit --no-fund playwright@1.61.0 tsx@4.20.6
+          npm install --prefix "$RUNNER_TEMP/motion-qa" --no-audit --no-fund playwright@1.61.0
           "$RUNNER_TEMP/motion-qa/node_modules/.bin/playwright" install --with-deps chromium
       - name: Gravar e medir antes e depois
         env:
@@ -55,7 +55,7 @@ jobs:
           for port in 3217 3218; do
             curl --retry 20 --retry-connrefused --retry-delay 1 --fail --silent --output /dev/null "http://127.0.0.1:$port/login"
           done
-          "$RUNNER_TEMP/motion-qa/node_modules/.bin/tsx" scripts/medusa-motion-qa.mts
+          node --experimental-strip-types scripts/medusa-motion-qa.mts
       - name: Publicar evidências de teste
         uses: actions/upload-artifact@v4
         if: always()

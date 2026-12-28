@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { createRequire } from 'node:module';
-
-const { signOwnerSessionToken, DEV_COOKIE_NAME } = createRequire(import.meta.url)('../src/lib/security/ownerSession.ts') as typeof import('../src/lib/security/ownerSession');
+import { signOwnerSessionToken, DEV_COOKIE_NAME } from '../src/lib/security/ownerSession.ts';
 
 const evidence = 'motion-evidence';
 const scenarios = [
@@ -101,7 +99,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
         requestAnimationFrame(sample);
       });
       return intervals;
-    });
+    }).catch((error: Error) => error);
     await openArea('agenda', 'Agenda');
     await page.locator('[data-domain="agenda"]').waitFor();
     for (const id of ['dia', 'mes', 'semana']) await page.locator(`#btn-view-${id}`).click();
@@ -110,7 +108,9 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
     await page.locator('#btn-view-semana').waitFor();
     await page.screenshot({ path: `${evidence}/${label}-agenda.png` });
 
-    const intervals: number[] = await frames;
+    const sampled = await frames;
+    if (sampled instanceof Error) throw sampled;
+    const intervals: number[] = sampled;
     const ordered = [...intervals].sort((a, b) => a - b);
     const perf = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }: { name: string; value: number }) => [name, value]));
     const observed = await page.evaluate(() => (window as typeof window & { medusaMotionMetrics: object }).medusaMotionMetrics);

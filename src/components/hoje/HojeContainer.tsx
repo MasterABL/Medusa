@@ -742,8 +742,10 @@ export function HojeContainer() {
                           : null;
 
                 return (
-                  <div
+                  <motion.div
                     key={ins.id}
+                    layout={reduced ? false : 'position'}
+                    transition={motionSpring.precise}
                     className={`px-3.5 py-2.5 rounded-2xl border ${palette} ${
                       isUrgent ? 'medusa-gentle-urgent' : ''
                     } flex items-start justify-between gap-2`}
@@ -779,7 +781,7 @@ export function HojeContainer() {
                     >
                       <span className="material-symbols-outlined text-[15px]">close</span>
                     </button>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
@@ -803,7 +805,10 @@ export function HojeContainer() {
               {loading && !data ? (
                 <p className="text-[12px] text-text-muted">Carregando...</p>
               ) : data?.agenda.nextEvent ? (
-                <div className="flex items-end justify-between gap-2">
+                <div
+                  key={`${data.agenda.nextEvent.title}-${data.agenda.nextEvent.timeLabel}`}
+                  className="motion-local-enter flex items-end justify-between gap-2"
+                >
                   <div className="min-w-0">
                     <div className="text-[14px] font-bold text-text-primary leading-snug truncate">{data.agenda.nextEvent.title}</div>
                     <div className="text-[11px] text-[#2A5E8A] dark:text-[#9ACBF5] font-medium mt-0.5">{data.agenda.nextEvent.timeLabel}</div>

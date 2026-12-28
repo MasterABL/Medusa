@@ -32,6 +32,13 @@ const AUDIO_GROUPS: AudioGroup[] = [
     categories: ['press', 'toggle', 'navigation', 'open', 'close', 'mode_switch', 'action', 'delete'],
   },
   {
+    id: 'study-session',
+    label: 'Sessão de estudo',
+    desc: 'Início, pausa e retomada',
+    preview: 'session_start',
+    categories: ['session_start', 'session_pause', 'session_resume'],
+  },
+  {
     id: 'feedback',
     label: 'Conquistas e Alertas',
     desc: 'Acertos, erros, revisões e avisos',

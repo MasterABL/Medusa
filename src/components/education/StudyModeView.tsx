@@ -60,7 +60,7 @@ export function StudyModeView({
   const isIngles = trackDef.id === 'ingles';
   const accent = getTrackAccent(trackDef.id);
   const { openCronogramaOverlay } = useEducationPanel();
-  const { toggleQuiet, setIslandActivity, triggerIslandNotification } = useShell();
+  const { isQuiet, toggleQuiet, setIslandActivity, triggerIslandNotification } = useShell();
 
   // Cronômetro real de foco — começa PAUSADO em 00:00 (nunca dispara sozinho antes do usuário iniciar!)
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -122,6 +122,12 @@ export function StudyModeView({
   // NÃO inicia sessão nem conta tempo só por abrir a tela; só inicia no clique explícito de Play.
   const wasRunningRef = React.useRef(false);
   const sessionStartedRef = React.useRef(false);
+  const toggleStudyTimer = React.useCallback(() => {
+    if (!isQuiet) {
+      playFeedback(isTimerRunning ? 'session_pause' : sessionStartedRef.current ? 'session_resume' : 'session_start');
+    }
+    setIsTimerRunning((running) => !running);
+  }, [isQuiet, isTimerRunning]);
 
   React.useEffect(() => {
     if (isTimerRunning && !sessionStartedRef.current) {
@@ -273,12 +279,9 @@ export function StudyModeView({
       kind: 'study',
       state: 'context',
       actionLabel: isTimerRunning ? 'Pausar cronômetro' : 'Retomar cronômetro',
-      onAction: () => {
-        playFeedback('toggle');
-        setIsTimerRunning((running) => !running);
-      },
+      onAction: toggleStudyTimer,
     }, 'study');
-  }, [isFocusLocked, focusLockRemaining, isTimerRunning, elapsedSeconds, lesson.topic, setIslandActivity]);
+  }, [isFocusLocked, focusLockRemaining, isTimerRunning, elapsedSeconds, lesson.topic, setIslandActivity, toggleStudyTimer]);
 
   useEffect(() => {
     if (!isFocusLocked || typeof document === 'undefined') return;
@@ -582,10 +585,8 @@ export function StudyModeView({
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => {
-                  playFeedback('toggle');
-                  setIsTimerRunning((v) => !v);
-                }}
+                onClick={toggleStudyTimer}
+                aria-pressed={isTimerRunning}
                 className={`px-3 py-1.5 rounded-xl border text-[11.5px] font-mono flex items-center gap-1.5 transition-colors duration-150 ${
                   isTimerRunning
                     ? 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary font-semibold'

@@ -257,3 +257,12 @@
     animation: medusa-domain-entry var(--motion-contextual) var(--motion-ease) backwards;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-figure[data-mood="pensativo"] { animation: medusa-figure-think var(--motion-expressive) var(--motion-ease); }
+  .motion-figure[data-mood="alerta"] { animation: medusa-anchor-confirm var(--motion-contextual) var(--motion-ease); }
+  .motion-figure[data-mood="comemorando"] { animation: medusa-anchor-confirm var(--motion-celebration) var(--motion-ease); }
+}
+@keyframes medusa-figure-think {
+  45% { transform: translateY(-2px) rotate(-4deg); }
+}
