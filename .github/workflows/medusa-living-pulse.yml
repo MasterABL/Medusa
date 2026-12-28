@@ -21,4 +21,4 @@ jobs:
             exit 1
           fi
           curl --max-time 75 -fsS -H "Authorization: Bearer $CRON_SECRET" \
-            "https://medusa-livid-iota.vercel.app/api/personal-os/jobs/run?mode=live" | jq -e '{ok,processed,done,retried,deadLettered} | select(.ok == true)'
+            "https://medusa-livid-iota.vercel.app/api/personal-os/jobs/run?mode=live" | jq -e '{ok,quiet,queued,processed,done,retried,deadLettered} | select(.ok == true)'
