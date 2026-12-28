@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     const [todayRows, recentRows, healthRows] = await Promise.all([
       sbRest<Array<{ water_ml: number; water_goal_ml: number; focus_minutes?: number }>>(
         `hoje_daily_metrics?owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}&metric_date=eq.${todayBrt}&select=water_ml,water_goal_ml,focus_minutes&limit=1`,
-      ).catch(() => []),
+      ),
       sbRest<Array<{ metric_date: string; water_ml: number; focus_minutes?: number }>>(
         `hoje_daily_metrics?owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}&metric_date=gte.${sinceBrt}&select=metric_date,water_ml,focus_minutes&order=metric_date.desc&limit=31`,
       ).catch(() => []),
@@ -59,9 +59,9 @@ export async function GET(req: NextRequest) {
       },
       { headers: NO_STORE },
     );
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Erro ao consultar água' },
+      { ok: false, error: 'Erro ao consultar água' },
       { status: 500, headers: NO_STORE },
     );
   }
@@ -77,14 +77,17 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as { addMl?: number; reset?: boolean };
     const todayBrt = getTodayBrtIso();
 
+    if (body.reset !== true && (!Number.isFinite(body.addMl) || Number(body.addMl) <= 0)) {
+      return NextResponse.json({ ok: false, error: 'Informe a quantidade de água.' }, {status: 400, headers: NO_STORE});
+    }
     const existing = await sbRest<Array<{ water_ml: number; water_goal_ml: number }>>(
       `hoje_daily_metrics?owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}&metric_date=eq.${todayBrt}&select=water_ml,water_goal_ml&limit=1`,
-    ).catch(() => []);
+    );
 
     const currentMl = Array.isArray(existing) && existing.length > 0 ? Number(existing[0].water_ml || 0) : 0;
     const goalMl = Array.isArray(existing) && existing.length > 0 ? Number(existing[0].water_goal_ml || 2000) : 2000;
     const delta = Number(body.addMl ?? 250);
-    const nextMl = body.reset ? 0 : Math.max(0, Math.min(8000, currentMl + (Number.isFinite(delta) ? Math.round(delta) : 250)));
+    const nextMl = body.reset === true ? 0 : Math.max(0, Math.min(8000, currentMl + (Number.isFinite(delta) ? Math.round(delta) : 250)));
 
     await sbRest('hoje_daily_metrics?on_conflict=owner_key,metric_date', {
       method: 'POST',
@@ -99,9 +102,9 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ ok: true, waterMl: nextMl, waterGoalMl: goalMl, metricDate: todayBrt }, { headers: NO_STORE });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Erro ao atualizar água' },
+      { ok: false, error: 'Erro ao atualizar água' },
       { status: 500, headers: NO_STORE },
     );
   }

@@ -1,3 +1,4 @@
+import { focusStatus, TOPPAN_BLOCK } from '@/lib/android/focusStatus';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
@@ -42,16 +43,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const createdMs = Date.parse(last.created_at || '');
-    const durationMin = last.duration_minutes || 60;
-    const isExpired =
-      last.command === 'enable_dnd' &&
-      Number.isFinite(createdMs) &&
-      Date.now() > createdMs + durationMin * 60_000;
-
-    const active = last.command === 'enable_dnd' && !isExpired;
-    const state = !active ? 'idle' : last.status === 'acked' ? 'applied' : 'pending';
-
+    const {active, state} = focusStatus(last);
     return NextResponse.json(
       {
         ok: true,
@@ -130,7 +122,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const body = (await req.json()) as { commandId?: string };
+    const body = (await req.json()) as { commandId?: string; reason?: string };
     const commandId = String(body.commandId || '').trim();
     if (!commandId) {
       return NextResponse.json({ ok: false, error: 'commandId obrigatório.' }, { status: 400, headers: NO_STORE });
@@ -141,7 +133,7 @@ export async function PATCH(req: NextRequest) {
       {
         method: 'PATCH',
         prefer: 'return=minimal',
-        body: { status: 'acked', acked_at: new Date().toISOString() },
+        body: { status: 'acked', ...(body.reason === TOPPAN_BLOCK ? { reason: TOPPAN_BLOCK } : {}), acked_at: new Date().toISOString() },
       },
     );
 

@@ -35,12 +35,6 @@ export function ProgressContainer() {
         const arr = JSON.parse(nightRaw);
         if (Array.isArray(arr)) arr.forEach((x: { date?: string }) => x?.date && dates.add(x.date));
       }
-      // Corrigido typo: BodyContainer salva em medusa_body_checkin_v1 (singular)
-      const bodyRaw = localStorage.getItem('medusa_body_checkin_v1') || localStorage.getItem('medusa_body_checkins_v1');
-      if (bodyRaw) {
-        const arr = JSON.parse(bodyRaw);
-        if (Array.isArray(arr)) arr.forEach((x: { date?: string }) => x?.date && dates.add(x.date));
-      }
     } catch {}
 
     Promise.all([
