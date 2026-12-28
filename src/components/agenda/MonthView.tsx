@@ -137,7 +137,6 @@ export function MonthView({
                     <button
                       type="button"
                       key={item.id}
-                      type="button"
                       data-status={item.status}
                       aria-label={`${item.title}, ${item.status === 'completed' ? 'concluído' : item.status === 'cancelled' ? 'cancelado' : 'agendado'}`}
                       onClick={() => onSelectItem(item)}
