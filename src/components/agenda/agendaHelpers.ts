@@ -15,6 +15,7 @@ import {
   TimeConflict,
 } from '@/types/agenda';
 import { formatDateISO } from './agendaFixtures';
+import { getNowBrtDate, getTodayBrtIso } from '@/lib/dateBrt';
 
 /**
  * Converte "HH:mm" em minutos a partir de 00:00
@@ -114,11 +115,19 @@ export function formatPeriodLabel(date: Date, viewMode: AgendaViewMode): string 
   const first = week[0];
   const last = week[6];
 
-  if (first.getMonth() === last.getMonth()) {
-    return `${first.getDate()}–${last.getDate()} de ${MONTH_NAMES[first.getMonth()]} de ${year}`;
+  const firstYear = first.getFullYear();
+  const lastYear = last.getFullYear();
+  if (firstYear === lastYear && first.getMonth() === last.getMonth()) {
+    return `${first.getDate()}–${last.getDate()} de ${MONTH_NAMES[first.getMonth()]} de ${firstYear}`;
   }
+  if (firstYear === lastYear) {
+    return `${first.getDate()} de ${MONTH_NAMES[first.getMonth()]} – ${last.getDate()} de ${MONTH_NAMES[last.getMonth()]} de ${firstYear}`;
+  }
+  return `${first.getDate()} de ${MONTH_NAMES[first.getMonth()]} de ${firstYear} – ${last.getDate()} de ${MONTH_NAMES[last.getMonth()]} de ${lastYear}`;
+}
 
-  return `${first.getDate()} de ${MONTH_NAMES[first.getMonth()]} – ${last.getDate()} de ${MONTH_NAMES[last.getMonth()]} de ${year}`;
+export function isBrtToday(date: Date, now: Date = new Date()): boolean {
+  return formatDateISO(date) === getTodayBrtIso(now);
 }
 
 /**
@@ -530,7 +539,7 @@ export function findCompatibleTimeSlots(
  */
 export function groupItemsForListView(
   items: AgendaItem[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = getNowBrtDate()
 ): ListBucket[] {
   const currentMinutes = referenceDate.getHours() * 60 + referenceDate.getMinutes();
 

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useShell } from '@/context/ShellContext';
+import { decodeEmailEntities } from '@/lib/decodeEmailEntities';
 import { playFeedback } from '@/lib/audioFeedback';
 import { MascotAvatar } from '@/components/conselho/MascotesIA';
 import {
@@ -521,7 +522,9 @@ Trecho: ${em.snippet}`,
           </div>
         )}
 
-        {!loading && displayedList.length === 0 ? (
+        {loading ? (
+          <div role="status" aria-busy="true" className="min-h-[120px] grid place-items-center p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">Carregando prévias de e-mail…</div>
+        ) : displayedList.length === 0 ? (
           <div className="p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">
             {activeView === 'dashboard'
               ? 'Nenhum e-mail urgente, pedindo ação ou nota fiscal pendente agora. Os demais estão separados nos cartões acima.'
@@ -562,7 +565,7 @@ Trecho: ${em.snippet}`,
                     {maskSecurityCodeText(em.subject, isSecCode)}
                   </h4>
                   <p className="text-[12px] text-text-secondary mt-0.5 line-clamp-2">
-                    {maskSecurityCodeText(em.snippet, isSecCode)}
+                    {maskSecurityCodeText(decodeEmailEntities(em.snippet), isSecCode)}
                   </p>
                   <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary mt-1">
                     {triage.reason}

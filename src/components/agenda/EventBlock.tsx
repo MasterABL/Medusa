@@ -98,6 +98,7 @@ export function EventBlock({
       data-agenda-item="true"
       data-event-id={item.id}
       data-color-id={item.colorId}
+      data-status={item.status}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={(e) => {
@@ -112,7 +113,7 @@ export function EventBlock({
       onPointerDown={onPointerDown}
       style={{
         ...style,
-        minHeight: isMicro ? '22px' : style?.minHeight,
+        minHeight: isMicro ? '28px' : style?.minHeight,
         backgroundColor: colorStyle.bg,
         borderColor: isSelected ? colorStyle.accent : colorStyle.border,
         color: colorStyle.text,
@@ -120,7 +121,7 @@ export function EventBlock({
       aria-pressed={isSelected}
       aria-label={`${item.title}, ${item.startTime || 'Dia todo'} às ${
         item.endTime || ''
-      }, Categoria ${category?.name || 'Geral'}${
+      }, Estado ${item.status === 'completed' ? 'concluído' : item.status === 'cancelled' ? 'cancelado' : 'agendado'}, Categoria ${category?.name || 'Geral'}${
         conflict ? `, Conflito de horário: ${conflict.durationLabel}` : ''
       }`}
       title={`${item.title} (${item.startTime || 'Dia todo'}${item.endTime ? ` — ${item.endTime}` : ''})`}
@@ -132,9 +133,9 @@ export function EventBlock({
         isShort || isNarrow ? 'p-1 sm:p-1.5' : compact ? 'p-1.5 sm:p-2' : 'p-2 sm:p-2.5'
       } ${
         isSelected
-          ? 'ring-2 ring-medusa-primary shadow-calm scale-[1.008] z-30'
-          : 'shadow-subtle hover:shadow-calm hover:scale-[1.003] hover:z-20'
-      }`}
+          ? 'ring-2 ring-medusa-primary shadow-calm z-30'
+          : 'shadow-subtle hover:shadow-calm hover:brightness-[0.97] hover:z-20'
+      } ${item.status === 'completed' ? 'opacity-85' : ''}`}
     >
       {/* Barra de destaque lateral */}
       <div
@@ -205,7 +206,7 @@ export function EventBlock({
           {/* Título do Evento (ellipsis limpo, nunca parte palavras no meio!) */}
           <div className="flex items-start justify-between gap-1 min-w-0">
             <span
-              className={`font-semibold tracking-tight transition-colors ${
+              className={`font-semibold tracking-tight transition-colors ${item.status === 'completed' ? 'line-through decoration-current/60' : ''} ${
                 isShort
                   ? 'text-[10px] sm:text-[10.5px] leading-tight truncate max-w-full block'
                   : isNarrow
@@ -218,6 +219,7 @@ export function EventBlock({
             >
               {formatAdaptiveTitle(item.title, compact, isNarrow, isShort)}
             </span>
+            {item.status === 'completed' && <span aria-hidden="true" className="material-symbols-outlined text-[12px] font-bold shrink-0">check</span>}
 
             {/* Ícone de Domínio APENAS quando NÃO for compact (ex: Day View) */}
             {!compact && (
@@ -232,7 +234,7 @@ export function EventBlock({
 
           {/* Badge de categoria revelado na expansão de evento curto */}
           {compact && (
-            <div className="hidden group-hover:flex items-center gap-1 pt-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="flex items-center gap-1 pt-1 opacity-90">
               <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: colorStyle.accent }} />
               <span className="text-[8.5px] sm:text-[9px] font-mono uppercase tracking-wider truncate opacity-75">
                 {category?.name || item.domain}

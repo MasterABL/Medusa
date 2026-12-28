@@ -6,6 +6,7 @@ import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { formatPeriodLabel, parseTimeToMinutes } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 
 interface AgendaContextSummaryProps {
   currentDate: Date;
@@ -42,7 +43,7 @@ export function AgendaContextSummary({
   const [quickTitle, setQuickTitle] = useState('');
   const [quickTime, setQuickTime] = useState('16:00');
 
-  const todayStr = formatDateISO(new Date());
+  const todayStr = getTodayBrtIso();
   const activeDateStr = formatDateISO(currentDate);
   const isToday = activeDateStr === todayStr;
 

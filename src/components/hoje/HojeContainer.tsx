@@ -10,6 +10,7 @@ import { IaHubV2LivePanel } from '@/components/conselho/IaHubV2LivePanel';
 import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 import { trackMedusaSignal, useDomainDwell } from '@/lib/learning/medusaLearner';
 import { formatYmShortPt } from '@/lib/dateBrt';
+import { focusStatusLabel, knownPercent } from '@/lib/experienceStabilization';
 import {
   claimMedusaVoiceChannel,
   isMedusaVoiceChannelActive,
@@ -72,6 +73,12 @@ export function HojeContainer() {
   useDomainDwell('hoje', 'visao_hoje');
 
   const [tab, setTab] = useState<HojeTab>('visao');
+  const tasksPanelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tab !== 'tarefas' || !tasksPanelRef.current) return;
+    tasksPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    tasksPanelRef.current.focus({ preventScroll: true });
+  }, [tab]);
   const [mapStageOpen, setMapStageOpen] = useState(false);
   const [mapInitialDest, setMapInitialDest] = useState<string | undefined>(undefined);
 
@@ -433,15 +440,9 @@ export function HojeContainer() {
   }, [todayIso]);
 
   const focusInfo = data?.attention.focus;
-  const focusLabel = togglingFocus ? 'Solicitando…' : focusInfo?.state === 'blocked' ? 'Som livre na TOPPAN' : focusInfo?.state === 'pending' ? (focusInfo.active ? 'Aguardando celular' : 'Pausa solicitada') : focusInfo?.active
-    ? focusInfo.state === 'applied'
-      ? 'Foco no celular ✓'
-      : 'Foco solicitado'
-    : 'Foco em tudo';
+  const focusLabel = focusStatusLabel(focusInfo?.state, focusInfo?.active, loading, togglingFocus);
 
-  const waterPct = data
-    ? Math.min(100, Math.round(((data.energy.waterMl ?? 0) / Math.max(1, data.energy.waterGoalMl)) * 100))
-    : 0;
+  const waterPct = knownPercent(data?.energy.waterMl, data?.energy.waterGoalMl ?? 0);
 
   const {rule,choose,failed} = useDisplayRule();
   const visibleInsights = visibleSuggestions(data?.insights || [], hidden, rule);
@@ -791,7 +792,7 @@ export function HojeContainer() {
           {/* FAIXA 1 — 4 CARDS COMPACTOS LADO A LADO EM WIDESCREEN */}
           <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,232px),1fr))]">
             {/* 1. AGORA / PRÓXIMO */}
-            <section className="p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
+            <section className="min-h-[112px] p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#3B74A6] dark:text-[#9ACBF5]">schedule</span>
@@ -804,7 +805,7 @@ export function HojeContainer() {
                 </button>
               </div>
               {loading && !data ? (
-                <p className="text-[12px] text-text-muted">Carregando...</p>
+                <div className="min-h-[52px] flex items-center text-[12px] text-text-muted" role="status" aria-busy="true">Carregando agenda…</div>
               ) : data?.agenda.nextEvent ? (
                 <div
                   key={`${data.agenda.nextEvent.title}-${data.agenda.nextEvent.timeLabel}`}
@@ -827,6 +828,8 @@ export function HojeContainer() {
                     </button>
                   )}
                 </div>
+              ) : !data ? (
+                <div className="min-h-[52px] flex items-center text-[12px] text-text-muted">Agenda indisponível</div>
               ) : (
                 <div className="text-[13px] font-medium text-text-primary">Dia livre</div>
               )}
@@ -964,7 +967,7 @@ export function HojeContainer() {
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex-1 h-1.5 rounded-full bg-surface-secondary overflow-hidden">
-                  <div className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] transition-all duration-300" style={{ width: `${waterPct}%` }} />
+                  {waterPct === null ? <div className="h-full w-1/3 rounded-full bg-surface-secondary animate-pulse" aria-hidden="true" /> : <div className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] transition-all duration-300" style={{ width: `${waterPct}%` }} />}
                 </div>
                 <span className="text-[10.5px] text-text-muted tabular-nums">{data?.energy.waterMl == null ? 'Sem leitura' : (data.energy.waterMl / 1000).toFixed(2).replace('.', ',') + ' L'}</span>
               </div>
@@ -1059,7 +1062,7 @@ export function HojeContainer() {
                 <div className="flex items-center justify-between">
                   <h2 className="text-[13.5px] font-bold text-text-primary">Compromissos de Hoje</h2>
                   <span className="text-[11px] text-text-muted">
-                    {data?.agenda.todayEvents.length
+                    {!data ? (loading ? 'Carregando…' : 'Indisponível') : data.agenda.todayEvents.length
                       ? data.agenda.todayEvents.length === 1
                         ? '1 hoje'
                         : `${data.agenda.todayEvents.length} hoje`
@@ -1099,7 +1102,7 @@ export function HojeContainer() {
                     })()}
                   </div>
                 ) : (
-                  <p className="text-[12px] text-text-muted">Sem compromissos marcados para hoje.</p>
+                  <p className="min-h-[42px] flex items-center text-[12px] text-text-muted">{!data ? (loading ? 'Carregando agenda…' : 'Agenda indisponível') : 'Sem compromissos marcados para hoje.'}</p>
                 )}
               </section>
 
@@ -1248,7 +1251,7 @@ export function HojeContainer() {
 
       {/* ABA 3 — TODAS AS TAREFAS DO GOOGLE TASKS (CATEGORIZADAS + EDITÁVEIS EM 2 VIAS!) */}
       {tab === 'tarefas' && (
-        <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
+        <div ref={tasksPanelRef} tabIndex={-1} aria-label="Todas as tarefas" className="scroll-mt-4 focus:outline-none p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-[15px] font-bold text-text-primary">
               Google Tasks ({filteredTasks.length} de {categorizedTasks.length})

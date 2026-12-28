@@ -8,10 +8,11 @@
 
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { AgendaCategory, AgendaItem } from '@/types/agenda';
 import { getMonthDays, WEEK_DAY_NAMES } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import { useShell } from '@/context/ShellContext';
 import { getPastelThemeStyle } from './palette';
 import { NATIONAL_HOLIDAYS_MAP } from '@/fixtures/medusaRealSeed';
@@ -32,6 +33,7 @@ export function MonthView({
   onSelectItem,
 }: MonthViewProps) {
   const { theme } = useShell();
+  const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const monthCells = getMonthDays(currentDate);
 
   const daysHeader = [
@@ -44,7 +46,7 @@ export function MonthView({
     WEEK_DAY_NAMES[0], // Dom
   ];
 
-  const todayStr = formatDateISO(new Date());
+  const todayStr = getTodayBrtIso();
   const selectedDateStr = formatDateISO(currentDate);
 
   return (
@@ -77,23 +79,13 @@ export function MonthView({
 
           // Máximo 2 pílulas por célula para estética minimalista calma
           const MAX_VISIBLE = 2;
-          const visibleItems = dayItems.slice(0, MAX_VISIBLE);
+          const visibleItems = expandedDate === cellDateStr ? dayItems : dayItems.slice(0, MAX_VISIBLE);
           const overflowCount = Math.max(0, dayItems.length - MAX_VISIBLE);
 
           return (
             <div
               key={idx}
-              onClick={() => onSelectDate(cell.date)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onSelectDate(cell.date);
-                }
-              }}
-              aria-label={`${cell.date.getDate()} de ${cell.date.toLocaleDateString('pt-BR', { month: 'long' })}, ${dayItems.length} itens`}
-              className={`min-h-[88px] sm:min-h-[108px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all duration-160 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+              className={`min-h-[88px] sm:min-h-[108px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all duration-160 ${
                 isSelected
                   ? 'ring-2 ring-medusa-primary border-medusa-primary/60 bg-surface-elevated shadow-subtle'
                   : isCurrentMonth
@@ -104,8 +96,7 @@ export function MonthView({
               {/* Topo da Célula: Número do Dia + Indicador Sutil de Feriado/Exame */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1">
-                  <span
-                    className={`text-[11px] sm:text-[12px] font-mono font-bold w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center tabular-nums ${
+                  <button type="button" onClick={() => onSelectDate(cell.date)} aria-label={`Selecionar ${cell.date.getDate()} de ${cell.date.toLocaleDateString('pt-BR', { month: 'long' })}`} className={`text-[11px] sm:text-[12px] font-mono font-bold w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                       isToday
                         ? 'bg-medusa-primary text-[#1C2420] shadow-sm'
                         : isSelected
@@ -114,7 +105,7 @@ export function MonthView({
                     }`}
                   >
                     {cell.date.getDate()}
-                  </span>
+                  </button>
 
                   {/* Indicador de Feriado ou Exame */}
                   {hasExam ? (
@@ -143,34 +134,32 @@ export function MonthView({
                   const colorStyle = getPastelThemeStyle(item.colorId, theme);
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={item.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectItem(item);
-                      }}
+                      onClick={() => onSelectItem(item)}
                       title={`${item.title} (${item.startTime || 'Dia todo'})`}
                       style={{
                         backgroundColor: colorStyle.bg,
                         borderColor: colorStyle.border,
                         color: colorStyle.text,
                       }}
-                      className="text-[10px] font-medium px-1.5 py-0.5 rounded border truncate flex items-center gap-1 hover:brightness-95 transition-all shadow-subtle group"
+                      className="text-[10px] font-medium px-1.5 py-0.5 rounded border truncate flex items-center gap-1 hover:brightness-95 transition-all shadow-subtle group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                     >
                       <span
                         className="w-1.5 h-1.5 rounded-full flex-shrink-0"
                         style={{ backgroundColor: colorStyle.accent }}
                       />
                       <span className="truncate">{item.title}</span>
-                    </div>
+                    </button>
                   );
                 })}
 
                 {/* Badge de Overflow (+N mais) */}
                 {overflowCount > 0 && (
-                  <span className="text-[9px] font-mono font-semibold text-text-muted px-1.5 py-0.2 rounded bg-surface-subtle self-start">
-                    +{overflowCount} mais
-                  </span>
+                  <button type="button" onClick={(event) => { event.stopPropagation(); setExpandedDate(expandedDate === cellDateStr ? null : cellDateStr); }} aria-expanded={expandedDate === cellDateStr} aria-label={`${expandedDate === cellDateStr ? 'Ocultar' : 'Mostrar'} mais compromissos de ${cell.date.toLocaleDateString('pt-BR')}`} className="text-[9px] font-mono font-semibold text-text-secondary px-1.5 py-0.5 rounded bg-surface-subtle self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring hover:bg-surface-secondary">
+                    {expandedDate === cellDateStr ? 'Mostrar menos' : `+${overflowCount} mais`}
+                  </button>
                 )}
               </div>
             </div>

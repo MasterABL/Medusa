@@ -8,7 +8,7 @@
 
 'use client';
 
-import React, { useCallback, useMemo, useEffect } from 'react';
+import React, { useCallback, useMemo, useEffect, useRef } from 'react';
 import { AgendaItem } from '@/types/agenda';
 import { useAgenda } from '@/context/AgendaContext';
 import { useShell } from '@/context/ShellContext';
@@ -73,6 +73,13 @@ export function AgendaContainer() {
   const { triggerIslandNotification } = useShell();
   const [daySubMode, setDaySubMode] = React.useState<'visao_do_dia' | 'grade'>('visao_do_dia');
   const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const selectedFilterLabel = selectedDomainFilter === 'all' ? undefined : ({ education: 'Educação', body: 'Corpo', finance: 'Finanças', personal: 'Pessoal', work: 'Trabalho', external: 'Integrações', spiritual: 'Espiritual', guardian: 'Guardian' } as const)[selectedDomainFilter];
+  const detailPanelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selectedItemId || !detailPanelRef.current || window.matchMedia('(min-width: 1024px)').matches) return;
+    detailPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    detailPanelRef.current.focus({ preventScroll: true });
+  }, [selectedItemId]);
 
   // Auto-dismiss do Toast de Desfazer após 6 segundos
   useEffect(() => {
@@ -405,13 +412,14 @@ export function AgendaContainer() {
               onEditItem={handleOpenEdit}
               onDeleteItem={handleDeleteItem}
               onDeleteMultiple={handleDeleteMultipleItems}
+              filterLabel={selectedFilterLabel}
             />
           )}
         </div>
 
         {/* Painel de Detalhes do Item Selecionado (o Ritmo de Hoje fica apenas no ContextPanel direito) */}
         {selectedItem && (
-          <div className="w-full lg:w-80 flex-shrink-0">
+          <div ref={detailPanelRef} tabIndex={-1} role="region" aria-label={`Detalhes de ${selectedItem.title}`} className="w-full lg:w-80 flex-shrink-0 scroll-mt-4 focus:outline-none">
             <EventDetailPanel
               item={selectedItem}
               category={selectedCategory}

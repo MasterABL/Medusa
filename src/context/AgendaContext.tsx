@@ -26,6 +26,7 @@ import {
   getPrevDate,
 } from '@/components/agenda/agendaHelpers';
 import { playFeedback } from '@/lib/audioFeedback';
+import { getTodayBrtDate } from '@/lib/dateBrt';
 
 interface AgendaContextType {
   items: AgendaItem[];
@@ -123,44 +124,32 @@ function deduplicateAgendaItems(list: AgendaItem[]): AgendaItem[] {
 }
 
 export function AgendaProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<AgendaItem[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('medusa-agenda-items');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) return deduplicateAgendaItems(parsed);
-        }
-        // Primeiro acesso: Agenda vazia de verdade. Os itens de exemplo só entram no modo
-        // demonstração (?demo=1) — antes eles viravam "compromissos" na Hoje e nos lembretes.
-        if (readDemoMode()) return deduplicateAgendaItems(getInitialAgendaItems());
-      } catch {}
+  // O servidor não conhece o armazenamento do navegador. Leitura e persistência são
+  // coordenadas após a montagem para evitar hidratação divergente e perda de dados.
+  const [items, setItems] = useState<AgendaItem[]>([]);
+  const [categories, setCategories] = useState<AgendaCategory[]>(INITIAL_CATEGORIES);
+  const [currentDate, setCurrentDate] = useState<Date>(() => getTodayBrtDate());
+  const [viewMode, setViewModeState] = useState<AgendaViewMode>('semana');
+  const [storageReady, setStorageReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const savedItems = localStorage.getItem('medusa-agenda-items');
+      const parsedItems = savedItems ? JSON.parse(savedItems) : null;
+      setItems(Array.isArray(parsedItems)
+        ? deduplicateAgendaItems(parsedItems)
+        : readDemoMode() ? deduplicateAgendaItems(getInitialAgendaItems()) : []);
+      const savedCategories = localStorage.getItem('medusa-agenda-categories');
+      const parsedCategories = savedCategories ? JSON.parse(savedCategories) : null;
+      if (Array.isArray(parsedCategories) && parsedCategories.length > 0) setCategories(parsedCategories);
+      const savedView = localStorage.getItem('medusa-agenda-view-mode-v3') as AgendaViewMode | null;
+      if (savedView && ['dia', 'semana', 'mes', 'lista'].includes(savedView)) setViewModeState(savedView);
+    } catch {
+      // Storage restrito ou JSON antigo inválido mantém a base vazia e funcional.
+    } finally {
+      setStorageReady(true);
     }
-    return [];
-  });
-  // Categorias persistidas (antes viviam só na memória: criar uma categoria e recarregar a perdia).
-  const [categories, setCategories] = useState<AgendaCategory[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('medusa-agenda-categories');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch {}
-    }
-    return INITIAL_CATEGORIES;
-  });
-  const [currentDate, setCurrentDate] = useState<Date>(new Date());
-  const [viewMode, setViewModeState] = useState<AgendaViewMode>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('medusa-agenda-view-mode-v3') as AgendaViewMode;
-        if (saved && ['dia', 'semana', 'mes', 'lista'].includes(saved)) return saved;
-      } catch {}
-    }
-    return 'semana';
-  });
+  }, []);
 
   const setViewMode = useCallback((mode: AgendaViewMode) => {
     setViewModeState(mode);
@@ -171,6 +160,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
   // Garante lembrete real até sábado (26/12/2026) + cronograma semanal do Conselho (21/12 a 27/12/2026)
   useEffect(() => {
+    if (!storageReady) return;
     try {
       const nowIso = new Date().toISOString();
       const additions: AgendaItem[] = [];
@@ -309,10 +299,11 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         setItems((prev) => deduplicateAgendaItems([...prev, ...additions]));
       }
     } catch {}
-  }, []);
+  }, [storageReady]);
 
   // Sincroniza automaticamente eventos reais da Google Agenda (Fase 4 OAuth direto + fallback legado)
   useEffect(() => {
+    if (!storageReady) return;
     let alive = true;
     (async () => {
       try {
@@ -423,19 +414,21 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [storageReady]);
 
   useEffect(() => {
+    if (!storageReady) return;
     try {
       localStorage.setItem('medusa-agenda-items', JSON.stringify(items));
     } catch {}
-  }, [items]);
+  }, [items, storageReady]);
 
   useEffect(() => {
+    if (!storageReady) return;
     try {
       localStorage.setItem('medusa-agenda-categories', JSON.stringify(categories));
     } catch {}
-  }, [categories]);
+  }, [categories, storageReady]);
 
   const [selectedDomainFilter, setSelectedDomainFilter] = useState<AgendaDomain | 'all'>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -485,7 +478,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
   // Navegação
   const goToToday = useCallback(() => {
-    setCurrentDate(new Date());
+    setCurrentDate(getTodayBrtDate());
   }, []);
 
   const goToPrevDate = useCallback(() => {

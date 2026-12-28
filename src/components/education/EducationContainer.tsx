@@ -26,6 +26,7 @@ import {
 } from './studyDeadlines';
 import { EducationDashboard } from './EducationDashboard';
 import { playFeedback } from '@/lib/audioFeedback';
+import { isModuleInSelection } from '@/lib/experienceStabilization';
 
 const StudyLoadingState = dynamic(() => import('./StudyLoadingState').then((m) => m.StudyLoadingState), { ssr: false });
 const StudyReadyState = dynamic(() => import('./StudyReadyState').then((m) => m.StudyReadyState), { ssr: false });
@@ -76,6 +77,10 @@ export function EducationContainer() {
 
   useEffect(() => {
     try {
+      const lastLessonRaw = localStorage.getItem('medusa_last_opened_lesson_v1');
+      const lastLesson = lastLessonRaw ? JSON.parse(lastLessonRaw) : null;
+      if (lastLesson && ['vestibular', 'ingles', 'faculdade'].includes(lastLesson.track)
+        && typeof lastLesson.moduleId === 'string') setLastOpenedLesson(lastLesson);
       const savedTrack = localStorage.getItem('medusa_education_track') as StudyTrack | null;
       if (savedTrack && ['vestibular', 'ingles', 'faculdade'].includes(savedTrack)) {
         setCurrentTrack(savedTrack);
@@ -106,15 +111,7 @@ export function EducationContainer() {
     discipline: string;
     topic: string;
     viewMode: LessonViewMode;
-  } | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = localStorage.getItem('medusa_last_opened_lesson_v1');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
+  } | null>(null);
 
   // Hidratação silenciosa do Supabase ao montar (espelha PC + celular sem sobrescrever rascunho vazio)
   useEffect(() => {
@@ -160,7 +157,11 @@ export function EducationContainer() {
   // Definição da trilha ativa + injeção do módulo real selecionado (Faculdade, ENEM e Inglês!)
   const baseTrackDef = TRACK_DEFINITIONS[currentTrack];
   const resolvedModuleId = React.useMemo(() => {
-    if (activeModuleId && ADM_REAL_LESSONS[activeModuleId]) return activeModuleId;
+    const selectedModuleIds = currentTrack === 'faculdade'
+      ? [...(baseTrackDef.disciplines ?? []), ...facultyExtraDisciplines].find((discipline) => discipline.code === faculdadeDisciplineCode)?.content.map((module) => module.id) ?? []
+      : baseTrackDef.modules.map((module) => module.id);
+    const activeBelongsToSelection = isModuleInSelection(activeModuleId, selectedModuleIds);
+    if (activeModuleId && activeBelongsToSelection && ADM_REAL_LESSONS[activeModuleId]) return activeModuleId;
     if (currentTrack === 'faculdade') {
       const allDisciplines = [...(baseTrackDef.disciplines ?? []), ...facultyExtraDisciplines];
       const disc = allDisciplines.find((d) => d.code === faculdadeDisciplineCode);
@@ -204,6 +205,7 @@ export function EducationContainer() {
       const restingIslandState = sessionState === 'study' ? 'active' : 'idle';
       setIslandState('processing');
       setCurrentTrack(track);
+      setActiveModuleId(null);
       window.setTimeout(() => {
         setIslandState(restingIslandState);
       }, 320);

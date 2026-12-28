@@ -15,6 +15,7 @@ import { getPastelThemeStyle } from './palette';
 import { formatDuration } from './agendaHelpers';
 import { LearningStorageService } from '@/foundation/persistence/learningStorage';
 import { playFeedback } from '@/lib/audioFeedback';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 
 type RecurringDeleteScope = 'this' | 'following' | 'series';
 
@@ -64,11 +65,12 @@ function getCountdownBadge(dateStr: string, status?: string): { text: string; co
   if (status === 'completed') {
     return { text: 'Concluído', colorClass: 'bg-[#ADE4B5]/25 text-[#166534] border-[#ADE4B5]' };
   }
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const dToday = new Date(todayStr + 'T00:00:00');
-  const dTarget = new Date(dateStr + 'T00:00:00');
-  const diffDays = Math.round((dTarget.getTime() - dToday.getTime()) / (1000 * 60 * 60 * 24));
+  const todayStr = getTodayBrtIso();
+  const utcDay = (iso: string) => {
+    const [year, month, day] = iso.split('-').map(Number);
+    return Date.UTC(year, month - 1, day);
+  };
+  const diffDays = Math.round((utcDay(dateStr) - utcDay(todayStr)) / 86_400_000);
 
   if (diffDays === 0) return { text: 'Hoje', colorClass: 'bg-[#FFE4E6] text-[#E11D48] border-[#E11D48]/30 font-bold' };
   if (diffDays === 1) return { text: 'Amanhã', colorClass: 'bg-[#FFF18C]/40 text-[#854D0E] border-[#FFF18C]' };

@@ -182,9 +182,10 @@ export function EducationDashboard({
   // O painel de QA/Dev nunca é renderizado para usuários finais — só existe quando a própria URL
   // carrega `?qa=1` (usado exclusivamente pelos scripts de QA para alcançar o Error State
   // mandatório sem expor um controle de teste na experiência real do produto).
-  const [isQaModeEnabled] = useState(
-    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('qa') === '1'
-  );
+  const [isQaModeEnabled, setIsQaModeEnabled] = useState(false);
+  useEffect(() => {
+    setIsQaModeEnabled(new URLSearchParams(window.location.search).get('qa') === '1');
+  }, []);
 
   const trackDef = TRACK_DEFINITIONS[currentTrack];
   const { lesson, modules } = trackDef;

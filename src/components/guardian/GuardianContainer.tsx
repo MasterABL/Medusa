@@ -19,6 +19,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import { useDemoMode } from '@/lib/dataMode';
 import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
+import { mapGuardianActionState } from '@/lib/experienceStabilization';
 
 type GuardianSubView = 'cadeia' | 'radar' | 'actions' | 'autonomia' | 'historico';
 
@@ -167,9 +168,11 @@ export function GuardianContainer() {
   // ---- Action Center REAL (Personal OS · Guardian) ----
   const DOMAIN_UI: Record<string, { domain: GuardianActionItem['domain']; label: string; icon: string }> = {
     finance: { domain: 'financas', label: 'Finanças', icon: 'credit_card' },
+    financas: { domain: 'financas', label: 'Finanças', icon: 'credit_card' },
     agenda: { domain: 'agenda', label: 'Agenda', icon: 'schedule' },
     email: { domain: 'agenda', label: 'E-mail', icon: 'mail' },
     education: { domain: 'educacao', label: 'Educação', icon: 'school' },
+    educacao: { domain: 'educacao', label: 'Educação', icon: 'school' },
     body: { domain: 'corpo', label: 'Corpo', icon: 'fitness_center' },
     spiritual: { domain: 'espiritual', label: 'Espiritual', icon: 'self_improvement' },
   };
@@ -181,8 +184,8 @@ export function GuardianContainer() {
         .filter((a) => a.type !== 'CREATE_REMINDER' && a.type !== 'CLASSIFY_EMAIL')
         .map((a) => {
           const ui = DOMAIN_UI[a.domain] ?? { domain: 'agenda' as const, label: a.domain, icon: 'shield' };
-          const status: GuardianActionItem['status'] =
-            a.state === 'aguardando_aprovacao' ? 'pending' : a.state === 'executada' ? 'executed' : a.state === 'desfeita' ? 'undone' : a.state === 'rejeitada' || a.state === 'cancelada' || a.state === 'falhou' ? 'rejected' : 'approved';
+          const mappedState = mapGuardianActionState(a.state);
+          const status: GuardianActionItem['status'] = mappedState.status;
           return {
             id: `real:${a.id}`,
             realId: a.id,
@@ -196,7 +199,7 @@ export function GuardianContainer() {
             reversible: false,
             reason: a.reason ?? '',
             requestedAt: `${a.createdAt.slice(8, 10)}/${a.createdAt.slice(5, 7)} ${a.createdAt.slice(11, 16)}`,
-            stateLabel: a.stateLabel,
+            stateLabel: mappedState.known ? mappedState.label : `Estado não reconhecido: ${a.state}`,
             isExample: a.example,
           };
         }),

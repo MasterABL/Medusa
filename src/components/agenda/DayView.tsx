@@ -21,6 +21,7 @@ import {
   parseTimeToMinutes,
 } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
+import { isBrtToday } from './agendaHelpers';
 import { useShell } from '@/context/ShellContext';
 import { getPastelThemeStyle } from './palette';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -50,7 +51,7 @@ export function DayView({
 }: DayViewProps) {
   const { theme, triggerIslandNotification } = useShell();
   const dateStr = formatDateISO(currentDate);
-  const isToday = dateStr === formatDateISO(new Date());
+  const isToday = isBrtToday(currentDate);
 
   // Horários operacionais: 06:00 às 23:00 (17 horas total = 1020 minutos)
   const START_HOUR = 6;

@@ -269,6 +269,14 @@
   45% { transform: translateY(-2px) rotate(-4deg); }
 }
 
+@keyframes medusa-money-settle {
+  from { opacity: .88; transform: translateY(1px) scale(.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .motion-money-value { display: inline-block; animation: medusa-money-settle 180ms ease-out; }
+}
+
 .motion-shell-content { padding-left: var(--shell-left); padding-right: var(--shell-right); }
 .motion-shell-header { left: var(--shell-left); right: var(--shell-right); }
 @media (max-width: 767px) {
