@@ -14,7 +14,7 @@ export function CashRiver({ events }: { events: readonly Event[] }) {
   for (const event of events) {
     if (event.kind !== 'info' && Number.isFinite(event.runningBalance)) byDay.set(event.day, event.runningBalance);
   }
-  const samples = [...byDay].sort(([a], [b]) => a - b);
+  const samples = Array.from(byDay).sort(([a], [b]) => a - b);
   if (samples.length < 2) return null;
 
   const amounts = samples.map(([, balance]) => balance);

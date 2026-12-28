@@ -203,7 +203,7 @@ export function StudyModeView({
       setFocusLockRemaining(0);
       setHoldProgress(0);
       toggleQuiet(false);
-      setIslandActivity(null);
+      setIslandActivity(null, 'study');
       sendAndroidFocusCommand('disable_dnd', undefined, `Foco encerrado · ${lesson.discipline}`);
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
@@ -262,7 +262,7 @@ export function StudyModeView({
         progress: focusTotal.current > 0 ? 1 - focusLockRemaining / focusTotal.current : undefined,
         actionLabel: 'Ver controle de foco',
         onAction: () => document.getElementById('btn-unlock-focus-hold')?.focus(),
-      });
+      }, 'study');
       return;
     }
     if (!isTimerRunning && !sessionStartedRef.current) return;
@@ -277,7 +277,7 @@ export function StudyModeView({
         playFeedback('toggle');
         setIsTimerRunning((running) => !running);
       },
-    });
+    }, 'study');
   }, [isFocusLocked, focusLockRemaining, isTimerRunning, elapsedSeconds, lesson.topic, setIslandActivity]);
 
   useEffect(() => {
@@ -314,7 +314,7 @@ export function StudyModeView({
     return () => {
       if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
       toggleQuiet(false);
-      setIslandActivity(null);
+      setIslandActivity(null, 'study');
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
       }

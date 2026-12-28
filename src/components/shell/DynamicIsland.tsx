@@ -9,6 +9,8 @@ import { ISLAND_FIXTURES } from '@/fixtures/islandFixtures';
 import { routeIslandDefault } from '@/lib/islandDefaults';
 import { domainTides } from '@/lib/medusaMotion';
 import { playFeedback } from '@/lib/audioFeedback';
+import { mascotVoiceEngine } from '@/lib/mascotVoiceEngine';
+import { IslandWaveform } from '@/components/motion/IslandWaveform';
 import { IslandSurface, type IslandTone, type IslandView } from '@/components/motion/IslandSurface';
 
 function watchConnection(notify: () => void) {
@@ -22,6 +24,9 @@ function watchConnection(notify: () => void) {
 
 const isOnline = () => navigator.onLine;
 const serverOnline = () => true;
+const watchPlayback = (notify: () => void) => mascotVoiceEngine.subscribe(notify);
+const isPlaying = () => mascotVoiceEngine.getSnapshot().isPlaying;
+const serverNotPlaying = () => false;
 const tones: Partial<Record<keyof typeof ISLAND_FIXTURES, IslandTone>> = {
   idle: 'rest', active: 'context', collapsed: 'rest', focus: 'focus',
   success: 'success', attention: 'attention', error: 'error',
@@ -36,6 +41,7 @@ export function DynamicIsland({ mobile = false }: { mobile?: boolean }) {
   const finance = useFinance();
   const { items: agendaItems } = useAgenda();
   const online = useSyncExternalStore(watchConnection, isOnline, serverOnline);
+  const playing = useSyncExternalStore(watchPlayback, isPlaying, serverNotPlaying);
 
   const event = islandNotification ?? islandActivity;
   const state = event?.state ?? islandState;
@@ -71,7 +77,16 @@ export function DynamicIsland({ mobile = false }: { mobile?: boolean }) {
     view.title = 'Modo de voz';
     view.tone = 'voice';
     view.detail = 'A conversa por voz está aberta.';
+    view.badge = undefined;
+    view.progress = undefined;
     view.action = { label: 'Encerrar modo de voz', run: () => setVoiceActive(false) };
+  } else if (playing && !event) {
+    view.title = 'Voz em reprodução';
+    view.tone = 'playback';
+    view.detail = 'Áudio do mascote.';
+    view.badge = undefined;
+    view.indicator = <IslandWaveform />;
+    view.action = { label: 'Parar reprodução', run: () => mascotVoiceEngine.stop() };
   } else if (!online && !event) {
     view.title = 'Sem conexão';
     view.tone = 'offline';

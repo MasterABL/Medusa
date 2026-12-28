@@ -173,13 +173,13 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .motion-stage {
-    animation: medusa-domain-entry var(--motion-domain-duration, var(--motion-contextual)) var(--motion-ease) both;
+    animation: medusa-domain-entry var(--motion-domain-duration, var(--motion-contextual)) var(--motion-ease) backwards;
   }
   .motion-local-enter {
-    animation: medusa-domain-entry var(--motion-contextual) var(--motion-ease) both;
+    animation: medusa-domain-entry var(--motion-contextual) var(--motion-ease) backwards;
   }
   .motion-sheet {
-    animation: medusa-sheet-entry var(--motion-expressive) var(--motion-ease) both;
+    animation: medusa-sheet-entry var(--motion-expressive) var(--motion-ease) backwards;
   }
   .motion-cadence > span, .motion-island-meter > span {
     transition: transform var(--motion-expressive) var(--motion-ease);
@@ -199,7 +199,7 @@
     animation: medusa-anchor-confirm var(--motion-contextual) var(--motion-ease);
   }
   .motion-figure {
-    animation: medusa-domain-entry var(--motion-expressive) var(--motion-ease) both;
+    animation: medusa-domain-entry var(--motion-expressive) var(--motion-ease) backwards;
   }
   .motion-guardian-node { transition: box-shadow var(--motion-contextual), background-color var(--motion-contextual), border-color var(--motion-contextual); }
   .motion-guardian-node[aria-pressed="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tide-blush) 34%, transparent); }
@@ -219,7 +219,7 @@
   35% { transform: scale(1.18) rotate(-8deg); }
 }
 
-[data-agenda-view="dia"] { --motion-enter-y: var(--motion-near); }
+[data-agenda-view="dia"] { --motion-enter-x: 0; --motion-enter-y: var(--motion-near); }
 [data-agenda-view="semana"] { --motion-enter-x: var(--motion-section); --motion-enter-y: 0; }
 [data-agenda-view="mes"] { --motion-enter-x: calc(-1 * var(--motion-section)); --motion-enter-y: 0; }
 [data-agenda-view="lista"] { --motion-enter-y: var(--motion-section); }

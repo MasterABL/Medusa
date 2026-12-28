@@ -42,7 +42,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
         {/* Conteúdo Principal do Shell */}
         <div className="w-full flex-1 flex flex-col pt-14 pb-[calc(70px+env(safe-area-inset-bottom))] md:pb-0">
           {/* Mobile Island Estrutural (Ativo exclusivamente em viewport mobile < md) */}
-          <div className="w-full flex md:hidden justify-center pt-2.5 pb-1 px-4 z-20" id="mobile-island-wrapper">
+          <div className="w-full flex md:hidden justify-center min-h-[58px] pt-2.5 pb-1 px-4 z-20" id="mobile-island-wrapper">
             <MobileIsland />
           </div>
           {/* Mascote residente da guia ativa (1 por guia, zero overlay flutuante) */}

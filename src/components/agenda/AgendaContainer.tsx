@@ -87,15 +87,9 @@ export function AgendaContainer() {
     (mode: typeof viewMode) => {
       if (mode === viewMode) return;
       setViewMode(mode);
-      triggerIslandNotification({
-        title: `Visão ${mode.charAt(0).toUpperCase() + mode.slice(1)}`,
-        desc: 'Perspectiva temporal atualizada',
-        badge: 'Visão',
-        state: 'context',
-        durationMs: 800,
-      });
+      playFeedback('navigation');
     },
-    [viewMode, setViewMode, triggerIslandNotification]
+    [viewMode, setViewMode]
   );
 
   const handleSaveItem = useCallback(
@@ -182,8 +176,8 @@ export function AgendaContainer() {
       rescheduleItem(itemId, date, startTime, endTime);
       triggerIslandNotification({
         title: 'Horário ajustado',
-        desc: 'Sem conflitos na timeline',
-        badge: 'Reagendado',
+        desc: `${startTime}–${endTime}`,
+        badge: 'Agenda',
         state: 'success',
         durationMs: 1500,
       });

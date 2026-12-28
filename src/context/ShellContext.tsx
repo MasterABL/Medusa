@@ -31,7 +31,7 @@ interface ShellContextValue {
   islandNotification: IslandNotification | null;
   triggerIslandNotification: (notification: IslandNotification) => void;
   islandActivity: IslandNotification | null;
-  setIslandActivity: (activity: IslandNotification | null) => void;
+  setIslandActivity: (activity: IslandNotification | null, source?: string) => void;
   isVoiceActive: boolean;
   setVoiceActive: (active: boolean) => void;
   isQuiet: boolean;
@@ -60,8 +60,20 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { setSheetOpen(false); }, [breakpoint]);
   const [activeRoute, setActiveRouteState] = useState<string>('hoje');
   const [islandNotification, setIslandNotification] = useState<IslandNotification | null>(null);
-  const [islandActivity, setIslandActivityState] = useState<IslandNotification | null>(null);
-  const setIslandActivity = setIslandActivityState;
+  const [activities, setActivities] = useState<Record<string, IslandNotification>>({});
+  const setIslandActivity = useCallback((activity: IslandNotification | null, source = 'default') => {
+    setActivities((current) => {
+      if (activity) return { ...current, [source]: activity };
+      if (!(source in current)) return current;
+      const next = { ...current };
+      delete next[source];
+      return next;
+    });
+  }, []);
+  const islandActivity = Object.values(activities).find((activity) => activity.state === 'processing')
+    ?? Object.values(activities).find((activity) => activity.kind === 'focus')
+    ?? Object.values(activities)[0]
+    ?? null;
   const notificationTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const notificationQueueRef = React.useRef<IslandNotification[]>([]);
   const currentNotificationRef = React.useRef<IslandNotification | null>(null);
