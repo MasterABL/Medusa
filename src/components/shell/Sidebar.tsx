@@ -92,12 +92,12 @@ export function Sidebar() {
             <div className="flex items-center gap-2 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/icons/icon-192.png"
+                src="/icons/mare.svg"
                 alt="Medusa"
                 className="w-6 h-6 rounded-lg flex-shrink-0 mx-0.5 shadow-subtle"
               />
               <div className={`sidebar-label-collapse flex items-center overflow-hidden whitespace-nowrap ${showLabels ? 'sidebar-label-in max-w-[140px]' : 'sidebar-label-out max-w-0 pointer-events-none'}`}>
-                <span className="font-medium text-[15px] tracking-tight text-text-primary">
+                <span className="font-bold text-[17px] tracking-tight text-text-primary">
                   Medusa
                 </span>
               </div>

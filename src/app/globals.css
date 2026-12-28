@@ -1425,3 +1425,50 @@ html.dark .medusa-breathe-focus {
     box-shadow: 0 0 0 1px rgba(240, 168, 176, 0.24);
   }
 }
+
+/* Maré — type and icons stay available when the font CDN is offline. */
+@font-face{font-family:Epilogue;src:url('/fonts/epilogue-normal.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:Epilogue;src:url('/fonts/epilogue-italic.woff2') format('woff2');font-style:italic;font-weight:100 900;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url('/fonts/jetbrains-mono-normal.woff2') format('woff2');font-weight:100 800;font-display:swap}
+@font-face{font-family:'Material Symbols Outlined';src:url('/fonts/symbols.woff2') format('woff2');font-weight:100 700;font-display:block}
+:root {
+  --font-epilogue: Epilogue;
+  --font-jetbrains-mono: 'JetBrains Mono';
+  --mare-tap: 160ms;
+  --mare-shift: 260ms;
+  --mare-stage: 360ms;
+}
+html.light {
+  --color-bg: #f1f5f3;
+  --color-bg-rgb: 241 245 243;
+  --color-surface: #fcfdfb;
+  --color-surface-rgb: 252 253 251;
+  --color-surface-elevated: #ffffff;
+  --color-surface-elevated-rgb: 255 255 255;
+  --color-surface-secondary: #e8efeb;
+  --color-surface-secondary-rgb: 232 239 235;
+  --color-surface-subtle: #dfe9e4;
+  --color-surface-subtle-rgb: 223 233 228;
+  --color-border: #d4e1db;
+  --color-border-rgb: 212 225 219;
+  --color-border-subtle: #e2eae6;
+  --color-border-subtle-rgb: 226 234 230;
+  --color-text-muted: #576d65;
+  --color-text-muted-rgb: 87 109 101;
+}
+[data-domain] { --tide: #94dfc8; background:radial-gradient(ellipse 70% 25rem at 10% 0%,color-mix(in srgb,var(--tide) 19%, transparent),transparent); }
+[data-domain="agenda"],[data-domain="email"] { --tide:#9acbf5 }
+[data-domain="corpo"],[data-domain="guardian"] { --tide:#f0a8b0 }
+[data-domain="espiritual"],[data-domain="educacao"] { --tide:#c6b7f5 }
+[data-domain="financas"],[data-domain="progresso"] { --tide:#f2cfa0 }
+[data-domain] :is(h1,h2) { text-wrap:balance }
+:focus-visible { outline: 2px solid #368976; outline-offset: 3px }
+.dark :focus-visible { outline-color:#94dfc8 }
+@media (prefers-reduced-motion:no-preference) {
+  .medusa-stage-enter { animation-duration:var(--mare-stage) }
+  button:enabled:active { scale:.977; transition:scale var(--mare-tap) }
+  [role="dialog"] { animation:medusaStageEnter var(--mare-shift) var(--ease-smooth) }
+}
+@media (max-width:767px) {
+  html { scroll-padding-bottom:calc(74px + env(safe-area-inset-bottom)) }
+}

@@ -21,7 +21,6 @@ import {
   subscribeMascotSummon,
 } from '@/lib/mascotCompanionBus';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
-import { useMedusaChat } from '@/context/MedusaChatContext';
 import { openDockedAIChat, triggerReactiveHighlight } from '@/lib/aiPanelBus';
 import { getTodayBrtIso } from '@/lib/dateBrt';
 
@@ -42,12 +41,11 @@ const CORNER_INSTANCE_ID = 'corner-companion';
  * - Traz ações rápidas úteis por guia (ex.: +250 ml, Abrir E-mail, Ir para Semana, etc.).
  */
 export function GuiaMascotCompanion() {
-  const { activeRoute, setActiveRoute, islandState, geometry, breakpoint, mode } = useShell();
+  const { activeRoute, setActiveRoute, islandState, geometry, breakpoint } = useShell();
   const { items: agendaItems } = useAgenda();
   const { os, version, ready } = usePersonalOS();
   const { currentTrack, faculdadeDisciplineCode } = useEducationPanel();
   const { janCardsOpen, activeFixedTotal, smartFitActive, metaAguaMl, profile } = useMedusaLiveProfile();
-  const { isChatOpen, loading: chatLoading, hasUnread: chatHasUnread } = useMedusaChat();
   const speech = useMascotSpeechState();
 
   const [open, setOpen] = useState(false);
@@ -332,18 +330,12 @@ export function GuiaMascotCompanion() {
       ? geometry.effectiveContextWidth + 16
       : 16;
 
-  // Quando o Painel Lateral já está visível no desktop (exceto na Agenda, que não tem o botão
-  // "Medusa IA" no topo), evita duplicar o botão flutuante "Chat IA" colidindo com a borda.
-  const panelHasOwnChatButton =
-    breakpoint !== 'mobile' && geometry.isContextVisible && activeRoute !== 'agenda';
-  const showFloatingLauncher = !isChatOpen && !panelHasOwnChatButton;
-
-  if (!open && !showFloatingLauncher) return null;
+  if (!open) return null;
 
   return (
     <div
       style={{ right: `${rightOffsetPx}px` }}
-      className="fixed bottom-[24px] z-40 flex flex-col items-end gap-2.5 pointer-events-none transition-[right] duration-300"
+      className="fixed bottom-[84px] md:bottom-[24px] z-40 flex flex-col items-end gap-2.5 pointer-events-none transition-[right] duration-300"
     >
       {open && (
         <section
@@ -494,41 +486,6 @@ export function GuiaMascotCompanion() {
         </section>
       )}
 
-      {/* Botão flutuante Chat IA — apenas no mobile fora do modo foco/aula (onde já existe botão Medusa IA no topo!) */}
-      {showFloatingLauncher && mode !== 'foco' && (
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            openDockedAIChat();
-          }}
-          aria-label="Abrir Medusa IA"
-          className={`sm:hidden pointer-events-auto relative rounded-full p-1.5 bg-surface shadow-island hover:scale-105 active:scale-95 transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring flex items-center gap-2 ${
-            hasUrgentFinanceAlert
-              ? 'border-2 border-rose-500/80'
-              : 'border border-border/80'
-          }`}
-        >
-          <MascotAvatar
-            id={contextNote.agentId}
-            instanceId={open ? 'launcher-idle' : CORNER_INSTANCE_ID}
-            size={36}
-            speaking={!open && isTalkingHere}
-            mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')}
-          />
-          <span className="text-[11.5px] font-semibold text-text-primary hidden sm:inline">
-            {chatLoading ? 'Respondendo...' : 'Medusa IA'}
-          </span>
-          {(hasFreshEmailAlert || Boolean(summoned) || hasUrgentFinanceAlert || chatHasUnread || chatLoading) && (
-            <span
-              aria-label="Aviso ativo"
-              className={`absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-surface ${
-                chatHasUnread || chatLoading ? 'bg-medusa-primary animate-pulse' : 'bg-rose-500'
-              }`}
-            />
-          )}
-        </button>
-      )}
     </div>
   );
 }
