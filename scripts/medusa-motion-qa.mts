@@ -58,6 +58,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
   await context.addCookies([{ name: DEV_COOKIE_NAME, value: token, url: origin, httpOnly: true, sameSite: 'Lax' }]);
   await context.addInitScript(installObservers);
   const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
   const trace = stage === 'depois' && screen.name === 'desktop';
   // A gravação de rede e screenshots usa dados isolados gerados nesta execução.
   if (trace) await context.tracing.start({ screenshots: true, snapshots: false, sources: false });
@@ -171,13 +172,21 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
   }
 }
 
+const failures: { scenario: string; detail: string }[] = [];
 try {
   for (const scenario of scenarios) {
-    await capture(base, 'antes', scenario);
-    await capture(candidate, 'depois', scenario);
+    for (const [origin, stage] of [[base, 'antes'], [candidate, 'depois']] as const) {
+      try {
+        await capture(origin, stage, scenario);
+      } catch (error) {
+        failures.push({ scenario: `${stage}-${scenario.name}`, detail: String(error) });
+      }
+    }
   }
 } finally {
   await browser.close();
-  await writeFile(`${evidence}/metricas.json`, JSON.stringify(results, null, 2));
-  console.log(JSON.stringify(results, null, 2));
+  const report = { samples: results, failures };
+  await writeFile(`${evidence}/metricas.json`, JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report));
 }
+assert.equal(failures.length, 0, 'Os cenários com falha estão em motion-evidence/metricas.json.');

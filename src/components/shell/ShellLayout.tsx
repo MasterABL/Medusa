@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { MotionConfig } from 'framer-motion';
+import { LazyMotion, MotionConfig } from 'framer-motion';
 import { motionVariables } from '@/lib/medusaMotion';
 import { usePathname } from 'next/navigation';
 import { useShell } from '@/context/ShellContext';
@@ -14,16 +14,19 @@ import { MobileDock } from './MobileDock';
 import { MobileIsland } from './MobileIsland';
 import { GuiaMascotCompanion } from '@/components/conselho/GuiaMascotCompanion';
 
+const loadMotionFeatures = () => import('@/components/motion/motionFeatures').then((module) => module.default);
+
 export function ShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { geometry } = useShell();
 
   if (pathname === '/login') return <>{children}</>;
   if (pathname === '/dev/motion') {
-    return <MotionConfig reducedMotion="user"><div className="medusa-motion" style={motionVariables}>{children}</div></MotionConfig>;
+    return <LazyMotion features={loadMotionFeatures}><MotionConfig reducedMotion="user"><div className="medusa-motion" style={motionVariables}>{children}</div></MotionConfig></LazyMotion>;
   }
 
   return (
+    <LazyMotion features={loadMotionFeatures}>
     <MotionConfig reducedMotion="user">
     <CockpitProvider>
     <div style={motionVariables} className="medusa-motion min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
@@ -60,5 +63,6 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
     </div>
     </CockpitProvider>
     </MotionConfig>
+    </LazyMotion>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
+import { m, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 import { motionSpring } from '@/lib/medusaMotion';
 import { curveY, stretchCm } from './model';
 
@@ -60,11 +60,11 @@ export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'cur
           <path d="M85 22H235M160 22V35" stroke="#153c39" strokeWidth="4"/>
           <path d="M44 91H260" stroke="#789990" strokeDasharray="4 4"/>
           <text x="17" y="82" fontSize="12" fill="#40635c">Repouso</text>
-          <motion.polyline fill="none" stroke="#117569" strokeWidth="3" strokeLinejoin="round"
+          <m.polyline fill="none" stroke="#117569" strokeWidth="3" strokeLinejoin="round"
             points={reduced ? coils(end) : animatedCoils}/>
-          <motion.rect x="132" y={reduced ? end : animatedEnd} width="56" height="20" rx="7" fill="#183a38"/>
-          <motion.path d={reduced ? `M220 91V${end}` : animatedGuide} stroke="#94421c" strokeWidth="2"/>
-          <motion.text x="230" y={reduced ? end + 10 : animatedLabelY} fontSize="13" fill="#94421c">{fmt(stretch)} cm</motion.text>
+          <m.rect x="132" y={reduced ? end : animatedEnd} width="56" height="20" rx="7" fill="#183a38"/>
+          <m.path d={reduced ? `M220 91V${end}` : animatedGuide} stroke="#94421c" strokeWidth="2"/>
+          <m.text x="230" y={reduced ? end + 10 : animatedLabelY} fontSize="13" fill="#94421c">{fmt(stretch)} cm</m.text>
         </> : <>
           {Array.from({length:7},(_,i)=><g key={i}>
             <path stroke="#d7e9e5" d={`M${px(i-3)} 10V230 M10 ${py(2*i-6)}H310`}/>
@@ -73,9 +73,9 @@ export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'cur
           <path d="M10 120H310 M160 10V230" stroke="#5e827b"/>
           <text x="306" y="113" fontSize="12">x</text><text x="169" y="16" fontSize="12">y</text>
           <path d={path} fill="none" stroke="#117569" strokeWidth="3"/>
-          <motion.circle cy={120} initial={false} animate={{ cx: px(h) }} transition={markerTransition} r="5" fill="#117569"/>
+          <m.circle cy={120} initial={false} animate={{ cx: px(h) }} transition={markerTransition} r="5" fill="#117569"/>
           <path d={`M${px(x)} 120V${py(y)}H160`} stroke="#94421c" strokeDasharray="3 3"/>
-          <motion.circle initial={false} animate={{ cx: px(x), cy: py(y) }} transition={markerTransition} r="6" fill="#b74d28"/>
+          <m.circle initial={false} animate={{ cx: px(x), cy: py(y) }} transition={markerTransition} r="6" fill="#b74d28"/>
         </>}
       </svg>
       <div className="flex flex-col gap-3">

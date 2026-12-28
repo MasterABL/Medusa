@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { motion, MotionConfig, useReducedMotion } from 'framer-motion';
+import { m, MotionConfig, useReducedMotion } from 'framer-motion';
 import { IslandSurface, type IslandTone } from '@/components/motion/IslandSurface';
 import { domainTides, motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -104,7 +104,7 @@ export default function MotionLab() {
             <nav className={styles.areas} aria-label="Guias de demonstração">
               {areas.map(([id, label]) => (
                 <button key={id} className="motion-nav-item" aria-pressed={area === id} onClick={() => setArea(id)}>
-                  {area === id && <motion.span className="motion-selection" layoutId={reduced ? undefined : 'lab-area'} transition={motionSpring[spring]} />}
+                  {area === id && <m.span className="motion-selection" layoutId={reduced ? undefined : 'lab-area'} transition={motionSpring[spring]} />}
                   <span>{label}</span>
                 </button>
               ))}
@@ -143,7 +143,7 @@ export default function MotionLab() {
             <h2>Geometria compartilhada</h2>
             <div className={styles.cards} data-spread={spread}>
               {['Agora', 'Próximo', 'Depois'].map((title) => (
-                <motion.div key={title} className={styles.card} layout={reduced ? false : 'position'} transition={motionSpring[spring]}>{title}</motion.div>
+                <m.div key={title} className={styles.card} layout={reduced ? false : 'position'} transition={motionSpring[spring]}>{title}</m.div>
               ))}
             </div>
             <button onClick={() => setSpread((value) => !value)} aria-pressed={spread}>Reorganizar cartões</button>
@@ -152,15 +152,15 @@ export default function MotionLab() {
             <h2>Painéis e botões</h2>
             <p>Compare abertura central, entrada inferior e retorno de foco.</p>
             <div className={styles.choices}>
-              <motion.button whileTap={reduced ? undefined : { scale: 0.97 }} onClick={() => openPanel('dialog')}>Abrir modal</motion.button>
-              <motion.button whileTap={reduced ? undefined : { scale: 0.97 }} onClick={() => openPanel('sheet')}>Abrir painel inferior</motion.button>
+              <m.button whileTap={reduced ? undefined : { scale: 0.97 }} onClick={() => openPanel('dialog')}>Abrir modal</m.button>
+              <m.button whileTap={reduced ? undefined : { scale: 0.97 }} onClick={() => openPanel('sheet')}>Abrir painel inferior</m.button>
             </div>
           </article>
           <article>
             <h2>Gráfico em transição</h2>
             <svg className={styles.chart} viewBox="0 0 240 126" role="img" aria-label={`Série de demonstração: ${points[dataset].join(', ')}`}>
               {points[dataset].map((value, index) => (
-                <motion.rect
+                <m.rect
                   key={index} x={12 + index * 46} width="28" rx="8" fill="currentColor" initial={false}
                   animate={{ height: value, y: 115 - value }}
                   transition={reduced ? { duration: 0 } : { duration: motionTime.expressive, ease: motionEase }}
@@ -172,7 +172,7 @@ export default function MotionLab() {
           <article>
             <h2>Mascote Maré</h2>
             <div className={styles.mascot}>
-              <motion.img
+              <m.img
                 src="/icons/mare.svg" alt="" width="60" height="60" initial={false}
                 animate={reduced ? { rotate: 0, y: 0 } : { rotate: mood === 'curiosidade' ? -9 : mood === 'celebração' ? 10 : 0, y: mood === 'celebração' ? -9 : 0 }}
                 transition={motionSpring[spring]}

@@ -1,7 +1,7 @@
 'use client';
 import { useShell } from '@/context/ShellContext';
 import { useMedusaChat } from '@/context/MedusaChatContext';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { domainTides, motionSpring } from '@/lib/medusaMotion';
 import { playFeedback } from '@/lib/audioFeedback';
 
@@ -21,7 +21,7 @@ export function MobileDock() {
         onClick={()=>{playFeedback('navigation');setActiveRoute(id);window.scrollTo(0,0);}}
         className="flex min-h-11 flex-col items-center gap-1 text-[11px] py-1 font-medium">
         <span className="motion-nav-item relative isolate rounded-full px-3 py-1" aria-hidden="true">
-          {id === activeRoute && <motion.span layoutId={reduced ? undefined : 'mobile-nav-selection'} transition={motionSpring.precise} className="motion-selection" />}
+          {id === activeRoute && <m.span layoutId={reduced ? undefined : 'mobile-nav-selection'} transition={motionSpring.precise} className="motion-selection" />}
           <span className="material-symbols-outlined text-[20px] text-text-primary">{icon}</span>
         </span>
         {label}

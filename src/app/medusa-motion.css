@@ -124,10 +124,12 @@
   width: clamp(138px, 24vw - 75px, 276px);
   min-width: 0;
   height: 40px;
+  pointer-events: none;
   display: flex;
   justify-content: center;
   align-items: flex-start;
 }
+.motion-island-desktop > .motion-island { pointer-events: auto; }
 .motion-island-desktop .motion-island[data-expanded="true"] {
   position: absolute;
   width: min(350px, 80vw);

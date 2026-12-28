@@ -6,7 +6,7 @@ A frente `renascimento/motion-experience` parte de `ceb302a5981f2cfe335815dfe8d4
 
 | Superfície | Implementação |
 | --- | --- |
-| Movimento | `src/lib/medusaMotion.ts` centraliza duração, curvas, mola, deslocamento, pressão e prioridade. `src/app/medusa-motion.css` aplica as variações por domínio. |
+| Movimento | `src/lib/medusaMotion.ts` centraliza duração, curvas, mola, deslocamento, pressão e prioridade. O shell carrega o pacote de recursos de geometria em um chunk assíncrono. `src/app/medusa-motion.css` aplica as variações por domínio. |
 | Guias | O marcador viaja entre destinos no menu e no dock. O conteúdo novo entra imediatamente com deslocamento apropriado à guia. A Island fica montada durante a troca. |
 | Island | Informa contexto, conexão, retorno de ações e atividade em curso. Clique, Enter e toque abrem os detalhes. No celular, arraste para abrir ou recolher. Esc retorna o foco ao botão quando necessário. |
 | Concorrência | O estado de erro tem prioridade sobre atenção, sucesso e contexto. A fila tem três espaços e consolida repetições. Chat e estudo têm atividades separadas. |
@@ -20,7 +20,7 @@ A implementação aproveita Framer Motion, CSS, SVG e o motor de áudio existent
 
 ## Retomada Windows e Antigravity
 
-O terminal local falhou antes de executar comandos porque o helper `codex-windows-sandbox-setup.exe` estava ausente. O trabalho foi gravado na branch remota isolada. Na retomada, confirme o checkout e abra um worktree com `git fetch origin renascimento/motion-experience` e `git worktree add --track -b renascimento/motion-local ../Medusa-motion origin/renascimento/motion-experience`. A branch local com sufixo `motion-local` evita sobrepor outra frente.
+O terminal principal falhou porque o helper `codex-windows-sandbox-setup.exe` estava ausente. O Git no Node local encontrou o checkout existente e criou o worktree isolado em `C:/Users/abima/Documents/Medusa-motion`, a partir do commit exato do PR #47. A conexão direta do Git local a GitHub ficou indisponível; o PR e o preview foram publicados pelas integrações conectadas.
 
 Arquivos de maior convergência para revisão com Antigravity são `ShellContext.tsx`, `src/components/financas/FinanceContainer.tsx`, `StudyModeView.tsx`, `WeekView.tsx` e o motor de voz. O teste de Chromium usa duas instâncias locais com sessão efêmera, sem dados da conta e sem acessos externos. A evidência disponível deve ser lida na execução do [GitHub Actions](https://github.com/MasterABL/Medusa/actions/workflows/medusa-motion-qa.yml) e no PR.
 

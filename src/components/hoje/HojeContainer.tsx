@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { motionSpring } from '@/lib/medusaMotion';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '@/context/ShellContext';
@@ -666,7 +666,7 @@ export function HojeContainer() {
                     : 'text-text-muted hover:text-text-primary hover:bg-surface/60'
                 }`}
               >
-                {active && <motion.span className="motion-selection" layoutId={reduced ? undefined : 'hoje-selection'} transition={motionSpring.precise} aria-hidden="true" />}
+                {active && <m.span className="motion-selection" layoutId={reduced ? undefined : 'hoje-selection'} transition={motionSpring.precise} aria-hidden="true" />}
                 <span className="material-symbols-outlined text-[15px]">{item.icon}</span>
                 <span>{item.label}</span>
               </button>
@@ -742,7 +742,7 @@ export function HojeContainer() {
                           : null;
 
                 return (
-                  <motion.div
+                  <m.div
                     key={ins.id}
                     layout={reduced ? false : 'position'}
                     transition={motionSpring.precise}
@@ -781,7 +781,7 @@ export function HojeContainer() {
                     >
                       <span className="material-symbols-outlined text-[15px]">close</span>
                     </button>
-                  </motion.div>
+                  </m.div>
                 );
               })}
             </div>

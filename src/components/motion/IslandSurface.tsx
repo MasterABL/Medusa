@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { motion, useReducedMotion, type Transition } from 'framer-motion';
+import { m, useReducedMotion, type Transition } from 'framer-motion';
 import { motionDistance, motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
 
 export type IslandTone = 'rest' | 'context' | 'study' | 'focus' | 'voice' | 'microphone' | 'processing' | 'sync' | 'playback' | 'success' | 'attention' | 'error' | 'offline';
@@ -77,7 +77,7 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
     : undefined;
 
   return (
-    <motion.div
+    <m.div
       ref={surface}
       className="motion-island"
       data-expanded={expanded}
@@ -118,7 +118,7 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
       <span className="sr-only" role="status">{view.title}</span>
       <div id={id} hidden={!expanded}>
         {expanded && (
-          <motion.div
+          <m.div
             className="motion-island-detail"
             initial={reduced ? false : { opacity: 0.45, y: -motionDistance.near }}
             animate={{ opacity: 1, y: 0 }}
@@ -140,9 +140,9 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
                 <span className="material-symbols-outlined float-right text-[15px]" aria-hidden="true">arrow_forward</span>
               </button>
             )}
-          </motion.div>
+          </m.div>
         )}
       </div>
-    </motion.div>
+    </m.div>
   );
 }

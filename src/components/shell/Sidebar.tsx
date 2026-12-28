@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { domainTides, motionSpring } from '@/lib/medusaMotion';
 import { useShell } from '@/context/ShellContext';
 import { AnimatedIcon, IconSemanticType } from '@/components/ui/AnimatedIcon';
@@ -181,7 +181,7 @@ export function Sidebar() {
                   title={item.label}
                 >
                   {isActive && (
-                    <motion.span aria-hidden="true" layoutId={reduced ? undefined : `sidebar-selection-${isDrawerContext ? 'drawer' : 'rail'}`} transition={motionSpring.precise} className="motion-selection" />
+                    <m.span aria-hidden="true" layoutId={reduced ? undefined : `sidebar-selection-${isDrawerContext ? 'drawer' : 'rail'}`} transition={motionSpring.precise} className="motion-selection" />
                   )}
                   <AnimatedIcon
                     name={item.icon}

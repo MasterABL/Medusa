@@ -8,7 +8,7 @@
 
 'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { motionSpring } from '@/lib/medusaMotion';
 
 import React, { useEffect } from 'react';
@@ -152,7 +152,7 @@ export function AgendaHeader({
                       : 'text-text-muted hover:text-text-primary hover:bg-surface-secondary/50'
                   }`}
                 >
-                  {isActive && <motion.span aria-hidden="true" layoutId={reduced ? undefined : 'agenda-view-selection'} transition={motionSpring.precise} className="motion-selection" />}
+                  {isActive && <m.span aria-hidden="true" layoutId={reduced ? undefined : 'agenda-view-selection'} transition={motionSpring.precise} className="motion-selection" />}
                   <span>{v.label}</span>
                 </button>
               );
