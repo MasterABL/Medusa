@@ -30,6 +30,7 @@ function isPublicStaticAsset(pathname: string): boolean {
     pathname.startsWith('/_next/static/') ||
     pathname.startsWith('/_next/image/') ||
     pathname.startsWith('/mascotes/') ||
+    pathname.startsWith('/fonts/') ||
     pathname.startsWith('/icons/')
   );
 }

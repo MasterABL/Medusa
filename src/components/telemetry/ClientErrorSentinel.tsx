@@ -54,19 +54,8 @@ export function ClientErrorSentinel() {
       try {
         const res = await originalFetch(...args);
         if (isInternalApi && res.status >= 400 && !(res.status === 401 && window.location.pathname === '/login')) {
-          const clone = res.clone();
-          void clone
-            .text()
-            .then((txt) => {
-              reportError({
-                source: 'api_http',
-                endpoint: url.split('?')[0].slice(0, 140),
-                httpStatus: res.status,
-                message: `HTTP ${res.status} em ${url.split('?')[0]}`,
-                details: txt.slice(0, 400),
-              });
-            })
-            .catch(() => {});
+          const endpoint = url.split('?')[0].slice(0, 140);
+          reportError({ source: 'api_http', endpoint, httpStatus: res.status, message: `HTTP ${res.status}` });
         }
         return res;
       } catch (err) {
@@ -74,7 +63,7 @@ export function ClientErrorSentinel() {
           reportError({
             source: 'api_network',
             endpoint: url.split('?')[0].slice(0, 140),
-            message: err instanceof Error ? err.message : 'Falha de rede em API',
+            message: 'Falha de rede em API',
           });
         }
         throw err;
@@ -85,8 +74,8 @@ export function ClientErrorSentinel() {
       if (!event?.message) return;
       reportError({
         source: 'window_error',
-        message: event.message,
-        details: `${event.filename || ''}:${event.lineno || 0}`,
+        message: event.message.match(/Minified React error #\d+/)?.[0] || event.error?.name || 'Erro de execução',
+        details: `${event.filename?.split('?')[0] || ''}:${event.lineno || 0}`,
       });
     };
 
@@ -96,7 +85,7 @@ export function ClientErrorSentinel() {
       if (/AbortError/i.test(msg)) return;
       reportError({
         source: 'unhandled_rejection',
-        message: msg,
+        message: reason instanceof Error ? reason.name : 'Falha assíncrona',
       });
     };
 

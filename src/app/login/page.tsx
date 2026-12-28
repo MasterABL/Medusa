@@ -110,7 +110,7 @@ function LoginInner() {
         <div className="flex items-center gap-3 mb-6">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/icons/icon-192.png"
+            src="/icons/mare.svg"
             alt="Medusa OS"
             className="w-11 h-11 rounded-2xl border border-[#23332D] shadow-md"
           />
