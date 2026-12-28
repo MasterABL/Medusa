@@ -45,7 +45,7 @@ for (const screen of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mo
     await page.locator('#btn-view-semana').click();
     await page.locator('#btn-view-mes').click();
     await page.locator('#btn-view-semana').click();
-    const event = page.locator('[data-agenda-item="true"]').first();
+    const event = page.locator('[data-agenda-item="true"]:visible').first();
     await event.waitFor();
     await event.focus();
     await page.keyboard.press('Enter');
