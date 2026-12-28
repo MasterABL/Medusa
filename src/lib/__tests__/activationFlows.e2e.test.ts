@@ -79,7 +79,8 @@ describe('Fluxos Ponta-a-Ponta Ativados (Sintético — Route Handlers reais)', 
 
   it('1b) Lê title e converte horários locais corretamente no fuso de São Paulo', async () => {
     sbRestMock.mockImplementation(async () => []);
-    const { GET, parseEventMinutesBrt } = await import('@/app/api/intelligence/brief/route');
+    const { GET } = await import('@/app/api/intelligence/brief/route');
+    const { parseEventMinutesBrt } = await import('@/lib/intelligence/calendarTime');
     expect(parseEventMinutesBrt('2026-12-28T08:00:00')).toBe(480);
     expect(parseEventMinutesBrt('2026-12-28T08:00:00-03:00')).toBe(480);
     expect(parseEventMinutesBrt('2026-12-28T11:00:00Z')).toBe(480);
