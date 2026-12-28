@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { type CSSProperties } from 'react';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { LazyMotion, MotionConfig } from 'framer-motion';
 import { motionVariables } from '@/lib/medusaMotion';
 import { usePathname } from 'next/navigation';
@@ -18,26 +19,32 @@ const loadMotionFeatures = () => import('@/components/motion/motionFeatures').th
 
 export function ShellLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { geometry } = useShell();
+  const { geometry, breakpoint } = useShell();
+  const reduced = useSystemReducedMotion();
+  const shellStyle = {
+    ...motionVariables,
+    '--shell-left': geometry.contentPaddingLeft,
+    '--shell-right': geometry.contentPaddingRight,
+    '--shell-tablet-right': breakpoint === 'tablet' ? geometry.contentPaddingRight : '0px',
+  } as CSSProperties;
 
   if (pathname === '/login') return <>{children}</>;
   if (pathname === '/dev/motion') {
-    return <LazyMotion features={loadMotionFeatures}><MotionConfig reducedMotion="user"><div className="medusa-motion" style={motionVariables}>{children}</div></MotionConfig></LazyMotion>;
+    return <LazyMotion features={loadMotionFeatures}><MotionConfig reducedMotion={reduced ? "always" : "never"}><div className="medusa-motion" style={motionVariables}>{children}</div></MotionConfig></LazyMotion>;
   }
 
   return (
     <LazyMotion features={loadMotionFeatures}>
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={reduced ? "always" : "never"}>
     <CockpitProvider>
-    <div style={motionVariables} className="medusa-motion min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
+    <div style={shellStyle} data-shell-breakpoint={breakpoint} className="medusa-motion min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
       {/* 1. Sidebar Estrutural e Drawer */}
       <Sidebar />
 
       {/* 2. Main Shell Area (Fluida e Centralizada entre os Painéis) */}
       <div
         id="content-layout"
-        style={geometry.mainPaddingStyle}
-        className="min-h-screen flex flex-col panel-transition"
+        className="motion-shell-content min-h-screen flex flex-col panel-transition"
       >
         {/* Header com 3-Zone Grid [1fr auto 1fr] */}
         <Header />

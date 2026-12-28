@@ -268,3 +268,17 @@
 @keyframes medusa-figure-think {
   45% { transform: translateY(-2px) rotate(-4deg); }
 }
+
+.motion-shell-content { padding-left: var(--shell-left); padding-right: var(--shell-right); }
+.motion-shell-header { left: var(--shell-left); right: var(--shell-right); }
+@media (max-width: 767px) {
+  .motion-shell-content { padding-inline: 0; }
+  .motion-shell-header { left: 0; right: 0; }
+  .medusa-motion #main-sidebar, .medusa-motion #context-panel { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .motion-shell-content { padding-left: min(68px, var(--shell-left)); padding-right: var(--shell-tablet-right); }
+  .motion-shell-header { left: min(68px, var(--shell-left)); right: var(--shell-tablet-right); }
+  .medusa-motion #main-sidebar { max-width: 68px; overflow: hidden; }
+  .medusa-motion[data-shell-breakpoint="desktop"] #context-panel { visibility: hidden; }
+}

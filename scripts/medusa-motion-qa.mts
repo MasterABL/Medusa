@@ -50,7 +50,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
     hasTouch: screen.name === 'mobile',
     deviceScaleFactor: 1,
     serviceWorkers: 'block',
-    ...(stage === 'depois' && ['desktop', 'mobile'].includes(screen.name)
+    ...(['desktop', 'mobile'].includes(screen.name)
       ? { recordVideo: { dir: `${evidence}/videos`, size: screen.name === 'mobile' ? { width: 390, height: 844 } : { width: 1080, height: 675 } } }
       : {}),
   });
@@ -59,7 +59,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
   await context.addInitScript(installObservers);
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
-  const trace = stage === 'depois' && screen.name === 'desktop';
+  const trace = screen.name === 'desktop';
   // A gravação de rede e screenshots usa dados isolados gerados nesta execução.
   if (trace) await context.tracing.start({ screenshots: true, snapshots: false, sources: false });
   const errors: string[] = [];
@@ -146,7 +146,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
       await page.getByRole('button', { name: 'Island: Sem conexão' }).waitFor();
       await context.setOffline(false);
       await page.goto(`${origin}/dev/motion`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { name: 'Maré em movimento' }).waitFor();
+      await page.locator('main.motion-lab[data-ready="true"]').waitFor();
       await page.getByRole('button', { name: 'Executar demonstração de carregamento' }).click();
       await page.getByRole('button', { name: 'Island: Processamento' }).waitFor();
       await page.getByRole('button', { name: 'Falha', exact: true }).click();
@@ -158,6 +158,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.locator('main.motion-lab[data-still="true"]').waitFor();
+      assert(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches));
       await page.setViewportSize({ width: 390, height: 844 });
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.25 });
       await page.screenshot({ path: `${evidence}/${label}-lab.png` });
@@ -165,7 +166,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
     }
     assert.deepEqual(errors, [], `${label}: erros do cliente`);
   } finally {
-    if (trace) await context.tracing.stop({ path: `${evidence}/motion-trace.zip` });
+    if (trace) await context.tracing.stop({ path: `${evidence}/${label}-trace.zip` });
     const video = page.video();
     await context.close();
     if (video) await video.saveAs(`${evidence}/${label}.webm`).then(() => video.delete());

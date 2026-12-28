@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { m, useReducedMotion, type Transition } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { m, type Transition } from 'framer-motion';
 import { motionDistance, motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
 
 export type IslandTone = 'rest' | 'context' | 'study' | 'focus' | 'voice' | 'microphone' | 'processing' | 'sync' | 'playback' | 'success' | 'attention' | 'error' | 'offline';
@@ -35,7 +36,7 @@ type Props = {
 
 export function IslandSurface({ view, tide, mobile, quiet, compact, still, spring = motionSpring.elastic }: Props) {
   const [open, setOpen] = useState(false);
-  const reduced = useReducedMotion() || still;
+  const reduced = useSystemReducedMotion() || still;
   const expanded = open && !compact;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);

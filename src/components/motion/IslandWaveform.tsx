@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { mascotVoiceEngine } from '@/lib/mascotVoiceEngine';
 
 export function IslandWaveform() {
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const path = useRef<SVGPathElement>(null);
 
   useEffect(() => {

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { m, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { m, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { motionSpring } from '@/lib/medusaMotion';
 import { curveY, stretchCm } from './model';
 
@@ -18,7 +19,7 @@ function Slider({name, value, min, max, step = 1, set}: {
 const fmt = (v:number) => v.toLocaleString('pt-BR',{maximumFractionDigits:2});
 
 export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'curve'}) {
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const markerTransition = reduced ? { duration: 0 } : motionSpring.precise;
   const [mode,setMode] = useState(initial);
   const [force,setForce] = useState(4);

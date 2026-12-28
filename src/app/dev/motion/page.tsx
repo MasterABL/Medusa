@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { useEffect, useRef, useState } from 'react';
-import { m, MotionConfig, useReducedMotion } from 'framer-motion';
+import { m, MotionConfig } from 'framer-motion';
 import { IslandSurface, type IslandTone } from '@/components/motion/IslandSurface';
 import { domainTides, motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -32,6 +33,7 @@ export default function MotionLab() {
   const [tone, setTone] = useState<IslandTone>('context');
   const [spring, setSpring] = useState<keyof typeof motionSpring>('elastic');
   const [quick, setQuick] = useState(false);
+  const [ready, setReady] = useState(false);
   const [still, setStill] = useState(false);
   const [sound, setSound] = useState(false);
   const [spread, setSpread] = useState(false);
@@ -40,17 +42,19 @@ export default function MotionLab() {
   const [panel, setPanel] = useState<'dialog' | 'sheet'>('dialog');
   const [mood, setMood] = useState<'repouso' | 'curiosidade' | 'celebração'>('repouso');
   const dialog = useRef<HTMLDialogElement>(null);
-  const osReduced = useReducedMotion();
+  const osReduced = useSystemReducedMotion();
   const reduced = Boolean(still || osReduced);
   const activeArea = areas.find(([id]) => id === area) ?? areas[0];
   const activeTone = scenarios.find(([id]) => id === tone)?.[1] ?? 'Contexto';
+
+  useEffect(() => { setReady(true); }, []);
 
   useEffect(() => {
     if (!quick) return;
     const timeout = window.setTimeout(() => {
       setTone('success');
       setQuick(false);
-    }, 1300);
+    }, 2800);
     return () => window.clearTimeout(timeout);
   }, [quick]);
 
@@ -70,7 +74,7 @@ export default function MotionLab() {
 
   return (
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
-      <main className={`motion-lab ${styles.lab}`} data-still={reduced} data-tide={domainTides[area]}>
+      <main className={`motion-lab ${styles.lab}`} data-still={reduced} data-ready={ready} data-tide={domainTides[area]}>
         <header className={styles.header}>
           <div className={styles.brand}>
             <img src="/icons/mare.svg" alt="" width="40" height="40" />

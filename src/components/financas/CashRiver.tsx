@@ -1,7 +1,8 @@
 'use client';
 
 import { useId } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { motion } from 'framer-motion';
 import { motionEase, motionTime } from '@/lib/medusaMotion';
 import { formatBrl } from './AnimatedMoney';
 
@@ -9,7 +10,7 @@ type Event = { day: number; kind: string; runningBalance: number };
 
 export function CashRiver({ events }: { events: readonly Event[] }) {
   const gradient = useId();
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const byDay = new Map<number, number>();
   for (const event of events) {
     if (event.kind !== 'info' && Number.isFinite(event.runningBalance)) byDay.set(event.day, event.runningBalance);

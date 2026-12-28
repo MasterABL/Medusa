@@ -8,7 +8,8 @@
 
 'use client';
 
-import { m, useReducedMotion } from 'framer-motion';
+import { m } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { motionSpring } from '@/lib/medusaMotion';
 
 import React, { useEffect } from 'react';
@@ -42,7 +43,7 @@ export function AgendaHeader({
   onToggleFilters,
   selectedDomain = 'all',
 }: AgendaHeaderProps) {
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const periodLabel = formatPeriodLabel(currentDate, viewMode);
 
   // Suporte a atalhos de teclado (t = hoje, setas = anterior/próximo, 1-4 = modos)

@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { m, useReducedMotion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { m } from 'framer-motion';
 import { domainTides, motionSpring } from '@/lib/medusaMotion';
 import { useShell } from '@/context/ShellContext';
 import { AnimatedIcon, IconSemanticType } from '@/components/ui/AnimatedIcon';
@@ -13,7 +14,7 @@ import { usePersonalOS } from '@/context/PersonalOSContext';
 import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
 
 export function Sidebar() {
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const {
     mode,
     setMode,

@@ -1,7 +1,8 @@
 'use client';
 import { useShell } from '@/context/ShellContext';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { useMedusaChat } from '@/context/MedusaChatContext';
-import { m, useReducedMotion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { domainTides, motionSpring } from '@/lib/medusaMotion';
 import { playFeedback } from '@/lib/audioFeedback';
 
@@ -12,7 +13,7 @@ const shortcuts = [
 
 export function MobileDock() {
   const { setActiveRoute, activeRoute, mode, isDrawerOpen, isContextOpen, isCommandOpen } = useShell();
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const { openChat, isChatOpen, hasUnread, loading } = useMedusaChat();
   if (mode === 'foco' || isDrawerOpen || isContextOpen || isChatOpen || isCommandOpen) return null;
   return <nav aria-label="Atalhos" className="fixed md:hidden bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 backdrop-blur-lg pt-1 pb-[max(6px,env(safe-area-inset-bottom))]">

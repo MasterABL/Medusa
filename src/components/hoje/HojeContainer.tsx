@@ -1,6 +1,7 @@
 'use client';
 
-import { m, useReducedMotion } from 'framer-motion';
+import { m } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { motionSpring } from '@/lib/medusaMotion';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShell } from '@/context/ShellContext';
@@ -66,7 +67,7 @@ function formatRelativeTime(iso: string | null): string {
 }
 
 export function HojeContainer() {
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const { setActiveRoute, triggerIslandNotification } = useShell();
   useDomainDwell('hoje', 'visao_hoje');
 

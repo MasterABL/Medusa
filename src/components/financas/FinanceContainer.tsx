@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
 import { useFinance, type FinanceTabId } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -78,7 +79,7 @@ export function FinanceContainer() {
     deleteEntity,
   } = useFinance();
 
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const cardsHighlight = useReactiveHighlight('finance-cards');
   const fixedHighlight = useReactiveHighlight('finance-fixed');
   const varsHighlight = useReactiveHighlight('finance-variables');
