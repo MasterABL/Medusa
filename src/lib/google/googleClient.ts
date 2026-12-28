@@ -270,6 +270,14 @@ export function classifyGmailPriorityBucket(input: {
     return 'arquivar';
   }
 
+  // A receipt can include a marketing footer. Do not recommend deleting it.
+  if (/\b(nota fiscal|danfe|nf-?e|nfs-?e|comprovante de pagamento)\b/i.test(subjectLower)) {
+    return 'acao';
+  }
+  if (/\b(fatura|boleto|inscri[çc][ãa]o|matr[íi]cula)\b.*\b(vencid[oa]|vence hoje|prazo final|atrasad[oa])\b/.test(subjectLower)) {
+    return 'urgente';
+  }
+
   // 3. Promoções e newsletters (respeita labels reais do Gmail primeiro!)
   if (
     labels.includes('CATEGORY_PROMOTIONS') ||
@@ -303,42 +311,63 @@ export function classifyGmailPriorityBucket(input: {
   return 'arquivar';
 }
 
+// Only publish a cursor after all pages have been validated and written.
+async function googlePages<T extends {id?: string}>(base: URL, accessToken:string) {
+  const url = new URL(base);
+  const seen = new Set<string>();
+  const rows = new Map<string,T>();
+  for (let page=0; page<40; page++) {
+    const res = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` }, cache:'no-store',
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) throw new PageError(res.status);
+    const data = await res.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data) ||
+        (data.items !== undefined && !Array.isArray(data.items))) throw new Error('Página Google inválida');
+    for (const item of data.items ?? []) {
+      if (typeof item?.id !== 'string' || !item.id) throw new Error('Item Google sem identificação');
+      rows.set(item.id,item);
+    }
+    const token = data.nextPageToken;
+    if (token === undefined || token === '') return {
+      items: Array.from(rows.values()),
+      nextSyncToken: typeof data.nextSyncToken === 'string' && data.nextSyncToken || null,
+    };
+    if (typeof token !== 'string' || seen.has(token)) throw new Error('Paginação Google inválida');
+    seen.add(token);
+    url.searchParams.set('pageToken', token);
+  }
+  throw new Error('Limite de páginas atingido. Sincronização incompleta.');
+}
+
+class PageError extends Error {
+  constructor(readonly status:number) { super(`Google HTTP ${status}`); }
+}
+
 export async function syncGoogleCalendar(
   ownerKey: string,
   accessToken: string,
   existingSyncToken?: string | null,
 ): Promise<{ synced: number; nextSyncToken: string | null }> {
-  const fetchCalendarPage = async (syncToken?: string | null) => {
+  const read = (token?: string | null) => {
     const url = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events');
     url.searchParams.set('maxResults', '250');
-    if (syncToken) {
-      url.searchParams.set('syncToken', syncToken);
+    url.searchParams.set('singleEvents', 'true');
+    if (token) {
+      url.searchParams.set('syncToken',token);
     } else {
-      url.searchParams.set('singleEvents', 'true');
+      const now = Date.now();
       url.searchParams.set('orderBy', 'startTime');
-      url.searchParams.set('timeMin', new Date(Date.now() - 7 * 86400000).toISOString());
-      url.searchParams.set('timeMax', new Date(Date.now() + 45 * 86400000).toISOString());
+      url.searchParams.set('timeMin', new Date(now - 7 * 86400000).toISOString());
+      url.searchParams.set('timeMax', new Date(now + 45 * 86400000).toISOString());
     }
-    return fetch(url.toString(), {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: 'no-store',
-    });
+    return googlePages<GoogleCalendarApiEvent & {htmlLink?:string}>(url,accessToken);
   };
-
-  let res = await fetchCalendarPage(existingSyncToken);
-  if (res.status === 410 && existingSyncToken) {
-    // SyncToken expirou — faz ressincronização limpa na janela padrão
-    res = await fetchCalendarPage(null);
-  }
-  if (!res.ok) {
-    throw new Error(`Google Calendar HTTP ${res.status}`);
-  }
-
-  const data = (await res.json()) as {
-    items?: Array<GoogleCalendarApiEvent & { htmlLink?: string }>;
-    nextSyncToken?: string;
-  };
-  const items = Array.isArray(data.items) ? data.items : [];
+  const {items, nextSyncToken} = await read(existingSyncToken).catch(err => {
+    if (existingSyncToken && err instanceof PageError && err.status === 410) return read(null);
+    throw err;
+  });
   const nowIso = new Date().toISOString();
 
   const rows = items
@@ -373,7 +402,7 @@ export async function syncGoogleCalendar(
     });
   }
 
-  return { synced: rows.length, nextSyncToken: data.nextSyncToken || existingSyncToken || null };
+  return { synced: rows.length, nextSyncToken };
 }
 
 interface GmailMessageMeta {
@@ -430,7 +459,8 @@ export async function syncGoogleGmail(
         headers: { Authorization: `Bearer ${accessToken}` },
         cache: 'no-store',
       });
-      if (!r.ok) return null;
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`Gmail HTTP ${r.status}`);
       return (await r.json()) as GmailMessageMeta;
     }),
   );
@@ -440,7 +470,7 @@ export async function syncGoogleGmail(
   let maxHistoryId: string | null = null;
 
   const rows = validMetas.map((m) => {
-    if (m.historyId && (!maxHistoryId || Number(m.historyId) > Number(maxHistoryId))) {
+    if (m.historyId && /^\d+$/.test(m.historyId) && (!maxHistoryId || BigInt(m.historyId) > BigInt(maxHistoryId))) {
       maxHistoryId = m.historyId;
     }
     const from = getHeader(m, 'From') || 'Remetente desconhecido';
@@ -498,15 +528,7 @@ export async function syncGoogleTasks(
   url.searchParams.set('showHidden', 'false');
   url.searchParams.set('maxResults', '50');
 
-  const res = await fetch(url.toString(), {
-    headers: { Authorization: `Bearer ${accessToken}` },
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new Error(`Google Tasks HTTP ${res.status}`);
-  }
-  const data = (await res.json()) as { items?: GoogleTaskApiItem[] };
-  const items = Array.isArray(data.items) ? data.items : [];
+  const {items} = await googlePages<GoogleTaskApiItem>(url,accessToken);
   const nowIso = new Date().toISOString();
 
   const rows = items
@@ -560,20 +582,20 @@ export async function syncAllGoogleSources(ownerKey = FINANCE_OWNER_KEY): Promis
     eventsSynced = calRes.value.synced;
     nextSyncToken = calRes.value.nextSyncToken;
   } else {
-    errors.push(`Agenda: ${calRes.reason instanceof Error ? calRes.reason.message : 'erro'}`);
+    errors.push('Agenda indisponível');
   }
 
   if (mailRes.status === 'fulfilled') {
     emailsSynced = mailRes.value.synced;
     if (mailRes.value.historyId) nextHistoryId = mailRes.value.historyId;
   } else {
-    errors.push(`Gmail: ${mailRes.reason instanceof Error ? mailRes.reason.message : 'erro'}`);
+    errors.push('Gmail indisponível');
   }
 
   if (tasksRes.status === 'fulfilled') {
     tasksSynced = tasksRes.value.synced;
   } else {
-    errors.push(`Tasks: ${tasksRes.reason instanceof Error ? tasksRes.reason.message : 'erro'}`);
+    errors.push('Tasks indisponível');
   }
 
   await sbRest(`google_oauth_connections?owner_key=eq.${encodeURIComponent(ownerKey)}`, {
@@ -582,7 +604,7 @@ export async function syncAllGoogleSources(ownerKey = FINANCE_OWNER_KEY): Promis
     body: {
       calendar_sync_token: nextSyncToken,
       gmail_history_id: nextHistoryId,
-      last_sync_at: new Date().toISOString(),
+      ...(errors.length === 0 ? {last_sync_at: new Date().toISOString()} : {}),
       last_error: errors.length > 0 ? errors.join(' | ') : null,
       updated_at: new Date().toISOString(),
     },
@@ -754,7 +776,8 @@ export async function disconnectGoogleAccount(ownerKey = FINANCE_OWNER_KEY): Pro
   if (conn?.refresh_token_enc) {
     try {
       const token = decryptOAuthToken(conn.refresh_token_enc);
-      await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
+      await fetch('https://oauth2.googleapis.com/revoke', {
+        body: new URLSearchParams({token}),
         method: 'POST',
         cache: 'no-store',
       });
