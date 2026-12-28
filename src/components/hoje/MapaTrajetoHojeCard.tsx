@@ -593,6 +593,8 @@ export function MapaTrajetoHojeCard({
           ).map((m) => (
             <button
               key={m.id}
+              disabled={loading}
+              aria-pressed={mode === m.id}
               type="button"
               onClick={() => {
                 if (m.id === mode) return;

@@ -30,6 +30,16 @@ describe('delivery without active devices', () => {
     expect(webpush.sendNotification).not.toHaveBeenCalled();
   });
 
+  it('não inventa agendamento quando não há provedor e a escrita falha', async () => {
+    vi.mocked(sbRest).mockImplementation(async path => {
+      if (path === 'personal_os_jobs') throw new Error('offline');
+      return [] as never;
+    });
+    const result = await scheduleAiOwnerNotification({senderAgent:'Medusa',title:'Teste',body:'Teste',sendNow:true});
+    expect(result).toMatchObject({ok:false,deliveredImmediately:false});
+    expect(result.scheduledAt).toBeUndefined();
+  });
+
   it('keeps an immediate AI reminder queued and does not claim delivery', async () => {
     const result = await scheduleAiOwnerNotification({ senderAgent: 'Medusa', title: 'Lembrete', body: 'Abra o Medusa', sendNow: true });
     expect(result.deliveredImmediately).toBe(false);
