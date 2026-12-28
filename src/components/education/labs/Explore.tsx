@@ -1,6 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { m, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import { motionSpring } from '@/lib/medusaMotion';
 import { curveY, stretchCm } from './model';
 
 function Slider({name, value, min, max, step = 1, set}: {
@@ -16,6 +19,8 @@ function Slider({name, value, min, max, step = 1, set}: {
 const fmt = (v:number) => v.toLocaleString('pt-BR',{maximumFractionDigits:2});
 
 export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'curve'}) {
+  const reduced = useSystemReducedMotion();
+  const markerTransition = reduced ? { duration: 0 } : motionSpring.precise;
   const [mode,setMode] = useState(initial);
   const [force,setForce] = useState(4);
   const [k,setK] = useState(100);
@@ -24,6 +29,16 @@ export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'cur
   const [x,setX] = useState(1);
   const stretch = stretchCm(force,k);
   const end = 91 + stretch * 6;
+  const endpoint = useMotionValue(end);
+  const animatedEnd = useSpring(endpoint, motionSpring.precise);
+  const coils = (bottom: number) => Array.from({ length: 19 }, (_, i) => [i === 0 || i === 18 ? 160 : i % 2 ? 140 : 180, 35 + i * (bottom - 35) / 18].join(',')).join(' ');
+  const animatedCoils = useTransform(animatedEnd, coils);
+  const animatedGuide = useTransform(animatedEnd, (bottom) => `M220 91V${bottom}`);
+  const animatedLabelY = useTransform(animatedEnd, (bottom) => bottom + 10);
+  useEffect(() => {
+    endpoint.set(end);
+    if (reduced) animatedEnd.jump(end);
+  }, [animatedEnd, end, endpoint, reduced]);
   const y = curveY(a,x,h);
   const spring = mode === 'spring';
   // Map x ∈ [-3,3] and y ∈ [-8,8] to one coordinate frame.
@@ -46,11 +61,11 @@ export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'cur
           <path d="M85 22H235M160 22V35" stroke="#153c39" strokeWidth="4"/>
           <path d="M44 91H260" stroke="#789990" strokeDasharray="4 4"/>
           <text x="17" y="82" fontSize="12" fill="#40635c">Repouso</text>
-          <polyline fill="none" stroke="#117569" strokeWidth="3" strokeLinejoin="round"
-            points={Array.from({length:19},(_,i) => [i===0||i===18?160:i%2?140:180,35+i*(end-35)/18].join(',')).join(' ')}/>
-          <rect x="132" y={end} width="56" height="20" rx="7" fill="#183a38"/>
-          <path d={`M220 91V${end}`} stroke="#94421c" strokeWidth="2"/>
-          <text x="230" y={end+10} fontSize="13" fill="#94421c">{fmt(stretch)} cm</text>
+          <m.polyline fill="none" stroke="#117569" strokeWidth="3" strokeLinejoin="round"
+            points={reduced ? coils(end) : animatedCoils}/>
+          <m.rect x="132" y={reduced ? end : animatedEnd} width="56" height="20" rx="7" fill="#183a38"/>
+          <m.path d={reduced ? `M220 91V${end}` : animatedGuide} stroke="#94421c" strokeWidth="2"/>
+          <m.text x="230" y={reduced ? end + 10 : animatedLabelY} fontSize="13" fill="#94421c">{fmt(stretch)} cm</m.text>
         </> : <>
           {Array.from({length:7},(_,i)=><g key={i}>
             <path stroke="#d7e9e5" d={`M${px(i-3)} 10V230 M10 ${py(2*i-6)}H310`}/>
@@ -59,9 +74,9 @@ export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'cur
           <path d="M10 120H310 M160 10V230" stroke="#5e827b"/>
           <text x="306" y="113" fontSize="12">x</text><text x="169" y="16" fontSize="12">y</text>
           <path d={path} fill="none" stroke="#117569" strokeWidth="3"/>
-          <circle cx={px(h)} cy={120} r="5" fill="#117569"/>
+          <m.circle cy={120} initial={false} animate={{ cx: px(h) }} transition={markerTransition} r="5" fill="#117569"/>
           <path d={`M${px(x)} 120V${py(y)}H160`} stroke="#94421c" strokeDasharray="3 3"/>
-          <circle cx={px(x)} cy={py(y)} r="6" fill="#b74d28"/>
+          <m.circle initial={false} animate={{ cx: px(x), cy: py(y) }} transition={markerTransition} r="6" fill="#b74d28"/>
         </>}
       </svg>
       <div className="flex flex-col gap-3">

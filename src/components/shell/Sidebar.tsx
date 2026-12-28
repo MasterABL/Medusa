@@ -1,6 +1,9 @@
 'use client';
 
 import React from 'react';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { m } from 'framer-motion';
+import { domainTides, motionSpring } from '@/lib/medusaMotion';
 import { useShell } from '@/context/ShellContext';
 import { AnimatedIcon, IconSemanticType } from '@/components/ui/AnimatedIcon';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -11,6 +14,7 @@ import { usePersonalOS } from '@/context/PersonalOSContext';
 import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
 
 export function Sidebar() {
+  const reduced = useSystemReducedMotion();
   const {
     mode,
     setMode,
@@ -167,21 +171,18 @@ export function Sidebar() {
                     if (isDrawerContext) closeDrawer();
                   }}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`nav-link btn-interactive group relative flex items-center rounded-lg focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none text-left transition-all duration-280 ${
+                  data-tide={domainTides[item.route]}
+                  className={`motion-nav-item nav-link btn-interactive group relative flex items-center rounded-lg focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none text-left transition-all duration-280 ${
                     showLabels ? 'px-3 py-2 w-full gap-0' : 'justify-center w-11 h-10 mx-auto gap-0'
                   } ${
                     isActive
-                      ? 'bg-surface text-text-primary font-medium shadow-sm'
+                      ? 'text-text-primary font-medium'
                       : 'text-text-secondary hover:text-text-primary hover:bg-surface'
                   }`}
                   title={item.label}
                 >
                   {isActive && (
-                    <div
-                      className={`absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-[#2E7D6A] dark:bg-[#94DFC8] rounded-r transition-opacity duration-200 ${
-                        showLabels ? 'opacity-100' : 'opacity-0'
-                      }`}
-                    />
+                    <m.span aria-hidden="true" layoutId={reduced ? undefined : `sidebar-selection-${isDrawerContext ? 'drawer' : 'rail'}`} transition={motionSpring.precise} className="motion-selection" />
                   )}
                   <AnimatedIcon
                     name={item.icon}

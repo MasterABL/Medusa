@@ -8,6 +8,10 @@
 
 'use client';
 
+import { m } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { motionSpring } from '@/lib/medusaMotion';
+
 import React, { useEffect } from 'react';
 import { AgendaDomain, AgendaViewMode } from '@/types/agenda';
 import { formatPeriodLabel } from './agendaHelpers';
@@ -39,6 +43,7 @@ export function AgendaHeader({
   onToggleFilters,
   selectedDomain = 'all',
 }: AgendaHeaderProps) {
+  const reduced = useSystemReducedMotion();
   const periodLabel = formatPeriodLabel(currentDate, viewMode);
 
   // Suporte a atalhos de teclado (t = hoje, setas = anterior/próximo, 1-4 = modos)
@@ -142,13 +147,14 @@ export function AgendaHeader({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onChangeViewMode(v.id as AgendaViewMode)}
-                  className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                  className={`motion-nav-item relative px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
                     isActive
-                      ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle ring-1 ring-border/50'
+                      ? 'text-text-primary font-semibold'
                       : 'text-text-muted hover:text-text-primary hover:bg-surface-secondary/50'
                   }`}
                 >
-                  {v.label}
+                  {isActive && <m.span aria-hidden="true" layoutId={reduced ? undefined : 'agenda-view-selection'} transition={motionSpring.precise} className="motion-selection" />}
+                  <span>{v.label}</span>
                 </button>
               );
             })}

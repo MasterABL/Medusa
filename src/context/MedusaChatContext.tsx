@@ -154,8 +154,8 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
       setMessages((prev) => [...prev, userMsg]);
       setLoading(true);
       setIslandActivity({
-        title: attachment ? `Lendo ${attachment.name}` : 'Medusa IA preparando resposta...',
-        desc: trimmed ? trimmed.slice(0, 48) : 'Processando em segundo plano',
+        title: attachment ? 'Lendo anexo' : 'Preparando resposta',
+        desc: 'Medusa IA',
         badge: 'IA',
         state: 'processing',
         actionLabel: 'Abrir chat',
@@ -163,7 +163,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
           setIsChatOpen(true);
           setContextOpen(true);
         },
-      });
+      }, 'chat');
 
       try {
         const studySummary =
@@ -279,7 +279,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               createdAt: new Date().toISOString(),
             },
           ]);
-          setIslandActivity(null);
+          setIslandActivity(null, 'chat');
           triggerIslandNotification({
             title: 'Erro na Medusa IA',
             desc: 'Clique para tentar novamente',
@@ -309,7 +309,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               createdAt: new Date().toISOString(),
             },
           ]);
-          setIslandActivity(null);
+          setIslandActivity(null, 'chat');
           if (!isChatOpenRef.current) {
             setHasUnread(true);
             triggerIslandNotification({
@@ -344,7 +344,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
             createdAt: new Date().toISOString(),
           },
         ]);
-        setIslandActivity(null);
+        setIslandActivity(null, 'chat');
         triggerIslandNotification({
           title: 'Falha de conexão na IA',
           desc: 'Verifique a rede e tente de novo',

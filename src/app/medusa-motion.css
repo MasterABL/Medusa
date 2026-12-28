@@ -1,0 +1,314 @@
+/* Maré — a cor acompanha a ação, o espaço acompanha a intenção. */
+.medusa-motion {
+  --tide-mint: #94dfc8;
+  --tide-sky: #9acbf5;
+  --tide-lavender: #c6b7f5;
+  --tide-peach: #f2cfa0;
+  --tide-blush: #f0a8b0;
+  --motion-tide: var(--tide-mint);
+}
+.medusa-motion [data-tide="sky"] { --motion-tide: var(--tide-sky); }
+.medusa-motion [data-tide="lavender"] { --motion-tide: var(--tide-lavender); }
+.medusa-motion [data-tide="peach"] { --motion-tide: var(--tide-peach); }
+.medusa-motion [data-tide="blush"] { --motion-tide: var(--tide-blush); }
+
+.medusa-motion .motion-stage {
+  position: relative;
+  background:
+    radial-gradient(ellipse min(82%, 920px) 26rem at 18% 0%, color-mix(in srgb, var(--motion-tide) 27%, transparent), transparent),
+    radial-gradient(ellipse 48% 20rem at 95% 7%, color-mix(in srgb, var(--motion-tide) 10%, transparent), transparent);
+}
+.dark .medusa-motion .motion-stage {
+  background: radial-gradient(ellipse min(82%, 920px) 26rem at 18% 0%, color-mix(in srgb, var(--motion-tide) 15%, transparent), transparent);
+}
+.motion-stage > main > header:first-child,
+.motion-stage > main > .motion-domain-heading {
+  border-radius: 0 0 16px 16px;
+  border-bottom-color: color-mix(in srgb, var(--motion-tide) 52%, var(--color-border));
+}
+.motion-stage :is(h1, .motion-title) {
+  letter-spacing: -0.052em;
+}
+.motion-stage[data-domain="hoje"] h1 {
+  font-size: clamp(1.4rem, 2.6vw, 2.35rem);
+  line-height: 1.14;
+}
+.motion-stage[data-domain="espiritual"] {
+  --motion-domain-duration: var(--motion-expressive);
+}
+.motion-stage[data-domain="financas"] {
+  --motion-domain-duration: var(--motion-essential);
+}
+.motion-stage[data-domain="agenda"] { --motion-enter-x: var(--motion-section); }
+.motion-stage[data-domain="guardian"] { --motion-enter-x: calc(-1 * var(--motion-near)); }
+.motion-stage[data-domain="espiritual"] { --motion-enter-y: 3px; }
+.motion-stage[data-domain="corpo"] { --motion-enter-y: var(--motion-section); }
+.motion-stage[data-domain="financas"] { --motion-enter-y: 3px; }
+
+.motion-selection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--motion-tide) 24%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--motion-tide) 44%, var(--color-border));
+}
+.dark .motion-selection {
+  background: color-mix(in srgb, var(--motion-tide) 18%, var(--color-surface));
+}
+.motion-nav-item { isolation: isolate; }
+.motion-nav-item > :not(.motion-selection) { position: relative; }
+.motion-nav-item > .motion-selection { z-index: -1; }
+
+.motion-island {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  color: var(--color-text-primary);
+  border: 1px solid color-mix(in srgb, var(--motion-tide) 57%, var(--color-border));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--motion-tide) 25%, var(--color-surface-elevated)), var(--color-surface));
+  box-shadow: 0 1px 2px #142c2412, 0 6px 22px #142c241c;
+}
+.dark .motion-island {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--motion-tide) 14%, var(--color-surface-elevated)), var(--color-surface));
+  box-shadow: 0 6px 24px #0005;
+}
+.motion-island[data-expanded="true"] { inline-size: min(350px, 100%); }
+.motion-island[data-tone="attention"] { --motion-tide: var(--tide-peach); }
+.motion-island[data-tone="error"] { --motion-tide: var(--tide-blush); }
+.motion-island[data-tone="success"] { --motion-tide: var(--tide-mint); }
+.motion-island[data-tone="focus"] { --motion-tide: var(--tide-lavender); }
+.motion-island[data-tone="processing"], .motion-island[data-tone="offline"] { --motion-tide: var(--tide-sky); }
+.motion-island-trigger {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  min-block-size: 38px;
+  inline-size: 100%;
+  text-align: left;
+  border-radius: inherit;
+}
+.motion-island-trigger:focus-visible { outline-offset: 0; }
+.motion-island-anchor {
+  display: grid;
+  flex: 0 0 25px;
+  place-items: center;
+  height: 25px;
+  border-radius: 38% 52% 48% 58%;
+  color: #183630;
+  background: var(--motion-tide);
+}
+.motion-island[data-tone="offline"] .motion-island-anchor { border-radius: 8px; }
+.motion-island[data-tone="error"] .motion-island-anchor { border-radius: 11px 11px 5px 5px; }
+.motion-island[data-tone="focus"] .motion-island-anchor { border-radius: 50%; }
+.motion-island[data-tone="success"] .motion-island-anchor { border-radius: 8px 15px 15px 8px; }
+.motion-island-meter {
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-surface-secondary);
+}
+.motion-island-meter > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
+  background: color-mix(in srgb, var(--motion-tide) 70%, #19765d);
+}
+.motion-island-desktop {
+  position: relative;
+  width: clamp(138px, 24vw - 75px, 276px);
+  min-width: 0;
+  height: 40px;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.motion-island-desktop > .motion-island { pointer-events: auto; }
+.motion-island-desktop .motion-island[data-expanded="true"] {
+  position: absolute;
+  width: min(350px, 80vw);
+  max-width: none;
+}
+.motion-island-mobile {
+  display: flex;
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  align-items: flex-start;
+}
+.motion-island-mobile .motion-island { min-height: 44px; }
+.motion-island-mobile .motion-island-trigger { min-block-size: 42px; }
+.motion-island-mobile .motion-island[data-expanded="true"] {
+  position: absolute;
+  top: 0;
+}
+.motion-island-detail {
+  display: grid;
+  gap: 9px;
+  padding: 6px 11px 12px;
+  overflow-wrap: anywhere;
+  border-radius: inherit;
+}
+.motion-lab .motion-island[data-expanded="true"] { max-width: 100%; }
+
+.motion-cadence {
+  position: relative;
+  overflow: hidden;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-surface-secondary);
+}
+.motion-cadence > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2e7d6a, #94dfc8);
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-stage {
+    animation: medusa-domain-entry var(--motion-domain-duration, var(--motion-contextual)) var(--motion-ease) backwards;
+  }
+  .motion-local-enter {
+    animation: medusa-domain-entry var(--motion-contextual) var(--motion-ease) backwards;
+  }
+  .motion-sheet {
+    animation: medusa-sheet-entry var(--motion-expressive) var(--motion-ease) backwards;
+  }
+  .motion-cadence > span, .motion-island-meter > span {
+    transition: transform var(--motion-expressive) var(--motion-ease);
+  }
+  .motion-island, .motion-island-anchor {
+    transition: background-color var(--motion-contextual) var(--motion-ease),
+      border-color var(--motion-contextual) var(--motion-ease),
+      border-radius var(--motion-contextual) var(--motion-ease);
+  }
+  .motion-island[data-tone="processing"] .motion-island-anchor {
+    animation: medusa-anchor-pulse 1.7s ease-in-out 3;
+  }
+  .motion-island[data-tone="success"] .motion-island-anchor {
+    animation: medusa-anchor-confirm var(--motion-celebration) var(--motion-ease);
+  }
+  .motion-island[data-tone="error"] .motion-island-anchor {
+    animation: medusa-anchor-confirm var(--motion-contextual) var(--motion-ease);
+  }
+  .motion-figure {
+    animation: medusa-domain-entry var(--motion-expressive) var(--motion-ease) backwards;
+  }
+  .motion-guardian-node { transition: box-shadow var(--motion-contextual), background-color var(--motion-contextual), border-color var(--motion-contextual); }
+  .motion-guardian-node[aria-pressed="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tide-blush) 34%, transparent); }
+}
+@keyframes medusa-domain-entry {
+  from { opacity: 0.75; transform: translate(var(--motion-enter-x, 0), var(--motion-enter-y, var(--motion-near))); }
+  to { opacity: 1; transform: translate(0, 0); }
+}
+@keyframes medusa-sheet-entry {
+  from { opacity: 0.75; transform: translateY(var(--motion-sheet-distance)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes medusa-anchor-pulse {
+  50% { transform: scale(0.88); opacity: 0.72; }
+}
+@keyframes medusa-anchor-confirm {
+  35% { transform: scale(1.18) rotate(-8deg); }
+}
+
+[data-agenda-view="dia"] { --motion-enter-x: 0; --motion-enter-y: var(--motion-near); }
+[data-agenda-view="semana"] { --motion-enter-x: var(--motion-section); --motion-enter-y: 0; }
+[data-agenda-view="mes"] { --motion-enter-x: calc(-1 * var(--motion-section)); --motion-enter-y: 0; }
+[data-agenda-view="lista"] { --motion-enter-y: var(--motion-section); }
+.motion-island[data-still="true"] .motion-island-anchor,
+.motion-lab[data-still="true"] .motion-local-enter,
+.motion-lab[data-still="true"] .motion-sheet { animation: none; }
+.motion-lab[data-still="true"] .motion-island-meter > span { transition: none; }
+
+.motion-cash-river { color: #2e7d6a; background: color-mix(in srgb, var(--tide-mint) 11%, var(--color-surface)); }
+.dark .motion-cash-river { color: #94dfc8; }
+.motion-breath { transform: scale(.78); }
+.motion-breath[data-full="true"] { transform: scale(1); }
+@media (prefers-reduced-motion: no-preference) {
+  .motion-breath { transition: transform 3.5s ease-in-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-breath { transform: none !important; }
+}
+
+.motion-command {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(62px, 12vh, 110px) 16px 16px;
+}
+.motion-command[open] { display: flex; align-items: flex-start; justify-content: center; }
+.motion-command::backdrop { background: #13272189; }
+@media (prefers-reduced-motion: no-preference) {
+  .motion-command[open] .motion-command-card {
+    --motion-enter-y: calc(-1 * var(--motion-section));
+    animation: medusa-domain-entry var(--motion-contextual) var(--motion-ease) backwards;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motion-figure[data-mood="pensativo"] { animation: medusa-figure-think var(--motion-expressive) var(--motion-ease); }
+  .motion-figure[data-mood="alerta"] { animation: medusa-anchor-confirm var(--motion-contextual) var(--motion-ease); }
+  .motion-figure[data-mood="comemorando"] { animation: medusa-anchor-confirm var(--motion-celebration) var(--motion-ease); }
+}
+@keyframes medusa-figure-think {
+  45% { transform: translateY(-2px) rotate(-4deg); }
+}
+
+.motion-shell-content { padding-left: var(--shell-left); padding-right: var(--shell-right); }
+.motion-shell-header { left: var(--shell-left); right: var(--shell-right); }
+@media (max-width: 767px) {
+  .motion-shell-content { padding-inline: 0; }
+  .motion-shell-header { left: 0; right: 0; }
+  .medusa-motion #main-sidebar, .medusa-motion #context-panel { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .motion-shell-content { padding-left: min(68px, var(--shell-left)); padding-right: var(--shell-tablet-right); }
+  .motion-shell-header { left: min(68px, var(--shell-left)); right: var(--shell-tablet-right); }
+  .medusa-motion #main-sidebar { max-width: 68px; overflow: hidden; }
+  .medusa-motion[data-shell-breakpoint="desktop"] #context-panel { visibility: hidden; }
+}
+
+.motion-dock-indicator {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 20%;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transform: translateX(calc(var(--dock-index) * 100%));
+}
+.motion-dock-indicator[data-visible="false"] { visibility: hidden; }
+.motion-dock-indicator > span {
+  width: min(46px, 82%);
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--motion-tide) 32%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--motion-tide) 56%, var(--color-border));
+}
+.dark .motion-dock-indicator > span { background: color-mix(in srgb, var(--motion-tide) 20%, var(--color-surface)); }
+@media (prefers-reduced-motion: no-preference) {
+  .motion-dock-indicator { transition: transform var(--motion-contextual) var(--motion-ease); }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .motion-stage, .motion-stage [data-agenda-view] { animation: none; }
+  .motion-stage > main > header:first-child {
+    animation: medusa-domain-entry var(--motion-essential) var(--motion-ease) backwards;
+  }
+}

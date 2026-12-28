@@ -87,15 +87,9 @@ export function AgendaContainer() {
     (mode: typeof viewMode) => {
       if (mode === viewMode) return;
       setViewMode(mode);
-      triggerIslandNotification({
-        title: `Visão ${mode.charAt(0).toUpperCase() + mode.slice(1)}`,
-        desc: 'Perspectiva temporal atualizada',
-        badge: 'Visão',
-        state: 'context',
-        durationMs: 800,
-      });
+      playFeedback('navigation');
     },
-    [viewMode, setViewMode, triggerIslandNotification]
+    [viewMode, setViewMode]
   );
 
   const handleSaveItem = useCallback(
@@ -182,8 +176,8 @@ export function AgendaContainer() {
       rescheduleItem(itemId, date, startTime, endTime);
       triggerIslandNotification({
         title: 'Horário ajustado',
-        desc: 'Sem conflitos na timeline',
-        badge: 'Reagendado',
+        desc: `${startTime}–${endTime}`,
+        badge: 'Agenda',
         state: 'success',
         durationMs: 1500,
       });
@@ -312,7 +306,7 @@ export function AgendaContainer() {
 
       {/* 2. Área Principal de Visualização + Painel Lateral (Ritmo de Hoje na Semana e Mês) */}
       <div className="flex flex-col lg:flex-row gap-6 items-start w-full">
-        <div key={viewMode} className="flex-1 w-full min-w-0 study-stage-enter flex flex-col gap-4">
+        <div key={viewMode} data-agenda-view={viewMode} className="motion-local-enter flex-1 w-full min-w-0 flex flex-col gap-4">
           {viewMode === 'dia' && (
             <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle w-fit">
               <button

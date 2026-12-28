@@ -17,6 +17,7 @@ export type MascotViseme = 'rest' | 'mm' | 'aa' | 'ee' | 'oo';
 
 export interface MascotSpeechSnapshot {
   speakingAgentId: CouncilAgentId | null;
+  isPlaying: boolean;
   sourceInstanceId: string | null;
   activeText: string;
   mouthOpenness: number; // 0..1
@@ -38,8 +39,10 @@ const MUTE_STORAGE_KEY = 'medusa_mascots_muted_v1';
 
 class MascotVoiceEngine {
   private listeners = new Set<() => void>();
+  private waveformListeners = new Set<(samples: Uint8Array<ArrayBuffer>) => void>();
   private state: MascotSpeechSnapshot = {
     speakingAgentId: null,
+    isPlaying: false,
     sourceInstanceId: null,
     activeText: '',
     mouthOpenness: 0,
@@ -51,6 +54,7 @@ class MascotVoiceEngine {
   };
 
   private currentAudio: HTMLAudioElement | null = null;
+  private finishCurrentAudio: ((ok: boolean) => void) | null = null;
   private audioCtx: AudioContext | null = null;
   private abortController: AbortController | null = null;
   private rafId: number | null = null;
@@ -77,6 +81,11 @@ class MascotVoiceEngine {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  public subscribeWaveform(listener: (samples: Uint8Array<ArrayBuffer>) => void) {
+    this.waveformListeners.add(listener);
+    return () => { this.waveformListeners.delete(listener); };
   }
 
   private emit() {
@@ -131,7 +140,7 @@ class MascotVoiceEngine {
         const t = e.target;
         if (
           t instanceof Element &&
-          t.closest('[aria-label^="Assistente "], [aria-label^="Abrir "], [aria-label^="Ouvir "]')
+          t.closest('.motion-island, [aria-label^="Assistente "], [aria-label^="Abrir "], [aria-label^="Ouvir "]')
         )
           return;
         this.stop();
@@ -209,6 +218,7 @@ class MascotVoiceEngine {
         this.currentAudio.pause();
         this.currentAudio.currentTime = 0;
       } catch {}
+      this.finishCurrentAudio?.(false);
       this.currentAudio = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -218,6 +228,7 @@ class MascotVoiceEngine {
     }
     this.update({
       speakingAgentId: null,
+      isPlaying: false,
       sourceInstanceId: null,
       activeText: '',
       mouthOpenness: 0,
@@ -317,7 +328,7 @@ class MascotVoiceEngine {
     } catch {
       return null;
     } finally {
-      this.abortController = null;
+      if (this.abortController === controller) this.abortController = null;
     }
   }
 
@@ -340,6 +351,7 @@ class MascotVoiceEngine {
         // o HTMLAudioElement continua tocando normalmente com envelope orgânico de boca!
         let analyser: AnalyserNode | null = null;
         let dataArray: Uint8Array<ArrayBuffer> | null = null;
+        let waveform: Uint8Array<ArrayBuffer> | null = null;
         let startBin = 1;
         let endBin = 32;
 
@@ -360,6 +372,7 @@ class MascotVoiceEngine {
               src.connect(analyser);
               analyser.connect(this.audioCtx.destination);
               dataArray = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+              waveform = new Uint8Array(new ArrayBuffer(analyser.fftSize));
               const binHz = this.audioCtx.sampleRate / analyser.fftSize;
               startBin = Math.max(1, Math.floor(300 / binHz));
               endBin = Math.min(dataArray.length - 1, Math.ceil(3400 / binHz));
@@ -378,6 +391,11 @@ class MascotVoiceEngine {
 
             if (analyser && dataArray && this.audioCtx?.state === 'running') {
               analyser.getByteFrequencyData(dataArray);
+              if (waveform && this.waveformListeners.size > 0 && !document.hidden) {
+                analyser.getByteTimeDomainData(waveform);
+                const samples = waveform;
+                this.waveformListeners.forEach((listener) => listener(samples));
+              }
               const binHz = this.audioCtx.sampleRate / analyser.fftSize;
               const lowEnd = Math.min(dataArray.length - 1, Math.ceil(700 / binHz));
               const midEnd = Math.min(dataArray.length - 1, Math.ceil(1900 / binHz));
@@ -444,16 +462,22 @@ class MascotVoiceEngine {
           this.rafId = window.requestAnimationFrame(pumpMouth);
         };
 
+        let finished = false;
         const cleanup = (ok: boolean) => {
-          if (this.rafId !== null) {
-            window.cancelAnimationFrame(this.rafId);
+          if (finished) return;
+          finished = true;
+          if (this.currentAudio === audio) {
+            if (this.rafId !== null) window.cancelAnimationFrame(this.rafId);
             this.rafId = null;
+            this.currentAudio = null;
+            this.finishCurrentAudio = null;
           }
-          if (this.currentAudio === audio) this.currentAudio = null;
-          if (token === this.runToken) this.update({ mouthOpenness: 0, viseme: 'rest' });
+          analyser?.disconnect();
+          if (token === this.runToken) this.update({ mouthOpenness: 0, viseme: 'rest', isPlaying: false });
           resolve(ok);
         };
 
+        this.finishCurrentAudio = cleanup;
         audio.onended = () => cleanup(true);
         audio.onerror = () => cleanup(false);
 
@@ -462,11 +486,13 @@ class MascotVoiceEngine {
           playPromise
             .then(() => {
               if (token === this.runToken) {
+                this.update({ isPlaying: true });
                 this.rafId = window.requestAnimationFrame(pumpMouth);
               }
             })
             .catch(() => cleanup(false));
         } else {
+          this.update({ isPlaying: true });
           this.rafId = window.requestAnimationFrame(pumpMouth);
         }
       } catch {
@@ -500,9 +526,10 @@ class MascotVoiceEngine {
 
         const finish = () => {
           if (pulseTimer) clearInterval(pulseTimer);
-          if (token === this.runToken) this.update({ mouthOpenness: 0 });
+          if (token === this.runToken) this.update({ mouthOpenness: 0, isPlaying: false });
           resolve();
         };
+        utter.onstart = () => { if (token === this.runToken) this.update({ isPlaying: true }); };
         utter.onend = finish;
         utter.onerror = finish;
         window.speechSynthesis.speak(utter);

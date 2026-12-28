@@ -3,6 +3,7 @@
 import { StageBoundary } from '@/components/shell/StageBoundary';
 import React from 'react';
 import dynamic from 'next/dynamic';
+import { domainTides } from '@/lib/medusaMotion';
 import { useShell } from '@/context/ShellContext';
 import { HojeContainer } from '@/components/hoje/HojeContainer';
 
@@ -80,7 +81,7 @@ export default function HomePage() {
   };
 
   return (
-    <div data-domain={activeRoute} key={activeRoute} className="medusa-stage-enter w-full flex-1 flex flex-col min-w-0">
+    <div data-domain={activeRoute} data-tide={domainTides[activeRoute]} key={activeRoute} className="motion-stage w-full flex-1 flex flex-col min-w-0">
       <StageBoundary>{renderActiveStage()}</StageBoundary>
     </div>
   );

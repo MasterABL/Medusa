@@ -58,7 +58,7 @@ export function WeekView({
   onPrevWeek,
   onNextWeek,
 }: WeekViewProps) {
-  const { theme, triggerIslandNotification } = useShell();
+  const { theme } = useShell();
   const weekDays = getWeekDays(currentDate);
 
   const START_HOUR = 6;
@@ -88,10 +88,18 @@ export function WeekView({
     isDragging: boolean;
   } | null>(null);
 
+  const dragListeners = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => dragListeners.current?.abort(), []);
+
   const handlePointerDown = React.useCallback(
     (e: React.PointerEvent, item: AgendaItem) => {
       // Ignora botão direito ou itens sem horário definido
-      if (e.button !== 0 || item.allDay || !item.startTime || !item.endTime) return;
+      if (e.button !== 0 || !e.isPrimary || item.allDay || !item.startTime || !item.endTime) return;
+      dragListeners.current?.abort();
+      const listeners = new AbortController();
+      dragListeners.current = listeners;
+      const listenerOptions = { signal: listeners.signal };
+      const pointerId = e.pointerId;
       const startMin = parseTimeToMinutes(item.startTime);
       const endMin = parseTimeToMinutes(item.endTime);
       const duration = item.durationMinutes || (endMin - startMin);
@@ -105,7 +113,7 @@ export function WeekView({
       };
 
       const handlePointerMove = (moveEv: PointerEvent) => {
-        if (!dragRef.current) return;
+        if (moveEv.pointerId !== pointerId || !dragRef.current) return;
         const dist = Math.hypot(moveEv.clientX - dragRef.current.startX, moveEv.clientY - dragRef.current.startY);
         if (dist <= 6 && !dragRef.current.isDragging) return;
 
@@ -150,12 +158,15 @@ export function WeekView({
         });
       };
 
+      const clearDrag = () => {
+        listeners.abort();
+        dragListeners.current = null;
+        dragRef.current = null;
+        setDragState(null);
+      };
       const handlePointerUp = (upEv: PointerEvent) => {
-        window.removeEventListener('pointermove', handlePointerMove);
-        window.removeEventListener('pointerup', handlePointerUp);
-        window.removeEventListener('pointercancel', handlePointerUp);
-
-        if (dragRef.current?.isDragging && onRescheduleItem) {
+        if (upEv.pointerId !== pointerId) return;
+        if (upEv.type === 'pointerup' && dragRef.current?.isDragging && onRescheduleItem) {
           const colsEl = document.getElementById('week-view-columns');
           if (colsEl) {
             const rect = colsEl.getBoundingClientRect();
@@ -175,26 +186,20 @@ export function WeekView({
             const targetEndTime = `${String(Math.floor(endHourMin / 60)).padStart(2, '0')}:${String(endHourMin % 60).padStart(2, '0')}`;
 
             onRescheduleItem(dragRef.current.item.id, targetDate, targetStartTime, targetEndTime);
-            const dayName = WEEK_DAY_NAMES[weekDays[colIdx].getDay()].full;
-            triggerIslandNotification({
-              title: 'Evento Movido',
-              desc: `${dayName} · ${targetStartTime}–${targetEndTime}`,
-              badge: 'Agenda',
-              state: 'success',
-              durationMs: 2000,
-            });
-            playFeedback('ready');
           }
         }
-        dragRef.current = null;
-        setDragState(null);
+        clearDrag();
       };
 
-      window.addEventListener('pointermove', handlePointerMove);
-      window.addEventListener('pointerup', handlePointerUp);
-      window.addEventListener('pointercancel', handlePointerUp);
+      window.addEventListener('pointermove', handlePointerMove, listenerOptions);
+      window.addEventListener('pointerup', handlePointerUp, listenerOptions);
+      window.addEventListener('pointercancel', handlePointerUp, listenerOptions);
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') clearDrag();
+      }, listenerOptions);
+      window.addEventListener('blur', clearDrag, listenerOptions);
     },
-    [items, onRescheduleItem, triggerIslandNotification, weekDays, TOTAL_MINUTES, START_HOUR]
+    [items, onRescheduleItem, weekDays, TOTAL_MINUTES, START_HOUR]
   );
 
   // Verifica se há itens All-Day / Deadline em algum dia da semana
@@ -553,7 +558,7 @@ export function WeekView({
                         height: `${Math.max(3.8, (dragState.duration / TOTAL_MINUTES) * 100)}%`,
                         minHeight: '34px',
                       }}
-                      className={`absolute left-0.5 right-0.5 z-40 rounded-xl border-2 border-dashed p-1.5 flex flex-col justify-between shadow-calm pointer-events-none transition-all duration-75 animate-in fade-in ${
+                      className={`absolute left-0.5 right-0.5 z-40 rounded-xl border-2 border-dashed p-1.5 flex flex-col justify-between shadow-calm pointer-events-none transition-colors duration-75 ${
                         dragState.hasConflict
                           ? 'bg-rose-500/25 border-rose-500 text-rose-900 dark:text-rose-100 ring-2 ring-rose-400/40'
                           : 'bg-medusa-primary/25 border-medusa-primary text-text-primary ring-2 ring-medusa-primary/40'

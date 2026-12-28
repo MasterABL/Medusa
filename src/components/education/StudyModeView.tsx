@@ -60,7 +60,7 @@ export function StudyModeView({
   const isIngles = trackDef.id === 'ingles';
   const accent = getTrackAccent(trackDef.id);
   const { openCronogramaOverlay } = useEducationPanel();
-  const { toggleQuiet, setIslandActivity, triggerIslandNotification } = useShell();
+  const { isQuiet, toggleQuiet, setIslandActivity, triggerIslandNotification } = useShell();
 
   // Cronômetro real de foco — começa PAUSADO em 00:00 (nunca dispara sozinho antes do usuário iniciar!)
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -73,6 +73,7 @@ export function StudyModeView({
 
   // Trava de Foco opcional (Fullscreen + silencia notificações do site + exige segurar 3s para sair)
   const [focusLockRemaining, setFocusLockRemaining] = useState<number>(0);
+  const focusTotal = React.useRef(0);
   const [showFocusPicker, setShowFocusPicker] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
   const [tabSwitchNotice, setTabSwitchNotice] = useState<string | null>(null);
@@ -121,6 +122,12 @@ export function StudyModeView({
   // NÃO inicia sessão nem conta tempo só por abrir a tela; só inicia no clique explícito de Play.
   const wasRunningRef = React.useRef(false);
   const sessionStartedRef = React.useRef(false);
+  const toggleStudyTimer = React.useCallback(() => {
+    if (!isQuiet) {
+      playFeedback(isTimerRunning ? 'session_pause' : sessionStartedRef.current ? 'session_resume' : 'session_start');
+    }
+    setIsTimerRunning((running) => !running);
+  }, [isQuiet, isTimerRunning]);
 
   React.useEffect(() => {
     if (isTimerRunning && !sessionStartedRef.current) {
@@ -202,7 +209,7 @@ export function StudyModeView({
       setFocusLockRemaining(0);
       setHoldProgress(0);
       toggleQuiet(false);
-      setIslandActivity(null);
+      setIslandActivity(null, 'study');
       sendAndroidFocusCommand('disable_dnd', undefined, `Foco encerrado · ${lesson.discipline}`);
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
@@ -224,6 +231,7 @@ export function StudyModeView({
   const activateFocusLock = (minutes: number) => {
     const secs = minutes * 60;
     setShowFocusPicker(false);
+    focusTotal.current = secs;
     setFocusLockRemaining(secs);
     setIsTimerRunning(true);
     setTabSwitchNotice(null);
@@ -250,16 +258,30 @@ export function StudyModeView({
   }, [isFocusLocked, releaseFocusLock]);
 
   useEffect(() => {
-    if (!isFocusLocked) return;
-    const mins = Math.floor(focusLockRemaining / 60);
-    const secs = focusLockRemaining % 60;
+    if (isFocusLocked) {
+      setIslandActivity({
+        title: 'Trava de foco ativa',
+        desc: lesson.topic,
+        badge: formatTime(focusLockRemaining),
+        state: 'focus',
+        kind: 'focus',
+        progress: focusTotal.current > 0 ? 1 - focusLockRemaining / focusTotal.current : undefined,
+        actionLabel: 'Ver controle de foco',
+        onAction: () => document.getElementById('btn-unlock-focus-hold')?.focus(),
+      }, 'study');
+      return;
+    }
+    if (!isTimerRunning && !sessionStartedRef.current) return;
     setIslandActivity({
-      title: 'Trava de Foco ativa',
+      title: isTimerRunning ? 'Estudo em andamento' : 'Estudo pausado',
       desc: lesson.topic,
-      badge: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
-      state: 'active',
-    });
-  }, [isFocusLocked, focusLockRemaining, lesson.topic, setIslandActivity]);
+      badge: formatTime(elapsedSeconds),
+      kind: 'study',
+      state: 'context',
+      actionLabel: isTimerRunning ? 'Pausar cronômetro' : 'Retomar cronômetro',
+      onAction: toggleStudyTimer,
+    }, 'study');
+  }, [isFocusLocked, focusLockRemaining, isTimerRunning, elapsedSeconds, lesson.topic, setIslandActivity, toggleStudyTimer]);
 
   useEffect(() => {
     if (!isFocusLocked || typeof document === 'undefined') return;
@@ -295,7 +317,7 @@ export function StudyModeView({
     return () => {
       if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
       toggleQuiet(false);
-      setIslandActivity(null);
+      setIslandActivity(null, 'study');
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
       }
@@ -409,6 +431,11 @@ export function StudyModeView({
             <button
               type="button"
               id="btn-unlock-focus-hold"
+              onKeyDown={(event) => {
+                if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) startHoldToUnlock();
+              }}
+              onKeyUp={cancelHoldToUnlock}
+              onBlur={cancelHoldToUnlock}
               onPointerDown={startHoldToUnlock}
               onPointerUp={cancelHoldToUnlock}
               onPointerLeave={cancelHoldToUnlock}
@@ -558,10 +585,8 @@ export function StudyModeView({
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => {
-                  playFeedback('toggle');
-                  setIsTimerRunning((v) => !v);
-                }}
+                onClick={toggleStudyTimer}
+                aria-pressed={isTimerRunning}
                 className={`px-3 py-1.5 rounded-xl border text-[11.5px] font-mono flex items-center gap-1.5 transition-colors duration-150 ${
                   isTimerRunning
                     ? 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary font-semibold'

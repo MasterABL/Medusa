@@ -38,6 +38,9 @@ export interface IslandFixture {
 
 export interface IslandNotification {
   title: string;
+  kind?: 'study' | 'focus' | 'voice' | 'microphone' | 'sync' | 'playback';
+  /** Fração concluída, de 0 a 1, fornecida pela atividade. */
+  progress?: number;
   tag?: string;
   desc?: string;
   description?: string;

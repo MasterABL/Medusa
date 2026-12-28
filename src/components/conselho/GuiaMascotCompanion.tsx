@@ -71,9 +71,6 @@ export function GuiaMascotCompanion() {
     return subscribeMascotSummon((payload) => {
       setSummoned(payload);
       setOpen(true);
-      if (payload.autoSpeak && !mascotVoiceEngine.getSnapshot().muted) {
-        speakAsMascot(payload.agentId, payload.summary, undefined, CORNER_INSTANCE_ID);
-      }
     });
   }, []);
 
@@ -314,14 +311,6 @@ export function GuiaMascotCompanion() {
 
   const resident = COUNCIL_MASCOTS[contextNote.agentId];
 
-  useEffect(() => {
-    if (!ready || contextNote.loading) return;
-    mascotVoiceEngine.preload({
-      agentId: contextNote.agentId,
-      text: contextNote.text,
-    });
-  }, [contextNote.agentId, contextNote.text, contextNote.loading, ready]);
-
   const isTalkingHere =
     speech.sourceInstanceId === CORNER_INSTANCE_ID && speech.speakingAgentId === contextNote.agentId;
 
@@ -340,10 +329,11 @@ export function GuiaMascotCompanion() {
       {open && (
         <section
           aria-label={`Assistente ${resident.animal}`}
-          className="pointer-events-auto w-[min(360px,calc(100vw-24px))] rounded-2xl bg-surface/95 backdrop-blur-xl border border-medusa-primary/45 shadow-island p-4 flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="motion-sheet pointer-events-auto w-[min(360px,calc(100vw-24px))] rounded-2xl bg-surface/95 backdrop-blur-xl border border-medusa-primary/45 shadow-island p-4 flex flex-col gap-3"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
+              <div className="motion-figure" data-mood={contextNote.mood || (contextNote.isAlert ? 'alerta' : 'idle')} key={contextNote.agentId}>
               <MascotAvatar
                 id={contextNote.agentId}
                 instanceId={CORNER_INSTANCE_ID}
@@ -353,6 +343,7 @@ export function GuiaMascotCompanion() {
                 enableCursorTrack
                 expandOnSpeak
               />
+              </div>
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-text-primary leading-tight truncate">
                   {contextNote.title || `${resident.animal} (${resident.name})`}
