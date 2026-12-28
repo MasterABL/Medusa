@@ -22,6 +22,59 @@ export interface NotificationDispatchInput {
   body: string;
   url?: string;
   jobId?: string | null;
+  preferMobileOnly?: boolean;
+  expiresAtIso?: string | null;
+}
+
+export function isMobileSubscription(sub: Pick<PushSubscriptionRow, 'device_label'>): boolean {
+  return /android|iphone|xiaomi|mobile|celular/i.test(sub.device_label || '');
+}
+
+/**
+ * Prioriza o celular e evita duplicar avisos no notebook quando o celular está ativo.
+ * Se o envio no celular falhar, o notebook permanece como fallback automático.
+ */
+export function partitionSubscriptionsByPriority(subs: PushSubscriptionRow[]): {
+  primary: PushSubscriptionRow[];
+  fallbackDesktop: PushSubscriptionRow[];
+} {
+  const mobile = subs.filter(isMobileSubscription);
+  const desktop = subs.filter((s) => !isMobileSubscription(s));
+  if (mobile.length > 0) {
+    return { primary: mobile, fallbackDesktop: desktop };
+  }
+  return { primary: desktop, fallbackDesktop: [] };
+}
+
+export function isNotificationJobExpired(
+  runAtIso: string | null | undefined,
+  maxAgeMinutes = 180,
+  now = new Date(),
+  explicitExpiresAtIso?: string | null,
+): boolean {
+  const nowMs = now.getTime();
+  if (explicitExpiresAtIso) {
+    const expMs = Date.parse(explicitExpiresAtIso);
+    if (Number.isFinite(expMs)) return nowMs > expMs;
+  }
+  if (!runAtIso) return false;
+  const runMs = Date.parse(runAtIso);
+  if (!Number.isFinite(runMs)) return false;
+  return nowMs - runMs > maxAgeMinutes * 60_000;
+}
+
+export function isDeadLetterEligibleForRecovery(
+  job: { status?: string; attempts?: number; max_attempts?: number; run_at?: string | null; updated_at?: string | null },
+  now = new Date(),
+): boolean {
+  if (job.status !== 'dead_letter') return false;
+  if (isNotificationJobExpired(job.run_at, 360, now)) return false;
+  if (job.updated_at) {
+    const lastMs = Date.parse(job.updated_at);
+    // Exige janela mínima de 30 min de resfriamento antes de tentar recuperar um dead_letter (previne loops)
+    if (Number.isFinite(lastMs) && now.getTime() - lastMs < 30 * 60_000) return false;
+  }
+  return (job.attempts ?? 0) <= (job.max_attempts ?? 3) + 1;
 }
 
 export function isWebPushConfigured(): boolean {
@@ -329,41 +382,55 @@ export async function sendWebPushToOwnerDevices(
     url: input.url || '/',
   });
 
+  if (isNotificationJobExpired(null, 180, new Date(), input.expiresAtIso)) {
+    return { ok: false, sent: 0, failed: 0, skippedReason: 'job_expired' };
+  }
+
   let sent = 0;
   let failed = 0;
 
-  // Prefer the phone while preserving the other active subscriptions.
-  const mobile = (sub: PushSubscriptionRow) => Number(/android|iphone|xiaomi/i.test(sub.device_label));
-  for (const sub of [...subs].sort((a, b) => mobile(b) - mobile(a))) {
-    try {
-      await webpush.sendNotification(
-        {
-          endpoint: sub.endpoint,
-          keys: { p256dh: sub.p256dh, auth: sub.auth },
-        },
-        payloadStr,
-        { TTL: 3600 },
-      );
-      sent += 1;
-      await sbRest(`/rest/v1/personal_push_subscriptions?id=eq.${encodeURIComponent(sub.id)}`, {
-        method: 'PATCH',
-        prefer: 'return=minimal',
-        body: { last_sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() },
-      }).catch(() => console.warn('Medusa: metadados do envio não foram salvos.'));
-    } catch (err) {
-      failed += 1;
-      const statusCode = (err as { statusCode?: number })?.statusCode;
-      const msg = statusCode ? `push_http_${statusCode}` : 'push_error';
-      await sbRest(`/rest/v1/personal_push_subscriptions?id=eq.${encodeURIComponent(sub.id)}`, {
-        method: 'PATCH',
-        prefer: 'return=minimal',
-        body: {
-          ...(statusCode === 404 || statusCode === 410 ? { is_active: false } : {}),
-          last_error: msg.slice(0, 240),
-          updated_at: new Date().toISOString(),
-        },
-      }).catch(() => console.warn('Medusa: falha ao atualizar inscrição.'));
+  const { primary, fallbackDesktop } = partitionSubscriptionsByPriority(subs);
+  // Retrocompatível com PR #39: celular sempre vai primeiro; quando preferMobileOnly=true, evita cópia redundante no notebook se o celular aceitar.
+  const preferMobileOnly = input.preferMobileOnly === true;
+
+  const trySendList = async (list: PushSubscriptionRow[]) => {
+    for (const sub of list) {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: { p256dh: sub.p256dh, auth: sub.auth },
+          },
+          payloadStr,
+          { TTL: 3600 },
+        );
+        sent += 1;
+        await sbRest(`/rest/v1/personal_push_subscriptions?id=eq.${encodeURIComponent(sub.id)}`, {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { last_sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() },
+        }).catch(() => console.warn('Medusa: metadados do envio não foram salvos.'));
+      } catch (err) {
+        failed += 1;
+        const statusCode = (err as { statusCode?: number })?.statusCode;
+        const msg = statusCode ? `push_http_${statusCode}` : 'push_error';
+        await sbRest(`/rest/v1/personal_push_subscriptions?id=eq.${encodeURIComponent(sub.id)}`, {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: {
+            ...(statusCode === 404 || statusCode === 410 ? { is_active: false } : {}),
+            last_error: msg.slice(0, 240),
+            updated_at: new Date().toISOString(),
+          },
+        }).catch(() => console.warn('Medusa: falha ao atualizar inscrição.'));
+      }
     }
+  };
+
+  // Envia primeiro para o celular; só aciona notebook se o celular falhar ou se preferMobileOnly=false
+  await trySendList(primary);
+  if (fallbackDesktop.length > 0 && (sent === 0 || !preferMobileOnly)) {
+    await trySendList(fallbackDesktop);
   }
 
   await sbRest('/rest/v1/personal_notification_log', {
