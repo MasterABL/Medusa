@@ -45,7 +45,11 @@ for (const screen of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mo
     await page.locator('#btn-view-semana').click();
     await page.locator('#btn-view-mes').click();
     await page.locator('#btn-view-semana').click();
-    const event = page.locator('[data-agenda-item="true"]:visible').first();
+    await page.locator('#btn-view-mes').click();
+    const overflow = page.getByRole('button', { name: /Mostrar 2 mais compromissos/ });
+    await overflow.waitFor();
+    await overflow.click();
+    const event = page.getByRole('button', { name: /Aula âncora/ }).first();
     await event.waitFor();
     await event.focus();
     await page.keyboard.press('Enter');
