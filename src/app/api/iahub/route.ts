@@ -44,8 +44,8 @@ interface SyncedTaskRecord {
 }
 
 interface CloudHojeState {
-  aguaDate: string;
-  aguaMl: number;
+  aguaDate?: string;
+  aguaMl?: number;
   aguaUpdatedAt?: string;
   tasks: SyncedTaskRecord[];
   selectedVacationId: string | null;
@@ -290,9 +290,9 @@ export async function POST(req: NextRequest) {
             : incomingAguaMl;
 
         const stateObj: CloudHojeState = {
-          aguaDate: incomingAguaDate,
-          aguaMl: mergedAguaMl,
-          aguaUpdatedAt: new Date().toISOString(),
+          ...(typeof body.aguaMl === 'number'
+            ? {aguaDate:incomingAguaDate, aguaMl:mergedAguaMl, aguaUpdatedAt:new Date().toISOString()}
+            : {aguaDate:remoteState?.aguaDate, aguaMl:remoteState?.aguaMl, aguaUpdatedAt:remoteState?.aguaUpdatedAt}),
           tasks: mergedTasks,
           selectedVacationId:
             typeof body.selectedVacationId === 'string'
@@ -338,7 +338,10 @@ export async function POST(req: NextRequest) {
         if (!profile) {
           return NextResponse.json({ ok: false, error: 'Perfil inválido.' }, { status: 400 });
         }
-        const payload = JSON.stringify({ ...profile, updatedAt: new Date().toISOString() }).slice(0, 3800);
+        const payload = JSON.stringify({ ...profile, updatedAt: new Date().toISOString() });
+        if (payload.length > 3800) {
+          return NextResponse.json({ok:false,error:'Perfil excede o limite de sincronização.'}, {status:413});
+        }
         const d1Res = await callCloudflareD1(secret, {
           action: 'upsert',
           block: 'medusa_sync',

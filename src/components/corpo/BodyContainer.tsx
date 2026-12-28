@@ -30,7 +30,7 @@ const NEXT_EXAM_STATUS: Record<string, 'a_agendar' | 'agendado' | 'retirar_resul
 };
 
 export function BodyContainer() {
-  const { profile, metaAguaMl, updateProfile } = useMedusaLiveProfile();
+  const { profile, metaAguaMl, updateProfile, profileLoaded, cloudSynced } = useMedusaLiveProfile();
   const WATER_GOAL_ML = metaAguaMl;
   const [hydrated, setHydrated] = useState(false);
   const [laudoLoading, setLaudoLoading] = useState(false);
@@ -181,11 +181,11 @@ export function BodyContainer() {
             Corpo
           </h1>
           <p className="text-[12px] text-text-muted mt-0.5">
-            {profile.pesoKg} kg · {profile.alturaM} m · Meta de água calculada: {WATER_GOAL_ML} ml/dia · Dormir às {profile.dormirMeta}
+            {profileLoaded ? <>{profile.pesoKg} kg · {profile.alturaM} m · Meta de água calculada: {WATER_GOAL_ML} ml/dia · Dormir às {profile.dormirMeta}</> : 'Medidas do perfil indisponíveis · Meta padrão de hidratação'}
           </p>
         </div>
         <span className="text-[12px] text-text-muted">
-          {(profile.exames || []).length === 1
+          {!cloudSynced ? 'Perfil sem confirmação da nuvem' : (profile.exames || []).length === 1
             ? '1 exame acompanhado'
             : `${(profile.exames || []).length} exames acompanhados`}
         </span>

@@ -1,5 +1,6 @@
 'use client';
 
+import {studyFields} from '@/lib/progress';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 export interface LiveInvoiceCard {
@@ -96,6 +97,7 @@ interface MedusaLiveProfileContextValue {
   smartFitActive: boolean;
   councilTop3: string[];
   cloudSynced: boolean;
+  profileLoaded: boolean;
   updateProfile: (updater: (prev: MedusaLiveProfile) => MedusaLiveProfile) => void;
   toggleInvoicePaid: (cardId: string, month: string) => void;
   toggleFixedActive: (billId: string) => void;
@@ -117,23 +119,15 @@ function pickCloudProfile(p: MedusaLiveProfile) {
   };
 }
 
-function pickLocalUiOnlyProfile(p: MedusaLiveProfile) {
-  return {
-    pesoKg: p.pesoKg,
-    alturaM: p.alturaM,
-    dormirMeta: p.dormirMeta,
-    aacHoras: p.aacHoras,
-    studyTimeline: p.studyTimeline,
-    updatedAt: p.updatedAt,
-  };
-}
-
 export function MedusaLiveProfileProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<MedusaLiveProfile>(DEFAULT_PROFILE);
   const [councilTop3, setCouncilTop3] = useState<string[]>([]);
   const [cloudSynced, setCloudSynced] = useState(false);
   const hydratedRef = useRef(false);
   const cloudLoadedRef = useRef(false);
+  const edited = useRef(false);
+  const [profileLoaded,setProfileLoaded] = useState(false);
+  const loadedProfile = useRef(false);
 
   // 1. Limpa chaves financeiras legadas do localStorage e hidrata apenas dados não-financeiros + Supabase /api/financas em memória
   useEffect(() => {
@@ -144,7 +138,7 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
-          const clean = pickLocalUiOnlyProfile({ ...DEFAULT_PROFILE, ...parsed });
+          const clean = studyFields({ ...DEFAULT_PROFILE, ...parsed });
           setProfile((prev) => ({ ...prev, ...clean }));
           localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
         }
@@ -154,7 +148,6 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
 
     let alive = true;
     if (typeof window !== 'undefined' && window.location.pathname === '/login') {
-      cloudLoadedRef.current = true;
       return () => {
         alive = false;
       };
@@ -167,17 +160,17 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
           body: JSON.stringify({ action: 'medusa_cloud_load' }),
         });
         const data = await res.json();
-        if (!alive || !data?.ok) return;
+        if (!alive || !res.ok || !data?.ok || edited.current) return;
+        cloudLoadedRef.current = true;
         if (data.liveProfile && typeof data.liveProfile === 'object') {
+          loadedProfile.current = true;
+          setProfileLoaded(Number.isFinite(data.liveProfile.pesoKg) && Number.isFinite(data.liveProfile.alturaM));
           setProfile((prev) => {
             const localTs = Date.parse(prev.updatedAt || '1970-01-01T00:00:00Z') || 0;
             const remoteTs = Date.parse(data.liveProfile.updatedAt || '1970-01-01T00:00:00Z') || 0;
             const cleanRemote = pickCloudProfile({ ...prev, ...data.liveProfile });
-            const merged = remoteTs >= localTs ? { ...prev, ...cleanRemote } : prev;
-            if (Array.isArray(data.liveProfile.exames) && data.liveProfile.exames.length > 0 && (!merged.exames || merged.exames.length === 0)) {
-              merged.exames = data.liveProfile.exames;
-            }
-            return merged;
+            // The persisted timestamp refers only to study fields, never to cloud health data.
+            return { ...prev, ...cleanRemote, ...(localTs > remoteTs ? studyFields(prev) : {}) };
           });
         }
         if (Array.isArray(data.councilState?.top3)) {
@@ -185,9 +178,6 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
         }
         setCloudSynced(true);
       } catch {}
-      finally {
-        cloudLoadedRef.current = true;
-      }
     })();
 
     return () => {
@@ -197,30 +187,33 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
 
   // 2. Auto-save no localStorage APENAS dos campos não-financeiros (R2 estrita)
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!hydratedRef.current || !edited.current) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(pickLocalUiOnlyProfile(profile)));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(studyFields(profile)));
     } catch {}
     if (!cloudLoadedRef.current) return;
     if (typeof window !== 'undefined' && window.location.pathname === '/login') return;
 
+    let active = true;
     const timer = setTimeout(() => {
       fetch('/api/iahub', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'medusa_profile_save', profile: pickCloudProfile(profile) }),
+        body: JSON.stringify({ action: 'medusa_profile_save', profile: loadedProfile.current ? pickCloudProfile(profile) : studyFields(profile) }),
       })
         .then((r) => r.json())
         .then((d) => {
-          if (d?.ok) setCloudSynced(true);
+          if (active && d?.ok) setCloudSynced(true);
         })
         .catch(() => {});
     }, 600);
 
-    return () => clearTimeout(timer);
+    return () => { active = false; clearTimeout(timer); };
   }, [profile]);
 
   const updateProfile = (updater: (prev: MedusaLiveProfile) => MedusaLiveProfile) => {
+    edited.current = true;
+    setCloudSynced(false);
     setProfile((prev) => ({ ...updater(prev), updatedAt: new Date().toISOString() }));
   };
 
@@ -266,6 +259,7 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
         smartFitActive,
         councilTop3,
         cloudSynced,
+        profileLoaded,
         updateProfile,
         toggleInvoicePaid,
         toggleFixedActive,
