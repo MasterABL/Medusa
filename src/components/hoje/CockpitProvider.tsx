@@ -144,29 +144,65 @@ function useTodayState() {
 
   const toggleFocus = async () => {
     if (busy.current || !data) return;
-    const active = !data.attention.focus.active;
+    const isPending = data.attention.focus.state === 'pending';
+    const isConfirmedActive = data.attention.focus.active;
+    const command = isPending ? 'cancel_pending' : isConfirmedActive ? 'disable_dnd' : 'enable_dnd';
     busy.current = true;
     setTogglingFocus(true);
     try {
       const response = await fetch('/api/android/focus', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(12000),
-        body: JSON.stringify({ command: active ? 'enable_dnd' : 'disable_dnd', durationMinutes: 45,
-          reason: active ? 'Foco em tudo · Hoje' : 'Foco encerrado · Hoje' }),
+        body: JSON.stringify({
+          command,
+          durationMinutes: 45,
+          reason:
+            command === 'enable_dnd'
+              ? 'Foco em tudo · Hoje'
+              : command === 'cancel_pending'
+                ? 'Solicitação cancelada pelo usuário'
+                : 'Foco encerrado · Hoje',
+        }),
       });
       const result = await response.json();
-      if (!response.ok || !result?.ok || !result.commandId) throw new Error();
+      if (!response.ok || !result?.ok) throw new Error();
+      if (command !== 'cancel_pending' && !result.commandId) throw new Error();
       read.current?.abort();
       read.current = null;
       setLoading(false);
-      setData(prev => prev && ({ ...prev, attention: { ...prev.attention,
-        focus: { active: false, state: 'pending', reason: active ? 'Solicitado · aguardando confirmação do celular' : 'Cancelamento solicitado · aguardando celular', ackedAt: null } } }));
-      ownsQuiet.current = active;
-      toggleQuiet(active);
-      playFeedback('action');
-      triggerIslandNotification({ title: active ? 'Foco solicitado' : 'Pausa solicitada',
-        desc: 'Aguardando o celular', state: 'active', durationMs: 2600 });
-      trackMedusaSignal('focus_start', 'hoje', active ? 'focus_on' : 'focus_off');
+
+      if (command === 'cancel_pending') {
+        setData(prev => prev && ({ ...prev, attention: { ...prev.attention,
+          focus: { active: false, state: 'idle', reason: 'Solicitação cancelada', ackedAt: null } } }));
+        ownsQuiet.current = false;
+        toggleQuiet(false);
+        playFeedback('press');
+        triggerIslandNotification({
+          title: 'Solicitação cancelada',
+          desc: 'Nenhum foco ativo no celular',
+          state: 'idle',
+          durationMs: 2600,
+        });
+      } else {
+        const enabling = command === 'enable_dnd';
+        setData(prev => prev && ({ ...prev, attention: { ...prev.attention,
+          focus: {
+            active: false,
+            state: 'pending',
+            reason: enabling ? 'Solicitado · aguardando confirmação do celular' : 'Cancelamento solicitado · aguardando celular',
+            ackedAt: null,
+          } } }));
+        ownsQuiet.current = enabling;
+        toggleQuiet(enabling);
+        playFeedback('action');
+        triggerIslandNotification({
+          title: enabling ? 'Foco solicitado' : 'Encerramento solicitado',
+          desc: 'Aguardando confirmação do celular',
+          state: 'active',
+          durationMs: 2600,
+        });
+        trackMedusaSignal('focus_start', 'hoje', enabling ? 'focus_on' : 'focus_off');
+      }
     } catch {
       triggerIslandNotification({ title: 'Foco sem confirmação', desc: 'Confira a conexão e tente novamente.', state: 'error' });
     } finally {

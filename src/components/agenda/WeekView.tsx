@@ -514,7 +514,7 @@ export function WeekView({
               const dateStr = formatDateISO(day);
               const dayItems = items.filter((it) => it.date === dateStr);
               const conflicts = detectTimeConflicts(dayItems);
-              const conflictColumns = layoutConflictColumns(dayItems);
+              const conflictColumns = layoutConflictColumns(dayItems, 55);
               const freeSlots = calculateFreeTimeSlots(dayItems, START_HOUR, END_HOUR);
 
               const timedItems = dayItems.filter(

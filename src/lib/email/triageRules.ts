@@ -56,7 +56,7 @@ const HOLIDAY_GREETING_RE =
   /(feliz natal|boas festas|feliz ano novo|pr[óo]spero ano novo|feliz p[áa]scoa|merry christmas|happy new year|happy holidays|felicita[çc][õo]es|desejamos (?:a voc[êe]|um) (?:feliz|ótimo|excelente)|celebre o natal|magia do natal)/i;
 
 const JOB_SPAM_RE =
-  /(vagas? recomendadas|novas? vagas?|alerta de vagas?|oportunidade de emprego|vaga para |vaga de |gupy|catho|infojobs|indeed|glassdoor|vagas\.com|linkedin.*(?:vaga|alert|job|oportunidade)|processo seletivo.*(?:aberto|inscreva|candidat))/i;
+  /(vagas? recomendadas|novas? vagas?|vagas? abertas?|vagas? compat[íi]veis|alerta de vagas?|oportunidades? de emprego|vaga para |vaga de |gupy|catho|infojobs|indeed|glassdoor|solides|kenoby|pandape|trampos|vagas\.com|jobalerts|linkedin.*(?:vaga|alert|job|oportunidade)|processo seletivo.*(?:aberto|inscreva|candidat)|candidate-se)/i;
 
 const PROMO_SPAM_RE =
   /(pinterest|chess\.com|prime video|promo[çc][ãa]o|oferta imperd[íi]vel|\boferta\b|desconto|\bcupom\b|black friday|liquida[çc][ãa]o|frete gr[áa]tis|unsubscribe|descadastrar|cancelar inscri[çc][ãa]o|newsletter|\d{1,2}%\s*off|aproveite agora|s[óo] hoje)/i;

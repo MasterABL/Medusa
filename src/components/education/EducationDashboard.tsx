@@ -5,6 +5,8 @@ import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { StudyTrack, LessonViewMode } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
+import { getRealModuleLesson } from './admRealLessons';
+import { resolveTrackModuleId } from '@/lib/education/contextIsolation';
 import {
   computeDeadlineMeta,
   computeSafeStudyDate,
@@ -204,6 +206,13 @@ export function EducationDashboard({
   const selectedDisciplineFirstModuleId =
     selectedFaculdadeDiscipline?.content.find((m) => m.status === 'in_progress')?.id ??
     selectedFaculdadeDiscipline?.content[0]?.id;
+  const recommendedModuleId =
+    resolveTrackModuleId({
+      track: currentTrack,
+      activeModuleId: currentTrack === 'faculdade' ? selectedDisciplineFirstModuleId : null,
+      faculdadeDisciplineCode,
+    }) ?? undefined;
+  const recommendedRealLesson = getRealModuleLesson(recommendedModuleId);
 
   const paceConfig = getStudyPaceConfig(paceMode);
 
@@ -278,10 +287,10 @@ export function EducationDashboard({
     playFeedback('success');
   };
 
-  const heroDiscipline = selectedFaculdadeDiscipline?.title ?? lesson.discipline;
-  const heroTopic = selectedFaculdadeDiscipline?.focusTopic ?? lesson.topic;
-  const heroObjective = selectedFaculdadeDiscipline?.focusObjective ?? lesson.sessionObjective;
-  const heroDuration = selectedFaculdadeDiscipline?.focusDuration ?? lesson.estimatedDuration;
+  const heroDiscipline = recommendedRealLesson?.discipline ?? selectedFaculdadeDiscipline?.title ?? lesson.discipline;
+  const heroTopic = recommendedRealLesson?.topic ?? selectedFaculdadeDiscipline?.focusTopic ?? lesson.topic;
+  const heroObjective = recommendedRealLesson?.sessionObjective ?? selectedFaculdadeDiscipline?.focusObjective ?? lesson.sessionObjective;
+  const heroDuration = recommendedRealLesson?.estimatedDuration ?? selectedFaculdadeDiscipline?.focusDuration ?? lesson.estimatedDuration;
 
   const trackItems = modules.map((item) => {
     if (completedModules.includes(item.id)) {
@@ -610,7 +619,7 @@ export function EducationDashboard({
                   <button
                     type="button"
                     id="btn-post-work-quick-mode"
-                    onClick={() => onStartStudy(false, selectedDisciplineFirstModuleId, 'resumo')}
+                    onClick={() => onStartStudy(false, recommendedModuleId, 'resumo')}
                     title="Sem peso de vídeo: abre direto Aula Escrita + Simulador + Flashcards + Checkpoint (10 min)"
                     className="btn-interactive bg-surface-secondary hover:bg-surface border border-border/70 hover:border-medusa-primary/50 text-text-primary px-3.5 py-2 rounded-full text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
                   >
@@ -623,7 +632,7 @@ export function EducationDashboard({
                     onClick={() =>
                       lastOpenedLesson && lastOpenedLesson.track === currentTrack && onResumeLastOpened
                         ? onResumeLastOpened()
-                        : onStartStudy(qaSimulateFailure, selectedDisciplineFirstModuleId)
+                        : onStartStudy(qaSimulateFailure, recommendedModuleId)
                     }
                     className={`btn-interactive ${accent.solidBg} hover:opacity-95 ${accent.solidText} px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none whitespace-nowrap`}
                   >
