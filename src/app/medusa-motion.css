@@ -282,3 +282,33 @@
   .medusa-motion #main-sidebar { max-width: 68px; overflow: hidden; }
   .medusa-motion[data-shell-breakpoint="desktop"] #context-panel { visibility: hidden; }
 }
+
+.motion-dock-indicator {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 20%;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transform: translateX(calc(var(--dock-index) * 100%));
+}
+.motion-dock-indicator[data-visible="false"] { visibility: hidden; }
+.motion-dock-indicator > span {
+  width: min(46px, 82%);
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--motion-tide) 32%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--motion-tide) 56%, var(--color-border));
+}
+.dark .motion-dock-indicator > span { background: color-mix(in srgb, var(--motion-tide) 20%, var(--color-surface)); }
+@media (prefers-reduced-motion: no-preference) {
+  .motion-dock-indicator { transition: transform var(--motion-contextual) var(--motion-ease); }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .motion-stage, .motion-stage [data-agenda-view] { animation: none; }
+  .motion-stage > main > header:first-child {
+    animation: medusa-domain-entry var(--motion-essential) var(--motion-ease) backwards;
+  }
+}

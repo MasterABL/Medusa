@@ -86,6 +86,7 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
       data-tide={tide}
       data-still={still || undefined}
       layout={reduced ? false : true}
+      layoutDependency={`${expanded}:${view.tone}:${view.title}:${view.badge?.length ?? 0}`}
       transition={spring}
       style={{ borderRadius: expanded ? 23 : 26 }}
     >
