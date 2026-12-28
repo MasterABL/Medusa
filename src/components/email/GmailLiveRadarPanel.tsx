@@ -5,9 +5,14 @@ import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { MascotAvatar } from '@/components/conselho/MascotesIA';
 import {
-  classifyEmailTriage,
+  classifyEmailWithOverride,
+  loadEmailTriageOverrides,
   maskSecurityCodeText,
+  publishEmailSyncSnapshot,
+  saveEmailTriageOverride,
+  summarizeTriagedEmails,
   type ArchiveFolder,
+  type EmailClassificationOverridesMap,
   type PriorityBucket,
 } from '@/lib/email/triageRules';
 
@@ -96,6 +101,12 @@ export function GmailLiveRadarPanel() {
   const [source, setSource] = useState<string | null>(null);
   const [useDirectGoogle, setUseDirectGoogle] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'loading' | 'connected' | 'disconnected' | 'unavailable'>('loading');
+  const [overrides, setOverrides] = useState<EmailClassificationOverridesMap>({});
+
+  useEffect(() => {
+    setOverrides(loadEmailTriageOverrides());
+  }, []);
 
   // Padrão = 'dashboard' (prioridades em destaque, NÃO lista crua de todos os e-mails)
   const [activeView, setActiveView] = useState<'dashboard' | PriorityBucket | 'all'>('dashboard');
@@ -103,6 +114,7 @@ export function GmailLiveRadarPanel() {
 
   const loadEmails = async (forcePulse = false) => {
     setLoading(true);
+    setSyncStatus('loading');
     setIslandState('processing');
     try {
       // 1. Tenta primeiro Google OAuth direto (Fase 4)
@@ -137,6 +149,7 @@ export function GmailLiveRadarPanel() {
         setEmails(mapped);
         setUpdatedAt(typeof gData.lastSyncAt === 'string' ? gData.lastSyncAt : new Date().toISOString());
         setSource('Gmail conectado');
+        setSyncStatus('connected');
         if (forcePulse) setNotice(`Gmail sincronizado (${mapped.length} mensagens).`);
         return;
       }
@@ -147,12 +160,17 @@ export function GmailLiveRadarPanel() {
       if (r && r.ok && Array.isArray(r.emailsAcionaveis)) {
         setEmails(r.emailsAcionaveis);
         setUpdatedAt(typeof r.emailsUpdatedAt === 'string' ? r.emailsUpdatedAt : null);
-        setSource('Gmail conectado');
+        setSource('Gmail (ponte)');
+        setSyncStatus('connected');
         if (forcePulse) setNotice(`Caixa atualizada (${r.emailsAcionaveis.length} mensagens classificadas).`);
       } else {
+        setSyncStatus('disconnected');
+        setSource(null);
         setNotice('Conecte sua conta Google em Configurações para sincronizar o Gmail direto.');
       }
     } catch {
+      setSyncStatus('unavailable');
+      setSource(null);
       setNotice('Não foi possível consultar o Gmail agora.');
     } finally {
       setLoading(false);
@@ -168,11 +186,29 @@ export function GmailLiveRadarPanel() {
   const classified = useMemo(() => {
     return emails
       .map((em) => {
-        const triage = classifyEmailTriage(em);
+        const triage = classifyEmailWithOverride(em, overrides);
         return { em, bucket: triage.bucket, triage };
       })
       .sort((a, b) => BUCKET_META[a.bucket].order - BUCKET_META[b.bucket].order);
-  }, [emails]);
+  }, [emails, overrides]);
+
+  // Publica fonte única de verdade para o EmailContextPanel (elimina divergência entre lista sincronizada e resumo lateral)
+  useEffect(() => {
+    publishEmailSyncSnapshot({
+      status: syncStatus,
+      total: emails.length,
+      countsByBucket: summarizeTriagedEmails(emails, overrides),
+      updatedAt,
+      sourceLabel: source,
+    });
+  }, [emails, overrides, syncStatus, updatedAt, source]);
+
+  const handleOverrideBucket = (emailId: string, nextBucket: PriorityBucket) => {
+    const updated = saveEmailTriageOverride(emailId, nextBucket);
+    setOverrides(updated);
+    playFeedback('success');
+    setNotice(`Classificação ajustada para "${BUCKET_META[nextBucket].label}".`);
+  };
 
   const byBucket = useMemo(() => {
     const acc: Record<PriorityBucket, ActionableEmail[]> = {
@@ -224,7 +260,7 @@ export function GmailLiveRadarPanel() {
     }
 
     if (op === 'analisar_ia') {
-      const triage = classifyEmailTriage(em);
+      const triage = classifyEmailWithOverride(em, overrides);
       const bucket = triage.bucket;
       setBusyId(em.id);
       setIslandState('processing');
@@ -689,6 +725,21 @@ Trecho: ${em.snippet}`,
                       Arquivar
                     </button>
                   )}
+                  <label className="inline-flex items-center gap-1 text-[11px] text-text-muted">
+                    <span className="sr-only">Reclassificar e-mail</span>
+                    <select
+                      aria-label="Reclassificar e-mail"
+                      value={bucket}
+                      onChange={(e) => handleOverrideBucket(em.id, e.target.value as PriorityBucket)}
+                      className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] font-medium text-text-primary focus:outline-none focus:border-medusa-primary"
+                    >
+                      <option value="urgente">Urgente</option>
+                      <option value="acao">Precisa de ação</option>
+                      <option value="notas_fiscais">Notas Fiscais</option>
+                      <option value="arquivar">Arquivar</option>
+                      <option value="excluir">Excluir</option>
+                    </select>
+                  </label>
                   <button
                     type="button"
                     disabled={busyId === em.id}

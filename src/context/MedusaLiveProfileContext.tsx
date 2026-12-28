@@ -2,6 +2,7 @@
 
 import {mergeStudyProfile, studyFields} from '@/lib/progress';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { fetchMedusaCloudLoad } from '@/lib/iahub/clientCloudLoad';
 
 export interface LiveInvoiceCard {
   id: string;
@@ -160,14 +161,8 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
       if (reading) return;
       reading = true;
       try {
-        const response = await fetch('/api/iahub', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'medusa_cloud_load' }),
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
-        });
-        const data = await response.json();
-        if (!alive || !response.ok || !data?.ok) return;
+        const data = await fetchMedusaCloudLoad();
+        if (!alive || !data?.ok) return;
         const remote = data.liveProfile && typeof data.liveProfile === 'object'
           ? pickCloudProfile({ ...DEFAULT_PROFILE, ...data.liveProfile }) : null;
         loadedProfile.current = remote !== null;

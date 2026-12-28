@@ -16,6 +16,7 @@ import { LearningStorageService } from '@/foundation/persistence/learningStorage
 import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { getRealModuleLesson } from './admRealLessons';
 import { syncEducationStateToCloud } from './studyDeadlines';
+import { partitionStudyNotes } from '@/lib/education/contextIsolation';
 
 interface RealYouTubeLesson {
   videoId: string;
@@ -156,8 +157,21 @@ export function StudyModeView({
   const isAulaFocusMode = lessonViewMode === 'aula';
   const isResumoFocusMode = lessonViewMode === 'resumo';
   const [newNoteText, setNewNoteText] = useState('');
+  const [noteScopeFilter, setNoteScopeFilter] = useState<'lesson' | 'global'>('lesson');
+  const [newNoteScope, setNewNoteScope] = useState<'lesson' | 'global'>('lesson');
   const [noteSavedFeedback, setNoteSavedFeedback] = useState<string | null>(null);
   const summaryPoints: LiveSummaryPoint[] = initialSummaryPoints;
+
+  const { lessonNotes, globalNotes } = React.useMemo(
+    () =>
+      partitionStudyNotes(notes, {
+        track: trackDef.id,
+        moduleId: activeModuleId,
+        discipline: lesson.discipline,
+      }),
+    [notes, trackDef.id, activeModuleId, lesson.discipline],
+  );
+  const visibleNotes = noteScopeFilter === 'lesson' ? lessonNotes : globalNotes;
 
   // Atalhos rápidos de teclado (1=Vídeo, 2=Vídeo+Aula, 3=Aula Escrita, N=Notas) — ignorados ao digitar
   useEffect(() => {
@@ -364,6 +378,11 @@ export function StudyModeView({
       formattedTime: formatTime(elapsedSeconds),
       text: `Ponto marcado: ${label}`,
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      scope: 'lesson',
+      track: trackDef.id,
+      moduleId: activeModuleId ?? null,
+      discipline: lesson.discipline,
+      lessonTopic: lesson.topic,
     };
     onSaveNote(note);
     try {
@@ -397,11 +416,17 @@ export function StudyModeView({
       formattedTime: formatTime(elapsedSeconds),
       text: newNoteText.trim(),
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      scope: newNoteScope,
+      track: newNoteScope === 'global' ? undefined : trackDef.id,
+      moduleId: newNoteScope === 'global' ? null : (activeModuleId ?? null),
+      discipline: newNoteScope === 'global' ? undefined : lesson.discipline,
+      lessonTopic: newNoteScope === 'global' ? undefined : lesson.topic,
     };
 
     onSaveNote(note);
     setNewNoteText('');
-    setNoteSavedFeedback('Nota salva na sessão');
+    setNoteScopeFilter(newNoteScope);
+    setNoteSavedFeedback(newNoteScope === 'global' ? 'Nota global salva' : 'Nota salva nesta aula');
     setTimeout(() => setNoteSavedFeedback(null), 2200);
   };
 
@@ -833,7 +858,7 @@ export function StudyModeView({
                     }`}
                   >
                     <span className="material-symbols-outlined text-[16px]">edit_note</span>
-                    <span>Notas ({notes.length})</span>
+                    <span>Notas ({lessonNotes.length})</span>
                   </button>
                 </div>
 
@@ -898,9 +923,60 @@ export function StudyModeView({
 
                 {activeTab === 'notes' && (
                   <div className="p-4 flex-1 flex flex-col gap-3 overflow-y-auto">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-surface-secondary/70 border border-border/60">
+                      <button
+                        type="button"
+                        id="btn-notes-scope-lesson"
+                        onClick={() => setNoteScopeFilter('lesson')}
+                        className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                          noteScopeFilter === 'lesson'
+                            ? 'bg-surface text-text-primary shadow-subtle'
+                            : 'text-text-muted hover:text-text-primary'
+                        }`}
+                      >
+                        Desta aula ({lessonNotes.length})
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-notes-scope-global"
+                        onClick={() => setNoteScopeFilter('global')}
+                        className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                          noteScopeFilter === 'global'
+                            ? 'bg-surface text-text-primary shadow-subtle'
+                            : 'text-text-muted hover:text-text-primary'
+                        }`}
+                      >
+                        Notas globais ({globalNotes.length})
+                      </button>
+                    </div>
+
                     <form onSubmit={handleCreateNote} className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-text-muted">
-                        <span>Nova anotação</span>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-text-muted">
+                        <div className="flex items-center gap-1.5">
+                          <span>Salvar em:</span>
+                          <button
+                            type="button"
+                            onClick={() => setNewNoteScope('lesson')}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                              newNoteScope === 'lesson'
+                                ? 'bg-medusa-primary/15 border-medusa-primary/50 text-text-primary'
+                                : 'border-border/60 text-text-muted'
+                            }`}
+                          >
+                            Esta aula
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNewNoteScope('global')}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                              newNoteScope === 'global'
+                                ? 'bg-medusa-accent/20 border-medusa-accent/50 text-text-primary'
+                                : 'border-border/60 text-text-muted'
+                            }`}
+                          >
+                            Global
+                          </button>
+                        </div>
                         {elapsedSeconds > 0 && (
                           <span className="font-semibold text-text-primary bg-surface-secondary px-2 py-0.5 rounded border border-border/60 tabular-nums">
                             {formatTime(elapsedSeconds)}
@@ -911,7 +987,11 @@ export function StudyModeView({
                         id="note-input-textarea"
                         value={newNoteText}
                         onChange={(e) => setNewNoteText(e.target.value)}
-                        placeholder="Escreva sua anotação ou dúvida sobre esta aula..."
+                        placeholder={
+                          newNoteScope === 'global'
+                            ? 'Escreva uma anotação global (aparece em qualquer estudo)...'
+                            : `Escreva sua anotação sobre ${lesson.discipline}...`
+                        }
                         rows={2}
                         className="w-full p-2.5 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-medusa-primary/80 transition-colors resize-none"
                       />
@@ -929,12 +1009,14 @@ export function StudyModeView({
                     <div className="h-px bg-border/60 my-1" />
 
                     <div className="flex flex-col gap-2 overflow-y-auto">
-                      {notes.length === 0 ? (
+                      {visibleNotes.length === 0 ? (
                         <p className="text-[12px] text-text-muted italic text-center py-6">
-                          Nenhuma nota registrada nesta sessão ainda.
+                          {noteScopeFilter === 'lesson'
+                            ? 'Nenhuma nota específica desta aula ainda.'
+                            : 'Nenhuma nota global registrada.'}
                         </p>
                       ) : (
-                        notes.map((n) => {
+                        visibleNotes.map((n) => {
                           const isEditing = editingNoteId === n.id;
                           return (
                             <div

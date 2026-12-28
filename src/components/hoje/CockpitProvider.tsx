@@ -160,7 +160,7 @@ function useTodayState() {
       read.current = null;
       setLoading(false);
       setData(prev => prev && ({ ...prev, attention: { ...prev.attention,
-        focus: { active, state: 'pending', reason: null, ackedAt: null } } }));
+        focus: { active: false, state: 'pending', reason: active ? 'Solicitado · aguardando confirmação do celular' : 'Cancelamento solicitado · aguardando celular', ackedAt: null } } }));
       ownsQuiet.current = active;
       toggleQuiet(active);
       playFeedback('action');

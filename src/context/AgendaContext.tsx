@@ -10,6 +10,7 @@
 
 import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import { readDemoMode } from '@/lib/dataMode';
+import { fetchMedusaCloudLoad } from '@/lib/iahub/clientCloudLoad';
 import {
   AgendaCategory,
   AgendaDomain,
@@ -361,15 +362,12 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           if (oauthEvents.length > 0) {
             setItems((prev) => deduplicateAgendaItems([...prev, ...oauthEvents]));
           }
+          // Google OAuth já conectado: evita POST legado redundante para /api/iahub
+          return;
         }
 
-        // 2. Fallback legado (enquanto Google OAuth não estiver ativo)
-        const res = await fetch('/api/iahub', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'medusa_cloud_load' }),
-        });
-        const data = await res.json();
+        // 2. Fallback legado compartilhado via singleflight (evita POST duplicado com MedusaLiveProfileContext)
+        const data = await fetchMedusaCloudLoad();
         if (!alive || !data?.ok || !Array.isArray(data.googleCalendarEvents)) return;
         const incoming: AgendaItem[] = data.googleCalendarEvents.map(
           (ev: {

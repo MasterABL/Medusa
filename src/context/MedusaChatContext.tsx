@@ -25,12 +25,20 @@ export interface MedusaChatMessage {
   feedbackRating?: 'up' | 'down';
   feedbackMessage?: string;
   createdAt?: string;
+  /** Chave de isolamento de contexto (ex.: edu:faculdade:fac-mod-3) para impedir vazamento entre trilhas. */
+  contextKey?: string;
 }
 
 interface OpenChatOptions {
   prompt?: string;
   autoSend?: boolean;
   extraContext?: string;
+  contextKey?: string;
+}
+
+export interface StudyChatContext {
+  contextKey: string;
+  extraContext: string;
 }
 
 interface MedusaChatContextValue {
@@ -40,12 +48,15 @@ interface MedusaChatContextValue {
   hasUnread: boolean;
   draftInput: string;
   setDraftInput: (value: string) => void;
+  activeStudyContext: StudyChatContext | null;
+  setActiveStudyContext: (ctx: StudyChatContext | null) => void;
   openChat: (opts?: OpenChatOptions) => void;
   closeChat: () => void;
   sendMessage: (opts: {
     text?: string;
     attachment?: MedusaChatAttachment | null;
     extraContext?: string;
+    contextKey?: string;
   }) => Promise<void>;
   submitFeedback: (
     messageId: string,
@@ -78,6 +89,12 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [hasUnread, setHasUnread] = useState(false);
   const [draftInput, setDraftInput] = useState('');
+  const [activeStudyContext, setActiveStudyContextState] = useState<StudyChatContext | null>(null);
+  const activeStudyContextRef = useRef<StudyChatContext | null>(null);
+  const setActiveStudyContext = useCallback((ctx: StudyChatContext | null) => {
+    activeStudyContextRef.current = ctx;
+    setActiveStudyContextState(ctx);
+  }, []);
 
   const isChatOpenRef = useRef(isChatOpen);
   useEffect(() => {
@@ -129,17 +146,29 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
       text = '',
       attachment = null,
       extraContext,
+      contextKey,
     }: {
       text?: string;
       attachment?: MedusaChatAttachment | null;
       extraContext?: string;
+      contextKey?: string;
     }) => {
       const trimmed = text.trim();
       if (!trimmed && !attachment) return;
 
       if (trimmed) reactToText(trimmed);
 
-      const historyPayload = messagesRef.current.slice(-16).map((m) => ({
+      const effectiveContextKey =
+        contextKey ?? (activeRoute === 'educacao' ? activeStudyContextRef.current?.contextKey : undefined);
+      const effectiveExtraContext =
+        extraContext ?? (activeRoute === 'educacao' ? activeStudyContextRef.current?.extraContext : undefined);
+
+      // Isola histórico do Tutor IA por trilha/aula em Educação para não misturar Faculdade, Inglês e ENEM.
+      const scopedHistorySource = effectiveContextKey?.startsWith('edu:')
+        ? messagesRef.current.filter((m) => m.contextKey === effectiveContextKey)
+        : messagesRef.current;
+
+      const historyPayload = scopedHistorySource.slice(-16).map((m) => ({
         role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
         content: m.attachmentName ? `${m.text}\n[Anexo: ${m.attachmentName}]`.trim() : m.text,
       }));
@@ -150,6 +179,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
         text: trimmed,
         attachmentName: attachment?.name,
         createdAt: new Date().toISOString(),
+        contextKey: effectiveContextKey,
       };
       setMessages((prev) => [...prev, userMsg]);
       setLoading(true);
@@ -250,7 +280,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
           `Guia aberta: ${activeRoute}.`,
           financeSummary,
           `Meta água: ${metaAguaMl} ml.${studySummary}`,
-          extraContext ? `Contexto da tela: ${extraContext}` : '',
+          effectiveExtraContext ? `Contexto da tela: ${effectiveExtraContext}` : '',
         ]
           .filter(Boolean)
           .join('\n');
@@ -307,6 +337,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
               modelName: String(data.model || ''),
               memoryUsed: Number(data?.memory?.used || 0),
               createdAt: new Date().toISOString(),
+              contextKey: effectiveContextKey,
             },
           ]);
           setIslandActivity(null, 'chat');
@@ -369,15 +400,22 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
       setIsChatOpen(true);
       setHasUnread(false);
       setContextOpen(true);
+      if (opts?.contextKey && opts?.extraContext) {
+        setActiveStudyContext({ contextKey: opts.contextKey, extraContext: opts.extraContext });
+      }
       if (opts?.prompt) {
         if (opts.autoSend) {
-          void sendMessage({ text: opts.prompt, extraContext: opts.extraContext });
+          void sendMessage({
+            text: opts.prompt,
+            extraContext: opts.extraContext,
+            contextKey: opts.contextKey,
+          });
         } else {
           setDraftInput(opts.prompt);
         }
       }
     },
-    [sendMessage, setContextOpen],
+    [sendMessage, setActiveStudyContext, setContextOpen],
   );
 
   const closeChat = useCallback(() => {
@@ -454,6 +492,8 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
         hasUnread,
         draftInput,
         setDraftInput,
+        activeStudyContext,
+        setActiveStudyContext,
         openChat,
         closeChat,
         sendMessage,

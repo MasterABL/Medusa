@@ -4,7 +4,7 @@ import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import {
   evaluateAutonomyGate,
-  type GuardianActionCategory,
+  inferGuardianCategory,
 } from '@/lib/guardian/autonomyContract';
 
 export const dynamic = 'force-dynamic';
@@ -25,16 +25,6 @@ export async function GET(req: NextRequest) {
     `/rest/v1/guardian_approvals?owner_key=eq.${FINANCE_OWNER_KEY}&order=created_at.desc&limit=50`,
   );
   return NextResponse.json({ ok: true, approvals: rows }, { headers: NO_STORE });
-}
-
-function inferGuardianCategory(domain?: string, actionType?: string): GuardianActionCategory {
-  const hay = `${domain || ''} ${actionType || ''}`.toLowerCase();
-  if (/financ|pagar|fatura|pix|gasto|expense|cartao|banco/.test(hay)) return 'finance_write';
-  if (/send|enviar|email|gmail|whatsapp|notify/.test(hay)) return 'external_send';
-  if (/delete|excluir|remover|revoke|revogar/.test(hay)) return 'destructive_delete';
-  if (/saude|corpo|exame|medic/.test(hay)) return 'health_sensitive';
-  if (/permiss|oauth|token|auth/.test(hay)) return 'permission_change';
-  return 'internal_safe_organize';
 }
 
 export async function POST(req: NextRequest) {
@@ -114,11 +104,13 @@ export async function POST(req: NextRequest) {
       if (!existing[0]) {
         return NextResponse.json({ ok: false, error: 'Aprovação não encontrada.' }, { status: 404, headers: NO_STORE });
       }
+      const category = inferGuardianCategory(existing[0].domain, existing[0].action_type);
       const gate = evaluateAutonomyGate({
-        actionCategory: inferGuardianCategory(existing[0].domain, existing[0].action_type),
+        actionCategory: category,
         description: existing[0].title || `Execução ${body.id}`,
         actorAgent: 'owner_session',
         basis: `Execução atômica da aprovação ${body.id}`,
+        hasExternalEffect: category === 'external_send' || category === 'finance_write',
         explicitHumanApprovalId: existing[0].status === 'approved' ? body.id : null,
       });
       if (!gate.allowed) {

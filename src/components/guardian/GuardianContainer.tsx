@@ -351,14 +351,23 @@ export function GuardianContainer() {
     []
   );
 
-  // Contadores
-  const pendingActionsCount = useMemo(
-    () => displayedActions.filter((a) => a.status === 'pending').length,
-    [displayedActions]
+  // Contadores unificados (separam explicitamente propostas reais na nuvem/sessão de exemplos de demonstração)
+  const livePendingCount = useMemo(
+    () => liveQueue.filter((q) => q.status === 'pending').length,
+    [liveQueue]
+  );
+  const localRealPendingCount = useMemo(
+    () => realActions.filter((a) => a.status === 'pending').length,
+    [realActions]
+  );
+  const pendingActionsCount = livePendingCount + localRealPendingCount;
+  const effectiveRadarItems = useMemo(
+    () => (demo ? radarItems : []),
+    [demo, radarItems]
   );
   const criticalRadarCount = useMemo(
-    () => radarItems.filter((r) => r.severity === 'critico').length,
-    [radarItems]
+    () => effectiveRadarItems.filter((r) => r.severity === 'critico').length,
+    [effectiveRadarItems]
   );
 
   return (
