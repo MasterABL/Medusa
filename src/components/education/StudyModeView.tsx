@@ -1,4 +1,5 @@
 'use client';
+import { LocalPronunciation } from './LocalPronunciation';
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -821,6 +822,7 @@ export function StudyModeView({
                         <span className="text-[13px] font-semibold text-text-primary">{v.term}</span>
                         <span className="text-[12px] text-text-secondary">{v.translation}</span>
                         <span className="text-[11px] text-text-muted italic">&ldquo;{v.example}&rdquo;</span>
+                        <LocalPronunciation text={v.example || v.term} />
                       </div>
                     ))}
                   </div>
