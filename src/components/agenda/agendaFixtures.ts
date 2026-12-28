@@ -6,6 +6,7 @@
  */
 
 import { AgendaCategory, AgendaItem } from '@/types/agenda';
+import { getTodayBrtDate } from '@/lib/dateBrt';
 
 export const INITIAL_CATEGORIES: AgendaCategory[] = [
   {
@@ -84,7 +85,7 @@ function computeWeekDays(ref: Date): Date[] {
 /**
  * Gera as fixtures iniciais ancoradas na data atual do navegador e na semana canônica
  */
-export function getInitialAgendaItems(referenceDate: Date = new Date()): AgendaItem[] {
+export function getInitialAgendaItems(referenceDate: Date = getTodayBrtDate()): AgendaItem[] {
   const weekDays = computeWeekDays(referenceDate);
   const daySeg = formatDateISO(weekDays[0]); // Segunda
   const dayTer = formatDateISO(weekDays[1]); // Terça

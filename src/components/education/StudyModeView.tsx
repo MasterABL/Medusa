@@ -4,6 +4,7 @@ import { LocalPronunciation } from './LocalPronunciation';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { TrackDefinition, LiveSummaryPoint, StudyNote, LessonViewMode } from './types';
 import { LessonWrittenContent } from './LessonWrittenContent';
 import { useEducationPanel } from '@/context/EducationPanelContext';
@@ -55,6 +56,7 @@ export function StudyModeView({
   initialTimeSeconds = 0,
   initialViewMode = 'aula-resumo',
 }: StudyModeViewProps) {
+  const reducedMotion = useSystemReducedMotion();
   const { lesson, summaryPoints: initialSummaryPoints } = trackDef;
   const realModule = getRealModuleLesson(activeModuleId);
   const isIngles = trackDef.id === 'ingles';
@@ -664,7 +666,11 @@ export function StudyModeView({
             >
               {selectedVideoId ? (
                 <div className="relative w-full h-full flex-1 flex flex-col">
-                  <iframe
+                  <motion.iframe
+                    key={selectedVideoId}
+                    initial={{ opacity: 0.75, scale: 0.995 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: reducedMotion ? 0 : 0.18 }}
                     src={`https://www.youtube.com/embed/${selectedVideoId}?rel=0&modestbranding=1`}
                     title={`${lesson.discipline} · ${lesson.topic}`}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

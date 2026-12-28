@@ -22,6 +22,7 @@ import {
   layoutConflictColumns,
   parseTimeToMinutes,
   WEEK_DAY_NAMES,
+  isBrtToday,
 } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
 import { EventBlock } from './EventBlock';
@@ -299,7 +300,7 @@ export function WeekView({
           {weekDays.map((day) => {
             const dStr = formatDateISO(day);
             const isSel = dStr === mobileSelectedDate;
-            const isToday = dStr === formatDateISO(new Date());
+            const isToday = isBrtToday(day);
             const dayCount = items.filter((it) => it.date === dStr).length;
             return (
               <button
@@ -390,7 +391,7 @@ export function WeekView({
           {/* 7 Colunas de Dias */}
           {weekDays.map((day) => {
             const dateStr = formatDateISO(day);
-            const isToday = dateStr === formatDateISO(new Date());
+            const isToday = isBrtToday(day);
             const dayName = WEEK_DAY_NAMES[day.getDay()].short;
             const dayItems = items.filter((it) => it.date === dateStr);
 

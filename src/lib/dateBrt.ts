@@ -20,6 +20,15 @@ export function getTodayBrtIso(now: Date = new Date()): string {
   }
 }
 
+export function getTodayBrtDate(now: Date = new Date()): Date {
+  return new Date(`${getTodayBrtIso(now)}T12:00:00`);
+}
+
+export function getNowBrtDate(now: Date = new Date()): Date {
+  const parts = getNowBrtParts(now);
+  return new Date(`${parts.todayIso}T${parts.hhmm}:00`);
+}
+
 export function getNowBrtParts(now: Date = new Date()): {
   todayIso: string;
   year: number;

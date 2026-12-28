@@ -80,6 +80,8 @@ export function BodyContainer() {
     reader.readAsDataURL(file);
   };
   const [aguaMl, setAguaMl] = useState<number | null>(null);
+  const [waterLoading, setWaterLoading] = useState(true);
+  const [healthLoading, setHealthLoading] = useState(true);
   const [savingWater, setSavingWater] = useState(false);
   const [waterError, setWaterError] = useState(false);
   const [customMl, setCustomMl] = useState('250');
@@ -111,8 +113,12 @@ export function BodyContainer() {
       if (healthData?.ok && Array.isArray(healthData.snapshots) && healthData.snapshots.length > 0) {
         setWatchHealth(healthData.snapshots[0]);
       }
-      if (waterData?.ok && typeof waterData.waterMl === 'number') {
-        setAguaMl(waterData.waterMl);
+      if (!waterData?.ok || typeof waterData.waterMl !== 'number') setWaterError(true);
+      else setAguaMl(waterData.waterMl);
+    }).finally(() => {
+      if (alive) {
+        setWaterLoading(false);
+        setHealthLoading(false);
       }
     });
     return () => {
@@ -181,18 +187,18 @@ export function BodyContainer() {
             Corpo
           </h1>
           <p className="text-[12px] text-text-muted mt-0.5">
-            {profileLoaded ? <>{profile.pesoKg} kg · {profile.alturaM} m · Meta de água calculada: {WATER_GOAL_ML} ml/dia · Dormir às {profile.dormirMeta}</> : 'Medidas do perfil indisponíveis · Meta padrão de hidratação'}
+            {profileLoaded ? <>{profile.pesoKg} kg · {profile.alturaM} m · Meta de água calculada: {WATER_GOAL_ML} ml/dia · Dormir às {profile.dormirMeta}</> : 'Carregando medidas do perfil…'}
           </p>
         </div>
         <span className="text-[12px] text-text-muted">
-          {!cloudSynced ? 'Perfil sem confirmação da nuvem' : (profile.exames || []).length === 1
+          {!profileLoaded ? 'Carregando perfil…' : !cloudSynced ? 'Perfil sem confirmação da nuvem' : (profile.exames || []).length === 1
             ? '1 exame acompanhado'
             : `${(profile.exames || []).length} exames acompanhados`}
         </span>
       </header>
 
       {/* Dados reais do Relógio / Xiaomi Health Connect */}
-      {watchHealth && (
+      {(watchHealth || healthLoading) && (
         <section className="bg-surface rounded-2xl p-5 border border-[#94DFC8]/35 shadow-calm flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
@@ -200,10 +206,10 @@ export function BodyContainer() {
               <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde</h2>
             </div>
             <span className="text-[11px] font-mono text-text-muted">
-              {watchHealth.snapshot_date.split('-').reverse().join('/')}
+              {watchHealth ? watchHealth.snapshot_date.split('-').reverse().join('/') : healthLoading ? 'Carregando…' : 'Sem leitura'}
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {watchHealth ? <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
               <div className="text-[11px] text-text-muted">Passos</div>
               <div className="text-xl font-bold font-mono text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
@@ -234,7 +240,9 @@ export function BodyContainer() {
                     : '—'}
               </div>
             </div>
-          </div>
+          </div> : <div role="status" className="min-h-[120px] grid place-items-center rounded-xl bg-surface-secondary/35 border border-border/50 text-[13px] text-text-muted">
+            {healthLoading ? 'Carregando dados reais do relógio…' : 'Sem leitura real do relógio para mostrar.'}
+          </div>}
         </section>
       )}
 
@@ -244,7 +252,7 @@ export function BodyContainer() {
           <div className="flex items-center justify-between">
             <h2 className="text-[15px] font-semibold text-text-primary">Hidratação de hoje</h2>
             <span className="text-[12px] font-mono text-text-muted tabular-nums">
-              {hydrated ? `${pct}%` : '—'}
+              {waterLoading ? 'Carregando…' : aguaMl !== null ? `${pct}%` : 'Sem leitura'}
             </span>
           </div>
 
@@ -255,12 +263,20 @@ export function BodyContainer() {
           )}
           <div className="flex flex-col sm:flex-row items-center gap-5">
             {waterError && <p role="alert" className="text-sm">Sem confirmação. Confira o total antes de repetir.</p>}
-            <CopoAguaAnimado ml={aguaMl ?? 0} meta={WATER_GOAL_ML} splashKey={splashKey} />
+            {waterLoading ? (
+              <div role="status" aria-label="Carregando hidratação" className="h-36 w-36 shrink-0 rounded-full bg-surface-secondary/55 animate-pulse" />
+            ) : aguaMl === null ? (
+              <div role="status" className="h-36 w-36 shrink-0 grid place-items-center rounded-full border border-border/60 bg-surface-secondary/35 px-4 text-center text-[12px] text-text-muted">
+                {waterError ? 'Leitura indisponível' : 'Sem leitura de hoje'}
+              </div>
+            ) : (
+              <CopoAguaAnimado ml={aguaMl} meta={WATER_GOAL_ML} splashKey={splashKey} />
+            )}
 
             <div className="flex-1 w-full space-y-3">
               <div>
                 <div className="text-2xl font-bold text-text-primary tabular-nums">
-                  {hydrated && aguaMl !== null ? `${aguaMl} ml` : 'Sem leitura'}
+                  {waterLoading ? 'Carregando…' : aguaMl !== null ? `${aguaMl} ml` : 'Sem leitura'}
                 </div>
                 <div className="text-[12px] text-text-muted">
                   Meta diária: {WATER_GOAL_ML} ml
