@@ -157,7 +157,7 @@ export function MonthView({
 
                 {/* Badge de Overflow (+N mais) */}
                 {overflowCount > 0 && (
-                  <button type="button" onClick={(event) => { event.stopPropagation(); setExpandedDate(expandedDate === cellDateStr ? null : cellDateStr); }} aria-expanded={expandedDate === cellDateStr} aria-label={`${expandedDate === cellDateStr ? 'Ocultar' : 'Mostrar'} mais compromissos de ${cell.date.toLocaleDateString('pt-BR')}`} className="text-[9px] font-mono font-semibold text-text-secondary px-1.5 py-0.5 rounded bg-surface-subtle self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring hover:bg-surface-secondary">
+                  <button type="button" onClick={(event) => { event.stopPropagation(); setExpandedDate(expandedDate === cellDateStr ? null : cellDateStr); }} aria-expanded={expandedDate === cellDateStr} aria-label={`${expandedDate === cellDateStr ? 'Ocultar' : `Mostrar ${overflowCount}`} mais compromissos de ${cell.date.toLocaleDateString('pt-BR')}`} className="text-[9px] font-mono font-semibold text-text-secondary px-1.5 py-0.5 rounded bg-surface-subtle self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring hover:bg-surface-secondary">
                     {expandedDate === cellDateStr ? 'Mostrar menos' : `+${overflowCount} mais`}
                   </button>
                 )}
