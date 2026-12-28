@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: renascimento-integration-${{ github.ref }}
+  group: renascimento-integration-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

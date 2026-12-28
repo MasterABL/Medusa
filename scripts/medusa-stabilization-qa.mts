@@ -36,7 +36,7 @@ for (const screen of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mo
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /Mostrar 2 mais compromissos/ }).waitFor();
-    await page.getByRole('button', { name: /mais compromissos/ }).click();
+    await page.getByRole('button', { name: /Mostrar 2 mais compromissos/ }).click();
     await page.getByText('Prazo âncora').waitFor();
     await page.locator('[data-status="completed"]').waitFor();
     await page.screenshot({ path: evidence + '/' + screen.name + '-month-expanded.png' });
