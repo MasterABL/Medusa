@@ -44,13 +44,30 @@ const TENSES: TenseComparison[] = [
   },
 ];
 
-const BUILDER_STEPS = [
-  { level: 1, text: 'I', label: 'Sujeito', phonetics: '/aɪ/' },
-  { level: 2, text: 'I have', label: '+ Auxiliar', phonetics: '/aɪ hæv/ → /aɪv/' },
-  { level: 3, text: 'I have been', label: '+ Marcador Contínuo', phonetics: '/aɪv bɪn/' },
-  { level: 4, text: 'I have been studying', label: '+ Ação Principal', phonetics: '/aɪv bɪn ˈstʌdi.ɪŋ/' },
-  { level: 5, text: 'I have been studying for 3 hours.', label: '+ Âncora Temporal', phonetics: '/aɪv bɪn ˈstʌdi.ɪŋ fər θriː ˈaʊərz/' },
-];
+const BUILDER_STEPS_BY_TENSE: Record<
+  string,
+  Array<{ level: number; text: string; label: string; phonetics: string }>
+> = {
+  past_simple: [
+    { level: 1, text: 'I', label: 'Sujeito', phonetics: '/aɪ/' },
+    { level: 2, text: 'I studied', label: '+ Verbo no Passado (-ed)', phonetics: '/aɪ ˈstʌdid/' },
+    { level: 3, text: 'I studied for 3 hours', label: '+ Duração', phonetics: '/aɪ ˈstʌdid fər θriː ˈaʊərz/' },
+    { level: 4, text: 'I studied for 3 hours yesterday.', label: '+ Tempo Fechado (Simple Past)', phonetics: '/aɪ ˈstʌdid fər θriː ˈaʊərz ˈjestərdeɪ/' },
+  ],
+  pres_perf: [
+    { level: 1, text: 'I', label: 'Sujeito', phonetics: '/aɪ/' },
+    { level: 2, text: 'I have', label: '+ Auxiliar (have)', phonetics: '/aɪ hæv/ → /aɪv/' },
+    { level: 3, text: 'I have studied', label: '+ Particípio Passado', phonetics: '/aɪv ˈstʌdid/' },
+    { level: 4, text: 'I have studied this subject already.', label: '+ Resultado no Presente', phonetics: '/aɪv ˈstʌdid ðɪs ˈsʌbdʒekt ɔːlˈredi/' },
+  ],
+  pres_perf_cont: [
+    { level: 1, text: 'I', label: 'Sujeito', phonetics: '/aɪ/' },
+    { level: 2, text: 'I have', label: '+ Auxiliar', phonetics: '/aɪ hæv/ → /aɪv/' },
+    { level: 3, text: 'I have been', label: '+ Marcador Contínuo', phonetics: '/aɪv bɪn/' },
+    { level: 4, text: 'I have been studying', label: '+ Ação Principal (-ing)', phonetics: '/aɪv bɪn ˈstʌdi.ɪŋ/' },
+    { level: 5, text: 'I have been studying for 3 hours now.', label: '+ Duração até Agora', phonetics: '/aɪv bɪn ˈstʌdi.ɪŋ fər θriː ˈaʊərz naʊ/' },
+  ],
+};
 
 export function InteractiveEnglishTimelineGrammar() {
   const [activeTenseId, setActiveTenseId] = useState<string>('pres_perf_cont');
@@ -58,9 +75,14 @@ export function InteractiveEnglishTimelineGrammar() {
   const [isPlayingRhythm, setIsPlayingRhythm] = useState<boolean>(false);
 
   const activeTense = TENSES.find((t) => t.id === activeTenseId) || TENSES[2];
+  const activeBuilderSteps = BUILDER_STEPS_BY_TENSE[activeTense.id] || BUILDER_STEPS_BY_TENSE.pres_perf_cont;
+  const safeBuilderStep = Math.min(builderStep, activeBuilderSteps.length);
+  const currentStepData = activeBuilderSteps[safeBuilderStep - 1] || activeBuilderSteps[activeBuilderSteps.length - 1];
 
   const handleSelectTense = (id: string) => {
     setActiveTenseId(id);
+    const stepsForTense = BUILDER_STEPS_BY_TENSE[id] || BUILDER_STEPS_BY_TENSE.pres_perf_cont;
+    setBuilderStep(stepsForTense.length);
     playFeedback('navigation');
   };
 
@@ -223,36 +245,36 @@ export function InteractiveEnglishTimelineGrammar() {
         </div>
       </div>
 
-      {/* Construtor Progressivo de Frase (Sentence Morphing) */}
+      {/* Construtor Progressivo de Frase (Sentence Morphing sincronizado com o tempo verbal selecionado) */}
       <div className="flex flex-col gap-3 p-4 rounded-xl bg-surface-secondary/40 border border-border/70">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted font-semibold flex items-center gap-1.5">
             <AnimatedIcon name="tune" size={14} className="text-medusa-primary" />
-            Construção Progressiva da Estrutura (Passo {builderStep} de 5)
+            Construção Progressiva ({activeTense.name} · Passo {safeBuilderStep} de {activeBuilderSteps.length})
           </span>
           <span className="text-[11px] font-mono text-medusa-primary font-bold">
-            {BUILDER_STEPS[builderStep - 1].phonetics}
+            {currentStepData.phonetics}
           </span>
         </div>
 
         {/* Display Dinâmico da Frase */}
         <div className="p-4 rounded-xl bg-surface border border-border font-mono text-[16px] sm:text-[18px] font-bold text-text-primary shadow-subtle min-h-[58px] flex items-center justify-between">
-          <span>{BUILDER_STEPS[builderStep - 1].text}</span>
+          <span>{currentStepData.text}</span>
           <span className="text-[11px] font-sans font-normal text-text-muted ml-2">
-            {BUILDER_STEPS[builderStep - 1].label}
+            {currentStepData.label}
           </span>
         </div>
 
-        {/* Botões dos 5 Passos Progressivos */}
-        <div className="grid grid-cols-5 gap-1.5">
-          {BUILDER_STEPS.map((step) => (
+        {/* Botões dos Passos Progressivos */}
+        <div className={`grid gap-1.5 ${activeBuilderSteps.length === 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
+          {activeBuilderSteps.map((step) => (
             <button
               key={step.level}
               type="button"
               id={`btn-builder-step-${step.level}`}
               onClick={() => handleStepChange(step.level)}
               className={`p-2 rounded-lg text-center font-mono text-[11px] font-bold transition-all ${
-                builderStep === step.level
+                safeBuilderStep === step.level
                   ? 'bg-medusa-primary text-[#1C2420] shadow-subtle'
                   : 'bg-surface border border-border/70 text-text-muted hover:text-text-primary'
               }`}

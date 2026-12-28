@@ -22,6 +22,10 @@ export interface AutonomyGateRequest {
   description: string;
   actorAgent: string;
   basis: string;
+  /** Nível declarado pelo chamador (opcional). Se L1 declarar efeito externo, é bloqueado no executor. */
+  declaredLevel?: GuardianAutonomyLevel;
+  /** Indica se a execução produz efeito externo (envio de e-mail, push, webhook, escrita financeira/terceiros). */
+  hasExternalEffect?: boolean;
   preAuthorizedL2?: boolean;
   explicitHumanApprovalId?: string | null;
 }
@@ -31,6 +35,25 @@ export interface AutonomyGateDecision {
   requiredLevel: GuardianAutonomyLevel;
   reason: string;
   auditRecord: GuardianAuditRecord;
+}
+
+export interface GuardianExecutionResult<T> {
+  executed: boolean;
+  decision: AutonomyGateDecision;
+  result?: T;
+}
+
+export function inferGuardianCategory(domain?: string, actionType?: string): GuardianActionCategory {
+  const hay = `${domain || ''} ${actionType || ''}`.toLowerCase();
+  if (/financ|pagar|fatura|pix|gasto|expense|cartao|banco|transfer/.test(hay)) return 'finance_write';
+  if (/external_send|send|enviar|email|gmail|whatsapp|notify|push|webhook|dispatch|reply|sms|message/.test(hay)) {
+    return 'external_send';
+  }
+  if (/delete|excluir|remover|revoke|revogar|purge/.test(hay)) return 'destructive_delete';
+  if (/saude|corpo|exame|medic/.test(hay)) return 'health_sensitive';
+  if (/permiss|oauth|token|auth/.test(hay)) return 'permission_change';
+  if (/observe|suggest|audit|read|inspect|preview|analis/.test(hay)) return 'observe_suggest';
+  return 'internal_safe_organize';
 }
 
 export interface GuardianAuditRecord {
@@ -68,17 +91,26 @@ const REVERSIBLE_BY_CATEGORY: Record<GuardianActionCategory, boolean> = {
 };
 
 export function evaluateAutonomyGate(req: AutonomyGateRequest, now = new Date()): AutonomyGateDecision {
-  const requiredLevel = REQUIRED_LEVEL_BY_CATEGORY[req.actionCategory];
-  const reversible = REVERSIBLE_BY_CATEGORY[req.actionCategory];
+  const baseRequiredLevel = REQUIRED_LEVEL_BY_CATEGORY[req.actionCategory];
+  const hasExternalEffect = Boolean(req.hasExternalEffect || req.actionCategory === 'external_send');
+  const requiredLevel: GuardianAutonomyLevel =
+    hasExternalEffect && baseRequiredLevel !== 'L3' ? 'L3' : baseRequiredLevel;
+  const reversible = hasExternalEffect ? false : REVERSIBLE_BY_CATEGORY[req.actionCategory];
 
   let allowed = false;
   let authorizationUsed = 'none';
   let reason = '';
 
-  if (requiredLevel === 'L1') {
+  // Bloqueio rígido: L1 NUNCA pode executar efeitos externos (nem sob disfarce de observação)
+  if ((req.declaredLevel === 'L1' || req.actionCategory === 'observe_suggest') && hasExternalEffect) {
+    allowed = false;
+    authorizationUsed = 'blocked_L1_external_side_effect';
+    reason =
+      'Ação L1 BLOQUEADA no executor: L1 permite apenas observar e sugerir, nunca executar efeitos externos.';
+  } else if (requiredLevel === 'L1') {
     allowed = true;
     authorizationUsed = 'L1_observe_only';
-    reason = 'Ação L1 (observação/sugestão) liberada sem efeitos colaterais.';
+    reason = 'Ação L1 (observação/sugestão) liberada sem efeitos colaterais externos.';
   } else if (requiredLevel === 'L2') {
     allowed = Boolean(req.preAuthorizedL2 || req.explicitHumanApprovalId);
     authorizationUsed = req.explicitHumanApprovalId
@@ -96,7 +128,7 @@ export function evaluateAutonomyGate(req: AutonomyGateRequest, now = new Date())
       : 'blocked_missing_L3_human_approval';
     reason = allowed
       ? 'Ação L3 executável mediante aprovação humana explícita registrada.'
-      : 'Ação L3 BLOQUEADA: exige aprovação humana explícita antes de qualquer alteração financeira, externa ou sensível.';
+      : 'Ação L3 BLOQUEADA: exige aprovação humana explícita antes de qualquer alteração financeira, envio externo ou ação sensível.';
   }
 
   const auditRecord: GuardianAuditRecord = {
@@ -114,4 +146,21 @@ export function evaluateAutonomyGate(req: AutonomyGateRequest, now = new Date())
   };
 
   return { allowed, requiredLevel, reason, auditRecord };
+}
+
+/**
+ * Enforcer de runtime para executores: garante que o callback `executor` NUNCA seja chamado
+ * quando o portão de autonomia bloquear a ação (ex.: L1 com efeito externo ou external_send sem L3).
+ */
+export async function enforceGuardianExecution<T>(
+  req: AutonomyGateRequest,
+  executor: () => Promise<T> | T,
+  now = new Date(),
+): Promise<GuardianExecutionResult<T>> {
+  const decision = evaluateAutonomyGate(req, now);
+  if (!decision.allowed) {
+    return { executed: false, decision };
+  }
+  const result = await executor();
+  return { executed: true, decision, result };
 }
