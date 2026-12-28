@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import React, { useState } from 'react';
 import { TrackDefinition, TrackModuleItem } from './types';
 import { TrackModuleList } from './TrackModuleList';
@@ -188,6 +189,8 @@ const SIMULADO_STATUS_LABEL: Record<string, string> = {
  * habilidade, os simulados (como atividade real e visível, não escondida dentro do Cronograma)
  * e o que já foi concluído; "Cronograma" é a subexperiência própria de planejamento temporal.
  */
+const Explore = dynamic(() => import('./labs/Explore'));
+
 export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: EnemHubProps) {
   const accent = getTrackAccent(trackDef.id);
   const {
@@ -240,6 +243,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
     });
   };
 
+  const [explore,setExplore] = useState(false);
   return (
     <div className="flex flex-col gap-6">
       <div
@@ -283,6 +287,10 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
       <div key={view} className="study-stage-enter flex flex-col gap-6">
         {view === 'visao-geral' && (
           <>
+            <details onToggle={e=>setExplore(e.currentTarget.open)}>
+              <summary className="cursor-pointer text-sm font-semibold py-3">Laboratório de exatas · Molas e parábolas</summary>
+              {explore && <Explore />}
+            </details>
             {simulados.length > 0 && (
               <section id="enem-simulados" aria-label="Simulados" className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">

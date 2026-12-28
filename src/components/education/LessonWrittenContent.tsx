@@ -1,5 +1,6 @@
 'use client';
 
+import { lessonLab } from './labs/model';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { TrackDefinition } from './types';
@@ -13,6 +14,7 @@ import {
 } from '@/lib/voice/globalAudioCoordinator';
 import { playFeedback } from '@/lib/audioFeedback';
 
+const Explore = dynamic(() => import('./labs/Explore'));
 const LabSkeleton = () => (
   <div className="w-full h-56 rounded-3xl bg-surface-secondary/50 border border-border/60 animate-pulse flex items-center justify-center text-[12px] font-mono text-text-muted">
     Carregando simulador interativo...
@@ -229,7 +231,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       /natureza|biolog|ecolog|f[ií]sica|ondulat|qu[ií]mica/i.test(
         `${trackDef.lesson.discipline} ${trackDef.lesson.topic}`,
       ));
-  const hasSimulator = isFaculdade || isNaturezaLesson || isIngles;
+  const experiment = isVestibular ? lessonLab(trackDef.lesson.topic) : null;
+  const hasSimulator = experiment || isFaculdade || isNaturezaLesson || isIngles;
 
   // Roteamento 1-para-1 por UNIDADE (zero repetição genérica entre aulas da mesma matéria!)
   const disciplineCode = realModule?.disciplineCode || 'ADM-PROD';
@@ -319,6 +322,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             type="button"
             onClick={() => {
               setRecallMode((v) => !v);
+              if (!recallMode) requestAnimationFrame(() => scrollRef.current?.querySelector('[data-recall]')?.scrollIntoView({block:'nearest'}));
               setRevealedCards({});
               playFeedback('toggle');
             }}
@@ -327,7 +331,9 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                 ? 'bg-medusa-primary text-[#1C2420] border-medusa-primary'
                 : 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
             }`}
-            title="Oculta respostas das comparações para você testar sua memória antes de revelar"
+            aria-pressed={recallMode}
+            disabled={!totalPoints && !writtenLesson.blocks.some(b => ['example','application','comparison'].includes(b.type) && b.items?.length)}
+            title="Tente explicar o conceito e depois revele a resposta"
           >
             <span className="material-symbols-outlined text-[13px]">{recallMode ? 'visibility' : 'psychology'}</span>
             <span>{recallMode ? 'Modo Teste' : 'Testar Memória'}</span>
@@ -378,20 +384,23 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           <section id="sec-pontos" className="scroll-mt-14 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-text-muted">
-                Pontos Essenciais · Clique no card quando dominar
+                {recallMode ? 'Explique de memória e toque para conferir' : 'Pontos essenciais · Marque o que já domina'}
               </span>
               <span className="text-[10.5px] font-mono text-medusa-primary font-semibold">
-                {masteredCount}/{totalPoints} ✓
+                {recallMode ? 'Prática sem nota' : `${masteredCount}/${totalPoints} ✓`}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {trackDef.summaryPoints.map((pt) => {
-                const isDone = masteredPointIds.includes(pt.id);
+                const key = 'point:' + pt.id;
+                const isDone = recallMode ? !!revealedCards[key] : masteredPointIds.includes(pt.id);
                 return (
                   <button
                     key={pt.id}
                     type="button"
-                    onClick={() => togglePointMastered(pt.id)}
+                    data-recall=""
+                    aria-expanded={recallMode ? isDone : undefined}
+                    onClick={() => recallMode ? setRevealedCards(prev => ({...prev, [key]: !prev[key]})) : togglePointMastered(pt.id)}
                     className={`text-left p-3.5 rounded-xl border flex flex-col gap-1.5 transition-all duration-200 hover:-translate-y-0.5 ${
                       isDone
                         ? 'bg-medusa-primary/12 border-medusa-primary/60 shadow-subtle'
@@ -413,7 +422,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                         <span className="material-symbols-outlined text-[13px]">check</span>
                       </span>
                     </div>
-                    <p className="text-[12.5px] text-text-secondary leading-relaxed">{pt.text}</p>
+                    <p className="text-[12.5px] text-text-secondary leading-relaxed">{recallMode && !isDone ? 'Revelar explicação' : pt.text}</p>
                   </button>
                 );
               })}
@@ -441,7 +450,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         {hasSimulator && (
           <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="scroll-mt-14 flex flex-col gap-5">
             {renderFaculdadeLab()}
-            {isNaturezaLesson && (
+            {experiment && <Explore key={experiment} initial={experiment} />}
+            {!experiment && isNaturezaLesson && (
               <>
                 <InteractiveBiologyEcologyLab />
                 <InteractiveWaveBlock />
@@ -537,6 +547,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                     return (
                       <button
                         key={item.label}
+                        data-recall=""
+                        aria-expanded={recallMode ? !isHidden : undefined}
                         type="button"
                         onClick={() => {
                           setRevealedCards((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
@@ -558,8 +570,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                             </span>
                           )}
                         </div>
-                        <span className={`text-[13px] leading-relaxed transition-opacity ${isHidden ? 'blur-sm select-none opacity-40' : 'text-text-secondary'}`}>
-                          {item.text}
+                        <span className="text-[13px] leading-relaxed text-text-secondary">
+                          {isHidden ? 'Qual é a diferença?' : item.text}
                         </span>
                       </button>
                     );
@@ -622,7 +634,10 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
             {checkpointChoice && (
               <div className="p-3 rounded-xl bg-surface-secondary/70 border border-border/60 text-[12.5px] text-text-secondary leading-relaxed animate-fadeRise">
-                <strong className="text-text-primary">Por quê? </strong>
+                <strong role="status" className="text-text-primary">
+                  {checkpointChoice === checkpointQuestion.correctOptionId ? 'Acertou! ' : 'Revise o conceito. '}
+                </strong>
+                {checkpointChoice !== checkpointQuestion.correctOptionId && checkpointQuestion.confusionDiagnosis && <p>{checkpointQuestion.confusionDiagnosis}</p>}
                 {checkpointQuestion.explanation}
               </div>
             )}
