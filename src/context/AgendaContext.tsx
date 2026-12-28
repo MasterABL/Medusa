@@ -1016,6 +1016,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       categories,
       currentDate,
       viewMode,
+      setViewMode,
       selectedDomainFilter,
       selectedItemId,
       isDrawerOpen,

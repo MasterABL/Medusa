@@ -272,7 +272,7 @@ export async function GET(req: NextRequest) {
     const mode = req.nextUrl.searchParams.get('mode') || 'daily';
     // Do not send a stale "soon" alert in the morning. Re-evaluate the live window then.
     if (mode === 'live' && adjustForQuietHoursBrt(new Date()).deferredByQuietHours) {
-      return NextResponse.json({ok:true,processed:0,quiet:true}, {headers:NO_STORE});
+      return processJobs(req, 0, true);
     }
     if (mode === 'live') {
       const queued = await enqueueRealTimeEventsIfNeeded();
@@ -298,7 +298,7 @@ export async function POST(req: NextRequest) {
   return processJobs(req);
 }
 
-async function processJobs(req:NextRequest, queued?:number) {
+async function processJobs(req:NextRequest, queued?:number, quiet = false) {
   try {
     const payload = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
     if (payload?.morningCheck) {
@@ -313,13 +313,13 @@ async function processJobs(req:NextRequest, queued?:number) {
     // Never forward the scheduler credential to an origin taken from a request.
     const trustedHost = process.env.VERCEL_ENV === 'production'
       ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL : process.env.VERCEL_URL;
-    const iaHubSync = trustedHost && /^[a-z0-9-]+\.vercel\.app$/i.test(trustedHost)
+    const iaHubSync = !quiet && trustedHost && /^[a-z0-9-]+\.vercel\.app$/i.test(trustedHost)
       ? await triggerIaHubWorkerIfTasksOpen(`https://${trustedHost}`)
       : {triggered:false,openTasks:null,processedCount:0};
 
     if (!Array.isArray(claimed) || claimed.length === 0) {
       return NextResponse.json(
-        { ok: true, queued, processed: 0, message: 'Nenhum job vencido agora.', iaHub: iaHubSync },
+        { ok: true, quiet, queued, processed: 0, message: 'Nenhum job vencido agora.', iaHub: iaHubSync },
         { headers: NO_STORE },
       );
     }
@@ -379,7 +379,7 @@ async function processJobs(req:NextRequest, queued?:number) {
     }
 
     return NextResponse.json(
-      { ok: true, queued, processed: claimed.length, done, retried, deadLettered, iaHub: iaHubSync },
+      { ok: true, quiet, queued, processed: claimed.length, done, retried, deadLettered, iaHub: iaHubSync },
       { headers: NO_STORE },
     );
   } catch (err) {

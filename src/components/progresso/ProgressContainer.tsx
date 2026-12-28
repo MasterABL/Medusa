@@ -1,5 +1,6 @@
 'use client';
 
+import {activeWindow,progressIndex} from '@/lib/progress';
 import React, { useEffect, useState } from 'react';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 import { useFinance } from '@/context/FinanceContext';
@@ -7,13 +8,13 @@ import { formatYmShortPt, getTodayBrtIso } from '@/lib/dateBrt';
 import { playFeedback } from '@/lib/audioFeedback';
 
 export function ProgressContainer() {
-  const { profile, metaAguaMl, smartFitActive } = useMedusaLiveProfile();
+  const { profile, metaAguaMl, cloudSynced } = useMedusaLiveProfile();
   const finance = useFinance();
 
   const [mounted, setMounted] = useState(false);
-  const [aguaMl, setAguaMl] = useState(0);
+  const [aguaMl, setAguaMl] = useState<number|null>(null);
   const waterGoal = metaAguaMl || 2000;
-  const [eduDoneCount, setEduDoneCount] = useState(0);
+  const [eduDoneCount, setEduDoneCount] = useState<number|null>(null);
   const [spiritualCount, setSpiritualCount] = useState(0);
   const [checkInDates, setCheckInDates] = useState<string[]>([]);
   const [retroLoading, setRetroLoading] = useState(false);
@@ -30,6 +31,8 @@ export function ProgressContainer() {
         const parsed = JSON.parse(spRaw);
         if (Array.isArray(parsed)) setSpiritualCount(parsed.length);
       }
+      const days = JSON.parse(localStorage.getItem('medusa:closing:dates') || '[]');
+      if (Array.isArray(days)) days.forEach(d => typeof d === 'string' && dates.add(d));
       const nightRaw = localStorage.getItem('medusa_night_checkins_v1');
       if (nightRaw) {
         const arr = JSON.parse(nightRaw);
@@ -42,7 +45,7 @@ export function ProgressContainer() {
       fetch('/api/educacao/state', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]).then(([waterRes, eduRes]) => {
       if (!alive) return;
-      if (waterRes?.ok) {
+      if (waterRes?.ok && Number.isFinite(waterRes.waterMl)) {
         setAguaMl(Number(waterRes.waterMl || 0));
         if (Array.isArray(waterRes.activeDates28d)) {
           waterRes.activeDates28d.forEach((iso: string) => dates.add(iso));
@@ -55,7 +58,7 @@ export function ProgressContainer() {
       if (eduRes?.ok && Array.isArray(mods)) {
         setEduDoneCount(mods.length);
       }
-      setCheckInDates(Array.from(dates).sort());
+      setCheckInDates(activeWindow(Array.from(dates)));
     });
 
     return () => {
@@ -74,14 +77,16 @@ export function ProgressContainer() {
   const paidInvoicesPct =
     totalInvoicesMonth > 0
       ? Math.max(0, Math.min(100, Math.round(((totalInvoicesMonth - openInvoicesMonth) / totalInvoicesMonth) * 100)))
-      : 100;
+      : null;
 
-  const waterPct = Math.min(100, Math.round((aguaMl / Math.max(1, waterGoal)) * 100));
-  const eduPct = Math.min(100, Math.round((eduDoneCount / 6) * 100));
-  const examsTotal = (profile.exames || []).length || 1;
+  const waterPct = aguaMl === null ? null : Math.min(100, Math.round((aguaMl / Math.max(1, waterGoal)) * 100));
+  const eduPct = eduDoneCount === null ? null : Math.min(100, Math.round((eduDoneCount / 6) * 100));
+  const examsTotal = (profile.exames || []).length;
   const examsDone = (profile.exames || []).filter((e) => e.status === 'concluido').length;
   const activeDaysPct = Math.min(100, Math.round((checkInDates.length / 14) * 100));
-  const lifeScore = Math.round(waterPct * 0.3 + eduPct * 0.3 + activeDaysPct * 0.2 + paidInvoicesPct * 0.2);
+  const lifeScore = progressIndex(waterPct, eduPct, activeDaysPct, paidInvoicesPct);
+  const billText = !finance.bundle ? 'Dados indisponíveis' : !monthInvoices.length ? 'Sem faturas no período'
+    : openInvoicesMonth > 0 ? 'Faturas em aberto' : 'Faturas quitadas';
 
   // Últimos 28 dias em horário de Brasília, alinhados ao dia real da semana (Dom=0 .. Sáb=6)
   const last28Days = mounted
@@ -93,20 +98,15 @@ export function ProgressContainer() {
       })
     : [];
   const leadingBlanks =
-    last28Days.length > 0 ? new Date(`${last28Days[0].iso}T12:00:00-03:00`).getDay() : 0;
+    last28Days.length > 0 ? new Date(`${last28Days[0].iso}T12:00:00-03:00`).getUTCDay() : 0;
 
   const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   const goals2027 = [
     {
       label: `Faturas de ${formatYmShortPt(finance.selectedMonth)}`,
-      detail: openInvoicesMonth > 0 ? `Faltam ${brl(openInvoicesMonth)}` : 'Quitado ✓',
+      detail: openInvoicesMonth > 0 ? `Faltam ${brl(openInvoicesMonth)}` : billText,
       pct: paidInvoicesPct,
-    },
-    {
-      label: 'Cortes de fixos (Smart Fit)',
-      detail: smartFitActive ? 'Pendente cancelar' : 'Cancelada (-R$ 150/mês) ✓',
-      pct: smartFitActive ? 0 : 100,
     },
     {
       label: 'Horas AAC Faculdade (Meta 120h)',
@@ -115,8 +115,8 @@ export function ProgressContainer() {
     },
     {
       label: 'Exames médicos concluídos',
-      detail: `${examsDone} / ${examsTotal}`,
-      pct: Math.round((examsDone / examsTotal) * 100),
+      detail: !cloudSynced ? 'Dados indisponíveis' : examsTotal ? `${examsDone} / ${examsTotal}` : 'Sem registros',
+      pct: cloudSynced && examsTotal ? Math.round((examsDone / examsTotal) * 100) : null,
     },
   ];
 
@@ -129,14 +129,7 @@ export function ProgressContainer() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: 'auto',
-          prompt: `Faça uma retrospectiva semanal curta (5 linhas diretas) para o Abimael com base apenas nestes números reais do banco:
-- Índice real hoje: ${lifeScore}/100
-- Água hoje: ${aguaMl}ml / ${waterGoal}ml (${waterPct}%)
-- Módulos concluídos em Educação: ${eduDoneCount}
-- Dias ativos nos últimos 28 dias: ${checkInDates.length}
-- Faturas abertas em ${formatYmShortPt(finance.selectedMonth)}: ${brl(openInvoicesMonth)}
-- Exames concluídos: ${examsDone}/${examsTotal}
-Feche com 1 ajuste prático para a próxima semana.`,
+          prompt: `Sugira uma rotina breve para a próxima semana, sem presumir datas ou progresso além dos dados. Módulos concluídos no total — ${eduDoneCount}. Dias com registros nos últimos 28 dias — ${checkInDates.length}.`,
         }),
       });
       const data = await res.json();
@@ -155,27 +148,27 @@ Feche com 1 ajuste prático para a próxima semana.`,
         <button
           type="button"
           onClick={handleGenerateRetro}
-          disabled={retroLoading}
+          disabled={retroLoading || lifeScore === null}
           className="px-4 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold self-start sm:self-auto disabled:opacity-60"
         >
-          {retroLoading ? 'Gerando...' : 'Retrospectiva Semanal (IA)'}
+          {retroLoading ? 'Gerando...' : 'Planejar semana (IA)'}
         </button>
       </header>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="p-4 rounded-2xl bg-surface border border-medusa-primary/50 shadow-calm">
-          <span className="text-[11px] font-mono text-text-muted uppercase">Índice Real</span>
-          <div className="text-3xl font-bold font-mono text-[#2A7A73] dark:text-medusa-primary mt-1">{lifeScore}</div>
-          <span className="text-[11px] text-text-secondary">de 100 pontos hoje</span>
+          <span className="text-[11px] font-mono text-text-muted uppercase">Índice de rotina</span>
+          <div className="text-3xl font-bold font-mono text-[#2A7A73] dark:text-medusa-primary mt-1">{lifeScore ?? '—'}</div>
+          <span className="text-[11px] text-text-secondary">{lifeScore === null ? 'Aguardando dados' : paidInvoicesPct === null ? 'de 100 · sem faturas no cálculo' : 'de 100 pontos hoje'}</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Hidratação</span>
-          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{waterPct}%</div>
-          <span className="text-[11px] text-text-secondary">{aguaMl} / {waterGoal} ml</span>
+          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{waterPct === null ? '—' : waterPct + '%'}</div>
+          <span className="text-[11px] text-text-secondary">{aguaMl ?? '—'} / {waterGoal} ml</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Educação</span>
-          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{eduDoneCount}</div>
+          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{eduDoneCount ?? '—'}</div>
           <span className="text-[11px] text-text-secondary">módulos concluídos</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
@@ -203,7 +196,7 @@ Feche com 1 ajuste prático para a próxima semana.`,
                   <span className="font-mono text-[11px] text-text-muted">{g.detail}</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
-                  <div className="h-full bg-medusa-primary rounded-full transition-all" style={{ width: `${Math.max(3, g.pct)}%` }} />
+                  <div className="h-full bg-medusa-primary rounded-full transition-all" style={{ width: `${g.pct ?? 0}%` }} />
                 </div>
               </div>
             ))}
@@ -255,28 +248,28 @@ Feche com 1 ajuste prático para a próxima semana.`,
         <div className="space-y-1">
           <div className="text-[11px] font-mono uppercase text-text-muted">Direção Financeira</div>
           <div className="text-[14px] font-semibold text-text-primary">
-            {openInvoicesMonth > 0 ? `${brl(openInvoicesMonth)} em faturas abertas` : 'Faturas do mês quitadas ✓'}
+            {openInvoicesMonth > 0 ? `${brl(openInvoicesMonth)} em faturas abertas` : billText}
           </div>
           <p className="text-[11.5px] text-text-secondary">
-            Calculado direto do banco para {formatYmShortPt(finance.selectedMonth)}.
+            Referência de {formatYmShortPt(finance.selectedMonth)}.
           </p>
         </div>
         <div className="space-y-1">
           <div className="text-[11px] font-mono uppercase text-text-muted">Ritmo de Estudos</div>
           <div className="text-[14px] font-semibold text-text-primary">
-            {eduDoneCount} módulo(s) · {profile.aacHoras}h AAC
+            {eduDoneCount ?? '—'} módulo(s) · {profile.aacHoras}h AAC
           </div>
           <p className="text-[11.5px] text-text-secondary">
-            Progresso sincronizado com a guia Educação.
+            {eduDoneCount === null ? 'Sem leitura de Educação' : 'Fonte · Educação'}
           </p>
         </div>
         <div className="space-y-1">
           <div className="text-[11px] font-mono uppercase text-text-muted">Saúde &amp; Hábitos</div>
           <div className="text-[14px] font-semibold text-text-primary">
-            {waterPct}% da meta de água · {examsDone}/{examsTotal} exames
+            {waterPct === null ? '—' : waterPct + '%'} da meta de água {cloudSynced && examsTotal > 0 && <>· {examsDone}/{examsTotal} exames</>}
           </div>
           <p className="text-[11.5px] text-text-secondary">
-            Sincronizado em tempo real com Hoje e Corpo.
+            Fonte · Hoje e Corpo
           </p>
         </div>
       </section>

@@ -1,5 +1,6 @@
 'use client';
 
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { useAgenda } from '@/context/AgendaContext';
@@ -319,6 +320,8 @@ export function ConselhoHubContainer({
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   // Hidratação com Copo Animado + quantidade personalizada (hidratação segura pós-mount para evitar mismatch SSR)
+  const waterBusy = useRef(false);
+  const [waterReady,setWaterReady] = useState(false);
   const [aguaMl, setAguaMl] = useState<number>(0);
   const [customMl, setCustomMl] = useState('250');
   const [splashKey, setSplashKey] = useState(0);
@@ -411,12 +414,6 @@ export function ConselhoHubContainer({
   useEffect(() => {
     const syncLocal = () => {
       try {
-        const savedDate = localStorage.getItem('medusa_agua_date');
-        const today = new Date().toISOString().slice(0, 10);
-        if (savedDate === today) {
-          const ml = Number(localStorage.getItem('medusa_agua_ml') || 0);
-          if (!Number.isNaN(ml) && ml >= 0) setAguaMl(ml);
-        }
         const raw = localStorage.getItem('medusa_iahub_timeline_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
@@ -448,12 +445,17 @@ export function ConselhoHubContainer({
   }, [tasks]);
 
   useEffect(() => {
-    if (!localHydratedRef.current) return;
-    try {
-      localStorage.setItem('medusa_agua_date', new Date().toISOString().slice(0, 10));
-      localStorage.setItem('medusa_agua_ml', String(aguaMl));
-    } catch {}
-  }, [aguaMl]);
+    const read = new AbortController();
+    fetch('/api/hoje/water',{cache:'no-store',signal:read.signal})
+      .then(r => r.ok ? r.json() : null)
+      .then(result => {
+        if (!read.signal.aborted && !waterBusy.current && result?.ok && Number.isFinite(result.waterMl)) {
+          setAguaMl(result.waterMl);
+          setWaterReady(true);
+        }
+      }).catch(()=>{});
+    return () => read.abort();
+  }, []);
 
   // Sincronização inicial com Cloudflare D1 (PC + celular espelhados)
   useEffect(() => {
@@ -466,10 +468,6 @@ export function ConselhoHubContainer({
           if (r.conflitosLimpeza) setConflitosLimpeza(r.conflitosLimpeza);
           if (r.cloudState) {
             const cs = r.cloudState;
-            const today = new Date().toISOString().slice(0, 10);
-            if (cs.aguaDate === today && typeof cs.aguaMl === 'number') {
-              setAguaMl((prev) => Math.max(prev, cs.aguaMl));
-            }
             if (Array.isArray(cs.tasks) && cs.tasks.length > 0) {
               setTasks(applyClockAutoCompletion(cs.tasks));
             }
@@ -477,37 +475,32 @@ export function ConselhoHubContainer({
               setSelectedVacationId(cs.selectedVacationId);
             }
           }
+          cloudHydratedRef.current = true;
           setCloudSynced(true);
         }
       } catch {}
-      finally {
-        cloudHydratedRef.current = true;
-      }
     })();
     return () => {
       active = false;
     };
   }, []);
 
-  // Auto-sync debounced (800ms) para Cloudflare D1 sempre que água, tarefas ou férias mudam
+  // Auto-sync debounced (800ms) para Cloudflare D1 para tarefas e férias
   useEffect(() => {
     if (!cloudHydratedRef.current) return;
     const timer = setTimeout(async () => {
       try {
         const res = await callIaHub({
           action: 'medusa_cloud_save',
-          aguaDate: new Date().toISOString().slice(0, 10),
-          aguaMl,
           tasks,
           selectedVacationId,
-          modulesSnapshot: modulosSnapshot,
           updatedAt: new Date().toISOString(),
         });
         if (res?.ok) setCloudSynced(true);
       } catch {}
     }, 800);
     return () => clearTimeout(timer);
-  }, [aguaMl, tasks, selectedVacationId, modulosSnapshot]);
+  }, [tasks, selectedVacationId]);
 
   const showNotice = (msg: string) => {
     setStatusBanner(msg);
@@ -516,7 +509,7 @@ export function ConselhoHubContainer({
 
   // Snapshot vivo de TODOS os domínios do Medusa para o Conselho realmente saber de tudo!
   const buildSiteWideContext = () => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getTodayBrtIso();
     const todayAgenda = agendaItems
       .filter((it) => it.date === todayIso && it.status !== 'cancelled')
       .slice(0, 6)
@@ -531,8 +524,6 @@ export function ConselhoHubContainer({
     const overdue = osTasks.filter((t) => t.overdue).length;
 
     return [
-      `Hidratacao/Corpo: ${modulosSnapshot.corpo.aguaMl}/${modulosSnapshot.corpo.metaAgua}ml (${modulosSnapshot.corpo.pctAgua}%), ${modulosSnapshot.corpo.sessoesRegistradas} sessoes`,
-      `Financas: Livre R$${modulosSnapshot.financas.livreTotal} (${modulosSnapshot.financas.livrePercent}%), sustento ${modulosSnapshot.financas.runwayDays}d, ${modulosSnapshot.financas.anomaliasAbertas} anomalias`,
       `Educacao: ${modulosSnapshot.educacao.trilhaAtiva} - ${modulosSnapshot.educacao.disciplinaAtiva} (${modulosSnapshot.educacao.topicoFoco})`,
       `Linha do Tempo aberta: ${openTimeline || 'nenhuma'}`,
       `Agenda Medusa hoje (${modulosSnapshot.agendaHojeCount}): ${todayAgenda || 'sem blocos extras'}`,
@@ -549,7 +540,7 @@ export function ConselhoHubContainer({
     domain: 'personal' | 'education' | 'body' | 'finance' = 'personal',
     sourceType: 'task' | 'finance_deadline' | 'review' = 'task'
   ) => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getTodayBrtIso();
     const start = /^\d{2}:\d{2}$/.test(time) ? time : '16:00';
     const nowIso = new Date().toISOString();
     const categoryByDomain = {
@@ -609,23 +600,25 @@ export function ConselhoHubContainer({
 
   const handleAddWater = async (ml: number) => {
     const amount = Math.max(10, Math.min(3000, Math.round(ml)));
-    const nextTotal = aguaMl + amount;
-    setAguaMl(nextTotal);
-    setSplashKey((k) => k + 1);
-    playFeedback('success');
-    setIslandState('success');
-    setTimeout(() => setIslandState('idle'), 900);
-    if (nextTotal >= metaAgua) {
-      triggerHeroMood('comemorando', 3800);
-      showNotice(`Meta de ${metaAgua} ml batida! A Coruja está comemorando!`);
-    } else {
-      triggerHeroMood('alegre', 2200);
-      showNotice(`+${amount} ml adicionados ao copo!`);
-    }
+    if (waterBusy.current || !Number.isFinite(amount)) return;
+    waterBusy.current = true;
     try {
-      const r = await callIaHub({ action: 'agua', ml: amount });
-      if (r?.ok && typeof r.agua === 'number') setAguaMl((prev) => Math.max(prev, r.agua));
-    } catch {}
+      const response = await fetch('/api/hoje/water',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        signal:AbortSignal.timeout(15000),body:JSON.stringify({addMl:amount}),
+      });
+      const result = await response.json();
+      if (!response.ok || !result?.ok || !Number.isFinite(result.waterMl)) throw new Error();
+      setAguaMl(result.waterMl);
+      setWaterReady(true);
+      setSplashKey(k => k+1);
+      playFeedback('success');
+      triggerHeroMood(result.waterMl >= metaAgua ? 'comemorando' : 'alegre',2200);
+      showNotice(`Total confirmado de ${result.waterMl} ml`);
+      window.dispatchEvent(new Event('medusa:water-updated'));
+    } catch {
+      showNotice('Sem confirmação. Confira o total em Corpo antes de repetir.');
+    } finally { waterBusy.current = false; }
   };
 
   const toggleTask = (id: string) => {
@@ -875,7 +868,7 @@ export function ConselhoHubContainer({
                 <div className="flex items-center gap-4">
                   <CopoAguaAnimado ml={aguaMl} meta={metaAgua} splashKey={splashKey} />
                   <div className="flex-1 min-w-0">
-                    <div className="text-xl font-bold text-text-primary tabular-nums">{aguaMl} ml</div>
+                    <div className="text-xl font-bold text-text-primary tabular-nums">{waterReady ? aguaMl + ' ml' : 'Sem leitura'}</div>
                     <div className="text-[12px] text-text-muted">Meta diária: {metaAgua} ml</div>
                     <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
                       {[200, 300, 500].map((val) => (
@@ -1139,7 +1132,7 @@ export function ConselhoHubContainer({
                 </div>
               )}
 
-              {/* Fechamento rápido do dia (30s) */}
+              <p className="text-xs text-text-secondary">A reflexão fica só nesta tela. Salvar registra apenas a data.</p>
               <div className="pt-2 border-t border-border/50 flex items-center gap-2 flex-wrap">
                 <input
                   type="text"
@@ -1156,22 +1149,19 @@ export function ConselhoHubContainer({
                   onClick={() => {
                     if (!nightNote.trim()) return;
                     try {
-                      const key = 'medusa_night_checkins_v1';
-                      const raw = localStorage.getItem(key);
-                      const arr = raw ? JSON.parse(raw) : [];
-                      const todayIso = new Date().toISOString().slice(0, 10);
-                      const next = [
-                        { date: todayIso, note: nightNote.trim(), aguaMl, doneCount },
-                        ...(Array.isArray(arr) ? arr.filter((x: { date: string }) => x.date !== todayIso) : []),
-                      ].slice(0, 90);
-                      localStorage.setItem(key, JSON.stringify(next));
+                      const key = 'medusa:closing:dates';
+                      const days = JSON.parse(localStorage.getItem(key) || '[]');
+                      const today = getTodayBrtIso();
+                      const next = [today,...(Array.isArray(days) ? days : [])
+                        .filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== today)].slice(0,90);
+                      localStorage.setItem(key,JSON.stringify(next));
                       setNightSaved(true);
                       playFeedback('success');
-                    } catch {}
+                    } catch { showNotice('Não foi possível marcar o dia.'); }
                   }}
                   className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold shrink-0"
                 >
-                  {nightSaved ? 'Salvo ✓' : 'Salvar fechamento'}
+                  {nightSaved ? 'Dia marcado ✓' : 'Marcar fechamento'}
                 </button>
               </div>
             </div>

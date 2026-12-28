@@ -54,10 +54,12 @@ it('inclui revisão pendente no resumo',async()=>{
   expect((await live('daily')).ok).toBe(true);
   expect(Array.from(jobs.values())[0]).toContain('revisão');
 });
-it('pula coleta e envio ao vivo durante o silêncio',async()=>{
+it('pula coleta durante o silêncio e mantém a fila de lembretes críticos',async()=>{
   vi.setSystemTime(new Date('2027-01-06T01:00:00Z'));
   expect(await (await live()).json()).toMatchObject({quiet:true,processed:0});
-  expect(sbRest).not.toHaveBeenCalled();
+  expect(sbRest).toHaveBeenCalledTimes(1);
+  expect(sbRest).toHaveBeenCalledWith('/rest/v1/rpc/claim_personal_os_jobs', expect.anything());
+  expect(fetch).not.toHaveBeenCalled();
 });
 it('sinaliza falha de gravação sem retornar detalhes internos',async()=>{
   vi.mocked(sbRest).mockImplementation(async path=>{

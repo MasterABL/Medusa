@@ -197,7 +197,7 @@ export async function scheduleAiOwnerNotification(
       body: safe.body,
       url: safeTargetUrl,
     });
-    await sbRest('personal_os_jobs', {
+    const recorded = await sbRest('personal_os_jobs', {
       method: 'POST',
       prefer: 'return=minimal',
       body: {
@@ -211,10 +211,14 @@ export async function scheduleAiOwnerNotification(
         status: dispatch.ok ? 'done' : 'queued',
         completed_at: dispatch.ok ? new Date().toISOString() : null,
       },
-    }).catch(() => null);
+    }).then(() => true, () => false);
 
+    if (!recorded && !dispatch.ok) {
+      return {ok:false, deliveredImmediately:false, error:'Envio e agendamento sem confirmação.'};
+    }
     return {
       ok: true,
+      ...(!recorded ? {error:'Provedor aceitou, mas o registro ficou sem confirmação.'} : {}),
       deliveredImmediately: dispatch.ok,
       deferredByQuietHours: false,
       scheduledAt: scheduledIso,
