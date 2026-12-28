@@ -6,6 +6,109 @@ import type { RichModuleLesson } from '../admRealLessons';
  * e Matriz de Referência Oficial do Inep / Cartilha do Participante.
  */
 export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
+  'enem-mod-ondulatoria': {
+    moduleId: 'enem-mod-ondulatoria',
+    disciplineCode: 'ENEM-FIS',
+    discipline: 'Física · Ondulatória (ENEM)',
+    topic: 'Ondulatória · Fenômenos, Equação v = λ·f e Aplicações no Cotidiano',
+    estimatedDuration: '35 min',
+    youtubeQuery: 'Ondulatória ENEM equação fundamental refração difração polarização aula',
+    sourceVerification: 'Fonte: Matriz de Referência ENEM (Inep/MEC) · Habilidades H1 e H17 · Física Ondulatória',
+    sessionObjective:
+      'Dominar a equação fundamental v = λ·f em meios homogêneos, identificar a invariância da frequência na refração e reconhecer difração, interferência e polarização no ENEM.',
+    simpleAnalogy:
+      'A frequência (f) é o ritmo da batida de quem toca o tambor (a fonte). Mudar do ar para a água muda a velocidade (v) e estica ou encolhe o passo da onda (λ), mas o ritmo da fonte (f) não muda.',
+    examTip:
+      'Na refração de ondas (ar → água, por exemplo), a frequência f é SEMPRE determinada pela fonte e permanece constante. Se v muda, λ varia na mesma proporção (λ = v / f).',
+    summaryPoints: [
+      {
+        id: 'ond-s1',
+        timestamp: 120,
+        formattedTime: '02:00',
+        title: 'Ondas Mecânicas vs. Eletromagnéticas',
+        text: 'Ondas mecânicas (som, corda, mar) exigem meio material para propagar energia sem transportar matéria. Ondas eletromagnéticas (luz, rádio, micro-ondas) propagam-se também no vácuo (c ≈ 3·10⁸ m/s).',
+        icon: 'waves',
+      },
+      {
+        id: 'ond-s2',
+        timestamp: 480,
+        formattedTime: '08:00',
+        title: 'Equação Fundamental: v = λ · f (e λ = v / f)',
+        text: 'Em um meio homogêneo não-dispersivo, a velocidade v depende do meio e a frequência f depende da fonte. Na refração, f permanece constante e λ se ajusta proporcionalmente a v.',
+        icon: 'calculate',
+      },
+      {
+        id: 'ond-s3',
+        timestamp: 900,
+        formattedTime: '15:00',
+        title: 'Difração, Interferência e Polarização',
+        text: 'Difração: contornar obstáculos com dimensão comparável a λ (por isso ouvimos som atrás da porta, mas não vemos a luz contornar). Polarização: exclusiva de ondas transversais (ex.: óculos 3D e filtros polaroides).',
+        icon: 'grain',
+      },
+    ],
+    writtenLesson: {
+      intro:
+        'Ondulatória é um dos tópicos de Física mais recorrentes no ENEM. Quase todas as questões se apoiam em dois pilares: o que define v, f e λ na relação v = λ·f e como identificar fenômenos ondulatórios em situações reais.',
+      blocks: [
+        {
+          id: 'ond-b1',
+          type: 'formula',
+          title: 'Relação Fundamental da Ondulatória',
+          formula: 'v = λ · f   ⇔   λ = v / f',
+          formulaLabel: 'v (m/s) depende do meio · f (Hz) depende da fonte · λ (m) se ajusta',
+          body: 'Se a fonte dobra a frequência f mantendo o mesmo meio (v constante), o comprimento de onda λ cai pela metade. Se a onda entra em outro meio (refração), v muda e λ muda na mesma proporção, mas f continua igual.',
+        },
+        {
+          id: 'ond-b2',
+          type: 'concept',
+          title: 'Fenômenos Ondulatórios Clássicos do ENEM',
+          body: 'Difração ocorre de forma acentuada quando a abertura tem ordem de grandeza próxima de λ (som contorna portas; luz visível tem λ ~ 500 nm e quase não difrata em portas). Polarização só existe em ondas transversais — ondas sonoras no ar são longitudinais e NÃO podem ser polarizadas.',
+        },
+      ],
+    },
+    flashcards: [
+      { front: 'Na refração de uma onda do ar para a água, qual grandeza permanece constante?', back: 'A frequência (f), pois depende exclusivamente da fonte emissora.' },
+      { front: 'Por que o som no ar não pode ser polarizado?', back: 'Porque o som no ar é uma onda longitudinal, e apenas ondas transversais sofrem polarização.' },
+      { front: 'Em um mesmo meio homogêneo, o que acontece com λ se a fonte dobra a frequência f?', back: 'λ cai pela metade, pois v depende do meio (permanece constante) e λ = v / f.' },
+    ],
+    exercises: [
+      {
+        id: 1,
+        topic: 'Refração e Frequência',
+        question:
+          '(ENEM Adaptado) Um pulso sonoro passa do ar (v ≈ 340 m/s) para a água (v ≈ 1.500 m/s). O que ocorre com sua frequência e com seu comprimento de onda na água?',
+        options: [
+          { id: 'ond-q1a', letter: 'A', text: 'A frequência permanece constante e o comprimento de onda aumenta.' },
+          { id: 'ond-q1b', letter: 'B', text: 'A frequência aumenta na mesma proporção da velocidade e λ permanece constante.' },
+          { id: 'ond-q1c', letter: 'C', text: 'A frequência diminui e o comprimento de onda diminui.' },
+          { id: 'ond-q1d', letter: 'D', text: 'Ambas as grandezas permanecem inalteradas.' },
+        ],
+        correctOptionId: 'ond-q1a',
+        explanation:
+          'Na refração, a frequência f é determinada pela fonte e permanece constante. Como v aumenta ao passar do ar para a água e λ = v / f, o comprimento de onda λ aumenta proporcionalmente.',
+        confusionDiagnosis:
+          'Achar que o aumento de velocidade na água altera a frequência da fonte sonora.',
+      },
+      {
+        id: 2,
+        topic: 'Difração Ondulatória',
+        question:
+          'Por que conseguimos ouvir alguém falando atrás de uma porta entreaberta, mas não conseguimos enxergar essa pessoa sem linha direta de visão?',
+        options: [
+          { id: 'ond-q2a', letter: 'A', text: 'Porque o comprimento de onda do som é comparável à largura da abertura, facilitando a difração, ao contrário da luz visível.' },
+          { id: 'ond-q2b', letter: 'B', text: 'Porque o som viaja mais rápido do que a luz no ar.' },
+          { id: 'ond-q2c', letter: 'C', text: 'Porque a luz não sofre nenhum fenômeno ondulatório.' },
+          { id: 'ond-q2d', letter: 'D', text: 'Porque o som é uma onda eletromagnética transversal.' },
+        ],
+        correctOptionId: 'ond-q2a',
+        explanation:
+          'A difração é acentuada quando a abertura tem ordem de grandeza próxima de λ. O som audível tem λ de centímetros a metros (ordem da porta), enquanto a luz visível tem λ de centenas de nanômetros.',
+        confusionDiagnosis:
+          'Confundir velocidade de propagação com capacidade de difração.',
+      },
+    ],
+  },
+
   'enem-mod-1': {
     moduleId: 'enem-mod-1',
     disciplineCode: 'ENEM-MAT',

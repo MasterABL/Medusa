@@ -145,12 +145,12 @@ export function EventBlock({
 
       <div className="flex flex-col h-full justify-between pl-1 min-w-0">
         {isMicro ? (
-          /* Eventos curtos (<=15 min): faixa compacta de 1 única linha — nunca corta texto nem sobrepõe ícone! */
-          <div className="flex items-center gap-1 min-w-0 h-full pr-1">
-            {item.startTime && (
+          /* Eventos curtos (<=15 min): em coluna estreita (isNarrow) prioriza 100% da largura para o título sem depender de hover */
+          <div className="flex items-center gap-1 min-w-0 h-full pr-0.5">
+            {item.startTime && !isNarrow && (
               <span className="font-mono text-[8.5px] tabular-nums opacity-80 shrink-0">{item.startTime}</span>
             )}
-            <span className="text-[9.5px] font-semibold truncate min-w-0 flex-1" style={{ color: colorStyle.text }}>
+            <span className="text-[9.5px] font-semibold truncate min-w-0 flex-1 leading-tight" style={{ color: colorStyle.text }}>
               {formatAdaptiveTitle(item.title, true, true, true)}
             </span>
             {conflict && (

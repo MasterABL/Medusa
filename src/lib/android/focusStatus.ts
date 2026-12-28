@@ -1,4 +1,6 @@
 export const TOPPAN_BLOCK = 'blocked_by_toppan_rule';
+/** Solicitação pendente sem qualquer recebimento/ACK do aparelho após 15 min é considerada expirada (órfã). */
+export const ORPHAN_PENDING_MS = 15 * 60_000;
 
 export interface FocusCommandRecord {
   command: string;
@@ -40,8 +42,11 @@ export interface FocusLifecycleSnapshot {
  * Uma solicitação pendente (`pending` / `received`) NUNCA aparece como foco ativo confirmado.
  */
 export function focusStatus(cmd: FocusCommandRecord | null, now = Date.now()) {
-  const expires = cmd ? Date.parse(cmd.created_at) + (cmd.duration_minutes || 45) * 60000 : NaN;
+  const createdMs = cmd ? Date.parse(cmd.created_at) : NaN;
+  const expires = Number.isFinite(createdMs) ? createdMs + (cmd!.duration_minutes || 45) * 60000 : NaN;
   const withinWindow = Number.isFinite(expires) && now < expires;
+  const orphanPending =
+    cmd?.status === 'pending' && Number.isFinite(createdMs) && now - createdMs >= ORPHAN_PENDING_MS;
   const blocked = withinWindow && cmd?.status === 'acked' && cmd.reason === TOPPAN_BLOCK;
   const confirmedApplied =
     withinWindow &&
@@ -49,6 +54,7 @@ export function focusStatus(cmd: FocusCommandRecord | null, now = Date.now()) {
     cmd?.command === 'enable_dnd' &&
     (cmd.status === 'acked' || cmd.status === 'applied');
   const isPendingCommand =
+    !orphanPending &&
     (cmd?.status === 'pending' || cmd?.status === 'received') &&
     ((cmd.command === 'enable_dnd' && withinWindow) || cmd.command === 'disable_dnd');
 
@@ -101,8 +107,11 @@ export function describeFocusLifecycle(
     };
   }
 
-  const expires = Date.parse(cmd.created_at) + (cmd.duration_minutes || 45) * 60000;
+  const createdMs = Date.parse(cmd.created_at);
+  const expires = createdMs + (cmd.duration_minutes || 45) * 60000;
   const withinWindow = Number.isFinite(expires) && now < expires;
+  const orphanPending =
+    cmd.status === 'pending' && Number.isFinite(createdMs) && now - createdMs >= ORPHAN_PENDING_MS;
   const compact = focusStatus(cmd, now);
 
   if (cmd.status === 'cancelled' || (cmd.command === 'disable_dnd' && cmd.status === 'acked')) {
@@ -133,7 +142,7 @@ export function describeFocusLifecycle(
     };
   }
 
-  if (cmd.command === 'enable_dnd' && !withinWindow) {
+  if ((cmd.command === 'enable_dnd' && !withinWindow) || orphanPending) {
     return {
       active: false,
       phase: 'expired',
@@ -143,7 +152,9 @@ export function describeFocusLifecycle(
       executed: false,
       expired: true,
       cancelled: false,
-      statusLabel: 'Bloco de foco expirado',
+      statusLabel: orphanPending
+        ? 'Solicitação expirada sem resposta do celular'
+        : 'Bloco de foco expirado',
     };
   }
 

@@ -92,17 +92,45 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      command?: 'enable_dnd' | 'disable_dnd' | 'sync_health_now';
+      command?: 'enable_dnd' | 'disable_dnd' | 'cancel_pending' | 'sync_health_now';
       durationMinutes?: number;
       reason?: string;
     };
 
     const command = body.command;
-    if (!command || !['enable_dnd', 'disable_dnd', 'sync_health_now'].includes(command)) {
+    if (!command || !['enable_dnd', 'disable_dnd', 'cancel_pending', 'sync_health_now'].includes(command)) {
       return NextResponse.json({ ok: false, error: 'Comando inválido.' }, { status: 400, headers: NO_STORE });
     }
 
     const ownerKey = device?.owner_key || FINANCE_OWNER_KEY;
+
+    // Cancelamento explícito e verificável de solicitações pendentes (órfãs ou não confirmadas pelo celular)
+    if (command === 'cancel_pending') {
+      await sbRest(
+        `android_focus_commands?owner_key=eq.${encodeURIComponent(ownerKey)}&status=in.(pending,received)`,
+        {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { status: 'cancelled', reason: 'Cancelado pelo proprietário antes da aplicação' },
+        },
+      );
+      return NextResponse.json(
+        { ok: true, cancelled: true, command: 'cancel_pending', phase: 'cancelled', active: false },
+        { headers: NO_STORE },
+      );
+    }
+
+    // Antes de registrar nova solicitação de foco, cancela pendentes órfãs anteriores para evitar acúmulo
+    if (command === 'enable_dnd' || command === 'disable_dnd') {
+      await sbRest(
+        `android_focus_commands?owner_key=eq.${encodeURIComponent(ownerKey)}&status=eq.pending`,
+        {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: { status: 'cancelled', reason: 'Substituído por nova solicitação' },
+        },
+      ).catch(() => null);
+    }
     const created = await sbRest<Array<{ id: string }>>('android_focus_commands', {
       method: 'POST',
       prefer: 'return=representation',

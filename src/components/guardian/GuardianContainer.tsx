@@ -485,10 +485,57 @@ export function GuardianContainer() {
       </header>
 
       {/* ========================================================= */}
-      {/* SUBVIEW 1: CADEIA CAUSAL VIVA (HOME OFICIAL DO GUARDIAN)  */}
+      {/* SUBVIEW 1: CADEIA CAUSAL VIVA (SEM FIXTURES FORA DE DEMO) */}
       {/* ========================================================= */}
-      {subView === 'cadeia' && (
+      {subView === 'cadeia' && !demo && (
+        <section
+          aria-label="Fluxo Causal Real do Guardian"
+          className="p-6 sm:p-8 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col gap-4"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
+                Fluxo Causal Real
+              </span>
+              <h2 className="text-[16px] font-bold text-text-primary mt-0.5">
+                {pendingActionsCount > 0
+                  ? `${pendingActionsCount} proposta(s) real(is) aguardando sua decisão`
+                  : 'Nenhuma proposta real em andamento'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSubView('actions')}
+              className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-semibold text-text-primary hover:border-[#71DBD2]"
+            >
+              Ver fila de Ações
+            </button>
+          </div>
+          {liveQueue.length === 0 && realActions.length === 0 ? (
+            <p className="text-[12.5px] text-text-muted leading-relaxed">
+              A fila real do Guardian está zerada. Nenhuma proposta fictícia de estorno ou simulação é exibida fora do modo demonstração.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {liveQueue.slice(0, 5).map((item) => (
+                <div key={item.id} className="p-3 rounded-xl bg-surface-secondary/50 border border-border/60 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-semibold text-text-primary truncate">{item.title}</div>
+                    <div className="text-[11px] text-text-muted truncate">{item.domain} · {item.detail}</div>
+                  </div>
+                  <span className="text-[10.5px] font-mono uppercase px-2 py-0.5 rounded bg-surface border border-border/60 text-text-secondary shrink-0">
+                    {item.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {subView === 'cadeia' && demo && (
         <div className="flex flex-col gap-8 animate-in fade-in duration-200">
+          <ProvenanceBadge kind="fixture" detail="casos ilustrativos da cadeia causal (modo demonstração)" />
           {/* Seletor de Casos */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {GUARDIAN_CASES.map((c) => {

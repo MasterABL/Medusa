@@ -454,6 +454,20 @@ export function StudyModeView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+          <button
+            type="button"
+            id="btn-open-study-tutor"
+            onClick={() => {
+              playFeedback('open');
+              onOpenTutor(elapsedSeconds);
+            }}
+            title="Tirar dúvida com o Tutor IA dentro do contexto desta aula"
+            className="btn-interactive bg-[#C6B7F5]/20 hover:bg-[#C6B7F5]/30 border border-[#C6B7F5]/55 text-text-primary px-3 py-1.5 rounded-full text-[11.5px] font-semibold transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+          >
+            <span className="material-symbols-outlined text-[15px] text-[#7663B8] dark:text-[#C6B7F5]">auto_awesome</span>
+            <span>Tutor IA</span>
+          </button>
+
           {isFocusLocked ? (
             <button
               type="button"

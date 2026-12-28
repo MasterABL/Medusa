@@ -98,6 +98,7 @@ export function GmailLiveRadarPanel() {
   const [expandedBody, setExpandedBody] = useState<Record<string, string>>({});
   const [aiNotes, setAiNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyOp, setBusyOp] = useState<'ler' | 'analisar_ia' | 'other' | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [useDirectGoogle, setUseDirectGoogle] = useState(false);
@@ -264,6 +265,7 @@ export function GmailLiveRadarPanel() {
       const triage = classifyEmailWithOverride(em, overrides);
       const bucket = triage.bucket;
       setBusyId(em.id);
+      setBusyOp('analisar_ia');
       setIslandState('processing');
       try {
         const res = await fetch('/api/ia', {
@@ -292,6 +294,7 @@ Trecho: ${em.snippet}`,
         setAiNotes((prev) => ({ ...prev, [em.id]: triage.reason }));
       } finally {
         setBusyId(null);
+        setBusyOp(null);
         setIslandState('idle');
       }
       return;
@@ -305,6 +308,7 @@ Trecho: ${em.snippet}`,
     setConfirmDeleteId(null);
 
     setBusyId(em.id);
+    setBusyOp(op === 'ler' ? 'ler' : 'other');
     setIslandState('processing');
     try {
       const r = useDirectGoogle
@@ -335,6 +339,7 @@ Trecho: ${em.snippet}`,
       }
     } finally {
       setBusyId(null);
+      setBusyOp(null);
       setIslandState('idle');
     }
   };
@@ -512,7 +517,9 @@ Trecho: ${em.snippet}`,
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className="text-[13.5px] font-semibold text-text-primary">
             {activeView === 'dashboard'
-              ? `Prioridade agora · Urgente & Ação (${displayedList.length})`
+              ? byBucket.notas_fiscais.length > 0
+                ? `Prioridade agora · Urgente, Ação & Notas Fiscais (${displayedList.length})`
+                : `Prioridade agora · Urgente & Ação (${displayedList.length})`
               : activeView === 'all'
               ? `Todos os e-mails (${displayedList.length})`
               : `${BUCKET_META[activeView].label} (${displayedList.length})`}
@@ -629,7 +636,7 @@ Trecho: ${em.snippet}`,
                       onClick={() => handleAction(em, 'analisar_ia')}
                       className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-primary/20 border border-medusa-primary/45 text-[11.5px] font-semibold text-text-primary"
                     >
-                      {busyId === em.id ? 'Analisando...' : 'Explicar & Rascunho IA'}
+                      {busyId === em.id && busyOp === 'analisar_ia' ? 'Analisando...' : 'Explicar & Rascunho IA'}
                     </button>
                   )}
                   {!isSecCode && (
@@ -687,10 +694,11 @@ Trecho: ${em.snippet}`,
                   <button
                     type="button"
                     disabled={busyId === em.id}
+                    aria-busy={busyId === em.id && busyOp === 'ler'}
                     onClick={() => handleAction(em, 'ler')}
-                    className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
+                    className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary disabled:opacity-60"
                   >
-                    Prévia
+                    {busyId === em.id && busyOp === 'ler' ? 'Carregando prévia...' : 'Prévia'}
                   </button>
                   <a
                     href={em.url}

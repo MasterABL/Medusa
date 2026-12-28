@@ -294,14 +294,19 @@ function getDomainPriorityRank(domain: AgendaDomain): number {
  *    alocação gulosa na primeira coluna livre — assim um item de prioridade mais alta (ex.:
  *    Trabalho) tende a ocupar a coluna 0 mesmo que outro item do cluster comece antes.
  */
-export function layoutConflictColumns(items: AgendaItem[]): Map<string, ConflictColumnInfo> {
+export function layoutConflictColumns(
+  items: AgendaItem[],
+  minVisualMinutes = 0,
+): Map<string, ConflictColumnInfo> {
   const timedItems = items.filter(
     (it) => !it.allDay && it.kind !== 'deadline' && it.startTime && it.endTime
   );
 
   const getRange = (item: AgendaItem) => {
     const start = parseTimeToMinutes(item.startTime!);
-    const end = start + (item.durationMinutes || parseTimeToMinutes(item.endTime!) - start);
+    const rawDuration = item.durationMinutes || parseTimeToMinutes(item.endTime!) - start;
+    const effectiveDuration = Math.max(rawDuration, minVisualMinutes);
+    const end = start + effectiveDuration;
     return { start, end };
   };
 

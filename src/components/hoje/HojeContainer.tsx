@@ -106,6 +106,7 @@ export function HojeContainer() {
 
 
   const [addingWater, setAddingWater] = useState(false);
+  const [focusConfirmOpen, setFocusConfirmOpen] = useState(false);
   const [expenseBusyId, setExpenseBusyId] = useState<string | null>(null);
   const [expenseFeedback, setExpenseFeedback] = useState<string | null>(null);
   const [quickDestInput, setQuickDestInput] = useState('');
@@ -614,8 +615,15 @@ export function HojeContainer() {
 
           <button
             type="button"
+            id="btn-hoje-focus-trigger"
             disabled={togglingFocus || !focusInfo}
-            onClick={() => void handleToggleFocusAll()}
+            onClick={() => {
+              if (focusInfo?.state === 'pending' || focusInfo?.active) {
+                void handleToggleFocusAll();
+              } else {
+                setFocusConfirmOpen((v) => !v);
+              }
+            }}
             className={`btn-interactive px-3 py-1.5 rounded-xl text-[12px] font-semibold flex items-center gap-1.5 transition-all ${
               focusInfo?.active
                 ? 'bg-[#94DFC8] text-[#10201B] shadow-subtle'
@@ -623,12 +631,53 @@ export function HojeContainer() {
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">
-              {focusInfo?.active ? 'verified_user' : 'do_not_disturb_on'}
+              {focusInfo?.active ? 'verified_user' : focusInfo?.state === 'pending' ? 'hourglass_top' : 'do_not_disturb_on'}
             </span>
-            <span>{focusLabel}</span>
+            <span>{focusInfo?.state === 'pending' ? 'Cancelar solicitação' : focusLabel}</span>
           </button>
         </div>
       </header>
+
+      {focusConfirmOpen && !focusInfo?.active && focusInfo?.state !== 'pending' && (
+        <section
+          id="focus-confirm-panel"
+          role="region"
+          aria-label="Confirmar solicitação de foco no celular"
+          className="p-3.5 rounded-2xl bg-surface border border-[#94DFC8]/60 shadow-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-1 text-[12px] text-text-secondary">
+            <div className="font-semibold text-text-primary">Confirmar solicitação de Foco em tudo</div>
+            <div>
+              <strong>Destino:</strong> Celular Android pareado + silenciar avisos do site · <strong>Duração:</strong> 45 min
+            </div>
+            <div>
+              <strong>Efeitos:</strong> solicita Modo Não Perturbe no aparelho. O foco só aparece como ativo após confirmação real do celular.
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              id="btn-cancel-focus-modal"
+              onClick={() => setFocusConfirmOpen(false)}
+              className="px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-medium text-text-secondary hover:text-text-primary"
+            >
+              Voltar
+            </button>
+            <button
+              type="button"
+              id="btn-confirm-focus-request"
+              disabled={togglingFocus}
+              onClick={() => {
+                setFocusConfirmOpen(false);
+                void handleToggleFocusAll();
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-[#94DFC8] text-[#10201B] text-[12px] font-semibold hover:opacity-95 disabled:opacity-50"
+            >
+              Confirmar solicitação
+            </button>
+          </div>
+        </section>
+      )}
 
       {stale && <div role="status" className="p-3 rounded-xl bg-[#f2cfa0]/30 text-sm">
         {data ? 'Não foi possível atualizar. Mostrando a última leitura.' : 'Sem acesso aos dados de hoje.'}
@@ -646,7 +695,7 @@ export function HojeContainer() {
               { id: 'conselho', label: 'Conselho', icon: 'forum' },
               {
                 id: 'tarefas',
-                label: `Tarefas${categorizedTasks.length ? ` (${categorizedTasks.length})` : ''}`,
+                label: loading && !data ? 'Tarefas (…)' : `Tarefas${categorizedTasks.length ? ` (${categorizedTasks.length})` : ''}`,
                 icon: 'checklist',
               },
             ] as Array<{ id: HojeTab; label: string; icon: string }>
@@ -981,15 +1030,18 @@ export function HojeContainer() {
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
                   <h2 className="text-[14px] font-bold text-text-primary">Tarefas do Google</h2>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary text-text-muted font-medium">
-                    {filteredTasks.length}
+                  <span
+                    aria-busy={loading && !data}
+                    className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary text-text-muted font-medium"
+                  >
+                    {loading && !data ? 'Carregando…' : filteredTasks.length}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 flex-wrap">
                   {(
                     [
                       { id: 'todas', label: 'Todas' },
-                      { id: 'atrasadas', label: `Atrasadas (${overdueCount})` },
+                      { id: 'atrasadas', label: loading && !data ? 'Atrasadas (…)' : `Atrasadas (${overdueCount})` },
                       { id: 'estudo', label: 'Estudo' },
                       { id: 'trabalho', label: 'Trabalho' },
                       { id: 'saude', label: 'Saúde' },

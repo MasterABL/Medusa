@@ -197,32 +197,36 @@ export function BodyContainer() {
         </span>
       </header>
 
-      {/* Dados reais do Relógio / Xiaomi Health Connect */}
-      {(watchHealth || healthLoading) && (
-        <section className="bg-surface rounded-2xl p-5 border border-[#94DFC8]/35 shadow-calm flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[19px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
-              <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde</h2>
-            </div>
-            <span className="text-[11px] font-mono text-text-muted">
-              {watchHealth ? watchHealth.snapshot_date.split('-').reverse().join('/') : healthLoading ? 'Carregando…' : 'Sem leitura'}
-            </span>
+      {/* Dados reais do Relógio / Xiaomi Health Connect — altura reservada para zero layout shift (CLS) */}
+      <section
+        id="corpo-watch-card"
+        aria-busy={healthLoading}
+        className="bg-surface rounded-2xl p-5 border border-[#94DFC8]/35 shadow-calm flex flex-col justify-between gap-3 min-h-[148px]"
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[19px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
+            <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde</h2>
           </div>
-          {watchHealth ? <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+          <span className="text-[11px] font-mono text-text-muted">
+            {watchHealth ? watchHealth.snapshot_date.split('-').reverse().join('/') : healthLoading ? 'Carregando…' : 'Sem leitura'}
+          </span>
+        </div>
+        {watchHealth ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Passos</div>
               <div className="text-xl font-bold font-mono text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
                 {watchHealth.steps_count.toLocaleString('pt-BR')}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Calorias ativas</div>
               <div className="text-xl font-bold font-mono text-[#9E6F32] dark:text-[#F2CFA0] tabular-nums">
                 {watchHealth.active_calories} kcal
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Sono</div>
               <div className="text-xl font-bold font-mono text-[#8B7AC9] dark:text-[#C6B7F5] tabular-nums">
                 {watchHealth.sleep_minutes > 0
@@ -230,7 +234,7 @@ export function BodyContainer() {
                   : '—'}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Batimentos / Treino</div>
               <div className="text-xl font-bold font-mono text-[#3B74A6] dark:text-[#9ACBF5] tabular-nums">
                 {watchHealth.avg_heart_rate
@@ -240,11 +244,13 @@ export function BodyContainer() {
                     : '—'}
               </div>
             </div>
-          </div> : <div role="status" className="min-h-[120px] grid place-items-center rounded-xl bg-surface-secondary/35 border border-border/50 text-[13px] text-text-muted">
+          </div>
+        ) : (
+          <div role="status" className="min-h-[68px] grid place-items-center rounded-xl bg-surface-secondary/35 border border-border/50 text-[13px] text-text-muted">
             {healthLoading ? 'Carregando dados reais do relógio…' : 'Sem leitura real do relógio para mostrar.'}
-          </div>}
-        </section>
-      )}
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* 1. Hidratação real (sincronizada com Hoje e Agenda) */}
