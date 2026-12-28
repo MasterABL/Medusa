@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { signOwnerSessionToken, DEV_COOKIE_NAME } from '../src/lib/security/ownerSession';
+import { createRequire } from 'node:module';
+
+const { signOwnerSessionToken, DEV_COOKIE_NAME } = createRequire(import.meta.url)('../src/lib/security/ownerSession.ts') as typeof import('../src/lib/security/ownerSession');
 
 const evidence = 'motion-evidence';
 const scenarios = [
@@ -70,6 +72,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
   });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
+  if (screen.name === 'mobile') await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
   try {
     await page.goto(`${origin}/#hoje`, { waitUntil: 'domcontentloaded' });
@@ -126,6 +129,12 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
     });
 
     if (stage === 'depois') {
+      await page.locator('#btn-quick-command').click();
+      await page.getByRole('dialog', { name: 'Central de Comandos' }).waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'command-input');
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog', { name: 'Central de Comandos' }).waitFor({ state: 'hidden' });
+
       const island = page.getByRole('button', { name: /^Island:/ });
       await island.focus();
       await page.keyboard.press('Enter');
@@ -147,7 +156,7 @@ async function capture(origin: string, stage: 'antes' | 'depois', screen: typeof
       await page.keyboard.press('Escape');
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      assert.equal(await page.locator('main.motion-lab').getAttribute('data-still'), 'true');
+      await page.locator('main.motion-lab[data-still="true"]').waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.25 });
       await page.screenshot({ path: `${evidence}/${label}-lab.png` });

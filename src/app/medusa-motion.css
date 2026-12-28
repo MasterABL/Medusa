@@ -238,3 +238,22 @@
 @media (prefers-reduced-motion: reduce) {
   .motion-breath { transform: none !important; }
 }
+
+.motion-command {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(62px, 12vh, 110px) 16px 16px;
+}
+.motion-command[open] { display: flex; align-items: flex-start; justify-content: center; }
+.motion-command::backdrop { background: #13272189; }
+@media (prefers-reduced-motion: no-preference) {
+  .motion-command[open] .motion-command-card {
+    --motion-enter-y: calc(-1 * var(--motion-section));
+    animation: medusa-domain-entry var(--motion-contextual) var(--motion-ease) backwards;
+  }
+}

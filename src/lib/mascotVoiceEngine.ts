@@ -54,6 +54,7 @@ class MascotVoiceEngine {
   };
 
   private currentAudio: HTMLAudioElement | null = null;
+  private finishCurrentAudio: ((ok: boolean) => void) | null = null;
   private audioCtx: AudioContext | null = null;
   private abortController: AbortController | null = null;
   private rafId: number | null = null;
@@ -139,7 +140,7 @@ class MascotVoiceEngine {
         const t = e.target;
         if (
           t instanceof Element &&
-          t.closest('[aria-label^="Assistente "], [aria-label^="Abrir "], [aria-label^="Ouvir "]')
+          t.closest('.motion-island, [aria-label^="Assistente "], [aria-label^="Abrir "], [aria-label^="Ouvir "]')
         )
           return;
         this.stop();
@@ -217,6 +218,7 @@ class MascotVoiceEngine {
         this.currentAudio.pause();
         this.currentAudio.currentTime = 0;
       } catch {}
+      this.finishCurrentAudio?.(false);
       this.currentAudio = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -326,7 +328,7 @@ class MascotVoiceEngine {
     } catch {
       return null;
     } finally {
-      this.abortController = null;
+      if (this.abortController === controller) this.abortController = null;
     }
   }
 
@@ -460,16 +462,22 @@ class MascotVoiceEngine {
           this.rafId = window.requestAnimationFrame(pumpMouth);
         };
 
+        let finished = false;
         const cleanup = (ok: boolean) => {
-          if (this.rafId !== null) {
-            window.cancelAnimationFrame(this.rafId);
+          if (finished) return;
+          finished = true;
+          if (this.currentAudio === audio) {
+            if (this.rafId !== null) window.cancelAnimationFrame(this.rafId);
             this.rafId = null;
+            this.currentAudio = null;
+            this.finishCurrentAudio = null;
           }
-          if (this.currentAudio === audio) this.currentAudio = null;
+          analyser?.disconnect();
           if (token === this.runToken) this.update({ mouthOpenness: 0, viseme: 'rest', isPlaying: false });
           resolve(ok);
         };
 
+        this.finishCurrentAudio = cleanup;
         audio.onended = () => cleanup(true);
         audio.onerror = () => cleanup(false);
 

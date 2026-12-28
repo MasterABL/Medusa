@@ -314,14 +314,6 @@ export function GuiaMascotCompanion() {
 
   const resident = COUNCIL_MASCOTS[contextNote.agentId];
 
-  useEffect(() => {
-    if (!ready || contextNote.loading) return;
-    mascotVoiceEngine.preload({
-      agentId: contextNote.agentId,
-      text: contextNote.text,
-    });
-  }, [contextNote.agentId, contextNote.text, contextNote.loading, ready]);
-
   const isTalkingHere =
     speech.sourceInstanceId === CORNER_INSTANCE_ID && speech.speakingAgentId === contextNote.agentId;
 

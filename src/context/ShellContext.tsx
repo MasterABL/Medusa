@@ -70,7 +70,8 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, []);
-  const islandActivity = Object.values(activities).find((activity) => activity.state === 'processing')
+  const islandActivity = activities.microphone
+    ?? Object.values(activities).find((activity) => activity.state === 'processing')
     ?? Object.values(activities).find((activity) => activity.kind === 'focus')
     ?? Object.values(activities)[0]
     ?? null;

@@ -5,32 +5,31 @@ import { useShell } from '@/context/ShellContext';
 
 export function CommandModal() {
   const { isCommandOpen, closeCommand, setMode, setTheme, theme } = useShell();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isCommandOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 50);
-    }
+    const dialog = dialogRef.current;
+    if (!dialog || !isCommandOpen) return;
+    dialog.showModal();
+    inputRef.current?.focus();
+    return () => dialog.close();
   }, [isCommandOpen]);
 
-  if (!isCommandOpen) return null;
-
   return (
-    <div
+    <dialog
       id="command-modal"
-      role="dialog"
-      aria-modal="true"
+      ref={dialogRef}
       aria-label="Central de Comandos"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closeCommand();
+      onCancel={(event) => { event.preventDefault(); closeCommand(); }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeCommand();
       }}
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center pt-24 px-4 transition-all duration-200"
+      className="motion-command border-0 bg-transparent text-text-primary"
     >
       <div
         id="command-card"
-        className="bg-surface border border-border rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col transform transition-all duration-200 scale-100 opacity-100"
+        className="motion-command-card bg-surface border border-border rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col"
       >
         {/* Input Header */}
         <div className="p-4 border-b border-border flex items-center gap-3 bg-surface">
@@ -42,12 +41,14 @@ export function CommandModal() {
             placeholder="O que deseja executar ou buscar? (Hoje, Estudo, Nota, Tema, Foco...)"
             className="w-full bg-transparent border-none text-[15px] text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-0"
           />
-          <kbd
+          <button
+            type="button"
             onClick={closeCommand}
-            className="cursor-pointer font-mono text-[11px] text-text-muted bg-surface-secondary px-2 py-0.5 rounded border border-border hover:text-text-primary"
+            aria-label="Fechar central de comandos"
+            className="font-mono text-[11px] text-text-muted bg-surface-secondary px-2 py-1 rounded border border-border"
           >
             ESC
-          </kbd>
+          </button>
         </div>
 
         {/* Action List */}
@@ -141,6 +142,6 @@ export function CommandModal() {
           <span>ESC para fechar</span>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -10,7 +10,7 @@ interface VoiceExerciseViewProps {
   onFinish: () => void;
 }
 
-type VoicePhase = 'idle' | 'listening' | 'response';
+type VoicePhase = 'idle' | 'requesting' | 'listening' | 'response';
 
 interface BrowserSpeechRecognitionEvent {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
@@ -25,6 +25,8 @@ interface BrowserSpeechRecognition {
   interimResults: boolean;
   continuous: boolean;
   maxAlternatives: number;
+  onaudiostart: (() => void) | null;
+  onaudioend: (() => void) | null;
   onresult: ((ev: BrowserSpeechRecognitionEvent) => void) | null;
   onerror: ((ev: BrowserSpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -88,7 +90,7 @@ function evaluateMatchFeedback(spoken: string, target: string, fallbackNote: str
  * está sem microfone — zero simulação falsa com setTimeout.
  */
 export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps) {
-  const { setVoiceActive, setIslandState } = useShell();
+  const { setIslandActivity, triggerIslandNotification } = useShell();
   const prompts = trackDef.voicePrompts || [];
   const [promptIndex, setPromptIndex] = useState(0);
   const [phase, setPhase] = useState<VoicePhase>('idle');
@@ -113,15 +115,18 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
 
   useEffect(() => {
     return () => {
+      const recognition = recognitionRef.current;
+      recognitionRef.current = null;
       try {
-        recognitionRef.current?.abort();
+        recognition?.abort();
       } catch {}
-      setVoiceActive(false);
+      setIslandActivity(null, 'microphone');
+      setIslandActivity(null, 'pronunciation');
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     };
-  }, [setVoiceActive]);
+  }, [setIslandActivity]);
 
   const handlePlayModelVoice = useCallback(() => {
     if (!currentPrompt || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -130,8 +135,17 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
     const utter = new SpeechSynthesisUtterance(currentPrompt.targetPhrase);
     utter.lang = 'en-US';
     utter.rate = 0.92;
+    const clear = () => setIslandActivity(null, 'pronunciation');
+    utter.onstart = () => setIslandActivity({
+      title: 'Modelo de pronúncia',
+      kind: 'playback',
+      actionLabel: 'Parar reprodução',
+      onAction: () => { window.speechSynthesis.cancel(); clear(); },
+    }, 'pronunciation');
+    utter.onend = clear;
+    utter.onerror = clear;
     window.speechSynthesis.speak(utter);
-  }, [currentPrompt]);
+  }, [currentPrompt, setIslandActivity]);
 
   const finishWithInput = useCallback(
     (finalText: string) => {
@@ -141,22 +155,29 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
       const evaluation = evaluateMatchFeedback(cleaned, currentPrompt.targetPhrase, currentPrompt.feedback);
       setFeedbackInfo(evaluation);
       setPhase('response');
-      setVoiceActive(false);
-      setIslandState(evaluation.isStrong ? 'success' : 'idle');
-      playFeedback(evaluation.isStrong ? 'success' : 'action');
+      setIslandActivity(null, 'microphone');
+      if (evaluation.isStrong) {
+        triggerIslandNotification({ title: 'Boa resposta', state: 'success' });
+      } else {
+        playFeedback('action');
+      }
     },
-    [currentPrompt, setIslandState, setVoiceActive],
+    [currentPrompt, setIslandActivity, triggerIslandNotification],
   );
 
   const handleToggleSpeak = useCallback(() => {
     if (!currentPrompt || typeof window === 'undefined') return;
 
-    if (phase === 'listening') {
+    if (phase === 'listening' || phase === 'requesting') {
+      const recognition = recognitionRef.current;
+      if (!recognition) return;
       try {
-        recognitionRef.current?.stop();
-      } catch {}
-      setVoiceActive(false);
-      setPhase(transcript.trim() ? 'response' : 'idle');
+        recognition.stop();
+      } catch {
+        recognitionRef.current = null;
+        setIslandActivity(null, 'microphone');
+        setPhase('idle');
+      }
       return;
     }
 
@@ -184,8 +205,29 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
       recognitionRef.current = recognition;
 
       let latestCaptured = '';
+      const ownsCapture = () => recognitionRef.current === recognition;
+      const clearMic = () => setIslandActivity(null, 'microphone');
 
+      recognition.onaudiostart = () => {
+        if (!ownsCapture()) return;
+        setPhase('listening');
+        setIslandActivity({
+          title: 'Microfone em uso',
+          desc: 'Prática de pronúncia',
+          kind: 'microphone',
+          actionLabel: 'Parar escuta',
+          onAction: () => {
+            if (!ownsCapture()) return;
+            try { recognition.stop(); } catch { clearMic(); }
+          },
+        }, 'microphone');
+        playFeedback('mic');
+      };
+      recognition.onaudioend = () => {
+        if (ownsCapture()) clearMic();
+      };
       recognition.onresult = (event) => {
+        if (!ownsCapture()) return;
         let combined = '';
         for (let i = 0; i < event.results.length; i++) {
           const item = event.results[i];
@@ -196,9 +238,10 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
       };
 
       recognition.onerror = (ev) => {
-        setVoiceActive(false);
+        if (!ownsCapture()) return;
+        recognitionRef.current = null;
+        clearMic();
         setPhase('idle');
-        setIslandState('idle');
         if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
           setMicError('Permita o uso do microfone no navegador ou digite sua resposta abaixo.');
         } else if (ev?.error === 'no-speech') {
@@ -209,25 +252,22 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
       };
 
       recognition.onend = () => {
-        setVoiceActive(false);
-        if (latestCaptured.trim()) {
-          finishWithInput(latestCaptured);
-        } else {
-          setPhase('idle');
-          setIslandState('idle');
-        }
+        if (!ownsCapture()) return;
+        recognitionRef.current = null;
+        clearMic();
+        if (latestCaptured.trim()) finishWithInput(latestCaptured);
+        else setPhase('idle');
       };
 
-      setPhase('listening');
-      setVoiceActive(true);
-      setIslandState('active');
+      setPhase('requesting');
       recognition.start();
     } catch {
-      setVoiceActive(false);
+      recognitionRef.current = null;
+      setIslandActivity(null, 'microphone');
       setPhase('idle');
       setMicError('Não foi possível iniciar o microfone agora. Digite sua resposta abaixo.');
     }
-  }, [currentPrompt, finishWithInput, phase, setIslandState, setVoiceActive, transcript]);
+  }, [currentPrompt, finishWithInput, phase, setIslandActivity]);
 
   const handleSubmitWritten = (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,8 +280,7 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
     setTranscript('Praticado em voz alta (autoavaliação)');
     setFeedbackInfo({ isStrong: true, message: `Boa prática! ${currentPrompt.feedback}` });
     setPhase('response');
-    setIslandState('success');
-    playFeedback('success');
+    triggerIslandNotification({ title: 'Prática concluída', state: 'success' });
   };
 
   const handleTryAgain = useCallback(() => {
@@ -250,12 +289,12 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
     setWrittenAnswer('');
     setFeedbackInfo(null);
     setMicError(null);
-    setIslandState('idle');
-  }, [setIslandState]);
+    setIslandActivity(null, 'microphone');
+  }, [setIslandActivity]);
 
   const handleContinue = useCallback(() => {
     if (isLastPrompt) {
-      setIslandState('idle');
+      setIslandActivity(null, 'microphone');
       onFinish();
       return;
     }
@@ -265,8 +304,8 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
     setWrittenAnswer('');
     setFeedbackInfo(null);
     setMicError(null);
-    setIslandState('idle');
-  }, [isLastPrompt, onFinish, setIslandState]);
+    setIslandActivity(null, 'microphone');
+  }, [isLastPrompt, onFinish, setIslandActivity]);
 
   if (!currentPrompt) return null;
 
@@ -323,7 +362,7 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
               type="button"
               id="btn-voice-exercise-speak"
               onClick={handleToggleSpeak}
-              aria-label={phase === 'listening' ? 'Parar escuta' : 'Falar no microfone'}
+              aria-label={(phase === 'listening' || phase === 'requesting') ? 'Parar escuta' : 'Falar no microfone'}
               className={`btn-interactive w-16 h-16 rounded-full flex items-center justify-center shadow-lg transition-all focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
                 phase === 'listening'
                   ? 'bg-[#F0A8B0] text-[#1C1416] island-voice-active'
@@ -331,11 +370,11 @@ export function VoiceExerciseView({ trackDef, onFinish }: VoiceExerciseViewProps
               }`}
             >
               <span className="material-symbols-outlined text-[30px]">
-                {phase === 'listening' ? 'stop' : 'mic'}
+                {(phase === 'listening' || phase === 'requesting') ? 'stop' : 'mic'}
               </span>
             </button>
             <span className="text-[11px] font-mono text-text-muted uppercase tracking-wider">
-              {phase === 'listening' ? 'Ouvindo seu microfone... toque para encerrar' : 'Toque para falar em inglês'}
+              {phase === 'listening' ? 'Microfone em uso. Toque para encerrar.' : phase === 'requesting' ? 'Aguardando o microfone' : 'Toque para falar em inglês'}
             </span>
           </div>
         )}

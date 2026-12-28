@@ -16,7 +16,7 @@ A frente `renascimento/motion-experience` parte de `ceb302a5981f2cfe335815dfe8d4
 | Corpo e oração | A meta de hidratação só aparece com volume confirmado. A expansão da respiração contemplativa usa transformações e preserva a contagem no modo reduzido. |
 | Laboratório | `/dev/motion` fica atrás do acesso do proprietário e usa dados de demonstração. Botões de teste ficam nessa rota. |
 
-A implementação aproveita Framer Motion, CSS, SVG e o motor de áudio existentes. Rive permanece disponível para assets validados. A interface principal usa o estado do motor de voz, do cronômetro, da rede e das operações existentes. Os exemplos de microfone e sincronização no laboratório não acionam serviços.
+A implementação aproveita Framer Motion, CSS, SVG e o motor de áudio existentes. Rive permanece disponível para assets validados. A interface principal usa o estado do motor de voz, do cronômetro, da rede e das operações existentes. O exercício de pronúncia informa microfone ativo quando o navegador confirma a captura. O estado de sincronização seletiva está disponível como exemplo no laboratório, sem acionar serviços.
 
 ## Retomada Windows e Antigravity
 
