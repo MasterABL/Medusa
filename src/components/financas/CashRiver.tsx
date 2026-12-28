@@ -51,7 +51,7 @@ export function CashRiver({ events }: { events: readonly Event[] }) {
           vectorEffect="non-scaling-stroke"
           initial={reduced ? false : { pathLength: 0.25 }}
           animate={{ pathLength: 1 }}
-          transition={{ duration: motionTime.expressive, ease: [...motionEase] }}
+          transition={{ duration: motionTime.expressive, ease: motionEase }}
         />
       </svg>
     </figure>

@@ -122,7 +122,7 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
             className="motion-island-detail"
             initial={reduced ? false : { opacity: 0.45, y: -motionDistance.near }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: motionTime.contextual, ease: [...motionEase] }}
+            transition={{ duration: motionTime.contextual, ease: motionEase }}
           >
             {view.detail && <p className="text-[12px] leading-relaxed text-text-secondary">{view.detail}</p>}
             {progress !== undefined && (

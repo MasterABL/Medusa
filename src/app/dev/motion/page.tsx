@@ -163,7 +163,7 @@ export default function MotionLab() {
                 <motion.rect
                   key={index} x={12 + index * 46} width="28" rx="8" fill="currentColor" initial={false}
                   animate={{ height: value, y: 115 - value }}
-                  transition={reduced ? { duration: 0 } : { duration: motionTime.expressive, ease: [...motionEase] }}
+                  transition={reduced ? { duration: 0 } : { duration: motionTime.expressive, ease: motionEase }}
                 />
               ))}
             </svg>

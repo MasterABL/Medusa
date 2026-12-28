@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
 import { useFinance, type FinanceTabId } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -198,7 +198,7 @@ export function FinanceContainer() {
     return [-1, 0, 1, 2, 3, 4].map((offset) => addMonthsYm(anchor, offset));
   }, []);
 
-  const transition = reduced ? { duration: motionTime.reduced } : { duration: motionTime.contextual, ease: [...motionEase] as [number, number, number, number] };
+  const transition = reduced ? { duration: motionTime.reduced } : { duration: motionTime.contextual, ease: motionEase };
   const tapScale = reduced ? undefined : { scale: 0.97 };
 
   // Marcos completos da Linha do Caixa (todos os dias com evento, preservando Dia 15 e Dia 30, sem saída sobrescrever saldo positivo)
@@ -851,7 +851,7 @@ export function FinanceContainer() {
               </div>
             </motion.form>
           )}
-        </>
+        </AnimatePresence>
       </section>
 
       {/* =================================================================== */}
@@ -2709,7 +2709,7 @@ export function FinanceContainer() {
             <FinanceRealDecisionsPanel />
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
     </main>
   );
 }

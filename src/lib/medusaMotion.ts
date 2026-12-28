@@ -9,7 +9,7 @@ export const motionTime = {
   reduced: 0,
 } as const;
 
-export const motionEase = [0.2, 0.75, 0.25, 1] as const;
+export const motionEase: [number, number, number, number] = [0.2, 0.75, 0.25, 1];
 export const motionSpring = {
   precise: { type: 'spring', stiffness: 460, damping: 38, mass: 0.8 },
   elastic: { type: 'spring', stiffness: 320, damping: 28, mass: 0.9 },
