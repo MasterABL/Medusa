@@ -16,6 +16,8 @@ import {
 type HojeTab = 'visao' | 'conselho' | 'tarefas';
 type TaskCategory = 'todas' | 'atrasadas' | 'estudo' | 'trabalho' | 'saude' | 'financas' | 'pessoal';
 
+import { visibleSuggestions } from '@/lib/learning/preferences';
+import { useDisplayRule } from './useDisplayRule';
 import { useCockpit, type GoogleTaskItem } from './CockpitProvider';
 
 const CATEGORY_META: Record<Exclude<TaskCategory, 'todas' | 'atrasadas'>, { label: string; color: string }> = {
@@ -437,8 +439,8 @@ export function HojeContainer() {
     ? Math.min(100, Math.round(((data.energy.waterMl ?? 0) / Math.max(1, data.energy.waterGoalMl)) * 100))
     : 0;
 
-  const visibleInsights = (data?.insights || []).filter(i => !hidden.has(i.id))
-    .sort((a,b) => Number(!!b.urgent) - Number(!!a.urgent));
+  const {rule,choose,failed} = useDisplayRule();
+  const visibleInsights = visibleSuggestions(data?.insights || [], hidden, rule);
 
   const renderTaskRow = (t: (typeof categorizedTasks)[number]) => {
     const meta = CATEGORY_META[t.category];
@@ -580,7 +582,7 @@ export function HojeContainer() {
                 <span>·</span>
                 <span className="inline-flex items-center gap-1 text-text-secondary">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#2E7D6A] dark:bg-[#94DFC8]" />
-                  {data.phone.placeLabel || 'Celular ativo'}
+                  {data.phone.placeLabel || 'Sincronização recente'}
                   {typeof data.phone.batteryPct === 'number' ? ` · ${data.phone.batteryPct}%` : ''}
                 </span>
               </>
@@ -697,10 +699,22 @@ export function HojeContainer() {
             />
           )}
 
+          {(!!data?.insights.length || rule) && <details className="text-xs text-text-secondary">
+            <summary className="cursor-pointer py-1">Sugestões · {rule?.value === 'urgent' ? 'Só urgentes' : 'Todas'} ({visibleInsights.length})</summary>
+            <div className="flex gap-3 flex-wrap items-center py-2">
+              <label>Mostrar <select className="bg-surface rounded-lg p-2" value={rule?.value ?? 'all'}
+                onChange={e => choose(e.target.value === 'urgent' ? 'urgent' : 'all')}>
+                <option value="all">Todas</option><option value="urgent">Só urgentes</option>
+              </select></label>
+              {rule && <><span>Escolha neste navegador em {new Date(rule.confirmedAt).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}</span>
+                <button className="underline" onClick={()=>choose(null)}>Esquecer preferência</button></>}
+              {failed && <span role="status">Não foi possível atualizar o armazenamento local.</span>}
+            </div>
+          </details>}
           {/* Alertas urgentes com contraste pastel real + pulso bem leve + ação direta */}
           {visibleInsights.length > 0 && (
             <div className="grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(100%,268px),1fr))]">
-              {visibleInsights.slice(0, 2).map((ins) => {
+              {visibleInsights.map((ins) => {
                 const isUrgent = Boolean(ins.urgent || ins.tone === 'blush');
                 const palette =
                   ins.tone === 'blush'
@@ -751,7 +765,7 @@ export function HojeContainer() {
                     </div>
                     <button
                       type="button"
-                      aria-label="Ocultar sugestão até amanhã"
+                      aria-label="Ocultar sugestão nesta sessão"
                       onClick={() => {
                         dismiss(ins.id);
                         trackMedusaSignal('dismiss', 'hoje', `insight_${ins.id}`);
@@ -888,7 +902,7 @@ export function HojeContainer() {
                   <span>YT {data.attention.screenTime.youtubeMinutes}m</span>
                 </div>
               ) : (
-                <div className="text-[11px] text-text-muted">Sem uso de redes registrado hoje</div>
+                <div className="text-[11px] text-text-muted">Sem leitura de redes hoje</div>
               )}
             </section>
 
@@ -1083,7 +1097,7 @@ export function HojeContainer() {
                 <section className="p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[13.5px] font-bold text-text-primary">Ir para algum lugar?</h2>
-                    <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Jundiaí · GPS</span>
+                    <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Escolher trajeto</span>
                   </div>
                   <form
                     onSubmit={(e) => {

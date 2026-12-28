@@ -1,3 +1,4 @@
+import {recent} from '@/lib/maps/location';
 import { focusStatus } from '@/lib/android/focusStatus';
 import { nextConflict } from '@/lib/agendaConflicts';
 import { NextRequest, NextResponse } from 'next/server';
@@ -39,12 +40,10 @@ interface HealthRow {
 }
 
 interface LocationRow {
-  latitude: number;
-  longitude: number;
   place_label: string | null;
   battery_pct: number | null;
   is_charging: boolean;
-  recorded_at: string;
+  updated_at: string;
 }
 
 interface ScreenTimeRow {
@@ -127,7 +126,7 @@ export async function GET(req: NextRequest) {
       `android_health_snapshots?owner_key=eq.${encodeURIComponent(ownerKey)}&order=snapshot_date.desc&select=snapshot_date,steps_count,sleep_minutes,active_calories,avg_heart_rate,updated_at&limit=1`,
     ).catch(() => []),
     sbRest<LocationRow[]>(
-      `android_device_locations?owner_key=eq.${encodeURIComponent(ownerKey)}&order=recorded_at.desc&select=latitude,longitude,place_label,battery_pct,is_charging,recorded_at&limit=1`,
+      `android_device_locations?owner_key=eq.${encodeURIComponent(ownerKey)}&order=updated_at.desc&select=place_label,battery_pct,is_charging,updated_at&limit=1`,
     ).catch(() => []),
     sbRest<ScreenTimeRow[]>(
       `android_screen_time?owner_key=eq.${encodeURIComponent(ownerKey)}&usage_date=eq.${todayIso}&select=usage_date,tiktok_minutes,instagram_minutes,youtube_minutes,limit_minutes,shield_active,updated_at&limit=1`,
@@ -292,7 +291,7 @@ export async function GET(req: NextRequest) {
     insights.push({
       id: 'caixa-faturas',
       tone: eq.saldoReal < 0 || overdueCount > 0 ? 'blush' : 'peach',
-      urgent: true,
+      urgent: eq.saldoReal < 0 || !!firstInv && firstInv.daysLeft <= 0,
       title:
         overdueCount > 0
           ? `${overdueCount} ${overdueCount === 1 ? 'fatura atrasada' : 'faturas atrasadas'} — conferir agora`
@@ -376,11 +375,11 @@ export async function GET(req: NextRequest) {
         waterGoalMl: metrics?.water_goal_ml ?? 2000,
       },
       phone: {
-        connected: Boolean(location || health),
+        connected: recent(location?.updated_at),
         placeLabel: location?.place_label || null,
         batteryPct: location?.battery_pct ?? null,
         isCharging: Boolean(location?.is_charging),
-        lastSeenAt: location?.recorded_at || health?.updated_at || null,
+        lastSeenAt: location?.updated_at || null,
       },
       attention: {
         studyMission,

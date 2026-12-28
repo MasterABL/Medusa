@@ -1,13 +1,11 @@
 'use client';
 
+import {validOrigin} from '@/lib/maps/location';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useShell } from '@/context/ShellContext';
 import { trackMedusaSignal } from '@/lib/learning/medusaLearner';
 import { speakAsMascot } from '@/components/conselho/MascotesIA';
-
-// Endereço residencial carregado apenas do Supabase autenticado (/api/maps/places) — nunca hardcoded no bundle cliente!
-const HOME_ADDRESS = 'Jundiaí - SP';
 
 const DEFAULT_PLACES = [
   { label: 'TOPPAN', address: 'TOPPAN Jundiaí, Jundiaí - SP', secondaryText: 'Trabalho · Jundiaí' },
@@ -104,7 +102,6 @@ interface PlaceSuggestion {
 }
 
 interface SavedPlace {
-  id: string;
   label: string;
   address: string;
   visit_count: number;
@@ -151,8 +148,8 @@ export function MapaTrajetoHojeCard({
 }: MapaTrajetoHojeCardProps) {
   const { setIslandActivity, triggerIslandNotification } = useShell();
 
-  const [origin, setOrigin] = useState(HOME_ADDRESS);
-  const [originLabel, setOriginLabel] = useState('Casa (GPS)');
+  const [origin, setOrigin] = useState('');
+  const [originLabel, setOriginLabel] = useState('Escolha a origem');
   const [editingOrigin, setEditingOrigin] = useState(false);
 
   const [destination, setDestination] = useState(initialDestination || '');
@@ -168,12 +165,8 @@ export function MapaTrajetoHojeCard({
   const [liveGpsWatching, setLiveGpsWatching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [phoneLoc, setPhoneLoc] = useState<{
-    latitude: number;
-    longitude: number;
-    place_label?: string | null;
-  } | null>(null);
-
+  const routeRead = useRef<AbortController | null>(null);
+  const chosenOrigin = useRef(false);
   // Autocomplete em Jundiaí (funciona tanto no Destino quanto na Origem se aberta!)
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [activeField, setActiveField] = useState<'dest' | 'origin' | null>(null);
@@ -190,33 +183,36 @@ export function MapaTrajetoHojeCard({
     fetch('/api/android/location', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!alive || !data?.ok || !data.location) return;
-        setPhoneLoc(data.location);
-        if (Number.isFinite(data.location.latitude) && Number.isFinite(data.location.longitude)) {
+        if (!alive || chosenOrigin.current || !data?.ok) return;
+        if (validOrigin(data.location)) {
           setOrigin(`${Number(data.location.latitude).toFixed(6)}, ${Number(data.location.longitude).toFixed(6)}`);
           setOriginLabel(`${data.location.place_label || 'Sua localização'} (GPS)`);
         }
       })
       .catch(() => null);
 
+    return () => {
+      alive = false;
+      routeRead.current?.abort();
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      placesAbortRef.current?.abort();
+      if (watchIdRef.current !== null) navigator.geolocation?.clearWatch(watchIdRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
     const tempQuery = typeof weatherTemp === 'number' ? `&temp=${Math.round(weatherTemp)}` : '';
     fetch(`/api/maps/places?mode=saved${tempQuery}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!alive || !data?.ok) return;
         if (Array.isArray(data.savedPlaces)) setSavedPlaces(data.savedPlaces);
-        if (data.contextualTip) setContextualTip(data.contextualTip);
+        setContextualTip(data.contextualTip ?? null);
       })
       .catch(() => null);
 
-    return () => {
-      alive = false;
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      placesAbortRef.current?.abort();
-      if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-      }
-    };
+    return () => { alive = false; };
   }, [weatherTemp]);
 
   const buildLocalPlaceMatches = useCallback(
@@ -274,10 +270,15 @@ export function MapaTrajetoHojeCard({
   );
 
   const queryPlaces = (raw: string, field: 'dest' | 'origin') => {
+    routeRead.current?.abort();
+    routeRead.current = null;
+    setLoading(false);
+    setMetric(null);
     if (field === 'dest') {
       setDestination(raw);
       setDestinationLabel(raw.split(',')[0]);
     } else {
+      chosenOrigin.current = true;
       setOrigin(raw);
       setOriginLabel(raw.split(',')[0] || 'Origem');
     }
@@ -304,8 +305,7 @@ export function MapaTrajetoHojeCard({
     debounceRef.current = setTimeout(async () => {
       setSearchingPlaces(true);
       try {
-        const latQ = phoneLoc?.latitude ? `&lat=${phoneLoc.latitude}&lng=${phoneLoc.longitude}` : '';
-        const res = await fetch(`/api/maps/places?q=${encodeURIComponent(trimmed)}${latQ}`, {
+        const res = await fetch(`/api/maps/places?q=${encodeURIComponent(trimmed)}`, {
           cache: 'no-store',
           signal: controller.signal,
         });
@@ -358,10 +358,16 @@ export function MapaTrajetoHojeCard({
       const targetLabel = (overrideLabel ?? destinationLabel) || targetDest.split(',')[0];
       const activeMode = overrideMode ?? mode;
       if (!origin.trim() || !targetDest) {
-        setError('Digite para onde você quer ir.');
+        if (!origin.trim()) setEditingOrigin(true);
+        setError(!origin.trim() ? 'Escolha uma origem ou atualize o GPS.' : 'Digite o destino.');
         return;
       }
 
+      routeRead.current?.abort();
+      const controller = new AbortController();
+      routeRead.current = controller;
+      const deadline = setTimeout(() => controller.abort(),15000);
+      setMetric(null);
       setLoading(true);
       setError(null);
       setActiveField(null);
@@ -369,6 +375,7 @@ export function MapaTrajetoHojeCard({
 
       try {
         const res = await fetch('/api/routes', {
+          signal:controller.signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -379,6 +386,7 @@ export function MapaTrajetoHojeCard({
           }),
         });
         const data = await res.json();
+        if (controller.signal.aborted) return;
         if (!res.ok || !data?.ok) {
           setError(sanitizeRouteError(data?.error));
           return;
@@ -394,13 +402,6 @@ export function MapaTrajetoHojeCard({
         setMetric(entry);
         setActiveStepIdx(0);
         playFeedback('success');
-
-        void fetch('/api/maps/places', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label: targetLabel, address: targetDest }),
-        }).catch(() => null);
-        trackMedusaSignal('place_visit', 'maps', targetLabel, { metadata: { address: targetDest, mode: activeMode } });
 
         if (autoStartLive) {
           setRouteActive(true);
@@ -425,12 +426,12 @@ export function MapaTrajetoHojeCard({
             undefined,
             'maps-route-voice',
           );
-          trackMedusaSignal('route_start', 'maps', targetLabel, {
-            metadata: { mode: activeMode, duration: entry.durationText },
-          });
+          trackMedusaSignal('route_start', 'maps', 'route');
 
           // Liga acompanhamento de GPS ao vivo no dispositivo
           if (typeof navigator !== 'undefined' && navigator.geolocation) {
+            if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
+            chosenOrigin.current = true;
             setLiveGpsWatching(true);
             watchIdRef.current = navigator.geolocation.watchPosition(
               (pos) => {
@@ -443,20 +444,24 @@ export function MapaTrajetoHojeCard({
           }
         }
       } catch {
-        setError('Sem conexão para calcular o trajeto agora. Verifique sua internet.');
+        if (routeRead.current === controller) setError('Trajeto indisponível. Confira a conexão e tente de novo.');
       } finally {
-        setLoading(false);
+        clearTimeout(deadline);
+        if (routeRead.current === controller) {
+          routeRead.current = null;
+          setLoading(false);
+        }
       }
     },
     [destination, destinationLabel, mode, origin, setIslandActivity, triggerIslandNotification],
   );
 
   useEffect(() => {
-    if (initialDestination && initialDestination.trim().length > 2) {
+    if (origin && !chosenOrigin.current && initialDestination && initialDestination.trim().length > 2) {
       void calculateRoute(initialDestination, initialDestination.split(',')[0], false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialDestination]);
+  }, [initialDestination, Boolean(origin)]);
 
   const handleAdvanceStep = () => {
     if (!metric || metric.steps.length === 0) return;
@@ -485,14 +490,14 @@ export function MapaTrajetoHojeCard({
   };
 
   const applyCurrentGpsLocation = async () => {
+    chosenOrigin.current = true;
     setLocating(true);
     setError(null);
     playFeedback('action');
     try {
       const res = await fetch('/api/android/location', { cache: 'no-store' });
       const data = res.ok ? await res.json() : null;
-      if (data?.ok && data.location && Number.isFinite(data.location.latitude)) {
-        setPhoneLoc(data.location);
+      if (data?.ok && validOrigin(data.location)) {
         setOrigin(`${Number(data.location.latitude).toFixed(6)}, ${Number(data.location.longitude).toFixed(6)}`);
         setOriginLabel(`${data.location.place_label || 'GPS do celular'} (GPS)`);
         setEditingOrigin(false);
@@ -517,6 +522,7 @@ export function MapaTrajetoHojeCard({
         { enableHighAccuracy: true, timeout: 8000 },
       );
     } else {
+      setError('GPS indisponível. Escolha a origem manualmente.');
       setLocating(false);
     }
   };
@@ -526,7 +532,27 @@ export function MapaTrajetoHojeCard({
       ? savedPlaces.slice(0, 6).map((p) => ({ label: p.label, address: p.address, visits: p.visit_count }))
       : DEFAULT_PLACES.map((p) => ({ label: p.label, address: p.address, visits: 0 }));
 
-  const activeDest = destination.trim() || 'Maxi Shopping Jundiaí, Jundiaí - SP';
+  const [saving,setSaving] = useState(false);
+  const [visited,setVisited] = useState<string | null>(null);
+  const activeDest = destination.trim();
+  async function confirmVisit() {
+    if (!activeDest || saving || visited === activeDest) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/maps/places', {
+        method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.timeout(12000),
+        body: JSON.stringify({address:activeDest,label:destinationLabel || activeDest.split(',')[0]}),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error();
+      setVisited(activeDest);
+      setSavedPlaces(prev => [{address:activeDest,label:result.label,visit_count:result.visitCount,
+        is_favorite:prev.find(item=>item.address===activeDest)?.is_favorite ?? false},
+        ...prev.filter(item=>item.address!==activeDest)]);
+    } catch { setError('Visita sem confirmação. Consulte os lugares salvos.'); }
+    finally { setSaving(false); }
+  }
   const dirflg = mode === 'TRANSIT' ? 'r' : mode === 'WALK' ? 'w' : 'd';
   const embedSrc = `https://maps.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(activeDest)}&dirflg=${dirflg}&output=embed`;
   const externalMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(activeDest)}&travelmode=${mode === 'TRANSIT' ? 'transit' : mode === 'WALK' ? 'walking' : 'driving'}&dir_action=navigate`;
@@ -622,14 +648,14 @@ export function MapaTrajetoHojeCard({
           </button>
         </div>
 
-        <a
+        {activeDest && <a
           href={externalMapsUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="text-[11.5px] text-[#3B74A6] dark:text-[#9ACBF5] hover:underline font-semibold"
         >
           Abrir GPS 3D no Google Maps ↗
-        </a>
+        </a>}
       </div>
 
       {/* Campo de origem opcional (com autocomplete!) */}
@@ -649,6 +675,7 @@ export function MapaTrajetoHojeCard({
                   key={`orig-${s.address}-${idx}`}
                   type="button"
                   onClick={() => {
+                    chosenOrigin.current = true;
                     setOrigin(s.address);
                     setOriginLabel(s.label);
                     setActiveField(null);
@@ -744,6 +771,9 @@ export function MapaTrajetoHojeCard({
         )}
       </div>
 
+      {mode === 'TRANSIT' && metric && <p className="text-xs text-text-secondary">
+        Se houver tempo no terminal, aproveite para revisar antes do embarque. No ônibus, só música.
+      </p>}
       {/* Sugestão contextual (clima + dia da semana) */}
       {contextualTip && !tipDismissed && (
         <div className="px-3 py-2 rounded-xl bg-[#F2CFA0]/20 border border-[#C9964F]/45 flex items-center justify-between gap-2 flex-wrap">
@@ -760,7 +790,7 @@ export function MapaTrajetoHojeCard({
                 const resolvedLabel = rawQuery.split(',')[0].trim();
                 setDestination(resolvedDest);
                 setDestinationLabel(resolvedLabel);
-                trackMedusaSignal('accept', 'maps', contextualTip.key);
+                trackMedusaSignal('accept', 'maps', 'tip');
                 void calculateRoute(resolvedDest, resolvedLabel, true);
               }}
               className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#10201B] text-[11px] font-semibold"
@@ -771,7 +801,7 @@ export function MapaTrajetoHojeCard({
               type="button"
               onClick={() => {
                 setTipDismissed(true);
-                trackMedusaSignal('dismiss', 'maps', contextualTip.key);
+                trackMedusaSignal('dismiss', 'maps', 'tip');
               }}
               className="px-2 py-1 text-[11px] text-text-muted hover:text-text-primary"
             >
@@ -781,6 +811,10 @@ export function MapaTrajetoHojeCard({
         </div>
       )}
 
+      {metric && activeDest && <button type="button" disabled={saving || visited===activeDest}
+        className="self-start py-2 text-sm underline" onClick={confirmVisit}>
+        {saving ? 'Salvando…' : visited===activeDest ? 'Visita registrada' : 'Estive aqui · registrar visita'}
+      </button>}
       {/* Lugares salvos */}
       <div className="flex items-center gap-1.5 flex-wrap">
         {quickChips.map((p) => (
@@ -804,15 +838,15 @@ export function MapaTrajetoHojeCard({
 
       {/* MAPA + GUIA PASSO A PASSO AO VIVO LADO A LADO */}
       <div className={`grid gap-3 ${metric && metric.steps.length > 0 ? 'grid-cols-1 lg:grid-cols-[1.35fr_1fr]' : 'grid-cols-1'}`}>
-        <div className="w-full h-[250px] sm:h-[290px] rounded-xl overflow-hidden border border-border/70 bg-surface-secondary">
+        {metric && <div className="w-full h-[250px] sm:h-[290px] rounded-xl overflow-hidden border border-border/70 bg-surface-secondary">
           <iframe
             src={embedSrc}
             title="Mapa do trajeto"
             loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
+            referrerPolicy="no-referrer"
             className="w-full h-full border-0"
           />
-        </div>
+        </div>}
 
         {metric && metric.steps.length > 0 && (
           <div className="rounded-xl border border-border/70 bg-surface-secondary/40 p-3 flex flex-col justify-between gap-2 max-h-[290px]">
