@@ -5,6 +5,7 @@ import type { EmailFilterId, EmailInbox, EmailInboxRow } from '@/domains/email/s
 import { EMAIL_FILTERS } from '@/domains/email/selectors';
 import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
 import { playFeedback } from '@/lib/audioFeedback';
+import { decodeEmailEntities } from '@/lib/decodeEmailEntities';
 
 interface EmailTriageViewProps {
   inbox: EmailInbox;
@@ -183,7 +184,7 @@ export function EmailTriageView({
                     {row.thread.subject}
                   </h4>
                   <p className="text-xs text-text-secondary line-clamp-2 mt-0.5 leading-relaxed">
-                    {latestMsg?.snippet || '(Sem prévia de texto)'}
+                    {latestMsg?.snippet ? decodeEmailEntities(latestMsg.snippet) : '(Sem prévia de texto)'}
                   </p>
                 </div>
 

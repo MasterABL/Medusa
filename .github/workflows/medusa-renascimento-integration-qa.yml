@@ -4,12 +4,16 @@ on:
   push:
     branches:
       - integration/renascimento-motion-intelligence
+      - renascimento/experience-stabilization
+  pull_request:
+    branches:
+      - integration/renascimento-motion-intelligence
 
 permissions:
   contents: read
 
 concurrency:
-  group: renascimento-integration-${{ github.ref }}
+  group: renascimento-integration-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,3 +35,26 @@ jobs:
         run: npm run test:all
       - name: Next.js production build
         run: npm run build
+      - name: Install isolated Playwright Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/stabilization-qa" --no-audit --no-fund playwright@1.61.0
+          "$RUNNER_TEMP/stabilization-qa/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Desktop and mobile reload regression with recordings
+        env:
+          MEDUSA_QA_PLAYWRIGHT: ${{ runner.temp }}/stabilization-qa/node_modules/playwright/index.mjs
+          MEDUSA_STABILIZATION_URL: http://127.0.0.1:3219
+        run: |
+          export MEDUSA_SESSION_SECRET="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3219 > "$RUNNER_TEMP/stabilization-next.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          curl --retry 30 --retry-connrefused --retry-delay 1 --fail --silent --output /dev/null http://127.0.0.1:3219/login
+          node --experimental-strip-types scripts/medusa-stabilization-qa.mts
+      - name: Upload stabilization evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: medusa-experience-stabilization
+          path: stabilization-evidence
+          if-no-files-found: ignore
+          retention-days: 14

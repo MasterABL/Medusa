@@ -8,6 +8,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { getNowBrtParts } from '@/lib/dateBrt';
 
 interface NowIndicatorProps {
   dayStartHour?: number; // padrão 6
@@ -18,16 +19,20 @@ export function NowIndicator({
   dayStartHour = 6,
   totalHours = 17,
 }: NowIndicatorProps) {
-  const [now, setNow] = useState<Date>(new Date());
+  const [now, setNow] = useState<{ hour: number; minute: number } | null>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 30000); // atualiza a cada 30 segundos
+    const update = () => {
+      const parts = getNowBrtParts();
+      setNow({ hour: parts.hour, minute: parts.minute });
+    };
+    update();
+    const timer = setInterval(update, 30000);
     return () => clearInterval(timer);
   }, []);
 
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  if (!now) return null;
+  const currentMinutes = now.hour * 60 + now.minute;
   const startLimit = dayStartHour * 60;
   const totalMinutes = totalHours * 60;
 
@@ -37,9 +42,7 @@ export function NowIndicator({
   }
 
   const topPercentage = ((currentMinutes - startLimit) / totalMinutes) * 100;
-  const timeString = `${String(now.getHours()).padStart(2, '0')}:${String(
-    now.getMinutes()
-  ).padStart(2, '0')}`;
+  const timeString = `${String(now.hour).padStart(2, '0')}:${String(now.minute).padStart(2, '0')}`;
 
   return (
     <div

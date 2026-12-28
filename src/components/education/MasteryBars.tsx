@@ -26,9 +26,9 @@ export function MasteryBars({ domains }: MasteryBarsProps) {
               <span className="text-[12px] font-medium text-text-primary">{domain.label}</span>
               <span className="text-[11px] font-mono text-text-muted tabular-nums">{domain.percent}%</span>
             </div>
-            <div className="w-full bg-surface-subtle h-1.5 rounded-full overflow-hidden">
+            <div role="progressbar" aria-label={`${domain.label} — domínio`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={domain.percent} className="w-full bg-surface-secondary border border-border/70 h-2 rounded-full overflow-hidden">
               <div
-                className={`${barColorClass} h-full rounded-full transition-all duration-500`}
+                className={`${barColorClass} h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none`}
                 style={{ width: `${domain.percent}%` }}
               />
             </div>

@@ -42,6 +42,7 @@ import {
 } from './studyDeadlines';
 import { EducationDashboard } from './EducationDashboard';
 import { playFeedback } from '@/lib/audioFeedback';
+import { isModuleInSelection } from '@/lib/experienceStabilization';
 
 const StudyLoadingState = dynamic(() => import('./StudyLoadingState').then((m) => m.StudyLoadingState), { ssr: false });
 const StudyReadyState = dynamic(() => import('./StudyReadyState').then((m) => m.StudyReadyState), { ssr: false });
@@ -165,18 +166,23 @@ export function EducationContainer() {
     setSessionResultMirror(sessionResult);
   }, [sessionResult, setSessionResultMirror]);
 
-  // Definição da trilha ativa + resolução estritamente isolada por trilha (nunca mistura Faculdade/Inglês/ENEM)
+  // Definição da trilha ativa + resolução estritamente isolada por trilha e disciplina selecionada
   const baseTrackDef = TRACK_DEFINITIONS[currentTrack];
-  const resolvedModuleId = React.useMemo(
-    () =>
-      resolveTrackModuleId({
-        track: currentTrack,
-        activeModuleId,
-        faculdadeDisciplineCode,
-        facultyExtraDisciplines,
-      }),
-    [activeModuleId, currentTrack, faculdadeDisciplineCode, facultyExtraDisciplines],
-  );
+  const resolvedModuleId = React.useMemo(() => {
+    const selectedModuleIds =
+      currentTrack === 'faculdade'
+        ? [...(baseTrackDef.disciplines ?? []), ...facultyExtraDisciplines]
+            .find((discipline) => discipline.code === faculdadeDisciplineCode)
+            ?.content.map((module) => module.id) ?? []
+        : baseTrackDef.modules.map((module) => module.id);
+    const activeBelongsToSelection = isModuleInSelection(activeModuleId, selectedModuleIds);
+    return resolveTrackModuleId({
+      track: currentTrack,
+      activeModuleId: activeBelongsToSelection ? activeModuleId : null,
+      faculdadeDisciplineCode,
+      facultyExtraDisciplines,
+    });
+  }, [activeModuleId, baseTrackDef.disciplines, baseTrackDef.modules, currentTrack, faculdadeDisciplineCode, facultyExtraDisciplines]);
 
   const activeRealLesson = getRealModuleLesson(resolvedModuleId);
 
@@ -222,6 +228,7 @@ export function EducationContainer() {
       setActiveResumeTimeSeconds(null);
       setActiveResumeViewMode(null);
       setCurrentTrack(track);
+      setActiveModuleId(null);
       window.setTimeout(() => {
         setIslandState(restingIslandState);
       }, 320);
