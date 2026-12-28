@@ -38,22 +38,14 @@ export function BodyContextPanel() {
         })
         .catch(() => null);
     };
-    const readCheckin = () => {
-      try {
-        const raw = localStorage.getItem('medusa_body_checkin_v1');
-        const arr = raw ? JSON.parse(raw) : [];
-        setLast(Array.isArray(arr) && arr.length > 0 ? arr[0] : null);
-      } catch {}
-    };
-
+    const readCheckin = (event: Event) => setLast((event as CustomEvent<CheckinLog>).detail);
     loadWater();
-    readCheckin();
     window.addEventListener('medusa:water-updated', loadWater);
-    window.addEventListener('medusa:sync-local', readCheckin);
+    window.addEventListener('medusa:checkin', readCheckin);
     return () => {
       alive = false;
       window.removeEventListener('medusa:water-updated', loadWater);
-      window.removeEventListener('medusa:sync-local', readCheckin);
+      window.removeEventListener('medusa:checkin', readCheckin);
     };
   }, []);
 
@@ -75,7 +67,7 @@ export function BodyContextPanel() {
         <div className="text-2xl font-bold text-text-primary tabular-nums">
           {aguaMl === null ? '—' : `${aguaMl} ml`}
         </div>
-        <div className="text-[11px] text-text-muted">Meta {metaAguaMl} ml (35 ml/kg) · sincronizada</div>
+        <div className="text-[11px] text-text-muted">Meta {metaAguaMl} ml (35 ml/kg)</div>
       </div>
 
       <div className="space-y-1.5 pb-4 border-b border-border/60">

@@ -1,5 +1,6 @@
 'use client';
 
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   SCRIPTURE_PASSAGES,
@@ -91,7 +92,8 @@ export function SpiritualContainer() {
 
   useEffect(() => {
     try {
-      const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+      const today = getTodayBrtIso();
+      const dayOfYear = (Date.parse(today) - Date.UTC(Number(today.slice(0,4)), 0, 0)) / 86400000;
       setDailyStudyIdx(dayOfYear % APOCALIPSE_DAILY_STUDIES.length);
       const raw = localStorage.getItem('medusa_spiritual_studies_v1');
       if (raw) {

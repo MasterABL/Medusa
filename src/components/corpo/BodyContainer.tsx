@@ -79,7 +79,9 @@ export function BodyContainer() {
     };
     reader.readAsDataURL(file);
   };
-  const [aguaMl, setAguaMl] = useState(0);
+  const [aguaMl, setAguaMl] = useState<number | null>(null);
+  const [savingWater, setSavingWater] = useState(false);
+  const [waterError, setWaterError] = useState(false);
   const [customMl, setCustomMl] = useState('250');
   const [splashKey, setSplashKey] = useState(0);
 
@@ -129,9 +131,9 @@ export function BodyContainer() {
   const addWater = (amount: number) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
     const rounded = Math.round(amount);
-    const nextMl = Math.min(8000, aguaMl + rounded);
-    setAguaMl(nextMl);
-    setSplashKey((k) => k + 1);
+    if (savingWater) return;
+    setSavingWater(true);
+    setWaterError(false);
     playFeedback('action');
     void fetch('/api/hoje/water', {
       method: 'POST',
@@ -140,9 +142,13 @@ export function BodyContainer() {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.ok && typeof d.waterMl === 'number') setAguaMl(d.waterMl);
+        if (!d?.ok || typeof d.waterMl !== 'number') throw new Error();
+        setAguaMl(d.waterMl);
+        setSplashKey(k => k + 1);
+        window.dispatchEvent(new Event('medusa:water-updated'));
       })
-      .catch(() => null);
+      .catch(() => setWaterError(true))
+      .finally(() => setSavingWater(false));
   };
 
   const handleSaveCheckin = (e: React.FormEvent) => {
@@ -155,12 +161,13 @@ export function BodyContainer() {
     };
     const next = [entry, ...savedLogs.filter((x) => x.date !== todayIso)].slice(0, 14);
     setSavedLogs(next);
+    window.dispatchEvent(new CustomEvent('medusa:checkin', {detail: entry}));
     playFeedback('success');
     setSavedNotice('Registrado nesta sessão.');
     setTimeout(() => setSavedNotice(null), 2600);
   };
 
-  const pct = Math.min(100, Math.round((aguaMl / WATER_GOAL_ML) * 100));
+  const pct = Math.min(100, Math.round(((aguaMl ?? 0) / WATER_GOAL_ML) * 100));
 
   return (
     <main
@@ -242,12 +249,13 @@ export function BodyContainer() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-5">
-            <CopoAguaAnimado ml={aguaMl} meta={WATER_GOAL_ML} splashKey={splashKey} />
+            {waterError && <p role="alert" className="text-sm">Sem confirmação. Confira o total antes de repetir.</p>}
+            <CopoAguaAnimado ml={aguaMl ?? 0} meta={WATER_GOAL_ML} splashKey={splashKey} />
 
             <div className="flex-1 w-full space-y-3">
               <div>
                 <div className="text-2xl font-bold text-text-primary tabular-nums">
-                  {hydrated ? `${aguaMl} ml` : '—'}
+                  {hydrated && aguaMl !== null ? `${aguaMl} ml` : 'Sem leitura'}
                 </div>
                 <div className="text-[12px] text-text-muted">
                   Meta diária: {WATER_GOAL_ML} ml
@@ -259,7 +267,7 @@ export function BodyContainer() {
                   <button
                     key={val}
                     type="button"
-                    onClick={() => addWater(val)}
+                    disabled={savingWater} onClick={() => addWater(val)}
                     className="btn-interactive px-3 py-1.5 rounded-xl bg-surface-secondary hover:bg-surface-elevated border border-border/70 text-[12px] font-medium text-text-primary"
                   >
                     +{val} ml

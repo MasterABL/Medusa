@@ -74,13 +74,13 @@ async function enqueueDailyMorningCheckIfDue(slotTag?: string): Promise<boolean>
       `/rest/v1/edu_fsrs_cards?owner_key=eq.${FINANCE_OWNER_KEY}&due=lte.${encodeURIComponent(new Date().toISOString())}&select=id&limit=30`,
     ).catch(() => []),
     sbRest<Array<{ id: string; card_id?: string; due_date?: string; status?: string }>>(
-      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(limitDate)}&select=id,card_id,due_date,status&limit=10`,
+      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&amount=gt.0&due_date=lte.${encodeURIComponent(limitDate)}&select=id,card_id,due_date,status&limit=10`,
     ).catch(() => []),
     sbRest<Array<{ id: string; name?: string }>>(
       `/rest/v1/finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&select=id,name&limit=12`,
     ).catch(() => []),
-    sbRest<Array<{ id: string; summary?: string }>>(
-      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id,summary&limit=20`,
+    sbRest<Array<{ id: string }>>(
+      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id&limit=20`,
     ).catch(() => []),
     sbRest<Array<{ id: string; from_header?: string; subject?: string; snippet?: string; is_unread?: boolean }>>(
       `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&order=received_at.desc&limit=20`,
@@ -178,15 +178,15 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
 
   const [openInvoices, cards, soonEvents, recentEmails, weatherText] = await Promise.all([
     sbRest<Array<{ id: string; card_id?: string; due_date?: string }>>(
-      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(
+      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&amount=gt.0&due_date=lte.${encodeURIComponent(
         new Date(Date.parse(`${todayIso}T12:00:00-03:00`) + 2 * 86400000).toISOString().slice(0, 10),
       )}&select=id,card_id,due_date&limit=10`,
     ).catch(() => []),
     sbRest<Array<{ id: string; name?: string }>>(
       `/rest/v1/finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&select=id,name&limit=12`,
     ).catch(() => []),
-    sbRest<Array<{ id: string; event_id?: string; summary?: string; start_iso?: string }>>(
-      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${encodeURIComponent(nowIso)}&start_iso=lte.${encodeURIComponent(in35MinIso)}&select=id,event_id,summary,start_iso&limit=8`,
+    sbRest<Array<{ id: string; external_id?: string; start_iso?: string }>>(
+      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${encodeURIComponent(nowIso)}&start_iso=lte.${encodeURIComponent(in35MinIso)}&select=id,external_id,start_iso&limit=8`,
     ).catch(() => []),
     sbRest<Array<{ id: string; message_id?: string; from_header?: string; subject?: string; snippet?: string; is_unread?: boolean }>>(
       `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&order=received_at.desc&limit=15`,
@@ -250,7 +250,7 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
   // 3) Compromissos nos próximos 35 minutos (1 alerta por evento)
   for (const ev of Array.isArray(soonEvents) ? soonEvents : []) {
     await enqueueOne(
-      `live-event-${ev.event_id || ev.id}-${ev.start_iso}`,
+      `live-event-${ev.external_id || ev.id}-${ev.start_iso}`,
       'Medusa · Compromisso em breve',
       'Consulte a Agenda para ver os detalhes.',
       '/#agenda',

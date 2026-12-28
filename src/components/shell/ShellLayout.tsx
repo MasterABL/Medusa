@@ -7,6 +7,7 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { ContextPanel } from './ContextPanel';
 import { CommandModal } from './CommandModal';
+import { CockpitProvider } from '@/components/hoje/CockpitProvider';
 import { MobileDock } from './MobileDock';
 import { MobileIsland } from './MobileIsland';
 import { GuiaMascotCompanion } from '@/components/conselho/GuiaMascotCompanion';
@@ -20,6 +21,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
+    <CockpitProvider>
     <div className="min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
       {/* 1. Sidebar Estrutural e Drawer */}
       <Sidebar />
@@ -52,5 +54,6 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
       <CommandModal />
       <MobileDock />
     </div>
+    </CockpitProvider>
   );
 }

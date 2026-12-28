@@ -1,3 +1,5 @@
+import { focusStatus } from '@/lib/android/focusStatus';
+import { nextConflict } from '@/lib/agendaConflicts';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDefaultFinanceReferenceMonth, getNowBrtParts, getTodayBrtIso } from '@/lib/dateBrt';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
@@ -132,7 +134,7 @@ export async function GET(req: NextRequest) {
     ).catch(() => []),
     sbRest<DailyMetricsRow[]>(
       `hoje_daily_metrics?owner_key=eq.${encodeURIComponent(ownerKey)}&metric_date=eq.${todayIso}&select=water_ml,water_goal_ml,focus_minutes,updated_at&limit=1`,
-    ).catch(() => []),
+    ).catch(() => null),
     sbRest<ExpenseRow[]>(
       `android_pending_expenses?owner_key=eq.${encodeURIComponent(ownerKey)}&status=in.(pending,auto_recorded)&order=detected_at.desc&select=id,bank_name,merchant,amount,remaining_free_cash,status,detected_at&limit=5`,
     ).catch(() => []),
@@ -215,7 +217,7 @@ export async function GET(req: NextRequest) {
   const urgentInvoices = (bundle?.invoices || [])
     .filter(
       (inv): inv is typeof inv & { due_date: string } =>
-        inv.status !== 'paga' &&
+        !['paga', 'paid'].includes(inv.status) &&
         Number(inv.amount || 0) > 0 &&
         typeof inv.due_date === 'string' &&
         inv.due_date.length >= 10,
@@ -244,17 +246,10 @@ export async function GET(req: NextRequest) {
 
   // 5. Foco real com ACK honesto
   const lastFocus = Array.isArray(focusRows) && focusRows.length > 0 ? focusRows[0] : null;
-  const focusCreatedMs = lastFocus ? Date.parse(lastFocus.created_at || '') : 0;
-  const focusExpired =
-    lastFocus?.command === 'enable_dnd' &&
-    Number.isFinite(focusCreatedMs) &&
-    Date.now() > focusCreatedMs + (lastFocus.duration_minutes || 45) * 60_000;
-  const focusActive = Boolean(lastFocus && lastFocus.command === 'enable_dnd' && !focusExpired);
-  const focusState: 'idle' | 'pending' | 'applied' = !focusActive
-    ? 'idle'
-    : lastFocus?.status === 'acked'
-      ? 'applied'
-      : 'pending';
+  const {active: focusActive, state: focusState} = focusStatus(lastFocus);
+  const conflict = nextConflict((events || []).filter(e => !e.all_day && e.end_iso).map(e => ({
+    start: Date.parse(normalizeIsoBrt(e.start_iso)), end: Date.parse(normalizeIsoBrt(e.end_iso!)), title: e.title,
+  })).filter(e => e.start >= brtDayStartMs && e.start <= brtDayEndMs), nowUtc.getTime());
 
   // 6. Cruzamentos Inteligentes (Consenso das 4 IAs!)
   const insights: Array<{
@@ -264,6 +259,11 @@ export async function GET(req: NextRequest) {
     title: string;
     detail: string;
   }> = [];
+  if (conflict) insights.push({
+    id: 'agenda-conflito', urgent: true, tone: 'peach', title: 'Horários sobrepostos',
+    detail: `${conflict.first} e ${conflict.second} coincidem. Confira os horários na Agenda.`,
+  });
+
 
   const sleepMin = health?.sleep_minutes ?? 0;
   const shortSleep = sleepMin > 0 && sleepMin < 360; // < 6h
@@ -316,7 +316,7 @@ export async function GET(req: NextRequest) {
       id: 'fadiga-tela',
       tone: 'blush',
       title: `Redes perto ou acima da meta (${maxSocial}m / ${limitMin}m)`,
-      detail: 'Ative o Foco em tudo para blindar o celular e o notebook nos próximos 25 minutos.',
+      detail: 'Reserve 45 minutos de foco para reduzir distrações.',
     });
   }
 
@@ -372,7 +372,7 @@ export async function GET(req: NextRequest) {
         activeCalories: health?.active_calories ?? 0,
         avgHeartRate: health?.avg_heart_rate ?? null,
         watchUpdatedAt: health?.updated_at ?? null,
-        waterMl: metrics?.water_ml ?? 0,
+        waterMl: metricsRows === null ? null : metrics?.water_ml ?? 0,
         waterGoalMl: metrics?.water_goal_ml ?? 2000,
       },
       phone: {

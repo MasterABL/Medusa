@@ -16,82 +16,7 @@ import {
 type HojeTab = 'visao' | 'conselho' | 'tarefas';
 type TaskCategory = 'todas' | 'atrasadas' | 'estudo' | 'trabalho' | 'saude' | 'financas' | 'pessoal';
 
-interface GoogleTaskItem {
-  id: string;
-  title: string;
-  notes?: string | null;
-  due_iso: string | null;
-  status: string;
-}
-
-interface CockpitData {
-  ok: boolean;
-  now: {
-    greeting: string;
-    dayContextLabel: string;
-    todayIso: string;
-    brtHour: number;
-    isFridayCiee: boolean;
-  };
-  agenda: {
-    nextEvent: { id: string; title: string; timeLabel: string; location: string | null; allDay: boolean } | null;
-    todayEvents: Array<{ id: string; title: string; timeLabel: string; location: string | null; allDay: boolean }>;
-    openTasks: GoogleTaskItem[];
-  };
-  money: {
-    freeCash: number | null;
-    urgentInvoices: Array<{ id: string; cardName: string; amount: number; dueDate: string; daysLeft: number }>;
-    recentPhoneExpenses: Array<{
-      id: string;
-      bank_name: string;
-      merchant: string;
-      amount: number;
-      remaining_free_cash: number | null;
-      status: string;
-      detected_at: string;
-    }>;
-    referenceMonth: string;
-  };
-  energy: {
-    hasWatchData: boolean;
-    isTodayWatchData?: boolean;
-    watchDate?: string | null;
-    steps: number;
-    sleepMinutes: number;
-    activeCalories: number;
-    avgHeartRate: number | null;
-    watchUpdatedAt: string | null;
-    waterMl: number;
-    waterGoalMl: number;
-  };
-  phone: {
-    connected: boolean;
-    placeLabel: string | null;
-    batteryPct: number | null;
-    isCharging: boolean;
-    lastSeenAt: string | null;
-  };
-  attention: {
-    studyMission: { title: string; durationLabel: string; subtitle: string };
-    focus: { active: boolean; state: 'idle' | 'pending' | 'applied'; reason: string | null; ackedAt: string | null };
-    screenTime: {
-      hasData: boolean;
-      tiktokMinutes: number;
-      instagramMinutes: number;
-      youtubeMinutes: number;
-      limitMinutes: number;
-      shieldActive: boolean;
-      updatedAt: string | null;
-    };
-  };
-  insights: Array<{
-    id: string;
-    tone: 'mint' | 'peach' | 'blush' | 'lavender' | 'sky';
-    urgent?: boolean;
-    title: string;
-    detail: string;
-  }>;
-}
+import { useCockpit, type GoogleTaskItem } from './CockpitProvider';
 
 const CATEGORY_META: Record<Exclude<TaskCategory, 'todas' | 'atrasadas'>, { label: string; color: string }> = {
   estudo: { label: 'Estudo', color: 'bg-[#C6B7F5]/25 text-[#5D499E] dark:text-[#C6B7F5]' },
@@ -137,19 +62,18 @@ function formatRelativeTime(iso: string | null): string {
 }
 
 export function HojeContainer() {
-  const { setActiveRoute, triggerIslandNotification, toggleQuiet, setIslandActivity } = useShell();
+  const { setActiveRoute, triggerIslandNotification } = useShell();
   useDomainDwell('hoje', 'visao_hoje');
 
   const [tab, setTab] = useState<HojeTab>('visao');
   const [mapStageOpen, setMapStageOpen] = useState(false);
   const [mapInitialDest, setMapInitialDest] = useState<string | undefined>(undefined);
 
-  const [data, setData] = useState<CockpitData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {hidden, dismiss, restore, data, setData, loading, stale, loadCockpit, togglingFocus, toggleFocus: handleToggleFocusAll} = useCockpit();
   const [weatherTemp, setWeatherTemp] = useState<number | null>(null);
   const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
   const [hideMoney, setHideMoney] = useState(false);
-  const [dismissedInsights, setDismissedInsights] = useState<Set<string>>(new Set());
+
 
   // Google Tasks 2-vias (adicionar, editar, concluir, excluir e categorizar!)
   const [taskCat, setTaskCat] = useState<TaskCategory>('todas');
@@ -167,40 +91,11 @@ export function HojeContainer() {
   const preloadedAudioUrlRef = useRef<string | null>(null);
   const briefingAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const [togglingFocus, setTogglingFocus] = useState(false);
+
   const [addingWater, setAddingWater] = useState(false);
   const [expenseBusyId, setExpenseBusyId] = useState<string | null>(null);
   const [expenseFeedback, setExpenseFeedback] = useState<string | null>(null);
   const [quickDestInput, setQuickDestInput] = useState('');
-
-  const loadCockpit = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const res = await fetch('/api/hoje/cockpit', { cache: 'no-store' });
-      const json = (await res.json()) as CockpitData;
-      if (res.ok && json.ok) setData(json);
-    } catch {
-      // mantém estado atual
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCockpit(false);
-    const timer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      void loadCockpit(true);
-    }, 30_000);
-    const onVisible = () => {
-      if (!document.hidden) void loadCockpit(true);
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [loadCockpit]);
 
   useEffect(() => {
     const onOpenRoute = (ev: Event) => {
@@ -442,34 +337,6 @@ export function HojeContainer() {
     }
   };
 
-  const handleToggleFocusAll = async () => {
-    if (togglingFocus) return;
-    const nextOn = !Boolean(data?.attention.focus.active);
-    setTogglingFocus(true);
-    playFeedback(nextOn ? 'success' : 'press');
-    trackMedusaSignal('focus_start', 'hoje', nextOn ? 'focus_on' : 'focus_off');
-    try {
-      toggleQuiet(nextOn);
-      setIslandActivity(
-        nextOn
-          ? { title: 'Foco ligado em tudo', desc: 'Site, celular e extensão blindados', badge: 'FOCO', state: 'active' }
-          : null,
-      );
-      await fetch('/api/android/focus', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          command: nextOn ? 'enable_dnd' : 'disable_dnd',
-          durationMinutes: 45,
-          reason: nextOn ? 'Foco em tudo · Guia Hoje' : 'Foco encerrado · Guia Hoje',
-        }),
-      });
-      await loadCockpit(true);
-    } finally {
-      setTogglingFocus(false);
-    }
-  };
-
   const handleAddWater = async () => {
     if (addingWater) return;
     setAddingWater(true);
@@ -484,7 +351,9 @@ export function HojeContainer() {
       const json = (await res.json()) as { ok?: boolean; waterMl?: number };
       if (json.ok && typeof json.waterMl === 'number') {
         setData((prev) => (prev ? { ...prev, energy: { ...prev.energy, waterMl: json.waterMl! } } : prev));
-      }
+      } else throw new Error();
+    } catch {
+      triggerIslandNotification({title: 'Água sem confirmação', desc: 'Confira o total antes de tentar novamente.', state: 'error'});
     } finally {
       setAddingWater(false);
     }
@@ -548,27 +417,28 @@ export function HojeContainer() {
   const [dateFormatted, setDateFormatted] = useState<string>('');
   useEffect(() => {
     setDateFormatted(
-      new Date().toLocaleDateString('pt-BR', {
+      new Date(todayIso + 'T12:00:00-03:00').toLocaleDateString('pt-BR', {
         weekday: 'long',
         day: 'numeric',
         month: 'long',
         timeZone: 'America/Sao_Paulo',
       }),
     );
-  }, []);
+  }, [todayIso]);
 
   const focusInfo = data?.attention.focus;
-  const focusLabel = focusInfo?.active
+  const focusLabel = togglingFocus ? 'Solicitando…' : focusInfo?.state === 'blocked' ? 'Som livre na TOPPAN' : focusInfo?.state === 'pending' ? (focusInfo.active ? 'Aguardando celular' : 'Pausa solicitada') : focusInfo?.active
     ? focusInfo.state === 'applied'
       ? 'Foco no celular ✓'
-      : 'Enviando foco...'
+      : 'Foco solicitado'
     : 'Foco em tudo';
 
   const waterPct = data
-    ? Math.min(100, Math.round((data.energy.waterMl / Math.max(1, data.energy.waterGoalMl)) * 100))
+    ? Math.min(100, Math.round(((data.energy.waterMl ?? 0) / Math.max(1, data.energy.waterGoalMl)) * 100))
     : 0;
 
-  const visibleInsights = (data?.insights || []).filter((i) => !dismissedInsights.has(i.id));
+  const visibleInsights = (data?.insights || []).filter(i => !hidden.has(i.id))
+    .sort((a,b) => Number(!!b.urgent) - Number(!!a.urgent));
 
   const renderTaskRow = (t: (typeof categorizedTasks)[number]) => {
     const meta = CATEGORY_META[t.category];
@@ -585,7 +455,7 @@ export function HojeContainer() {
             type="text"
             value={editTitle}
             onChange={(e) => setEditTitle(e.target.value)}
-            className="flex-1 min-w-[180px] px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[12.5px] text-text-primary outline-none"
+            className="flex-1 min-w-[min(100%,172px)] px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[12.5px] text-text-primary outline-none"
           />
           <input
             type="date"
@@ -737,7 +607,7 @@ export function HojeContainer() {
 
           <button
             type="button"
-            disabled={togglingFocus}
+            disabled={togglingFocus || !focusInfo}
             onClick={() => void handleToggleFocusAll()}
             className={`btn-interactive px-3 py-1.5 rounded-xl text-[12px] font-semibold flex items-center gap-1.5 transition-all ${
               focusInfo?.active
@@ -753,6 +623,13 @@ export function HojeContainer() {
         </div>
       </header>
 
+      {stale && <div role="status" className="p-3 rounded-xl bg-[#f2cfa0]/30 text-sm">
+        {data ? 'Não foi possível atualizar. Mostrando a última leitura.' : 'Sem acesso aos dados de hoje.'}
+        <button className="ml-3 underline" onClick={()=>void loadCockpit()}>Tentar novamente</button>
+      </div>}
+      {hidden.size > 0 && <button className="self-start text-xs underline" onClick={restore}>
+        Restaurar sugestões ocultas nesta sessão ({hidden.size})
+      </button>}
       {/* Navegação compacta + botão Trajeto */}
       <nav className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1 flex-wrap">
@@ -822,7 +699,7 @@ export function HojeContainer() {
 
           {/* Alertas urgentes com contraste pastel real + pulso bem leve + ação direta */}
           {visibleInsights.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div className="grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(100%,268px),1fr))]">
               {visibleInsights.slice(0, 2).map((ins) => {
                 const isUrgent = Boolean(ins.urgent || ins.tone === 'blush');
                 const palette =
@@ -835,10 +712,10 @@ export function HojeContainer() {
                         : 'bg-[#94DFC8]/20 dark:bg-[#94DFC8]/12 border-[#5EB89C]/50';
 
                 const actionConfig =
-                  ins.id === 'caixa-faturas'
+                  ins.id === 'agenda-conflito' ? { label: 'Ver horários →', onClick: () => setActiveRoute('agenda') } : ins.id === 'caixa-faturas'
                     ? { label: 'Ver faturas →', onClick: () => setActiveRoute('financas') }
                     : ins.id === 'fadiga-tela'
-                      ? { label: focusInfo?.active ? 'Foco ativo ✓' : 'Ativar Foco', onClick: () => void handleToggleFocusAll() }
+                      ? { label: focusInfo?.active ? 'Encerrar foco' : 'Ativar Foco', onClick: () => void handleToggleFocusAll() }
                       : ins.id === 'energia-real'
                         ? { label: 'Revisão leve →', onClick: () => setActiveRoute('educacao') }
                         : ins.id === 'sexta-ciee'
@@ -874,8 +751,9 @@ export function HojeContainer() {
                     </div>
                     <button
                       type="button"
+                      aria-label="Ocultar sugestão até amanhã"
                       onClick={() => {
-                        setDismissedInsights((prev) => new Set(prev).add(ins.id));
+                        dismiss(ins.id);
                         trackMedusaSignal('dismiss', 'hoje', `insight_${ins.id}`);
                       }}
                       className="text-text-muted hover:text-text-primary p-0.5 shrink-0"
@@ -889,7 +767,7 @@ export function HojeContainer() {
           )}
 
           {/* FAIXA 1 — 4 CARDS COMPACTOS LADO A LADO EM WIDESCREEN */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,232px),1fr))]">
             {/* 1. AGORA / PRÓXIMO */}
             <section className="p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -1063,7 +941,7 @@ export function HojeContainer() {
                 <div className="flex-1 h-1.5 rounded-full bg-surface-secondary overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] transition-all duration-300" style={{ width: `${waterPct}%` }} />
                 </div>
-                <span className="text-[10.5px] text-text-muted tabular-nums">{((data?.energy.waterMl ?? 0) / 1000).toFixed(2).replace('.', ',')}L</span>
+                <span className="text-[10.5px] text-text-muted tabular-nums">{data?.energy.waterMl == null ? 'Sem leitura' : (data.energy.waterMl / 1000).toFixed(2).replace('.', ',') + ' L'}</span>
               </div>
             </section>
           </div>
@@ -1107,13 +985,13 @@ export function HojeContainer() {
               </div>
 
               {/* Criar tarefa direto no Google Tasks */}
-              <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+              <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-1.5 flex-wrap">
                 <input
                   type="text"
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
                   placeholder="Adicionar tarefa direto no seu Google Tasks..."
-                  className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-[#94DFC8]"
+                  className="flex-1 min-w-[min(100%,172px)] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-[#94DFC8]"
                 />
                 <input
                   type="date"
@@ -1378,13 +1256,13 @@ export function HojeContainer() {
             </div>
           </div>
 
-          <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-2 flex-wrap">
             <input
               type="text"
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
               placeholder="Nova tarefa (salva direto no seu Google Tasks)..."
-              className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-[#94DFC8]"
+              className="flex-1 min-w-[min(100%,172px)] px-3 py-2 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-[#94DFC8]"
             />
             <input
               type="date"
