@@ -615,9 +615,12 @@ Trecho: ${em.snippet}`,
                               },
                             }),
                           });
-                          if (res.ok) {
+                          const result = await res.json();
+                          if (res.ok && result.ok && !result.approval) {
+                            setNotice('Já existe uma solicitação para este e-mail. Consulte o Guardian.');
+                          } else if (res.ok && result.ok) {
                             playFeedback('success');
-                            setNotice('Enviado para a fila real de aprovação do Guardian.');
+                            setNotice('Enviado para aprovação do Guardian.');
                           } else {
                             setNotice('Não foi possível enviar para o Guardian agora.');
                           }

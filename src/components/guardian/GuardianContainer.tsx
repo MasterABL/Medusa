@@ -46,7 +46,7 @@ export function GuardianContainer() {
     domain: string;
     title: string;
     detail: string;
-    status: 'pending' | 'approved' | 'rejected' | 'executed';
+    status: 'pending' | 'approved' | 'rejected' | 'executed' | 'unavailable';
     createdAt: string;
     riskNote?: string;
   }
@@ -55,9 +55,16 @@ export function GuardianContainer() {
   const [loadingLiveQueue, setLoadingLiveQueue] = useState(true);
   const [riskLoadingId, setRiskLoadingId] = useState<string | null>(null);
 
+  const [queueError,setQueueError] = useState('');
+  const [deciding,setDeciding] = useState(false);
+  const lock = React.useRef(false);
+  const latest = React.useRef(0);
   const loadRealGuardianQueue = useCallback(async () => {
+    const version = ++latest.current;
+    setLoadingLiveQueue(true);
+    setQueueError('');
     try {
-      const res = await fetch('/api/guardian/approvals', { cache: 'no-store' });
+      const res = await fetch('/api/guardian/approvals', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
       const data = (await res.json()) as {
         ok?: boolean;
         approvals?: Array<{
@@ -69,6 +76,7 @@ export function GuardianContainer() {
           created_at?: string;
         }>;
       };
+      if (version !== latest.current) return;
       if (res.ok && data.ok && Array.isArray(data.approvals)) {
         setLiveQueue(
           data.approvals.map((row) => {
@@ -79,7 +87,7 @@ export function GuardianContainer() {
               dt && !Number.isNaN(dt.getTime())
                 ? dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
                 : 'Recente';
-            const st = row.status === 'approved' || row.status === 'rejected' || row.status === 'executed' ? row.status : 'pending';
+            const st = row.status === 'approved' || row.status === 'rejected' || row.status === 'executed' || row.status === 'pending' ? row.status : 'unavailable';
             return {
               id: row.id,
               domain: row.domain || 'Geral',
@@ -90,11 +98,11 @@ export function GuardianContainer() {
             };
           }),
         );
-      }
+      } else throw new Error();
     } catch {
-      // mantém estado atual
+      if (version === latest.current) setQueueError('Fila indisponível. Atualize antes de decidir.');
     } finally {
-      setLoadingLiveQueue(false);
+      if (version === latest.current) setLoadingLiveQueue(false);
     }
   }, []);
 
@@ -103,19 +111,30 @@ export function GuardianContainer() {
   }, [loadRealGuardianQueue]);
 
   const handleResolveLiveProposal = async (id: string, decision: 'approve' | 'reject') => {
-    playFeedback(decision === 'approve' ? 'success' : 'press');
+    if (lock.current || loadingLiveQueue || queueError) return;
+    lock.current = true;
+    setDeciding(true);
     try {
       const res = await fetch('/api/guardian/approvals', {
-        method: 'POST',
+        method: 'POST', signal: AbortSignal.timeout(12000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: decision, id }),
       });
-      if (res.ok) {
-        setLiveQueue((prev) =>
-          prev.map((q) => (q.id === id ? { ...q, status: decision === 'approve' ? 'approved' : 'rejected' } : q)),
-        );
+      if (res.status === 409) {
+        setQueueError('Esta decisão mudou em outra sessão. Atualize a fila.');
+        return;
       }
-    } catch {}
+      const result = await res.json();
+      const status = decision === 'approve' ? 'approved' : 'rejected';
+      if (!res.ok || !result?.ok || result.approval?.id !== id || result.approval.status !== status) throw new Error();
+      setLiveQueue(prev => prev.map(q => q.id === id ? {...q,status} : q));
+      playFeedback(decision === 'approve' ? 'success' : 'press');
+    } catch {
+      setQueueError('Decisão sem confirmação. Confira a fila antes de tentar novamente.');
+    } finally {
+      lock.current = false;
+      setDeciding(false);
+    }
   };
 
   const handleDevilAdvocate = async (item: LiveGuardianProposal) => {
@@ -127,13 +146,15 @@ export function GuardianContainer() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: 'auto',
-          prompt: `Aja como Advogado do Diabo em 2 linhas objetivas: quais os 2 maiores riscos ou pegadinhas de "${item.title}" (${item.detail})?`,
+          prompt: `Liste dois cuidados gerais antes de autorizar uma ação na área de ${['E-mail','Agenda','Finanças','Corpo'].includes(item.domain) ? item.domain : 'rotina'}. Não presuma detalhes.`,
         }),
       });
       const data = await res.json();
       if (data?.ok && data.text) {
         setLiveQueue((prev) => prev.map((q) => (q.id === item.id ? { ...q, riskNote: String(data.text) } : q)));
-      }
+      } else throw new Error();
+    } catch {
+      setLiveQueue(prev => prev.map(q => q.id === item.id ? {...q,riskNote:'Análise indisponível.'} : q));
     } finally {
       setRiskLoadingId(null);
     }
@@ -753,6 +774,7 @@ export function GuardianContainer() {
           </div>
 
           <div className="flex flex-col gap-3.5">
+            {queueError && <div role="alert">{queueError} <button className="underline" onClick={() => void loadRealGuardianQueue()}>Atualizar fila</button></div>}
             {loadingLiveQueue && liveQueue.length === 0 && (
               <div className="p-4 rounded-2xl bg-surface border border-border/60 text-[12px] text-text-muted">
                 Verificando fila de aprovações...
@@ -777,7 +799,7 @@ export function GuardianContainer() {
                       <span className="text-[10.5px] font-mono text-text-muted">{item.createdAt}</span>
                       {item.status !== 'pending' && (
                         <span className="text-[10.5px] font-semibold text-text-secondary">
-                          {item.status === 'approved' ? '✓ Aprovada' : '× Recusada'}
+                          {item.status === 'approved' ? '✓ Aprovada' : item.status === 'executed' ? 'Executada' : item.status === 'rejected' ? '× Recusada' : 'Indisponível'}
                         </span>
                       )}
                     </div>
@@ -791,12 +813,13 @@ export function GuardianContainer() {
                       onClick={() => handleDevilAdvocate(item)}
                       className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
                     >
-                      {riskLoadingId === item.id ? 'Analisando...' : 'Riscos (IA)'}
+                      {riskLoadingId === item.id ? 'Analisando...' : 'Cuidados gerais (IA)'}
                     </button>
                     {item.status === 'pending' ? (
                       <>
                         <button
                           type="button"
+                          disabled={deciding || loadingLiveQueue || !!queueError}
                           onClick={() => void handleResolveLiveProposal(item.id, 'approve')}
                           className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
                         >
@@ -804,6 +827,7 @@ export function GuardianContainer() {
                         </button>
                         <button
                           type="button"
+                          disabled={deciding || loadingLiveQueue || !!queueError}
                           onClick={() => void handleResolveLiveProposal(item.id, 'reject')}
                           className="px-2.5 py-1.5 rounded-xl bg-medusa-alert/15 border border-medusa-alert/35 text-medusa-alert text-[11.5px] font-medium"
                         >
@@ -812,7 +836,7 @@ export function GuardianContainer() {
                       </>
                     ) : (
                       <span className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/60 text-[11px] text-text-muted">
-                        Decisão registrada
+                        {item.status === 'unavailable' ? 'Consulte o histórico' : 'Decisão registrada'}
                       </span>
                     )}
                   </div>
@@ -825,7 +849,7 @@ export function GuardianContainer() {
               </div>
             ))}
 
-            {displayedActions.length === 0 && liveQueue.length === 0 && (
+            {!queueError && !loadingLiveQueue && displayedActions.length === 0 && liveQueue.length === 0 && (
               <div className="p-8 rounded-2xl bg-surface border border-border/60 text-center text-[13px] text-text-secondary">
                 Nenhuma ação proposta ainda. Contestações, planos e recomendações aceitas aparecem aqui para sua decisão.
               </div>

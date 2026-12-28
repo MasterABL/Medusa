@@ -73,7 +73,10 @@ export async function POST(req: NextRequest) {
           body: { status: nextStatus, decided_at: new Date().toISOString() },
         },
       );
-      return NextResponse.json({ ok: true, approval: updated[0] || null }, { headers: NO_STORE });
+      if (!updated[0]) return NextResponse.json(
+        {ok:false, error:'Esta ação já não está pendente.'}, {status:409, headers:NO_STORE},
+      );
+      return NextResponse.json({ ok: true, approval: updated[0] }, { headers: NO_STORE });
     }
 
     if (body.action === 'execute_atomic' && body.id) {
@@ -97,9 +100,9 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: false, error: 'Ação inválida.' }, { status: 400, headers: NO_STORE });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Erro Guardian' },
+      { ok: false, error: 'Erro Guardian' },
       { status: 500, headers: NO_STORE },
     );
   }
