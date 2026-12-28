@@ -37,12 +37,20 @@ export interface ExerciseQuestion {
   confusionDiagnosis: string; // Explicação pedagógica do distrator ou confusão comum
 }
 
+export type StudyNoteScope = 'lesson' | 'global';
+
 export interface StudyNote {
   id: string;
   timestamp: number; // Segundos no vídeo / aula
   formattedTime: string; // "12:40"
   text: string;
   createdAt: string;
+  /** Escopo explícito: 'lesson' (isolada na aula/disciplina) ou 'global' (visível em qualquer estudo, incluindo legadas). */
+  scope?: StudyNoteScope;
+  track?: StudyTrack;
+  moduleId?: string | null;
+  discipline?: string;
+  lessonTopic?: string;
 }
 
 export interface LiveSummaryPoint {

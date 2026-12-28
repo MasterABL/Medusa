@@ -572,7 +572,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         timestamp: 90,
         formattedTime: '01:30',
         title: 'Ecologia (#1 em Biologia): Eutrofização & Magnificação Trófica',
-        text: 'Eutrofização = excesso de nutrientes (esgoto/fertilizantes) → boom de algas → queda de O₂. Magnificação trófica = metais pesados (mercúrio/DDT) se acumulam em maior concentração no topo da cadeia alimentar.',
+        text: 'Eutrofização = excesso de nutrientes (esgoto/fertilizantes) → boom de algas → queda de O₂. Magnificação trófica = poluentes não biodegradáveis — como o metal pesado mercúrio e o inseticida organoclorado DDT — se acumulam em maior concentração no topo da cadeia alimentar.',
         icon: 'eco',
       },
       {

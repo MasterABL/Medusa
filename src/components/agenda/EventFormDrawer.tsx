@@ -15,7 +15,7 @@ import {
   AgendaItemKind,
 } from '@/types/agenda';
 import { calculateDurationMinutes } from './agendaHelpers';
-import { formatDateISO } from './agendaFixtures';
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import { MedusaTimePicker } from './MedusaTimePicker';
 import { PASTEL_PALETTE } from './palette';
 
@@ -89,7 +89,7 @@ export function EventFormDrawer({
       setTitle('');
       setKind('event');
       setDomain('personal');
-      setDate(defaultDate || formatDateISO(new Date()));
+      setDate(defaultDate || getTodayBrtIso());
       setStartTime(defaultStartTime);
       setEndTime(defaultEndTime);
       setAllDay(false);

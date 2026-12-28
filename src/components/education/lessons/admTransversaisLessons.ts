@@ -18,7 +18,7 @@ export const ADM_TRANSVERSAIS_LESSONS: Record<string, RichModuleLesson> = {
     summaryPoints: [
       { id: 't1-s1', timestamp: 120, formattedTime: '02:00', title: 'Declaração Universal dos Direitos Humanos (DUDH)', text: 'Nasce após os horrores da 2ª Guerra Mundial (1948) afirmando liberdade, igualdade, tolerância e dignidade universais.', icon: 'public' },
       { id: 't1-s2', timestamp: 480, formattedTime: '08:00', title: 'Pobreza Multidimensional (IPM) e Inclusão', text: 'Mede não só renda, mas acesso a água potável, saneamento, moradia, educação e saúde — base para políticas públicas e responsabilidade social.', icon: 'diversity_3' },
-      { id: 't1-s3', timestamp: 840, formattedTime: '14:00', title: 'Povos Indígenas, Minorias e Lei contra Tortura', text: 'Estatuto do Índio (Lei 6.001/73) reconhece o direito de ser igual e diferente. Tortura e trabalho análogo à escravidão são crimes graves e inafiançáveis na Constituição.', icon: 'gavel' },
+      { id: 't1-s3', timestamp: 840, formattedTime: '14:00', title: 'Povos Indígenas, Minorias e Proteção Constitucional', text: 'Estatuto do Índio (Lei 6.001/73) reconhece o direito de ser igual e diferente. A Constituição (Art. 5º, XLIII) define tortura como inafiançável e insuscetível de graça ou anistia; já o trabalho análogo à escravidão é crime grave previsto no Código Penal (Art. 149), sujeito inclusive à expropriação da propriedade (CF Art. 243), sem integrar o rol constitucional de crimes inafiançáveis do Art. 5º.', icon: 'gavel' },
     ],
     writtenLesson: {
       intro: 'A Unidade I (Prof. Paulo Celso Sanvito) conecta história dos Direitos Humanos com cidadania prática e responsabilidade ética nas empresas e na sociedade.',

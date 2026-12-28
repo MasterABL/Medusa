@@ -1,12 +1,17 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ContextPanelSection } from '@/components/shell/ContextPanelSection';
 import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
 import { useEmailWorkspace } from '@/lib/useEmailWorkspace';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import { useDemoMode } from '@/lib/dataMode';
 import { playFeedback } from '@/lib/audioFeedback';
+import {
+  getLatestEmailSyncSnapshot,
+  subscribeEmailSyncSnapshot,
+  type EmailSyncSummarySnapshot,
+} from '@/lib/email/triageRules';
 
 interface EmailContextPanelProps {
   onOpenImport?: () => void;
@@ -17,19 +22,46 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
   const { inbox, providers, proposals } = useEmailWorkspace();
   const { os, version } = usePersonalOS();
   const demo = useDemoMode();
+  const [liveSync, setLiveSync] = useState<EmailSyncSummarySnapshot>(() => getLatestEmailSyncSnapshot());
 
+  useEffect(() => {
+    setLiveSync(getLatestEmailSyncSnapshot());
+    return subscribeEmailSyncSnapshot(setLiveSync);
+  }, []);
+
+  const hasLiveSnapshot = liveSync.status === 'connected';
   const counts = useMemo(() => {
+    if (hasLiveSnapshot) {
+      return {
+        total: liveSync.total,
+        urgent: liveSync.countsByBucket.urgente,
+        actions: liveSync.countsByBucket.acao,
+        invoices: liveSync.countsByBucket.notas_fiscais,
+        archive: liveSync.countsByBucket.arquivar,
+      };
+    }
     if (inbox.status !== 'ready') {
-      return { total: 0, unread: 0, actions: 0, deadlines: 0, events: 0 };
+      return { total: null, urgent: null, actions: null, invoices: null, archive: null };
     }
     return {
       total: inbox.data.counts.todos ?? 0,
-      unread: inbox.data.counts.nao_lidos ?? 0,
+      urgent: inbox.data.counts.com_prazo ?? 0,
       actions: inbox.data.counts.preciso_agir ?? 0,
-      deadlines: inbox.data.counts.com_prazo ?? 0,
-      events: inbox.data.counts.com_evento ?? 0,
+      invoices: 0,
+      archive: Math.max(0, (inbox.data.counts.todos ?? 0) - (inbox.data.counts.preciso_agir ?? 0)),
     };
-  }, [inbox]);
+  }, [hasLiveSnapshot, inbox, liveSync]);
+
+  const gmailStatusMeta =
+    liveSync.status === 'connected'
+      ? { label: 'CONECTADO', subtitle: liveSync.sourceLabel || 'Sincronizado na nuvem', tone: 'text-[#2E7D6A] dark:text-[#94DFC8]', dot: 'bg-[#2E7D6A] dark:bg-[#94DFC8]' }
+      : liveSync.status === 'loading'
+        ? { label: 'CARREGANDO', subtitle: 'Consultando Gmail...', tone: 'text-text-muted', dot: 'bg-amber-400' }
+        : liveSync.status === 'unavailable'
+          ? { label: 'INDISPONÍVEL', subtitle: 'Falha temporária na sincronização', tone: 'text-[#B95C68] dark:text-[#F0A8B0]', dot: 'bg-[#F0A8B0]' }
+          : liveSync.status === 'disconnected'
+            ? { label: 'DESCONECTADO', subtitle: 'Conecte o Google em Configurações', tone: 'text-text-muted', dot: 'bg-border-strong' }
+            : { label: 'SEM LEITURA', subtitle: 'Aguardando sincronização', tone: 'text-text-muted', dot: 'bg-border-strong' };
 
   const upcomingImpacts = useMemo(() => {
     if (inbox.status !== 'ready') return [];
@@ -58,21 +90,21 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
       <ContextPanelSection
         label="Contas de E-mail"
         rightSlot={
-          <span className="text-[10px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] font-semibold">
-            Sincronizado na nuvem
+          <span className={`text-[10px] font-mono font-semibold ${gmailStatusMeta.tone}`}>
+            {gmailStatusMeta.subtitle}
           </span>
         }
       >
         <div className="flex flex-col gap-2 text-[11px]">
           <div className="flex flex-col gap-1.5">
-            {/* Gmail sincronizado */}
+            {/* Gmail sincronizado (estado real: desconhecido / carregando / conectado / desconectado / indisponível) */}
             <div className="flex items-center justify-between p-2 rounded-xl bg-surface-secondary/70 border border-border/60">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#2E7D6A] dark:bg-[#94DFC8]" />
+                <span className={`w-2 h-2 rounded-full ${gmailStatusMeta.dot}`} />
                 <span className="font-semibold text-text-primary text-[12px]">Gmail principal</span>
               </div>
-              <span className="text-[10px] font-mono font-bold text-[#2E7D6A] dark:text-[#94DFC8] px-2 py-0.5 rounded bg-[#94DFC8]/18 border border-[#2E7D6A]/25 dark:border-[#94DFC8]/35">
-                CONECTADO
+              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-surface border border-border/60 ${gmailStatusMeta.tone}`}>
+                {gmailStatusMeta.label}
               </span>
             </div>
 
@@ -90,41 +122,43 @@ export function EmailContextPanel({ onOpenImport, onSelectSubView }: EmailContex
         </div>
       </ContextPanelSection>
 
-      {/* 2. RESUMO DA CAIXA */}
+      {/* 2. RESUMO DA CAIXA (mesma fonte da lista sincronizada) */}
       <ContextPanelSection
         label="Resumo da caixa"
         rightSlot={
           <span className="text-[10px] font-mono text-text-secondary font-semibold tabular-nums">
-            {counts.total} {counts.total === 1 ? 'mensagem' : 'mensagens'}
+            {counts.total === null
+              ? 'sem leitura'
+              : `${counts.total} ${counts.total === 1 ? 'mensagem' : 'mensagens'}`}
           </span>
         }
       >
         <div className="grid grid-cols-2 gap-2 text-center pt-0.5">
           <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
-            <span className="text-[10px] font-mono uppercase text-text-muted block">Não Lidas</span>
-            <span className="text-base font-bold font-mono text-text-primary tabular-nums">
-              {counts.unread}
+            <span className="text-[10px] font-mono uppercase text-text-muted block">Urgente</span>
+            <span className="text-base font-bold font-mono text-[#B95C68] dark:text-[#F0A8B0] tabular-nums">
+              {counts.urgent ?? '—'}
             </span>
           </div>
 
           <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
             <span className="text-[10px] font-mono uppercase text-text-muted block">Precisa Agir</span>
-            <span className="text-base font-bold font-mono text-[#B95C68] dark:text-[#F0A8B0] tabular-nums">
-              {counts.actions}
-            </span>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
-            <span className="text-[10px] font-mono uppercase text-text-muted block">Com Prazo</span>
-            <span className="text-base font-bold font-mono text-text-primary tabular-nums">
-              {counts.deadlines}
-            </span>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
-            <span className="text-[10px] font-mono uppercase text-text-muted block">Com Evento</span>
             <span className="text-base font-bold font-mono text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
-              {counts.events}
+              {counts.actions ?? '—'}
+            </span>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <span className="text-[10px] font-mono uppercase text-text-muted block">Notas Fiscais</span>
+            <span className="text-base font-bold font-mono text-text-primary tabular-nums">
+              {counts.invoices ?? '—'}
+            </span>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <span className="text-[10px] font-mono uppercase text-text-muted block">Arquivar</span>
+            <span className="text-base font-bold font-mono text-text-primary tabular-nums">
+              {counts.archive ?? '—'}
             </span>
           </div>
         </div>

@@ -4,15 +4,18 @@ import React, { useState, useEffect, useRef } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
 
 export function InteractiveWaveBlock() {
-  const [frequency, setFrequency] = useState<number>(2.0); // Hz (1 a 5)
-  const [wavelengthCm, setWavelengthCm] = useState<number>(20); // cm (10 a 40)
-  const [amplitude, setAmplitude] = useState<number>(30); // px (10 a 50)
+  const [frequency, setFrequency] = useState<number>(2.0); // Hz (0.5 a 4.0) — determinada pela fonte
+  const [velocityMetersPerSec, setVelocityMetersPerSec] = useState<number>(0.4); // m/s (0.2 a 1.0) — determinada pelo meio
+  const [amplitude] = useState<number>(30); // px
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [checkpointAnswer, setCheckpointAnswer] = useState<string | null>(null);
   const [checkpointStatus, setCheckpointStatus] = useState<'idle' | 'correct' | 'error'>('idle');
 
-  // Velocidade da onda: v = lambda * f
-  const velocityMetersPerSec = (wavelengthCm / 100) * frequency;
+  // Hipótese física correta: em um meio dado (v fixo pelo meio) e fonte de frequência f,
+  // o comprimento de onda é consequência direta de λ = v / f.
+  const wavelengthMeters = velocityMetersPerSec / frequency;
+  const wavelengthCm = Math.round(wavelengthMeters * 1000) / 10; // precisão de 0,1 cm
+  const visualWavelengthPx = Math.max(40, Math.min(260, wavelengthCm * 4));
 
   // Animação de onda senoidal progressiva
   const animRef = useRef<number | null>(null);
@@ -55,7 +58,7 @@ export function InteractiveWaveBlock() {
   // Gerar curva senoidal SVG para largura 640px
   const width = 640;
   const centerY = 90;
-  const kWaveNumber = (2 * Math.PI) / (wavelengthCm * 4); // escala visual
+  const kWaveNumber = (2 * Math.PI) / visualWavelengthPx; // escala visual proporcional a λ = v / f
 
   const points: [number, number][] = [];
   for (let x = 0; x <= width; x += 4) {
@@ -116,11 +119,11 @@ export function InteractiveWaveBlock() {
 
             {/* Marcadores de Comprimento de Onda Lambda */}
             <g opacity="0.9">
-              <line x1={120} y1={centerY - amplitude - 12} x2={120 + wavelengthCm * 4} y2={centerY - amplitude - 12} stroke="#FFF18C" strokeWidth="1.5" />
+              <line x1={120} y1={centerY - amplitude - 12} x2={120 + visualWavelengthPx} y2={centerY - amplitude - 12} stroke="#FFF18C" strokeWidth="1.5" />
               <circle cx={120} cy={centerY - amplitude - 12} r="2.5" fill="#FFF18C" />
-              <circle cx={120 + wavelengthCm * 4} cy={centerY - amplitude - 12} r="2.5" fill="#FFF18C" />
-              <text x={120 + (wavelengthCm * 4) / 2} y={centerY - amplitude - 18} fill="#FFF18C" fontSize="10" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-                λ = {wavelengthCm} cm
+              <circle cx={120 + visualWavelengthPx} cy={centerY - amplitude - 12} r="2.5" fill="#FFF18C" />
+              <text x={120 + visualWavelengthPx / 2} y={centerY - amplitude - 18} fill="#FFF18C" fontSize="10" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                λ = {wavelengthCm.toFixed(1)} cm
               </text>
             </g>
 
@@ -156,36 +159,38 @@ export function InteractiveWaveBlock() {
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="font-semibold text-white/90">Comprimento de Onda (λ)</span>
-                <span className="font-mono text-[#FFF18C] font-bold">{wavelengthCm} cm</span>
+                <span className="font-semibold text-white/90">Velocidade do Meio (v)</span>
+                <span className="font-mono text-[#ADE4B5] font-bold">{velocityMetersPerSec.toFixed(2)} m/s</span>
               </div>
               <input
                 type="range"
-                min={10}
-                max={35}
-                step={1}
-                value={wavelengthCm}
-                onChange={(e) => setWavelengthCm(parseInt(e.target.value))}
-                className="w-full h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[#FFF18C]"
-                aria-label="Ajustar Comprimento de Onda"
+                min={0.2}
+                max={1.0}
+                step={0.05}
+                value={velocityMetersPerSec}
+                onChange={(e) => setVelocityMetersPerSec(parseFloat(e.target.value))}
+                className="w-full h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[#ADE4B5]"
+                aria-label="Ajustar Velocidade do Meio"
               />
+              <span className="text-[10.5px] text-white/60">
+                Alterar o meio muda <strong>v</strong> e ajusta <strong>λ</strong>; a frequência <strong>f</strong> da fonte permanece constante.
+              </span>
             </div>
           </div>
 
           <div className="flex flex-col justify-between gap-3 bg-white/[0.03] p-4 rounded-xl border border-white/10">
             <span className="text-[11px] font-mono uppercase text-[#8FB4E0] font-semibold tracking-wider">
-              Relação Fundamental da Ondulatória
+              Relação Fundamental da Ondulatória (meio não-dispersivo)
             </span>
             <div className="p-3 rounded-lg bg-black/40 border border-white/10 font-mono text-[14px] flex items-center justify-between flex-wrap gap-2">
-              <span className="text-white/80">v = λ · f</span>
+              <span className="text-white/80">λ = v / f</span>
               <span className="font-bold text-[#ADE4B5]">
-                v = ({(wavelengthCm / 100).toFixed(2)} m) · ({frequency.toFixed(1)} s⁻¹) ={' '}
-                <span className="text-[#FFF18C] underline">{velocityMetersPerSec.toFixed(2)} m/s</span>
+                λ = ({velocityMetersPerSec.toFixed(2)} m/s) ÷ ({frequency.toFixed(1)} Hz) ={' '}
+                <span className="text-[#FFF18C] underline">{wavelengthMeters.toFixed(3)} m ({wavelengthCm.toFixed(1)} cm)</span>
               </span>
             </div>
             <p className="text-[11.5px] text-white/70 leading-relaxed">
-              Pegadinha clássica do ENEM: a <strong>frequência (f)</strong> depende exclusivamente da fonte geradora,
-              enquanto a <strong>velocidade (v)</strong> é determinada pelas propriedades físicas do meio de propagação.
+              Pegadinha clássica do ENEM: em um meio homogêneo não-dispersivo, a <strong>velocidade (v)</strong> depende do meio e a <strong>frequência (f)</strong> depende da fonte. Por isso, dobrar <strong>f</strong> no mesmo meio reduz <strong>λ</strong> pela metade sem mudar <strong>v</strong>.
             </p>
           </div>
         </div>
