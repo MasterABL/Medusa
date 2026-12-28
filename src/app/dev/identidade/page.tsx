@@ -1,25 +1,67 @@
+'use client';
+
+import { useState, type CSSProperties } from 'react';
+import Link from 'next/link';
+import styles from './identity.module.css';
+
 const directions = [
-  ['Maré', '#123f3b', '#94dfc8', 'Uma água-viva desenhada com uma única onda e três fios de luz. A curva também marca o ritmo das transições.', 'Hoje · Rotina'],
-  ['Órbita', '#322952', '#c6b7f5', 'Elipses que se cruzam em torno de uma tarefa. Um ritmo mais geométrico para o estudo.', 'Educação · Memória'],
-  ['Aurora', '#532e36', '#f2cfa0', 'Um horizonte em camadas, com contraste quente e letras editoriais para uma leitura tranquila.', 'Espiritual · Leitura'],
-];
+  { id: 'mare', name: 'Maré', ink: '#123f3b', paper: '#edf7f0', accent: '#94dfc8', character: 'Orgânica e contínua' },
+  { id: 'orbita', name: 'Órbita', ink: '#322952', paper: '#f3effa', accent: '#c6b7f5', character: 'Precisa e geométrica' },
+  { id: 'aurora', name: 'Aurora', ink: '#532e36', paper: '#fff3eb', accent: '#f2cfa0', character: 'Quente e editorial' },
+] as const;
+
 export default function BrandLab() {
-  return <main className="mx-auto w-full max-w-5xl p-6">
-    <p className="text-text-muted text-sm">Caderno de identidade</p>
-    <h1 className="text-3xl font-semibold my-4">Três ritmos para o Medusa</h1>
-    <div className="grid gap-5 2xl:grid-cols-3">{directions.map(([name,ink,tint,description,label],i)=>
-      <article key={name} className="rounded-3xl overflow-hidden border border-border bg-surface">
-        <div style={{background:ink,color:tint}} className="flex items-center gap-4 p-7">
-          <svg width="72" height="72" viewBox="0 0 64 64" aria-hidden>
-            {i===0 ? <image href="/icons/mare.svg" width="64" height="64"/> : i===1 ?
-              <g stroke="currentColor" strokeWidth="3" fill="none">{[30,90,150].map(angle=><ellipse key={angle} cx="32" cy="32" rx="29" ry="12" transform={`rotate(${angle} 32 32)`}/>)}</g> :
-              <path fill="currentColor" d="M4 36a28 28 0 0 1 56 0ZM7 41h50l-6 5H13ZM17 51h30l-7 5H24Z"/>}
-          </svg>
-          <span style={{fontFamily:i===2?'Georgia':undefined,letterSpacing:i===1?'.1em':'-.05em'}} className="text-3xl font-semibold">Medusa</span>
+  const [selected, setSelected] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const direction = directions[selected];
+  const theme = { '--ink': direction.ink, '--paper': direction.paper, '--accent': direction.accent } as CSSProperties;
+
+  return (
+    <main className={styles.lab}>
+      <Link href="/#hoje" className={styles.back}>← Voltar para Hoje</Link>
+      <h1>Identidade Medusa</h1>
+      <fieldset className={styles.choices}>
+        <legend>Compare o mesmo momento em três direções</legend>
+        <div className={styles.options}>
+          {directions.map(({ id, name, character, accent }, index) => (
+            <label key={id} className={styles.option} style={{ '--swatch': accent } as CSSProperties}>
+              <input type="radio" name="direction" checked={index === selected}
+                onChange={() => setSelected(index)} />
+              <span><strong>{name}</strong><small>{character}</small></span>
+            </label>
+          ))}
         </div>
-        <div className="p-6"><h2 className="font-semibold">{name}{!i && ' · Escolhida para o app'}</h2>
-          <p className="my-3 text-sm leading-relaxed">{description}</p>
-          <span className="text-xs rounded-full px-3 py-2 inline-block" style={{background:tint,color:ink}}>{label}</span></div>
-      </article>)}</div>
-  </main>;
+      </fieldset>
+      <section aria-label={direction.name} className={styles.scene} style={theme}>
+        <div key={direction.id} className={styles.content} data-direction={direction.id}>
+          <header className={styles.brand}>
+            <svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true">
+              {direction.id === 'mare' ? <image href="/icons/mare.svg" width="64" height="64" /> :
+                direction.id === 'orbita' ? <g fill="none" stroke="currentColor" strokeWidth="3">
+                  {[30, 90, 150].map(angle => <ellipse key={angle} cx="32" cy="32" rx="28" ry="11" transform={`rotate(${angle} 32 32)`} />)}
+                </g> : <path fill="currentColor" d="M4 36a28 28 0 0 1 56 0ZM7 41h50l-6 5H13ZM17 51h30l-7 5H24Z" />}
+            </svg>
+            <span>Medusa</span>
+          </header>
+          <div className={styles.moment}>
+            <small>Hoje · Exemplo de rotina</small>
+            <h2>Uma pausa para revisar</h2>
+            <p>Retome as anotações da última aula em 15 minutos.</p>
+            <button aria-expanded={expanded} aria-controls="lab-review-detail" type="button"
+              onClick={() => setExpanded(value => !value)}>
+              {expanded ? 'Recolher plano' : 'Ver plano de revisão'}
+            </button>
+            <div id="lab-review-detail" hidden={!expanded} className={styles.detail}>
+              <ol>
+                <li>Relembre a ideia principal sem consultar.</li>
+                <li>Compare sua resposta com as anotações.</li>
+                <li>Escolha um ponto para revisar amanhã.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+      <p className={styles.note}>A comparação usa um exemplo. A identidade do aplicativo continua Maré.</p>
+    </main>
+  );
 }
