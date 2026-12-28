@@ -5,6 +5,9 @@ on:
     branches:
       - integration/renascimento-motion-intelligence
       - renascimento/experience-stabilization
+  pull_request:
+    branches:
+      - integration/renascimento-motion-intelligence
 
 permissions:
   contents: read

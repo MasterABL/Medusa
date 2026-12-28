@@ -25,7 +25,8 @@ Base: PR #50, commit 4f3f23605f8d56250fe071af1ba6f391e21d4da2. Branch renascimen
 ## Estado de validação
 
 - PROVADO — arquivos e testes de regressão adicionados; o patch passou git diff --check.
-- PARCIAL — correções implementadas na interface real, mas sem execução local de typecheck/build/Playwright: este worktree não possui node_modules e o ambiente atual bloqueia o lançador de comandos Windows. O workflow está configurado para gerar gravações e métricas no CI.
+- PROVADO — preview Vercel foi construído com sucesso em https://medusa-lk1yffyeg-abimaelbalbino12-6079s-projects.vercel.app; Next.js compilou e concluiu lint/typecheck e geração das páginas.
+- PARCIAL — suíte Vitest e Playwright ainda não foram executadas: este worktree não possui node_modules e o lançador local de comandos Windows está bloqueado. O workflow foi configurado para PR e push e deve gerar gravações/métricas no CI.
 - BLOQUEADO — retorno de contrato do Antigravity não chegou ao IA-Hub nesta etapa. A mensagem permanece no tópico MEDUSA-EXPERIENCE-STABILIZATION-20261228; não alterei a lógica/persistência do Anti.
 - NÃO IMPLEMENTADO — nenhuma mudança em Figma; o arquivo existente foi preservado. Sem merge, push na main ou alteração de produção.
 
