@@ -53,6 +53,8 @@ try {
         if (domain === 'email') {
           await page.waitForSelector('.orbita-email-row', {timeout: 10000});
           assert.equal(await page.$$eval('.orbita-email-priorities button', nodes => nodes.length), 4);
+          assert.equal(await page.evaluate(() => document.body.innerText.includes('Importação manual')), false);
+          assert.equal(await page.$$eval('#context-panel span', nodes => nodes.some(n => n.textContent?.trim() === 'Notas Fiscais')), false);
           assert.equal(await page.$eval('.orbita-email-row', node => (node as HTMLDetailsElement).open), false);
           await page.click('.orbita-email-summary');
           assert.equal(await page.$eval('.orbita-email-row', node => (node as HTMLDetailsElement).open), true);
