@@ -161,10 +161,10 @@ export function ContextPanel() {
     );
   }
 
-  // T2 Canônico: o painel direito SEMPRE usa exatamente geometry.contextWidth (mesma largura
-  // reservada em mainPaddingStyle.paddingRight e headerStyle.right — zero sobreposição em todas as guias).
-  const isOpen = geometry.isContextVisible;
-  const panelWidth = geometry.contextWidth;
+  // T2 Canônico: o painel direito usa geometry.contextWidth e também abre a Medusa IA única
+  // durante o Modo Foco (ex.: ao clicar em Medusa IA dentro de uma aula), sem criar um segundo chat.
+  const isOpen = geometry.isContextVisible || isChatOpen;
+  const panelWidth = geometry.contextWidth > 0 ? geometry.contextWidth : 360;
 
   return (
     <aside

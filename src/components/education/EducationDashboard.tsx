@@ -30,7 +30,6 @@ import { playFeedback } from '@/lib/audioFeedback';
 // Lazy loading das abas secundárias e trilhas — reduz fortemente o First Load JS!
 const EnglishHub = dynamic(() => import('./EnglishHub').then((m) => m.EnglishHub), { ssr: false });
 const EnemHub = dynamic(() => import('./EnemHub').then((m) => m.EnemHub), { ssr: false });
-const EnemStrategyHub = dynamic(() => import('./EnemStrategyHub').then((m) => m.EnemStrategyHub), { ssr: false });
 const AacCalculatorView = dynamic(() => import('./AacCalculatorView').then((m) => m.AacCalculatorView), { ssr: false });
 const BolsasEstagiosView = dynamic(() => import('./BolsasEstagiosView').then((m) => m.BolsasEstagiosView), { ssr: false });
 const EducacaoFrentesPanel = dynamic(() => import('./EducacaoFrentesPanel').then((m) => m.EducacaoFrentesPanel), { ssr: false });
@@ -292,6 +291,17 @@ export function EducationDashboard({
   const heroTopic = recommendedRealLesson?.topic ?? selectedFaculdadeDiscipline?.focusTopic ?? lesson.topic;
   const heroObjective = recommendedRealLesson?.sessionObjective ?? selectedFaculdadeDiscipline?.focusObjective ?? lesson.sessionObjective;
   const heroDuration = recommendedRealLesson?.estimatedDuration ?? selectedFaculdadeDiscipline?.focusDuration ?? lesson.estimatedDuration;
+  const heroHeading = heroTopic.toLowerCase().includes(heroDiscipline.toLowerCase())
+    ? heroTopic
+    : `${heroDiscipline} · ${heroTopic}`;
+  const LEGACY_AGGREGATED_ENEM_IDS = new Set(['enem-mod-4', 'enem-mod-5']);
+  const trackLastOpened = lastOpenedLesson && lastOpenedLesson.track === currentTrack ? lastOpenedLesson : null;
+  const isLastOpenedLegacyAggregated = Boolean(
+    trackLastOpened && LEGACY_AGGREGATED_ENEM_IDS.has(trackLastOpened.moduleId),
+  );
+  const canResumeTrackLastOpened = Boolean(
+    trackLastOpened && !isLastOpenedLegacyAggregated && onResumeLastOpened,
+  );
 
   const trackItems = modules.map((item) => {
     if (completedModules.includes(item.id)) {
@@ -485,16 +495,13 @@ export function EducationDashboard({
         {/* 1A. CABEÇALHO DA TRILHA ATIVA (Apenas quando em Trilhas Acadêmicas) */}
         {eduSection === 'trilhas' && (
           <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 border-b border-border/70 pb-5">
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <span className="text-[10px] font-mono font-medium tracking-widest uppercase text-text-muted">
                 {trackDef.domainLabel}
               </span>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
                 {trackDef.name}
               </h1>
-              <p className="text-[13px] text-text-secondary leading-relaxed max-w-2xl">
-                {trackDef.tagline}
-              </p>
             </div>
 
             {/* Seletor Discreto e Elegante de Trilhas com pill deslizante Framer Motion */}
@@ -601,8 +608,8 @@ export function EducationDashboard({
                     {heroDiscipline}
                   </span>
                 </div>
-                <h4 className="text-[14px] sm:text-[15px] font-semibold text-text-primary tracking-tight truncate">
-                  {isSessionCompleted ? lesson.nextTopic : `${heroDiscipline} · ${heroTopic}`}
+                <h4 className="text-[14px] sm:text-[15px] font-semibold text-text-primary tracking-tight leading-snug line-clamp-2">
+                  {isSessionCompleted ? lesson.nextTopic : heroHeading}
                 </h4>
               </div>
             </div>
@@ -645,7 +652,7 @@ export function EducationDashboard({
                     type="button"
                     id="btn-start-study-session"
                     onClick={() =>
-                      lastOpenedLesson && lastOpenedLesson.track === currentTrack && onResumeLastOpened
+                      canResumeTrackLastOpened && onResumeLastOpened
                         ? onResumeLastOpened()
                         : onStartStudy(qaSimulateFailure, recommendedModuleId)
                     }
@@ -653,7 +660,7 @@ export function EducationDashboard({
                   >
                     <span className="material-symbols-outlined text-[16px]">play_circle</span>
                     <span>
-                      {lastOpenedLesson && lastOpenedLesson.track === currentTrack
+                      {canResumeTrackLastOpened
                         ? 'Continuar de onde parei'
                         : isSessionCompleted
                           ? `Nova Sessão de ${trackDef.name}`
@@ -703,36 +710,33 @@ export function EducationDashboard({
               </div>
             </div>
 
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 min-w-0">
               <span className="text-[10px] font-mono uppercase text-text-muted">
                 Último Estudo
               </span>
-              {(() => {
-                const trackLesson = lastOpenedLesson && lastOpenedLesson.track === currentTrack ? lastOpenedLesson : null;
-                return (
-                  <>
-                    <div className="text-[13px] font-bold text-text-primary truncate">
-                      {trackLesson ? trackLesson.topic.split('·')[0].trim() : 'Pronto para começar'}
-                    </div>
-                    <p className="text-[11px] text-text-muted">
-                      {trackLesson ? 'Retomada instantânea em 1 clique' : 'Começa agora'}
-                    </p>
-                  </>
-                );
-              })()}
+              <div className="text-[13px] font-bold text-text-primary leading-snug line-clamp-2">
+                {trackLastOpened ? trackLastOpened.topic.split('·')[0].trim() : 'Pronto para começar'}
+              </div>
+              <p className="text-[11px] text-text-muted">
+                {isLastOpenedLegacyAggregated
+                  ? 'Conteúdo anterior'
+                  : trackLastOpened
+                    ? 'Retomar aula'
+                    : 'Sem sessão'}
+              </p>
             </div>
           </div>
         </div>
         {/* ================= 2B. FILA DE REVISÕES ADAPTADA AO RITMO & SINCRONIZADA COM A AGENDA ================= */}
         {paceMode === 'pausa' && (
           <div className="rounded-2xl px-4 py-3 border border-border/60 bg-surface-secondary/40 flex items-center justify-between gap-3 flex-wrap text-[12px] text-text-secondary">
-            <span>Modo Pausa ativo — descanso válido, fila oculta e sem acúmulo na Agenda.</span>
+            <span>Modo Pausa ativo.</span>
             <button
               type="button"
               onClick={() => handleChangePaceMode('ferias')}
               className="text-[11.5px] font-semibold text-medusa-primary hover:underline"
             >
-              Voltar ao modo Férias · leve
+              Voltar ao modo Férias
             </button>
           </div>
         )}
@@ -751,8 +755,8 @@ export function EducationDashboard({
                 </span>
                 <span className="text-[12.5px] font-bold text-text-primary">
                   {paceMode === 'ferias'
-                    ? 'Sugestão única de férias (25 min · sem pressão)'
-                    : 'Fila completa · Revisões e Prazos (45 min)'}
+                    ? 'Revisão sugerida · 25 min'
+                    : 'Revisões e Prazos · 45 min'}
                 </span>
               </div>
               <span className="text-[10.5px] font-mono text-text-muted">
@@ -873,15 +877,12 @@ export function EducationDashboard({
           <EnglishHub trackDef={trackDef} trackItems={trackItems} onStartModule={onStartModule} />
         )}
         {currentTrack === 'vestibular' && (
-          <div className="flex flex-col gap-8">
-            <EnemHub
-              trackDef={trackDef}
-              trackItems={trackItems}
-              onStartStudy={() => onStartStudy(qaSimulateFailure)}
-              onStartModule={onStartModule}
-            />
-            <EnemStrategyHub onStartStudy={() => onStartStudy(qaSimulateFailure)} />
-          </div>
+          <EnemHub
+            trackDef={trackDef}
+            trackItems={trackItems}
+            onStartStudy={() => onStartStudy(qaSimulateFailure)}
+            onStartModule={onStartModule}
+          />
         )}
         {currentTrack === 'faculdade' && (
           <FaculdadeHub

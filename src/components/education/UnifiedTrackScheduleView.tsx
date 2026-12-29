@@ -5,6 +5,7 @@ import { getTodayBrtIso } from '@/lib/dateBrt';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { getDisciplineColor } from './disciplineColor';
 import { playFeedback } from '@/lib/audioFeedback';
+import { FacultyMilestonesAndReport } from './FacultyMilestonesAndReport';
 import type { StudyTrack } from './types';
 import {
   buildUnifiedStudySchedule,
@@ -249,10 +250,17 @@ export function UnifiedTrackScheduleView({
           ))}
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] font-mono text-text-muted flex-wrap">
-          <span>{filtered.length} blocos</span>
+        <div className="flex items-center gap-2 text-[11.5px] font-mono text-text-secondary flex-wrap">
+          <span className="font-semibold text-text-primary">{filtered.length} blocos</span>
+          <span aria-hidden="true" className="text-text-muted/60">·</span>
           <span>{completedCount} concluídos</span>
-          {lateCount > 0 && <span>{lateCount} atrasados</span>}
+          {lateCount > 0 && (
+            <>
+              <span aria-hidden="true" className="text-text-muted/60">·</span>
+              <span className="text-[#8a5a00] dark:text-[#F2CFA0]">{lateCount} atrasados</span>
+            </>
+          )}
+          <span aria-hidden="true" className="text-text-muted/60">·</span>
           <span>Domingos livres</span>
         </div>
       </div>
@@ -268,6 +276,7 @@ export function UnifiedTrackScheduleView({
                 setTrackFilter(tr);
                 setAreaFilter('Todas');
               }}
+              data-active-chip="ink"
               aria-pressed={trackFilter === tr}
               className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-colors ${
                 trackFilter === tr
@@ -290,10 +299,11 @@ export function UnifiedTrackScheduleView({
               key={area}
               type="button"
               onClick={() => setAreaFilter(area)}
+              data-active-chip="mint"
               aria-pressed={areaFilter === area}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all ${
                 areaFilter === area
-                  ? 'bg-[#94DFC8]/20 border-[#94DFC8]/60 text-[#18534B] dark:text-[#94DFC8] font-semibold'
+                  ? 'bg-[#94DFC8]/25 border-[#94DFC8]/70 text-[#16483e] dark:text-[#b7efe0] font-semibold'
                   : 'bg-surface-secondary/40 border-border/50 text-text-secondary hover:text-text-primary'
               }`}
             >
@@ -440,6 +450,13 @@ export function UnifiedTrackScheduleView({
             )}
           </div>
         </div>
+      )}
+
+      {(scopeTrack === 'todas' || scopeTrack === 'faculdade') && (
+        <FacultyMilestonesAndReport
+          allSessions={allSessions}
+          showWeeklyReport={scopeTrack === 'todas'}
+        />
       )}
     </div>
   );

@@ -29,8 +29,9 @@ interface DiffSegment {
   value: string;
 }
 
-export function EnemRealPracticePanel() {
-  const [subTab, setSubTab] = useState<'questoes' | 'redacao'>('questoes');
+export function EnemRealPracticePanel({ mode }: { mode?: 'questoes' | 'redacao' } = {}) {
+  const [localTab, setSubTab] = useState<'questoes' | 'redacao'>('questoes');
+  const subTab = mode ?? localTab;
 
   // Questões reais ENEM
   const [questions, setQuestions] = useState<EnemQuestionRow[]>([]);
@@ -49,6 +50,7 @@ export function EnemRealPracticePanel() {
   const [checkedOnce, setCheckedOnce] = useState(false);
 
   useEffect(() => {
+    if (subTab !== 'questoes') return;
     let alive = true;
     setLoadingQ(true);
     fetch('/api/educacao/enem?limit=20', { cache: 'no-store' })
@@ -58,13 +60,14 @@ export function EnemRealPracticePanel() {
           setQuestions(d.questions);
         }
       })
+      .catch(() => { if (alive) setQuestions([]); })
       .finally(() => {
         if (alive) setLoadingQ(false);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [subTab]);
 
   const activeQ = questions[qIdx] || null;
 
@@ -126,10 +129,10 @@ export function EnemRealPracticePanel() {
 
   return (
     <section
-      aria-label="Prática ENEM e Oficina de Redação"
+      aria-label={subTab === 'questoes' ? 'Questões reais do ENEM' : 'Oficina de redação'}
       className="rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] p-4 sm:p-5 shadow-calm space-y-4"
     >
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      {!mode && <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1 p-1 rounded-xl bg-surface-secondary/70 border border-border/60">
           <button
             type="button"
@@ -147,10 +150,10 @@ export function EnemRealPracticePanel() {
               subTab === 'redacao' ? 'bg-[#94DFC8] text-[#14221E]' : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Redação 900+ · Correções sugeridas
+            Redação · Correções sugeridas
           </button>
         </div>
-      </div>
+      </div>}
 
       {subTab === 'questoes' ? (
         loadingQ ? (
