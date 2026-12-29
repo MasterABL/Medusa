@@ -105,10 +105,14 @@ export function sanitizeLockscreenNotification(
 ): { title: string; body: string } {
   // Redact before truncation so long values and credentials cannot leak partial digits.
   const redact = (text: string, limit: number) => {
-    const safe = opts.maskCurrency === false ? text : text
+    const withoutCurrency = opts.maskCurrency === false ? text : text
       .replace(/(?:R\$|BRL|US\$|\$|€)\s*[-+]?\s*\d+(?:[.,\s]\d+)*/gi, 'R$ •••')
       .replace(/\d+(?:[.,]\d+)*\s*(?:reais|BRL)\b/gi, '•••');
-    return shieldSensitivePayload(safe).shieldedText.slice(0, limit);
+    // Oculta códigos médicos CID-10 e medições clínicas numéricas na tela bloqueada
+    const withoutMedical = withoutCurrency
+      .replace(/\bCID(?:-?10)?\s*[:#-]?\s*[A-Z]\d{2}(?:\.\d)?\b/gi, '[dado médico oculto]')
+      .replace(/\b(?:glicemia|hemoglobina|colesterol|triglicer[íi]deos|press[ãa]o|creatinina|tsh)\s*[:=]?\s*\d+(?:[.,/]\d+)?\s*(?:mg\/dL|g\/dL|mmHg|mIU\/L|%)?/gi, '[dado médico oculto]');
+    return shieldSensitivePayload(withoutMedical).shieldedText.slice(0, limit);
   };
   const safeTitle = redact(String(title || 'Medusa'), 90);
   const safeBody = redact(String(body || 'Abra o Medusa para ver os detalhes.'), 180);
