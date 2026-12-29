@@ -49,8 +49,8 @@ interface RoadmapPhase {
 const ROADMAP_PHASES: RoadmapPhase[] = [
   { code: '00', name: 'Ponte IA-Hub', owners: 'Anti + Codex', status: 'concluido' },
   { code: '01', name: 'Educação', owners: 'Anti + Codex', status: 'concluido' },
-  { code: '02', name: 'Google + Spotify', owners: 'Anti (Google) · Codex (Spotify)', status: 'em_andamento' },
-  { code: '03', name: 'Medusa Vivo & Hoje', owners: 'Anti + Codex', status: 'proxima' },
+  { code: '02', name: 'Google + Spotify', owners: 'Anti (Google) · Codex (Spotify)', status: 'concluido' },
+  { code: '03', name: 'Medusa Vivo & Hoje', owners: 'Anti + Codex', status: 'em_andamento' },
   { code: '04', name: 'Finanças', owners: 'Anti + Codex', status: 'proxima' },
   { code: '05', name: 'Órbita UX', owners: 'Codex + Anti', status: 'proxima' },
   { code: '06', name: 'Corpo & Espiritual', owners: 'Codex + Anti', status: 'proxima' },
