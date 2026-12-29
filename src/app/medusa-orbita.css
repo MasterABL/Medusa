@@ -1,0 +1,154 @@
+/* Órbita: restrained surfaces, deliberate domain accents, and visible motion.
+   Scope the identity to the application; the comparison laboratory remains independent. */
+.orbita-experience {
+  --color-bg: #eeeff4; --color-bg-rgb: 238 239 244;
+  --color-surface: #f7f7fb; --color-surface-rgb: 247 247 251;
+  --color-surface-elevated: #fcfcfe; --color-surface-elevated-rgb: 252 252 254;
+  --color-surface-secondary: #e7e8f0; --color-surface-secondary-rgb: 231 232 240;
+  --color-surface-subtle: #dedee8; --color-surface-subtle-rgb: 222 222 232;
+  --color-text-primary: #25273a; --color-text-primary-rgb: 37 39 58;
+  --color-text-secondary: #50566b; --color-text-secondary-rgb: 80 86 107;
+  --color-text-muted: #62697e; --color-text-muted-rgb: 98 105 126;
+  --color-border: #d4d7e3; --color-border-rgb: 212 215 227;
+  --color-border-subtle: #e0e2eb; --color-border-subtle-rgb: 224 226 235;
+  --color-border-strong: #b8bdd0; --color-border-strong-rgb: 184 189 208;
+  --orbita-ink: #322952;
+  --orbita-line: #7664b5;
+  --orbita-shadow: 0 2px 6px #25273a09, 0 12px 30px -22px #25273a35;
+}
+.dark .orbita-experience {
+  --color-bg: #171923; --color-bg-rgb: 23 25 35;
+  --color-surface: #20232f; --color-surface-rgb: 32 35 47;
+  --color-surface-elevated: #282c3a; --color-surface-elevated-rgb: 40 44 58;
+  --color-surface-secondary: #1d202b; --color-surface-secondary-rgb: 29 32 43;
+  --color-surface-subtle: #2e3242; --color-surface-subtle-rgb: 46 50 66;
+  --color-text-primary: #edf0fa; --color-text-primary-rgb: 237 240 250;
+  --color-text-secondary: #bac1d6; --color-text-secondary-rgb: 186 193 214;
+  --color-text-muted: #9ea7bf; --color-text-muted-rgb: 158 167 191;
+  --color-border: #353b4d; --color-border-rgb: 53 59 77;
+  --color-border-subtle: #2a2f3e; --color-border-subtle-rgb: 42 47 62;
+  --color-border-strong: #4a526a; --color-border-strong-rgb: 74 82 106;
+  --orbita-ink: #e2d9ff;
+  --orbita-line: #c6b7f5;
+  --orbita-shadow: 0 2px 6px #0002, 0 12px 30px -22px #0008;
+}
+.orbita-experience #main-sidebar,
+.orbita-experience #focus-drawer { background: var(--color-surface); box-shadow: none; }
+.orbita-experience #top-header { background: color-mix(in srgb, var(--color-surface) 96%, transparent); }
+.orbita-experience .motion-stage {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--motion-tide) 9%, transparent), transparent 180px);
+}
+.orbita-experience .motion-stage > main {
+  min-width: 0;
+  gap: clamp(14px, 1.5vw, 22px);
+}
+.orbita-experience .motion-stage > main > header:first-child {
+  border-radius: 0;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 12px;
+}
+.orbita-experience .motion-stage h1 { letter-spacing: -.035em; }
+.orbita-experience .motion-stage :is(.shadow-calm, .shadow-subtle) { box-shadow: var(--orbita-shadow); }
+.orbita-experience .motion-nav-item { border-radius: 10px; }
+.orbita-experience .motion-selection {
+  background: color-mix(in srgb, var(--motion-tide) 32%, var(--color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--motion-tide) 66%, var(--color-border));
+}
+.orbita-experience .motion-selection::after {
+  content: ''; position: absolute; inset-block: 8px; inset-inline-start: 0;
+  width: 3px; border-radius: 3px;
+  background: var(--orbita-line);
+}
+.orbita-experience .motion-island {
+  background: var(--color-surface-elevated);
+  border-color: color-mix(in srgb, var(--motion-tide) 66%, var(--color-border));
+  box-shadow: 0 3px 12px #25273a16, inset 0 0 0 1px color-mix(in srgb, var(--motion-tide) 12%, transparent);
+}
+.orbita-experience .motion-island-anchor {
+  position: relative;
+  border-radius: 8px;
+}
+.orbita-experience .motion-island[data-tone="focus"] .motion-island-anchor { border-radius: 50%; }
+.orbita-experience .motion-island[data-tone="processing"] .motion-island-anchor::after,
+.orbita-experience .motion-island[data-tone="sync"] .motion-island-anchor::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 50%;
+  border: 1px solid transparent; border-top-color: var(--orbita-line);
+  border-right-color: var(--orbita-line);
+}
+.orbita-experience .orbita-dock { background: var(--color-surface); }
+.orbita-experience .motion-dock-indicator > span { border-radius: 10px; }
+.orbita-experience .orbita-email-priorities button { min-width: 0; }
+.orbita-experience .orbita-email-priorities button > div:first-child { flex-wrap: wrap; }
+.orbita-email-list { display: flex; flex-direction: column; border-top: 1px solid var(--color-border); }
+.orbita-email-row { min-width: 0; border-bottom: 1px solid var(--color-border); }
+.orbita-email-summary {
+  display: grid; grid-template-columns: minmax(0,1fr) 24px; align-items: center; gap: 8px;
+  padding: 12px 4px; cursor: pointer; list-style: none; border-radius: 6px;
+}
+.orbita-email-summary::-webkit-details-marker { display: none; }
+.orbita-email-summary:hover { background: var(--color-surface-secondary); }
+.orbita-email-summary:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+.orbita-email-summary h4 { overflow-wrap: anywhere; }
+.orbita-email-chevron { font-size: 20px; color: var(--color-text-muted); }
+.orbita-email-row[open] .orbita-email-chevron { transform: rotate(180deg); }
+.orbita-email-detail { padding: 0 4px 14px; display: flex; flex-direction: column; gap: 9px; overflow-wrap: anywhere; }
+.orbita-email-list > button { margin-top: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-experience .motion-selection::after { animation: orbita-rail-reveal .32s var(--motion-ease) both; transform-origin: center; }
+  .orbita-experience .motion-island[data-tone="processing"] .motion-island-anchor::after,
+  .orbita-experience .motion-island[data-tone="sync"] .motion-island-anchor::after {
+    animation: orbita-orbit 1.2s linear 3;
+  }
+  .orbita-email-chevron { transition: transform .28s var(--motion-ease); }
+  .orbita-email-row[open] .orbita-email-detail { animation: orbita-detail-reveal .24s var(--motion-ease) both; }
+  .orbita-experience .motion-stage > main > header:first-child { animation: orbita-heading-reveal .36s var(--motion-ease) both; }
+  .orbita-experience .motion-stage { animation: none; }
+}
+@keyframes orbita-orbit { to { transform: rotate(360deg); } }
+@keyframes orbita-rail-reveal { from { transform: scaleY(.15); opacity: .25; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes orbita-detail-reveal { from { opacity: .5; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes orbita-heading-reveal { from { opacity: .6; transform: translateX(-9px); } to { opacity: 1; transform: translateX(0); } }
+@media (max-width: 767px) {
+  .orbita-experience .motion-stage > main { padding-inline: 14px; }
+  .orbita-email-summary { padding-block: 10px; }
+  .orbita-experience .motion-stage > main > header:first-child { animation: none; }
+}
+
+/* The stage can be much narrower than the viewport when both side panels are open.
+   Use available width rather than screen width for these compositions. */
+.orbita-hoje-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 234px), 1fr)); }
+.orbita-hoje-metrics > section { min-width: 0; min-height: 104px; }
+.orbita-hoje-metrics > section > div:first-child { flex-wrap: wrap; }
+.orbita-hoje-metrics > section > div:first-child > div { min-width: 0; }
+.orbita-hoje-metrics > section > div { min-width: 0; }
+.orbita-hoje-metrics > section > div:has(> span:nth-child(3)) { flex-wrap: wrap; }
+.orbita-segmented {
+  padding: 3px; border: 1px solid var(--color-border);
+  background: var(--color-surface); border-radius: 12px;
+}
+.orbita-segmented > button { min-height: 32px; }
+.orbita-hoje-nav > button { min-height: 36px; }
+.orbita-progress-kpis, .orbita-body-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+}
+.orbita-progress-detail, .orbita-body-detail {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
+}
+.orbita-progress-kpis > *, .orbita-progress-detail > *, .orbita-body-detail > * { min-width: 0; }
+.orbita-education-dashboard [aria-pressed="true"] { border-color: color-mix(in srgb, var(--tide-lavender) 65%, var(--color-border)); }
+@media (max-width: 767px) {
+  .orbita-hoje-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orbita-hoje-metrics > section { padding: 10px; min-height: 106px; gap: 7px; }
+  .orbita-hoje-metrics > section > div:first-child { align-items: flex-start; gap: 4px; }
+  .orbita-hoje-metrics > section > div:first-child button { font-size: 11px; }
+  .orbita-hoje-metrics > section > div:first-child span { white-space: normal; }
+  .orbita-hoje-metrics > section > div:first-child > div { flex-wrap: wrap; }
+  .orbita-hoje-metrics > section > div:nth-child(2) { flex-wrap: wrap; }
+  .orbita-hoje-metrics > section > div:nth-child(2) > div { max-width: 100%; }
+  .orbita-hoje-metrics > section > div:nth-child(2) > div > .truncate { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 340px) {
+  .orbita-hoje-metrics { grid-template-columns: minmax(0, 1fr); }
+}
+.orbita-hoje-workspace { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.orbita-hoje-workspace > * { grid-column: auto; min-width: 0; }

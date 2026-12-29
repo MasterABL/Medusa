@@ -61,7 +61,7 @@ export default function BrandLab() {
           </div>
         </div>
       </section>
-      <p className={styles.note}>A comparação usa um exemplo. A identidade do aplicativo continua Maré.</p>
+      <p className={styles.note}>A comparação usa um exemplo. Órbita é a identidade aplicada nesta versão.</p>
     </main>
   );
 }

@@ -48,3 +48,11 @@
 - **2026-12 · Não colocar Acessibilidade no APK do Medusa:** bloqueia acesso ao Nubank.
 - **2026-12 · Não sugerir podcast/áudio de estudo no ônibus:** no ônibus o Abimael só escuta música.
 - **2026-12 · Não chamar 5+ agentes por protocolo em ajuste pequeno:** respeitar níveis 0/1/2 de cota e nunca editar o mesmo arquivo com 2 agentes ao mesmo tempo.
+
+## Bloco 4 — Direção Órbita (2026-12-28)
+- **Identidade:** Órbita, precisa, tecnológica e funcional, mantendo a paleta pastel. Sem emojis decorativos ou estética genérica de IA.
+- **Layout:** preservar as funções existentes; reduzir áreas vazias e empilhamento desnecessário, sem rolagem horizontal da página.
+- **E-mail:** manter prioridades e limpeza em lote; mensagens compactas com resumo curto e ações ao expandir. Ocultar Importar/Anexar e o cartão independente de Notas Fiscais; preservar classificação, encaminhamento e registros.
+- **Espiritual:** retirar subguia Gratidão, sem apagar registros anteriores.
+- **Corpo:** Treino, Cuidados, Alimentação e Recuperação foram aprovados como propostas visuais futuras; implementar integrações e funções apenas após nova decisão.
+- **Movimento:** expressivo e perceptível onde comunica estado, continuidade e resultado; evitar animação genérica em todos os cards. Respeitar movimento reduzido e medir desempenho.

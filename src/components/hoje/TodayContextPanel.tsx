@@ -16,7 +16,7 @@ import { formatBrl } from '@/components/financas/AnimatedMoney';
  */
 export function TodayContextPanel() {
   const { setActiveRoute } = useShell();
-  const { radar } = useFinance();
+  const { radar, bundle, loading: financeLoading } = useFinance();
   const {data: cockpit, togglingFocus, toggleFocus: handleToggleFocus} = useCockpit();
 
   const overdueTaskCount = useMemo(() => {
@@ -49,7 +49,9 @@ export function TodayContextPanel() {
           </button>
         }
       >
-        {radar.length === 0 ? (
+        {!bundle ? (
+          <p className="text-[11.5px] text-text-muted">{financeLoading ? 'Carregando vencimentos…' : 'Vencimentos indisponíveis.'}</p>
+        ) : radar.length === 0 ? (
           <p className="text-[11.5px] text-text-muted">Nenhum vencimento nos próximos 15 dias.</p>
         ) : (
           <div className="space-y-1.5">
@@ -141,14 +143,17 @@ export function TodayContextPanel() {
           <button
             type="button"
             disabled={togglingFocus || !cockpit}
-            onClick={() => void handleToggleFocus()}
+            onClick={() => {
+              if (focusActive || cockpit?.attention.focus.state === 'pending') void handleToggleFocus();
+              else window.dispatchEvent(new Event('medusa:review-focus'));
+            }}
             className={`w-full py-1.5 px-3 rounded-xl text-[11.5px] font-semibold transition-colors ${
               focusActive
                 ? 'bg-[#F0A8B0]/25 text-[#B95C68] dark:text-[#F0A8B0] border border-[#F0A8B0]/45'
                 : 'bg-[#94DFC8] text-[#14221E] hover:bg-[#A6E6D2]'
             }`}
           >
-            {togglingFocus ? 'Atualizando...' : focusActive ? 'Encerrar Foco' : 'Ativar Foco (45 min)'}
+            {togglingFocus ? 'Atualizando...' : focusActive ? 'Encerrar Foco' : cockpit?.attention.focus.state === 'pending' ? 'Cancelar solicitação' : !cockpit ? 'Foco indisponível' : 'Ativar Foco (45 min)'}
           </button>
         </div>
       </ContextPanelSection>

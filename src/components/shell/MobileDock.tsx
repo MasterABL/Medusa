@@ -18,7 +18,7 @@ export function MobileDock() {
   const selected = shortcuts.findIndex(([id]) => id === activeRoute);
 
   return (
-    <nav aria-label="Atalhos" className="fixed md:hidden bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pt-1 pb-[max(6px,env(safe-area-inset-bottom))]">
+    <nav aria-label="Atalhos" className="orbita-dock fixed md:hidden bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pt-1 pb-[max(6px,env(safe-area-inset-bottom))]">
       <span
         aria-hidden="true"
         className="motion-dock-indicator"
@@ -39,7 +39,7 @@ export function MobileDock() {
         </button>
       ))}
       <button type="button" onClick={() => openChat()} aria-label="Abrir Medusa IA" className="relative flex min-h-11 flex-col items-center gap-1 py-1 text-[11px]">
-        <span className="material-symbols-outlined rounded-full bg-[#c6b7f5]/40 px-3 py-1 text-[20px]" aria-hidden="true">auto_awesome</span>
+        <span className="material-symbols-outlined rounded-full bg-[#c6b7f5]/40 px-3 py-1 text-[20px]" aria-hidden="true">forum</span>
         {loading ? 'Pensando…' : hasUnread ? 'Resposta' : 'Medusa IA'}
       </button>
     </nav>

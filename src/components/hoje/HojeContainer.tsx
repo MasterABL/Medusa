@@ -76,9 +76,9 @@ export function HojeContainer() {
   const tasksPanelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (tab !== 'tarefas' || !tasksPanelRef.current) return;
-    tasksPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    tasksPanelRef.current.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
     tasksPanelRef.current.focus({ preventScroll: true });
-  }, [tab]);
+  }, [tab, reduced]);
   const [mapStageOpen, setMapStageOpen] = useState(false);
   const [mapInitialDest, setMapInitialDest] = useState<string | undefined>(undefined);
 
@@ -122,9 +122,12 @@ export function HojeContainer() {
       const custom = ev as CustomEvent<{ tab?: HojeTab }>;
       if (custom.detail?.tab) setTab(custom.detail.tab);
     };
+    const onFocusReview = () => { setTab('visao'); setFocusConfirmOpen(true); };
+    window.addEventListener('medusa:review-focus', onFocusReview);
     window.addEventListener('medusa:open-route', onOpenRoute);
     window.addEventListener('medusa:hoje-tab', onSwitchTab);
     return () => {
+      window.removeEventListener('medusa:review-focus', onFocusReview);
       window.removeEventListener('medusa:open-route', onOpenRoute);
       window.removeEventListener('medusa:hoje-tab', onSwitchTab);
     };
@@ -687,8 +690,8 @@ export function HojeContainer() {
         Restaurar sugestões ocultas nesta sessão ({hidden.size})
       </button>}
       {/* Navegação compacta + botão Trajeto */}
-      <nav className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1 flex-wrap">
+      <nav className="orbita-hoje-nav flex items-center justify-between gap-2 flex-wrap">
+        <div className="orbita-segmented flex items-center gap-1 flex-wrap">
           {(
             [
               { id: 'visao', label: 'Hoje', icon: 'wb_sunny' },
@@ -839,7 +842,7 @@ export function HojeContainer() {
           )}
 
           {/* FAIXA 1 — 4 CARDS COMPACTOS LADO A LADO EM WIDESCREEN */}
-          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,232px),1fr))]">
+          <div className="orbita-hoje-metrics grid gap-3">
             {/* 1. AGORA / PRÓXIMO */}
             <section className="min-h-[112px] p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -1024,7 +1027,7 @@ export function HojeContainer() {
           </div>
 
           {/* FAIXA 2 — PREENCHIMENTO INTELIGENTE DA TELA (ZERO VAZIO!) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <div className="orbita-hoje-workspace grid grid-cols-1 lg:grid-cols-12 gap-3.5">
             {/* ESQUERDA (7 cols): TAREFAS INTERATIVAS GOOGLE TASKS 2-VIAS */}
             <section className="lg:col-span-7 p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1034,14 +1037,14 @@ export function HojeContainer() {
                     aria-busy={loading && !data}
                     className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary text-text-muted font-medium"
                   >
-                    {loading && !data ? 'Carregando…' : filteredTasks.length}
+                    {!data ? (loading ? 'Carregando…' : '—') : filteredTasks.length}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 flex-wrap">
                   {(
                     [
                       { id: 'todas', label: 'Todas' },
-                      { id: 'atrasadas', label: loading && !data ? 'Atrasadas (…)' : `Atrasadas (${overdueCount})` },
+                      { id: 'atrasadas', label: !data ? 'Atrasadas (—)' : `Atrasadas (${overdueCount})` },
                       { id: 'estudo', label: 'Estudo' },
                       { id: 'trabalho', label: 'Trabalho' },
                       { id: 'saude', label: 'Saúde' },
@@ -1090,7 +1093,7 @@ export function HojeContainer() {
 
               <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-1">
                 {filteredTasks.length === 0 ? (
-                  <p className="text-[12.5px] text-text-muted py-4 text-center">Nenhuma tarefa nesta categoria.</p>
+                  <p className="text-[12.5px] text-text-muted py-4 text-center">{!data ? (loading ? 'Carregando tarefas…' : 'Tarefas indisponíveis. Tente atualizar.') : 'Nenhuma tarefa nesta categoria.'}</p>
                 ) : (
                   filteredTasks.slice(0, 12).map((t) => renderTaskRow(t))
                 )}
@@ -1306,13 +1309,13 @@ export function HojeContainer() {
         <div ref={tasksPanelRef} tabIndex={-1} aria-label="Todas as tarefas" className="scroll-mt-4 focus:outline-none p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-[15px] font-bold text-text-primary">
-              Google Tasks ({filteredTasks.length} de {categorizedTasks.length})
+              Google Tasks {data ? `(${filteredTasks.length} de ${categorizedTasks.length})` : '· Sem leitura'}
             </h2>
             <div className="flex items-center gap-1.5 flex-wrap">
               {(
                 [
                   { id: 'todas', label: 'Todas' },
-                  { id: 'atrasadas', label: `Atrasadas (${overdueCount})` },
+                  { id: 'atrasadas', label: !data ? 'Atrasadas (—)' : `Atrasadas (${overdueCount})` },
                   { id: 'estudo', label: 'Estudo' },
                   { id: 'trabalho', label: 'Trabalho' },
                   { id: 'saude', label: 'Saúde' },
@@ -1361,7 +1364,7 @@ export function HojeContainer() {
 
           <div className="space-y-1.5">
             {filteredTasks.length === 0 ? (
-              <p className="text-[13px] text-text-muted py-6 text-center">Nenhuma tarefa nesta categoria.</p>
+              <p className="text-[13px] text-text-muted py-6 text-center">{!data ? (loading ? 'Carregando tarefas…' : 'Tarefas indisponíveis. Tente atualizar.') : 'Nenhuma tarefa nesta categoria.'}</p>
             ) : (
               filteredTasks.map((t) => renderTaskRow(t))
             )}

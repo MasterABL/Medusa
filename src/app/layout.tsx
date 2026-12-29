@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './medusa-motion.css';
+import './medusa-orbita.css';
 import { ShellProvider } from '@/context/ShellContext';
 import { AgendaProvider } from '@/context/AgendaContext';
 import { EducationPanelProvider } from '@/context/EducationPanelContext';

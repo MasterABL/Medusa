@@ -26,6 +26,9 @@ export function FinanceContextPanel() {
   const [copilotManual, setCopilotManual] = useState<boolean | null>(null);
   const [simInput, setSimInput] = useState('');
 
+  if (!loading && (!bundle || !equation)) {
+    return <p role="status" className="text-[12px] text-text-muted">Dados financeiros indisponíveis.</p>;
+  }
   if (loading || !bundle || !equation) {
     return (
       <div className="space-y-3 animate-pulse">
