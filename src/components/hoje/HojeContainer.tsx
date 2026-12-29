@@ -496,7 +496,7 @@ export function HojeContainer() {
     return (
       <div
         key={t.id}
-        className={`group px-3 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+        className={`orbita-task-row group px-3 py-2 rounded-xl border transition-all flex items-center justify-between gap-2 ${
           t.isOverdue
             ? 'bg-[#F0A8B0]/12 border-[#D67280]/40'
             : 'bg-surface-secondary/45 border-border/50 hover:border-border'
@@ -562,11 +562,11 @@ export function HojeContainer() {
 
   return (
     <main
-      className="w-full pb-24 sm:pb-12 px-4 sm:px-6 max-w-[1440px] mx-auto flex flex-col gap-4 pt-4 flex-1"
+      className="orbita-hoje w-full pb-24 sm:pb-12 px-4 sm:px-6 max-w-[1440px] mx-auto flex flex-col gap-4 pt-4 flex-1"
       aria-label="Central Hoje do Medusa"
     >
       {/* 1. CABEÇALHO VIVO */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-3 border-b border-border/60">
+      <header className="orbita-hoje-header flex flex-col md:flex-row md:items-center justify-between gap-2.5 pb-3 border-b border-border/60">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-text-primary">
@@ -579,27 +579,27 @@ export function HojeContainer() {
             )}
           </div>
           <div className="flex items-center gap-2 text-[11.5px] text-text-muted mt-0.5 flex-wrap">
-            <span className="capitalize">{dateFormatted}</span>
+            <span className="orbita-date capitalize">{dateFormatted}</span>
             {weatherLabel && (
               <>
                 <span>·</span>
                 <span>Jundiaí {weatherLabel}</span>
               </>
             )}
-            {data?.phone.connected && (
+            {data?.phone.connected ? (
               <>
                 <span>·</span>
                 <span className="inline-flex items-center gap-1 text-text-secondary">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#2E7D6A] dark:bg-[#94DFC8]" />
-                  {data.phone.placeLabel || 'Sincronização recente'}
+                  Celular: {data.phone.placeLabel || 'Sincronização recente'}
                   {typeof data.phone.batteryPct === 'number' ? ` · ${data.phone.batteryPct}%` : ''}
                 </span>
               </>
-            )}
+            ) : data && <span className="inline-flex items-center gap-1"><span className="material-symbols-outlined text-[14px]" aria-hidden="true">smartphone</span>Celular: aguardando sincronização</span>}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+        <div className="orbita-hoje-actions flex items-center gap-1.5 flex-wrap shrink-0">
           <button
             type="button"
             disabled={loadingBriefing}
@@ -619,6 +619,7 @@ export function HojeContainer() {
           <button
             type="button"
             id="btn-hoje-focus-trigger"
+            aria-pressed={Boolean(focusInfo?.active)}
             disabled={togglingFocus || !focusInfo}
             onClick={() => {
               if (focusInfo?.state === 'pending' || focusInfo?.active) {
@@ -758,21 +759,21 @@ export function HojeContainer() {
             />
           )}
 
-          {(!!data?.insights.length || rule) && <details className="text-xs text-text-secondary">
-            <summary className="cursor-pointer py-1">Sugestões · {rule?.value === 'urgent' ? 'Só urgentes' : 'Todas'} ({visibleInsights.length})</summary>
-            <div className="flex gap-3 flex-wrap items-center py-2">
-              <label>Mostrar <select className="bg-surface rounded-lg p-2" value={rule?.value ?? 'all'}
-                onChange={e => choose(e.target.value === 'urgent' ? 'urgent' : 'all')}>
-                <option value="all">Todas</option><option value="urgent">Só urgentes</option>
-              </select></label>
-              {rule && <><span>Escolha neste navegador em {new Date(rule.confirmedAt).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}</span>
-                <button className="underline" onClick={()=>choose(null)}>Esquecer preferência</button></>}
-              {failed && <span role="status">Não foi possível atualizar o armazenamento local.</span>}
+          {(!!data?.insights.length || rule) && <div className="orbita-suggestions-filter">
+            <span>Sugestões:</span>
+            <div className="orbita-filter-chips" role="group" aria-label="Filtrar sugestões">
+              <button type="button" aria-pressed={rule?.value !== 'urgent'} onClick={() => choose('all')}>Todas</button>
+              <button type="button" aria-pressed={rule?.value === 'urgent'} onClick={() => choose('urgent')}>Só urgentes</button>
             </div>
-          </details>}
+            {rule && <details className="orbita-filter-settings"><summary>Preferência</summary>
+              <span>Escolha neste navegador em {new Date(rule.confirmedAt).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}</span>
+              <button type="button" className="underline" onClick={() => choose(null)}>Esquecer preferência</button>
+            </details>}
+            {failed && <span role="status">Não foi possível salvar a preferência.</span>}
+          </div>}
           {/* Alertas urgentes com contraste pastel real + pulso bem leve + ação direta */}
           {visibleInsights.length > 0 && (
-            <div className="grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(100%,268px),1fr))]">
+            <div className="orbita-alerts grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(100%,268px),1fr))]">
               {visibleInsights.map((ins) => {
                 const isUrgent = Boolean(ins.urgent || ins.tone === 'blush');
                 const palette =
@@ -782,13 +783,15 @@ export function HojeContainer() {
                       ? 'bg-[#F2CFA0]/28 dark:bg-[#F2CFA0]/14 border-[#C9964F]/60'
                       : ins.tone === 'lavender'
                         ? 'bg-[#C6B7F5]/22 dark:bg-[#C6B7F5]/14 border-[#9C88DB]/50'
-                        : 'bg-[#94DFC8]/20 dark:bg-[#94DFC8]/12 border-[#5EB89C]/50';
+                        : ins.tone === 'sky'
+                          ? 'bg-[#9ACBF5]/24 dark:bg-[#9ACBF5]/14 border-[#9ACBF5]/65'
+                          : 'bg-[#94DFC8]/20 dark:bg-[#94DFC8]/12 border-[#5EB89C]/50';
 
                 const actionConfig =
                   ins.id === 'agenda-conflito' ? { label: 'Ver horários →', onClick: () => setActiveRoute('agenda') } : ins.id === 'caixa-faturas'
                     ? { label: 'Ver faturas →', onClick: () => setActiveRoute('financas') }
                     : ins.id === 'fadiga-tela'
-                      ? { label: focusInfo?.active ? 'Encerrar foco' : 'Ativar Foco', onClick: () => void handleToggleFocusAll() }
+                      ? { label: focusInfo?.active ? 'Encerrar foco' : focusInfo?.state === 'pending' ? 'Cancelar solicitação' : 'Ativar Foco', onClick: () => { if (focusInfo?.active || focusInfo?.state === 'pending') void handleToggleFocusAll(); else if (focusInfo) setFocusConfirmOpen(true); } }
                       : ins.id === 'energia-real'
                         ? { label: 'Revisão leve →', onClick: () => setActiveRoute('educacao') }
                         : ins.id === 'sexta-ciee'
@@ -800,11 +803,11 @@ export function HojeContainer() {
                     key={ins.id}
                     layout={reduced ? false : 'position'}
                     transition={motionSpring.precise}
-                    className={`px-3.5 py-2.5 rounded-2xl border ${palette} ${
+                    className={`orbita-alert px-3.5 py-2.5 rounded-2xl border ${palette} ${
                       isUrgent ? 'medusa-gentle-urgent' : ''
                     } flex items-start justify-between gap-2`}
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="orbita-alert-text min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
                         {isUrgent && <span className="w-1.5 h-1.5 rounded-full bg-[#C45565] dark:bg-[#F0A8B0] shrink-0" />}
                         <span className="text-[12.5px] font-semibold text-text-primary">{ins.title}</span>
@@ -844,7 +847,7 @@ export function HojeContainer() {
           {/* FAIXA 1 — 4 CARDS COMPACTOS LADO A LADO EM WIDESCREEN */}
           <div className="orbita-hoje-metrics grid gap-3">
             {/* 1. AGORA / PRÓXIMO */}
-            <section className="min-h-[112px] p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
+            <section className="orbita-metric orbita-metric-next min-h-[112px] p-3.5 rounded-2xl bg-surface border border-[#9ACBF5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#3B74A6] dark:text-[#9ACBF5]">schedule</span>
@@ -852,44 +855,46 @@ export function HojeContainer() {
                     {data?.agenda.nextEvent && !data.agenda.nextEvent.allDay ? 'Próximo' : 'Agora'}
                   </span>
                 </div>
-                <button type="button" onClick={() => setActiveRoute('agenda')} className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5] hover:underline">
-                  Agenda →
-                </button>
+                {data?.agenda.nextEvent && <span className="orbita-time-pill">{data.agenda.nextEvent.timeLabel}</span>}
               </div>
               {loading && !data ? (
                 <div className="min-h-[52px] flex items-center text-[12px] text-text-muted" role="status" aria-busy="true">Carregando agenda…</div>
               ) : data?.agenda.nextEvent ? (
                 <div
                   key={`${data.agenda.nextEvent.title}-${data.agenda.nextEvent.timeLabel}`}
-                  className="motion-local-enter flex items-end justify-between gap-2"
+                  className="motion-local-enter orbita-metric-value"
                 >
                   <div className="min-w-0">
                     <div className="text-[14px] font-bold text-text-primary leading-snug truncate">{data.agenda.nextEvent.title}</div>
-                    <div className="text-[11px] text-[#2A5E8A] dark:text-[#9ACBF5] font-medium mt-0.5">{data.agenda.nextEvent.timeLabel}</div>
+                    {data.agenda.nextEvent.location && <div className="text-[11px] text-text-muted truncate">{data.agenda.nextEvent.location}</div>}
                   </div>
-                  {data.agenda.nextEvent.location && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMapInitialDest(data.agenda.nextEvent?.location || '');
-                        setMapStageOpen(true);
-                      }}
-                      className="px-2 py-0.5 rounded-lg bg-[#9ACBF5]/22 text-[#2A5E8A] dark:text-[#9ACBF5] text-[10.5px] font-semibold shrink-0 hover:bg-[#9ACBF5]/35"
-                    >
-                      Ver rota →
-                    </button>
-                  )}
+
                 </div>
               ) : !data ? (
                 <div className="min-h-[52px] flex items-center text-[12px] text-text-muted">Agenda indisponível</div>
               ) : (
                 <div className="text-[13px] font-medium text-text-primary">Dia livre</div>
               )}
+              <div className="orbita-metric-actions">
+                <button type="button" onClick={() => setActiveRoute('agenda')} className="orbita-metric-action">Agenda</button>
+                  {data?.agenda.nextEvent?.location && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMapInitialDest(data?.agenda.nextEvent?.location || '');
+                        setMapStageOpen(true);
+                      }}
+                      className="orbita-metric-action px-2 py-0.5 rounded-lg bg-[#9ACBF5]/22 text-[#2A5E8A] dark:text-[#9ACBF5] text-[10.5px] font-semibold shrink-0 hover:bg-[#9ACBF5]/35"
+                    >
+                      Ver rota
+                    </button>
+                  )}
+              </div>
             </section>
 
             {/* 2. LIVRE NO MÊS (com rótulo explícito do mês — zero divergência com Finanças!) */}
             <section
-              className={`p-3.5 rounded-2xl bg-surface border shadow-subtle flex flex-col justify-between gap-2 ${
+              className={`orbita-metric orbita-metric-money p-3.5 rounded-2xl bg-surface border shadow-subtle flex flex-col justify-between gap-2 ${
                 data?.money.freeCash !== null && data?.money.freeCash !== undefined && data.money.freeCash < 0
                   ? 'border-[#D67280]/60 medusa-gentle-urgent'
                   : 'border-[#94DFC8]/45'
@@ -903,12 +908,10 @@ export function HojeContainer() {
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button type="button" onClick={() => setHideMoney((v) => !v)} className="text-text-muted hover:text-text-primary">
+                  <button type="button" onClick={() => setHideMoney((v) => !v)} aria-label={hideMoney ? "Mostrar valor" : "Ocultar valor"} aria-pressed={hideMoney} className="text-text-muted hover:text-text-primary">
                     <span className="material-symbols-outlined text-[14px]">{hideMoney ? 'visibility' : 'visibility_off'}</span>
                   </button>
-                  <button type="button" onClick={() => setActiveRoute('financas')} className="text-[11px] text-[#2E7D6A] dark:text-[#94DFC8] hover:underline">
-                    Finanças →
-                  </button>
+
                 </div>
               </div>
               <div className="flex items-baseline justify-between gap-1.5 flex-wrap">
@@ -945,10 +948,12 @@ export function HojeContainer() {
                   );
                 })()}
               </div>
+              <div className="text-[11px] text-text-muted">Saldo disponível estimado</div>
+              <button type="button" onClick={() => setActiveRoute('financas')} className="orbita-metric-action">Finanças</button>
             </section>
 
             {/* 3. ESTUDO & REDES */}
-            <section className="p-3.5 rounded-2xl bg-surface border border-[#C6B7F5]/45 shadow-subtle flex flex-col justify-between gap-2">
+            <section className="orbita-metric orbita-metric-study p-3.5 rounded-2xl bg-surface border border-[#C6B7F5]/45 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px] text-[#7663B8] dark:text-[#C6B7F5]">school</span>
@@ -973,7 +978,7 @@ export function HojeContainer() {
             </section>
 
             {/* 4. CORPO & ÁGUA */}
-            <section className="p-3.5 rounded-2xl bg-surface border border-[#94DFC8]/40 shadow-subtle flex flex-col justify-between gap-2">
+            <section className="orbita-metric orbita-metric-body p-3.5 rounded-2xl bg-surface border border-[#94DFC8]/40 shadow-subtle flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="material-symbols-outlined text-[16px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
@@ -1008,39 +1013,35 @@ export function HojeContainer() {
                       : 'Aguardando relógio'}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={addingWater}
-                  onClick={() => void handleAddWater()}
-                  className="btn-interactive px-2 py-1 rounded-lg bg-[#9ACBF5]/28 text-text-primary text-[11px] font-semibold shrink-0"
-                >
-                  +250ml
-                </button>
+
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex-1 h-1.5 rounded-full bg-surface-secondary overflow-hidden">
-                  {waterPct === null ? <div className="h-full w-1/3 rounded-full bg-surface-secondary animate-pulse" aria-hidden="true" /> : <div className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] transition-all duration-300" style={{ width: `${waterPct}%` }} />}
+                  {waterPct !== null && <m.div className="h-full rounded-full bg-gradient-to-r from-[#9ACBF5] to-[#94DFC8] origin-left" initial={false} animate={{ scaleX: waterPct / 100 }} transition={reduced ? {duration: 0} : motionSpring.precise} />}
                 </div>
                 <span className="text-[10.5px] text-text-muted tabular-nums">{data?.energy.waterMl == null ? 'Sem leitura' : (data.energy.waterMl / 1000).toFixed(2).replace('.', ',') + ' L'}</span>
               </div>
+              <button type="button" disabled={addingWater} onClick={() => void handleAddWater()} className="orbita-metric-action orbita-water-action btn-interactive">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px]">water_drop</span>{addingWater ? 'Registrando…' : '+250ml'}
+              </button>
             </section>
           </div>
 
           {/* FAIXA 2 — PREENCHIMENTO INTELIGENTE DA TELA (ZERO VAZIO!) */}
           <div className="orbita-hoje-workspace grid grid-cols-1 lg:grid-cols-12 gap-3.5">
             {/* ESQUERDA (7 cols): TAREFAS INTERATIVAS GOOGLE TASKS 2-VIAS */}
-            <section className="lg:col-span-7 p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-[14px] font-bold text-text-primary">Tarefas do Google</h2>
+            <section className="orbita-task-panel lg:col-span-7 p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
+              <div className="orbita-task-header">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-[14px] font-bold text-text-primary"><span aria-hidden="true" className="material-symbols-outlined text-[17px] text-[#2E7D6A]">check_circle</span>Tarefas do Google</h2>
                   <span
                     aria-busy={loading && !data}
                     className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary text-text-muted font-medium"
                   >
-                    {!data ? (loading ? 'Carregando…' : '—') : filteredTasks.length}
+                    {!data ? (loading ? 'Carregando…' : '—') : `${filteredTasks.length} pendentes`}
                   </span>
                 </div>
-                <div className="flex items-center gap-1 flex-wrap">
+                <div className="orbita-filter-chips orbita-task-filters" role="group" aria-label="Filtrar tarefas">
                   {(
                     [
                       { id: 'todas', label: 'Todas' },
@@ -1055,6 +1056,7 @@ export function HojeContainer() {
                       key={c.id}
                       type="button"
                       onClick={() => setTaskCat(c.id)}
+                      aria-pressed={taskCat === c.id}
                       className={`px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors ${
                         taskCat === c.id
                           ? 'bg-[#94DFC8] text-[#10201B] font-semibold'
@@ -1068,16 +1070,16 @@ export function HojeContainer() {
               </div>
 
               {/* Criar tarefa direto no Google Tasks */}
-              <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-1.5 flex-wrap">
+              <form onSubmit={handleCreateGoogleTask} className="orbita-task-form flex items-center gap-1.5 flex-wrap">
                 <input
                   type="text"
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="Adicionar tarefa direto no seu Google Tasks..."
+                  placeholder="Nova tarefa…" aria-label="Nova tarefa"
                   className="flex-1 min-w-[min(100%,172px)] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12.5px] text-text-primary outline-none focus:border-[#94DFC8]"
                 />
                 <input
-                  type="date"
+                  type="date" aria-label="Vencimento da tarefa"
                   value={newTaskDue}
                   onChange={(e) => setNewTaskDue(e.target.value)}
                   className="px-2 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] text-text-secondary"
@@ -1091,7 +1093,7 @@ export function HojeContainer() {
                 </button>
               </form>
 
-              <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-1">
+              <div className="orbita-task-list">
                 {filteredTasks.length === 0 ? (
                   <p className="text-[12.5px] text-text-muted py-4 text-center">{!data ? (loading ? 'Carregando tarefas…' : 'Tarefas indisponíveis. Tente atualizar.') : 'Nenhuma tarefa nesta categoria.'}</p>
                 ) : (
@@ -1143,13 +1145,13 @@ export function HojeContainer() {
                       return grouped.slice(0, 6).map((g) => (
                         <div
                           key={g.id}
-                          className="px-2.5 py-1.5 rounded-xl bg-surface-secondary/50 flex items-center justify-between gap-2 text-[12px]"
+                          className="orbita-event-row px-2.5 py-1.5 rounded-xl bg-surface-secondary/50 flex items-center gap-2 text-[12px]"
                         >
                           <span className="font-medium text-text-primary truncate">
                             {g.title}
                             {g.times.length > 1 ? ` (${g.times.length}×)` : ''}
                           </span>
-                          <span className="text-[11px] text-text-muted tabular-nums shrink-0">
+                          <span className="orbita-event-time text-[11px] text-text-muted tabular-nums shrink-0">
                             {g.times.length > 2 ? `${g.times[0]} … ${g.times[g.times.length - 1]}` : g.times.join(' · ')}
                           </span>
                         </div>
@@ -1163,7 +1165,7 @@ export function HojeContainer() {
 
               {/* Atalho Rápido de Trajeto (esconde quando o Mapa já está aberto no palco!) */}
               {!mapStageOpen && (
-                <section className="p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
+                <section className="orbita-route-card p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[13.5px] font-bold text-text-primary">Ir para algum lugar?</h2>
                     <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Escolher trajeto</span>
@@ -1215,6 +1217,7 @@ export function HojeContainer() {
               )}
 
               {/* Compras Recentes do Celular (separa pendentes de lançadas automaticamente) */}
+              {data && data.money.recentPhoneExpenses.length === 0 && <div className="orbita-expense-empty"><span aria-hidden="true" className="material-symbols-outlined text-[18px]">receipt_long</span><div><strong>Últimas compras no celular</strong><p>Sem compras para revisar</p></div></div>}
               {data && data.money.recentPhoneExpenses.length > 0 && (
                 <section className="p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
