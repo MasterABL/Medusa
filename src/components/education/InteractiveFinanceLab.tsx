@@ -179,8 +179,7 @@ export function InteractiveFinanceLab({ initialTab = 'balance' }: { initialTab?:
               </g>
 
               <text x="350" y="162" textAnchor="middle" fill="#34D399" fontSize="11" fontFamily="monospace" fontWeight="bold">
-                EQUILÍBRIO: R$ {ativo}k = R$ {passivo}k + R$ {pl}k ✓
-              </text>
+                EQUILÍBRIO: R$ {ativo}k = R$ {passivo}k + R$ {pl}k </text>
             </svg>
           </div>
 

@@ -21,6 +21,7 @@ import {
   parseTimeToMinutes,
 } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
+import { isBrtToday } from './agendaHelpers';
 import { useShell } from '@/context/ShellContext';
 import { getPastelThemeStyle } from './palette';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -50,7 +51,7 @@ export function DayView({
 }: DayViewProps) {
   const { theme, triggerIslandNotification } = useShell();
   const dateStr = formatDateISO(currentDate);
-  const isToday = dateStr === formatDateISO(new Date());
+  const isToday = isBrtToday(currentDate);
 
   // Horários operacionais: 06:00 às 23:00 (17 horas total = 1020 minutos)
   const START_HOUR = 6;
@@ -216,7 +217,7 @@ export function DayView({
   };
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <div className="orbita-agenda-day flex flex-col gap-3 w-full">
       {/* Faixa Superior: All-Day & Deadlines */}
       {allDayAndDeadlines.length > 0 && (
         <div className="bg-surface rounded-2xl border border-border/70 p-3.5 sm:p-4 shadow-subtle flex flex-col gap-2">

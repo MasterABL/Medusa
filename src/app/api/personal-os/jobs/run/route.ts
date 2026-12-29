@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import {
+  adjustForQuietHoursBrt,
   computeRetryBackoffSeconds,
+  isDeadLetterEligibleForRecovery,
+  isNotificationJobExpired,
   sendWebPushToOwnerDevices,
 } from '@/lib/personalOs/notificationRouter';
+import { withResilientRetry } from '@/lib/reliability/resilienceEngine';
 import { getGoogleConnection, syncAllGoogleSources } from '@/lib/google/googleClient';
 import { callIaHubRpc } from '@/lib/iaHubV2';
 import { getTodayBrtIso } from '@/lib/dateBrt';
@@ -69,18 +73,15 @@ async function enqueueDailyMorningCheckIfDue(slotTag?: string): Promise<boolean>
     await syncAllGoogleSources(FINANCE_OWNER_KEY).catch(() => null);
   }
 
-  const [dueFsrs, openInvoices, cards, todayEvents, recentEmails, weatherText] = await Promise.all([
+  const [dueFsrs, openInvoices, todayEvents, recentEmails, weatherText] = await Promise.all([
     sbRest<Array<{ id: string }>>(
       `/rest/v1/edu_fsrs_cards?owner_key=eq.${FINANCE_OWNER_KEY}&due=lte.${encodeURIComponent(new Date().toISOString())}&select=id&limit=30`,
     ).catch(() => []),
     sbRest<Array<{ id: string; card_id?: string; due_date?: string; status?: string }>>(
-      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(limitDate)}&select=id,card_id,due_date,status&limit=10`,
+      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&amount=gt.0&due_date=lte.${encodeURIComponent(limitDate)}&select=id,card_id,due_date,status&limit=10`,
     ).catch(() => []),
-    sbRest<Array<{ id: string; name?: string }>>(
-      `/rest/v1/finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&select=id,name&limit=12`,
-    ).catch(() => []),
-    sbRest<Array<{ id: string; summary?: string }>>(
-      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id,summary&limit=20`,
+    sbRest<Array<{ id: string }>>(
+      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lt.${todayIso}T23:59:59&select=id&limit=20`,
     ).catch(() => []),
     sbRest<Array<{ id: string; from_header?: string; subject?: string; snippet?: string; is_unread?: boolean }>>(
       `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&order=received_at.desc&limit=20`,
@@ -88,13 +89,10 @@ async function enqueueDailyMorningCheckIfDue(slotTag?: string): Promise<boolean>
     fetchJundiaiWeatherSummary(),
   ]);
 
-  const cardNameById = new Map((Array.isArray(cards) ? cards : []).map((c) => [c.id, c.name || 'Cartão']));
   const overdueCards = (Array.isArray(openInvoices) ? openInvoices : [])
-    .filter((inv) => inv.due_date && inv.due_date < todayIso)
-    .map((inv) => cardNameById.get(inv.card_id || '') || 'Fatura');
+    .filter((inv) => inv.due_date && inv.due_date < todayIso);
   const dueSoonCards = (Array.isArray(openInvoices) ? openInvoices : [])
-    .filter((inv) => inv.due_date && inv.due_date >= todayIso)
-    .map((inv) => cardNameById.get(inv.card_id || '') || 'Fatura');
+    .filter((inv) => inv.due_date && inv.due_date >= todayIso);
 
   const urgentEmails = (Array.isArray(recentEmails) ? recentEmails : []).filter((em) => {
     if (em.is_unread === false) return false;
@@ -107,8 +105,8 @@ async function enqueueDailyMorningCheckIfDue(slotTag?: string): Promise<boolean>
   });
 
   const parts: string[] = [];
-  if (overdueCards.length > 0) parts.push(`Fatura atrasada: ${Array.from(new Set(overdueCards)).join(', ')}`);
-  else if (dueSoonCards.length > 0) parts.push(`Fatura vencendo: ${Array.from(new Set(dueSoonCards)).join(', ')}`);
+  if (overdueCards.length > 0) parts.push('Há uma pendência em Finanças');
+  else if (dueSoonCards.length > 0) parts.push('Há um vencimento próximo');
   if (urgentEmails.length > 0) parts.push(`${urgentEmails.length} e-mail(s) urgente(s)`);
   if (todayEvents.length > 0) parts.push(`${todayEvents.length} compromisso(s) hoje`);
   if (weatherText) parts.push(weatherText);
@@ -117,7 +115,7 @@ async function enqueueDailyMorningCheckIfDue(slotTag?: string): Promise<boolean>
 
   const title =
     overdueCards.length > 0
-      ? `Medusa · Atenção: ${Array.from(new Set(overdueCards))[0]} em atraso`
+      ? 'Medusa · Confira Finanças'
       : urgentEmails.length > 0
         ? `Medusa · ${urgentEmails.length} e-mail(s) urgente(s)`
         : 'Medusa · Resumo do dia';
@@ -170,23 +168,24 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
   const in35MinIso = new Date(nowMs + 35 * 60 * 1000).toISOString();
   const nowIso = new Date(nowMs).toISOString();
 
-  // Sync leve do Google antes de checar novidades reais
+  // Sync leve do Google com autorrecuperação e circuit breaker (evita loops de falha)
   const gConn = await getGoogleConnection(FINANCE_OWNER_KEY).catch(() => null);
   if (gConn?.status === 'connected') {
-    await syncAllGoogleSources(FINANCE_OWNER_KEY).catch(() => null);
+    await withResilientRetry(() => syncAllGoogleSources(FINANCE_OWNER_KEY), {
+      serviceName: 'google_sync',
+      maxAttempts: 2,
+      baseDelayMs: 300,
+    }).catch(() => null);
   }
 
-  const [openInvoices, cards, soonEvents, recentEmails, weatherText] = await Promise.all([
+  const [openInvoices, soonEvents, recentEmails, weatherText] = await Promise.all([
     sbRest<Array<{ id: string; card_id?: string; due_date?: string }>>(
-      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&due_date=lte.${encodeURIComponent(
+      `/rest/v1/finance_invoices?owner_key=eq.${FINANCE_OWNER_KEY}&status=not.in.(paid,paga)&amount=gt.0&due_date=lte.${encodeURIComponent(
         new Date(Date.parse(`${todayIso}T12:00:00-03:00`) + 2 * 86400000).toISOString().slice(0, 10),
       )}&select=id,card_id,due_date&limit=10`,
     ).catch(() => []),
-    sbRest<Array<{ id: string; name?: string }>>(
-      `/rest/v1/finance_credit_cards?owner_key=eq.${FINANCE_OWNER_KEY}&select=id,name&limit=12`,
-    ).catch(() => []),
-    sbRest<Array<{ id: string; event_id?: string; summary?: string; start_iso?: string }>>(
-      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${encodeURIComponent(nowIso)}&start_iso=lte.${encodeURIComponent(in35MinIso)}&select=id,event_id,summary,start_iso&limit=8`,
+    sbRest<Array<{ id: string; external_id?: string; start_iso?: string }>>(
+      `google_synced_events?owner_key=eq.${FINANCE_OWNER_KEY}&status=neq.cancelled&start_iso=gte.${encodeURIComponent(nowIso)}&start_iso=lte.${encodeURIComponent(in35MinIso)}&select=id,external_id,start_iso&limit=8`,
     ).catch(() => []),
     sbRest<Array<{ id: string; message_id?: string; from_header?: string; subject?: string; snippet?: string; is_unread?: boolean }>>(
       `google_synced_emails?owner_key=eq.${FINANCE_OWNER_KEY}&order=received_at.desc&limit=15`,
@@ -194,13 +193,12 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
     fetchJundiaiWeatherSummary(),
   ]);
 
-  const cardNameById = new Map((Array.isArray(cards) ? cards : []).map((c) => [c.id, c.name || 'Cartão']));
   let queued = 0;
 
   const enqueueOne = async (key: string, title: string, body: string, targetUrl: string) => {
-    await sbRest('/rest/v1/personal_os_jobs?on_conflict=idempotency_key', {
+    const created = await sbRest<{id:string}[]>('/rest/v1/personal_os_jobs?on_conflict=idempotency_key&select=id', {
       method: 'POST',
-      prefer: 'resolution=ignore-duplicates,return=minimal',
+      prefer: 'resolution=ignore-duplicates,return=representation',
       body: {
         owner_key: FINANCE_OWNER_KEY,
         idempotency_key: key,
@@ -211,20 +209,19 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
         run_at: nowIso,
         status: 'queued',
       },
-    }).catch(() => null);
-    queued += 1;
+    });
+    queued += created.length;
   };
 
   // 1) Faturas atrasadas ou vencendo (1 alerta por fatura por dia)
   for (const inv of Array.isArray(openInvoices) ? openInvoices : []) {
-    const cardName = cardNameById.get(inv.card_id || '') || 'Cartão';
     const isOverdue = Boolean(inv.due_date && inv.due_date < todayIso);
     await enqueueOne(
       `live-inv-${inv.id}-${todayIso}`,
-      isOverdue ? `Medusa · ${cardName} em atraso` : `Medusa · ${cardName} vence em breve`,
+      'Medusa · Confira Finanças',
       isOverdue
-        ? `Sua fatura do ${cardName} consta em atraso. Toque para conferir em Finanças.`
-        : `Sua fatura do ${cardName} vence nos próximos dias. Toque para conferir.`,
+        ? 'Há uma pendência. Toque para conferir.'
+        : 'Há um vencimento próximo. Toque para conferir.',
       '/#financas',
     );
   }
@@ -241,7 +238,7 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
       await enqueueOne(
         `live-email-${em.message_id || em.id}`,
         'Medusa · E-mail urgente',
-        `${String(em.subject || 'Nova mensagem importante').slice(0, 90)} — toque para ver.`,
+        'Abra o Medusa para ler a mensagem.',
         '/#email',
       );
     }
@@ -250,9 +247,9 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
   // 3) Compromissos nos próximos 35 minutos (1 alerta por evento)
   for (const ev of Array.isArray(soonEvents) ? soonEvents : []) {
     await enqueueOne(
-      `live-event-${ev.event_id || ev.id}`,
+      `live-event-${ev.external_id || ev.id}-${ev.start_iso}`,
       'Medusa · Compromisso em breve',
-      `${String(ev.summary || 'Evento na Agenda').slice(0, 90)} começa em poucos minutos.`,
+      'Consulte a Agenda para ver os detalhes.',
       '/#agenda',
     );
   }
@@ -273,19 +270,27 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
 export async function GET(req: NextRequest) {
   const tokenAuth = isAuthorizedJobCaller(req);
   if (!tokenAuth) {
-    const owner = await requireOwnerSession(req, { checkCsrf: false, checkDbVersion: true });
+    const owner = await requireOwnerSession(req, { checkCsrf: true, checkDbVersion: true });
     if (!owner.ok) {
       return NextResponse.json({ ok: false, error: 'Não autorizado.' }, { status: 401, headers: NO_STORE });
     }
   }
-  const mode = req.nextUrl.searchParams.get('mode') || 'daily';
-  if (mode === 'live') {
-    await enqueueRealTimeEventsIfNeeded();
-  } else {
-    const slot = req.nextUrl.searchParams.get('slot') || new Date().toISOString().slice(11, 13);
+  try {
+    const mode = req.nextUrl.searchParams.get('mode') || 'daily';
+    // Do not send a stale "soon" alert in the morning. Re-evaluate the live window then.
+    if (mode === 'live' && adjustForQuietHoursBrt(new Date()).deferredByQuietHours) {
+      return processJobs(req, 0, true);
+    }
+    if (mode === 'live') {
+      const queued = await enqueueRealTimeEventsIfNeeded();
+      return processJobs(req, queued);
+    }
+    const slot = req.nextUrl.searchParams.get('slot') || new Date().toISOString().slice(11,13);
     await enqueueDailyMorningCheckIfDue(slot);
+    return processJobs(req);
+  } catch {
+    return NextResponse.json({ok:false,error:'Falha ao agendar avisos.'}, {status:503,headers:NO_STORE});
   }
-  return POST(req);
 }
 
 export async function POST(req: NextRequest) {
@@ -297,23 +302,63 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  return processJobs(req);
+}
+
+async function recoverEligibleDeadLetterJobs(): Promise<number> {
+  const deadLetters = await sbRest<
+    Array<{ id: string; status?: string; attempts?: number; max_attempts?: number; run_at?: string | null; updated_at?: string | null }>
+  >(
+    `/rest/v1/personal_os_jobs?owner_key=eq.${FINANCE_OWNER_KEY}&status=eq.dead_letter&order=updated_at.asc&limit=5`,
+  ).catch(() => []);
+
+  if (!Array.isArray(deadLetters) || deadLetters.length === 0) return 0;
+
+  let recovered = 0;
+  const now = new Date();
+  for (const job of deadLetters) {
+    if (recovered >= 3) break;
+    if (!isDeadLetterEligibleForRecovery(job, now)) continue;
+    const ok = await sbRest(`/rest/v1/personal_os_jobs?id=eq.${encodeURIComponent(job.id)}&status=eq.dead_letter`, {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: {
+        status: 'queued',
+        run_at: now.toISOString(),
+        lease_until: null,
+        last_error: 'dead_letter_recovery_scheduled',
+        updated_at: now.toISOString(),
+      },
+    }).then(() => true, () => false);
+    if (ok) recovered += 1;
+  }
+  return recovered;
+}
+
+async function processJobs(req:NextRequest, queued?:number, quiet = false) {
   try {
-    const payload = (await req.json().catch(() => ({}))) as { morningCheck?: boolean };
+    const payload = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
     if (payload?.morningCheck) {
       await enqueueDailyMorningCheckIfDue();
     }
+
+    const recoveredDeadLetters = quiet ? 0 : await recoverEligibleDeadLetterJobs();
 
     const claimed = await sbRest<ClaimedJobRow[]>('/rest/v1/rpc/claim_personal_os_jobs', {
       method: 'POST',
       body: { p_limit: 10, p_lease_seconds: 120 },
     });
 
-    const origin = req.nextUrl.origin || 'https://medusa-livid-iota.vercel.app';
-    const iaHubSync = await triggerIaHubWorkerIfTasksOpen(origin);
+    // Never forward the scheduler credential to an origin taken from a request.
+    const trustedHost = process.env.VERCEL_ENV === 'production'
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL : process.env.VERCEL_URL;
+    const iaHubSync = !quiet && trustedHost && /^[a-z0-9-]+\.vercel\.app$/i.test(trustedHost)
+      ? await triggerIaHubWorkerIfTasksOpen(`https://${trustedHost}`)
+      : {triggered:false,openTasks:null,processedCount:0};
 
     if (!Array.isArray(claimed) || claimed.length === 0) {
       return NextResponse.json(
-        { ok: true, processed: 0, message: 'Nenhum job vencido agora.', iaHub: iaHubSync },
+        { ok: true, quiet, queued, recoveredDeadLetters, processed: 0, message: 'Nenhum job vencido agora.', iaHub: iaHubSync },
         { headers: NO_STORE },
       );
     }
@@ -323,12 +368,31 @@ export async function POST(req: NextRequest) {
     let deadLettered = 0;
 
     for (const job of claimed) {
+      const expiresAt = (job as ClaimedJobRow & { expires_at?: string | null }).expires_at ?? null;
+      if (expiresAt && isNotificationJobExpired(null, 180, new Date(), expiresAt)) {
+        await sbRest(`/rest/v1/personal_os_jobs?id=eq.${encodeURIComponent(job.id)}`, {
+          method: 'PATCH',
+          prefer: 'return=minimal',
+          body: {
+            status: 'done',
+            lease_until: null,
+            completed_at: new Date().toISOString(),
+            last_error: 'job_expired',
+            updated_at: new Date().toISOString(),
+          },
+        });
+        done += 1;
+        continue;
+      }
+
       const dispatch = await sendWebPushToOwnerDevices({
         title: job.title,
         body: job.body,
         url: job.target_url || '/',
         jobId: job.id,
-      });
+        preferMobileOnly: job.job_type === 'realtime_alert',
+        expiresAtIso: expiresAt,
+      }).catch(() => ({ ok: false, skippedReason: 'push_unavailable' }));
 
       if (dispatch.ok) {
         await sbRest(`/rest/v1/personal_os_jobs?id=eq.${encodeURIComponent(job.id)}`, {
@@ -373,12 +437,12 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { ok: true, processed: claimed.length, done, retried, deadLettered, iaHub: iaHubSync },
+      { ok: true, quiet, queued, recoveredDeadLetters, processed: claimed.length, done, retried, deadLettered, iaHub: iaHubSync },
       { headers: NO_STORE },
     );
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : 'Erro no job runner' },
+      { ok: false, error: 'Erro no job runner' },
       { status: 500, headers: NO_STORE },
     );
   }

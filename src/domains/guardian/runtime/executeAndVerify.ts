@@ -8,6 +8,7 @@
 
 import { GuardianTrust } from '../../../foundation/guardian';
 import * as Lifecycle from '../../../foundation/guardianLifecycle';
+import { evaluateAutonomyGate, inferGuardianCategory } from '../../../lib/guardian/autonomyContract';
 import type { Finding, Proposal, VerificationResult } from '../model/types';
 import { transitionProposal } from '../model/validators';
 import { verifyActionOutcome } from '../pipeline/verify';
@@ -51,6 +52,28 @@ export async function executeAndVerify(rt: CycleRuntime, finding: Finding, propo
   const at = () => rt.now.toISOString();
   const actionId = proposal.actionId;
   if (!actionId) throw new Error(`Proposta ${proposal.id} sem Action — não pode executar.`);
+
+  // Validação de autonomia no próprio executor (não depende apenas de rótulos de UI)
+  const category = inferGuardianCategory(finding.origin, proposal.actionKey);
+  const gate = evaluateAutonomyGate({
+    actionCategory: category,
+    description: `Executar remediação ${proposal.actionKey} (${finding.id})`,
+    actorAgent: automatic ? 'guardian_auto_executor' : 'guardian_approved_executor',
+    basis: `Proposal ${proposal.id} / Action ${actionId}`,
+    declaredLevel: automatic ? 'L1' : undefined,
+    hasExternalEffect: category === 'external_send' || category === 'finance_write',
+    preAuthorizedL2: !automatic,
+    explicitHumanApprovalId: automatic ? null : actionId,
+  }, rt.now);
+  if (!gate.allowed) {
+    emit(rt, 'EXECUTION_FINISHED', `Bloqueado pelo portão de autonomia: ${gate.reason}`, { findingId: finding.id, proposalId: proposal.id });
+    saveFinding(rt, finding, {
+      status: 'failed',
+      outcome: { status: 'failed', reason: gate.reason, decidedAt: at() },
+    });
+    rt.report.failed += 1;
+    return;
+  }
 
   // EXECUTE
   Lifecycle.beginExecution(actionId);

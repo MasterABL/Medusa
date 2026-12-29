@@ -115,10 +115,10 @@ function CicloMotivacionalLab() {
           }`}
         >
           {barrier === 'none'
-            ? '✓ 6. Satisfação (Volta ao Equilíbrio)'
+            ? '6. Satisfação (Volta ao Equilíbrio)'
             : barrier === 'compensacao'
               ? '⇄ 6. Compensação (Alivia tensão por via alternativa)'
-              : '⚠ 6. Frustração (Tensão acumulada → agressividade/apatia)'}
+              : '6. Frustração (Tensão acumulada → agressividade/apatia)'}
         </motion.div>
       </div>
 

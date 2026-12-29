@@ -26,6 +26,9 @@ export function FinanceContextPanel() {
   const [copilotManual, setCopilotManual] = useState<boolean | null>(null);
   const [simInput, setSimInput] = useState('');
 
+  if (!loading && (!bundle || !equation)) {
+    return <p role="status" className="text-[12px] text-text-muted">Dados financeiros indisponíveis.</p>;
+  }
   if (loading || !bundle || !equation) {
     return (
       <div className="space-y-3 animate-pulse">
@@ -337,7 +340,7 @@ export function FinanceContextPanel() {
             Previsão com seu aporte ({formatBrl(projection2027.monthlyCommitment)}/mês):{' '}
             <strong className="text-[#2E7D6A] dark:text-[#94DFC8]">
               {projection2027.totalDebtLoad <= 0
-                ? 'zerado ✓'
+                ? 'zerado '
                 : projection2027.estimatedZeroMonth
                   ? `zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
                   : 'defina aporte mensal'}

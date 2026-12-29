@@ -17,6 +17,22 @@ import {
 import { TRACK_DEFINITIONS } from './educationFixtures';
 import { ADM_REAL_LESSONS, getRealModuleLesson } from './admRealLessons';
 import {
+  buildStudyTutorContextKey,
+  getModuleTrack,
+  INTERRUPTED_BY_TRACK_KEY,
+  isModuleInTrack,
+  LAST_OPENED_BY_TRACK_KEY,
+  LEGACY_INTERRUPTED_KEY,
+  LEGACY_LAST_OPENED_KEY,
+  loadInterruptedSessionsByTrack,
+  loadLastOpenedLessonsByTrack,
+  normalizeStudyNote,
+  resolveTrackModuleId,
+  sanitizeInterruptedSession,
+  type InterruptedSessionsByTrack,
+  type LastOpenedLessonsByTrack,
+} from '@/lib/education/contextIsolation';
+import {
   fetchEducationStateFromCloud,
   markModuleDeadlineDone,
   saveStudyDeadlines,
@@ -26,6 +42,8 @@ import {
 } from './studyDeadlines';
 import { EducationDashboard } from './EducationDashboard';
 import { playFeedback } from '@/lib/audioFeedback';
+import { isModuleInSelection } from '@/lib/experienceStabilization';
+import './orbita-education.css';
 
 const StudyLoadingState = dynamic(() => import('./StudyLoadingState').then((m) => m.StudyLoadingState), { ssr: false });
 const StudyReadyState = dynamic(() => import('./StudyReadyState').then((m) => m.StudyReadyState), { ssr: false });
@@ -51,7 +69,7 @@ export function EducationContainer() {
     faculdadeDisciplineCode,
     facultyExtraDisciplines,
   } = useEducationPanel();
-  const { openChat } = useMedusaChat();
+  const { openChat, setActiveStudyContext } = useMedusaChat();
 
   // Trilha ativa no Learning OS (Faculdade, Inglês, Vestibular) — inicialização determinística SSR-safe!
   const [currentTrack, setCurrentTrack] = useState<StudyTrack>('faculdade');
@@ -67,12 +85,7 @@ export function EducationContainer() {
   const [sessionResult, setSessionResult] = useState<SessionResult | null>(null);
   const [completedModules, setCompletedModules] = useState<string[]>([]);
 
-  const [interruptedSession, setInterruptedSession] = useState<{
-    track: StudyTrack;
-    moduleId?: string | null;
-    currentTimeSeconds: number;
-    viewMode: LessonViewMode;
-  } | null>(null);
+  const [interruptedSessionsByTrack, setInterruptedSessionsByTrack] = useState<InterruptedSessionsByTrack>({});
 
   useEffect(() => {
     try {
@@ -83,38 +96,24 @@ export function EducationContainer() {
       const rawNotes = localStorage.getItem('medusa_edu_notes_v2');
       if (rawNotes) {
         const parsed = JSON.parse(rawNotes);
-        if (Array.isArray(parsed)) setNotes(parsed);
+        if (Array.isArray(parsed)) setNotes(parsed.map((item) => normalizeStudyNote(item)));
       }
       const rawMods = localStorage.getItem('medusa_edu_completed_modules_v2');
       if (rawMods) {
         const parsed = JSON.parse(rawMods);
         if (Array.isArray(parsed)) setCompletedModules(parsed);
       }
-      const rawInt = localStorage.getItem('medusa_edu_interrupted_v2');
-      if (rawInt) {
-        const parsed = JSON.parse(rawInt);
-        if (parsed && typeof parsed === 'object') setInterruptedSession(parsed);
-      }
+      setInterruptedSessionsByTrack(loadInterruptedSessionsByTrack(localStorage));
+      setLastOpenedLessonsByTrack(loadLastOpenedLessonsByTrack(localStorage));
     } catch {}
   }, []);
   const [activeResumeTimeSeconds, setActiveResumeTimeSeconds] = useState<number | null>(null);
   const [activeResumeViewMode, setActiveResumeViewMode] = useState<LessonViewMode | null>(null);
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
-  const [lastOpenedLesson, setLastOpenedLesson] = useState<{
-    track: StudyTrack;
-    moduleId: string;
-    discipline: string;
-    topic: string;
-    viewMode: LessonViewMode;
-  } | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = localStorage.getItem('medusa_last_opened_lesson_v1');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [lastOpenedLessonsByTrack, setLastOpenedLessonsByTrack] = useState<LastOpenedLessonsByTrack>({});
+
+  const interruptedSession = interruptedSessionsByTrack[currentTrack] ?? null;
+  const lastOpenedLesson = lastOpenedLessonsByTrack[currentTrack] ?? null;
 
   // Hidratação silenciosa do Supabase ao montar (espelha PC + celular sem sobrescrever rascunho vazio)
   useEffect(() => {
@@ -122,13 +121,24 @@ export function EducationContainer() {
     void fetchEducationStateFromCloud().then((cloud) => {
       if (!alive || !cloud) return;
       if (Array.isArray(cloud.notes) && cloud.notes.length > 0) {
-        setNotes((prev) => (prev.length >= (cloud.notes as StudyNote[]).length ? prev : (cloud.notes as StudyNote[])));
+        const normalizedCloudNotes = (cloud.notes as StudyNote[]).map((item) => normalizeStudyNote(item));
+        setNotes((prev) => {
+          const byId = new Map<string, StudyNote>();
+          for (const n of normalizedCloudNotes) byId.set(n.id, n);
+          for (const n of prev) byId.set(n.id, normalizeStudyNote(n));
+          return Array.from(byId.values()).slice(0, 120);
+        });
       }
       if (Array.isArray(cloud.completed_modules) && cloud.completed_modules.length > 0) {
         setCompletedModules((prev) => Array.from(new Set([...prev, ...(cloud.completed_modules as string[])])));
       }
       if (cloud.interrupted_session && typeof cloud.interrupted_session === 'object') {
-        setInterruptedSession((prev) => prev ?? (cloud.interrupted_session as typeof prev));
+        const sanitized = sanitizeInterruptedSession(cloud.interrupted_session);
+        if (sanitized) {
+          setInterruptedSessionsByTrack((prev) =>
+            prev[sanitized.track] ? prev : { ...prev, [sanitized.track]: sanitized },
+          );
+        }
       }
       if (Array.isArray(cloud.deadlines) && cloud.deadlines.length > 0) {
         saveStudyDeadlines(cloud.deadlines as StudyDeadlineItem[], false);
@@ -157,21 +167,22 @@ export function EducationContainer() {
     setSessionResultMirror(sessionResult);
   }, [sessionResult, setSessionResultMirror]);
 
-  // Definição da trilha ativa + injeção do módulo real selecionado (Faculdade, ENEM e Inglês!)
+  // Definição da trilha ativa + resolução estritamente isolada por trilha e disciplina selecionada
   const baseTrackDef = TRACK_DEFINITIONS[currentTrack];
   const resolvedModuleId = React.useMemo(() => {
-    if (activeModuleId && ADM_REAL_LESSONS[activeModuleId]) return activeModuleId;
-    if (currentTrack === 'faculdade') {
-      const allDisciplines = [...(baseTrackDef.disciplines ?? []), ...facultyExtraDisciplines];
-      const disc = allDisciplines.find((d) => d.code === faculdadeDisciplineCode);
-      const inProg = disc?.content.find((m) => m.status === 'in_progress') ?? disc?.content[0];
-      if (inProg && ADM_REAL_LESSONS[inProg.id]) return inProg.id;
-      return 'fac-mod-3';
-    }
-    const firstTrackMod =
-      baseTrackDef.modules.find((m) => m.status === 'in_progress') ?? baseTrackDef.modules[0];
-    if (firstTrackMod && ADM_REAL_LESSONS[firstTrackMod.id]) return firstTrackMod.id;
-    return null;
+    const selectedModuleIds =
+      currentTrack === 'faculdade'
+        ? [...(baseTrackDef.disciplines ?? []), ...facultyExtraDisciplines]
+            .find((discipline) => discipline.code === faculdadeDisciplineCode)
+            ?.content.map((module) => module.id) ?? []
+        : baseTrackDef.modules.map((module) => module.id);
+    const activeBelongsToSelection = isModuleInSelection(activeModuleId, selectedModuleIds);
+    return resolveTrackModuleId({
+      track: currentTrack,
+      activeModuleId: activeBelongsToSelection ? activeModuleId : null,
+      faculdadeDisciplineCode,
+      facultyExtraDisciplines,
+    });
   }, [activeModuleId, baseTrackDef.disciplines, baseTrackDef.modules, currentTrack, faculdadeDisciplineCode, facultyExtraDisciplines]);
 
   const activeRealLesson = getRealModuleLesson(resolvedModuleId);
@@ -193,17 +204,32 @@ export function EducationContainer() {
     };
   }, [activeRealLesson, baseTrackDef]);
 
-  // Alternância de Trilha sem reload de página. O Island participa da troca com um pulso do
-  // próprio catálogo canônico (processing -> active) — sem inventar um 11º estado — e o
-  // conteúdo dependente da trilha se remonta com a animação de entrada já existente (ver
-  // StudyModeView.tsx), então a troca é percebida como o mesmo Study Mode reorganizando o
-  // contexto, não uma tela nova substituindo a anterior.
+  const activeTutorContextKey = React.useMemo(
+    () => buildStudyTutorContextKey(currentTrack, resolvedModuleId, trackDef.lesson.discipline),
+    [currentTrack, resolvedModuleId, trackDef.lesson.discipline],
+  );
+
+  useEffect(() => {
+    setActiveStudyContext({
+      contextKey: activeTutorContextKey,
+      extraContext: `Trilha: ${trackDef.name} | Disciplina: ${trackDef.lesson.discipline} | Aula: ${trackDef.lesson.topic}. Responda estritamente dentro deste contexto de estudo.`,
+    });
+    return () => {
+      setActiveStudyContext(null);
+    };
+  }, [activeTutorContextKey, setActiveStudyContext, trackDef.lesson.discipline, trackDef.lesson.topic, trackDef.name]);
+
+  // Alternância de Trilha sem reload de página — limpa imediatamente activeModuleId e retomadas da trilha anterior.
   const handleSelectTrack = useCallback(
     (track: StudyTrack) => {
       if (track === currentTrack) return;
       const restingIslandState = sessionState === 'study' ? 'active' : 'idle';
       setIslandState('processing');
+      setActiveModuleId(null);
+      setActiveResumeTimeSeconds(null);
+      setActiveResumeViewMode(null);
       setCurrentTrack(track);
+      setActiveModuleId(null);
       window.setTimeout(() => {
         setIslandState(restingIslandState);
       }, 320);
@@ -211,34 +237,56 @@ export function EducationContainer() {
     [currentTrack, sessionState, setIslandState]
   );
 
-  // 1. Entrada INSTANTÂNEA (< 150ms) na aula — elimina os 5,2s de espera artificial (Loading 3,4s + Ready 1,8s)!
-  // Mantém Loading/Error apenas quando `?qa=1` força `simulateError = true`.
+  // 1. Entrada INSTANTÂNEA (< 150ms) na aula — sempre respeitando a trilha verdadeira do módulo!
   const handleStartStudy = useCallback(
     (simulateError = false, moduleId?: string, preferredViewMode?: LessonViewMode) => {
-      const targetModId = moduleId || resolvedModuleId || undefined;
-      if (targetModId) setActiveModuleId(targetModId);
+      const explicitTrack = moduleId ? getModuleTrack(moduleId, facultyExtraDisciplines) : null;
+      const effectiveTrack = explicitTrack ?? currentTrack;
+      if (effectiveTrack !== currentTrack) {
+        setCurrentTrack(effectiveTrack);
+      }
+
+      const safeModId =
+        moduleId && isModuleInTrack(moduleId, effectiveTrack, facultyExtraDisciplines)
+          ? moduleId
+          : resolveTrackModuleId({
+              track: effectiveTrack,
+              activeModuleId: null,
+              faculdadeDisciplineCode,
+              facultyExtraDisciplines,
+            }) ?? undefined;
+
+      setActiveModuleId(safeModId ?? null);
+
+      const trackInterrupted = interruptedSessionsByTrack[effectiveTrack] ?? null;
       if (preferredViewMode) {
         setActiveResumeViewMode(preferredViewMode);
-      } else if (!interruptedSession) {
+      } else if (!trackInterrupted) {
         setActiveResumeViewMode(null);
       }
       setIsSimulateFailureActive(simulateError);
       setPreviousShellMode(mode === 'foco' ? 'amplo' : mode);
 
-      // Registra "Continuar de onde parei" (< 10s na próxima visita)
-      if (targetModId) {
-        const meta = getRealModuleLesson(targetModId);
+      // Registra "Último estudo" ISOLADO POR TRILHA (nunca sobrescreve outras trilhas)
+      if (safeModId) {
+        const meta = getRealModuleLesson(safeModId);
+        const effectiveTrackDef = TRACK_DEFINITIONS[effectiveTrack];
         const snap = {
-          track: currentTrack,
-          moduleId: targetModId,
-          discipline: meta?.discipline || baseTrackDef.lesson.discipline,
-          topic: meta?.topic || baseTrackDef.lesson.topic,
+          track: effectiveTrack,
+          moduleId: safeModId,
+          discipline: meta?.discipline || effectiveTrackDef.lesson.discipline,
+          topic: meta?.topic || effectiveTrackDef.lesson.topic,
           viewMode: preferredViewMode || 'aula-resumo',
+          updatedAt: new Date().toISOString(),
         };
-        setLastOpenedLesson(snap);
-        try {
-          localStorage.setItem('medusa_last_opened_lesson_v1', JSON.stringify(snap));
-        } catch {}
+        setLastOpenedLessonsByTrack((prev) => {
+          const next = { ...prev, [effectiveTrack]: snap };
+          try {
+            localStorage.setItem(LAST_OPENED_BY_TRACK_KEY, JSON.stringify(next));
+            localStorage.setItem(LEGACY_LAST_OPENED_KEY, JSON.stringify(snap));
+          } catch {}
+          return next;
+        });
       }
 
       if (simulateError) {
@@ -252,7 +300,15 @@ export function EducationContainer() {
       setIslandState('active');
       setMode('foco');
     },
-    [baseTrackDef.lesson.discipline, baseTrackDef.lesson.topic, currentTrack, interruptedSession, mode, resolvedModuleId, setIslandState, setMode]
+    [
+      currentTrack,
+      faculdadeDisciplineCode,
+      facultyExtraDisciplines,
+      interruptedSessionsByTrack,
+      mode,
+      setIslandState,
+      setMode,
+    ]
   );
 
   const handleStartModule = useCallback(
@@ -263,15 +319,13 @@ export function EducationContainer() {
   );
 
   const handleResumeLastOpened = useCallback(() => {
-    if (!lastOpenedLesson) {
+    const trackLastOpened = lastOpenedLessonsByTrack[currentTrack];
+    if (!trackLastOpened || !isModuleInTrack(trackLastOpened.moduleId, currentTrack, facultyExtraDisciplines)) {
       handleStartStudy(false);
       return;
     }
-    if (lastOpenedLesson.track !== currentTrack) {
-      setCurrentTrack(lastOpenedLesson.track);
-    }
-    handleStartStudy(false, lastOpenedLesson.moduleId, lastOpenedLesson.viewMode);
-  }, [currentTrack, handleStartStudy, lastOpenedLesson]);
+    handleStartStudy(false, trackLastOpened.moduleId, trackLastOpened.viewMode);
+  }, [currentTrack, facultyExtraDisciplines, handleStartStudy, lastOpenedLessonsByTrack]);
 
   // Espelha handleStartStudy pro card "Próxima Ação" dos 3 Context Panels (Round 5 §9) — só
   // quando a Educação está no dashboard (mesma trava já usada por CronogramaOverlay logo
@@ -383,10 +437,15 @@ export function EducationContainer() {
           return next;
         });
       }
-      try {
-        localStorage.removeItem('medusa_edu_interrupted_v2');
-      } catch {}
-      setInterruptedSession(null);
+      setInterruptedSessionsByTrack((prev) => {
+        const next = { ...prev };
+        delete next[currentTrack];
+        try {
+          localStorage.setItem(INTERRUPTED_BY_TRACK_KEY, JSON.stringify(next));
+          localStorage.removeItem(LEGACY_INTERRUPTED_KEY);
+        } catch {}
+        return next;
+      });
 
       if (currentTrack === 'ingles') {
         advanceStudyFlow('flashcards', 'transitioning_to_flashcards');
@@ -440,11 +499,21 @@ export function EducationContainer() {
 
   const handleInterruptLesson = useCallback(
     (currentTimeSeconds: number, viewMode: LessonViewMode) => {
-      const snap = { track: currentTrack, moduleId: resolvedModuleId, currentTimeSeconds, viewMode };
-      setInterruptedSession(snap);
-      try {
-        localStorage.setItem('medusa_edu_interrupted_v2', JSON.stringify(snap));
-      } catch {}
+      const snap = {
+        track: currentTrack,
+        moduleId: resolvedModuleId,
+        currentTimeSeconds,
+        viewMode,
+        updatedAt: new Date().toISOString(),
+      };
+      setInterruptedSessionsByTrack((prev) => {
+        const next = { ...prev, [currentTrack]: snap };
+        try {
+          localStorage.setItem(INTERRUPTED_BY_TRACK_KEY, JSON.stringify(next));
+          localStorage.setItem(LEGACY_INTERRUPTED_KEY, JSON.stringify(snap));
+        } catch {}
+        return next;
+      });
       void syncEducationStateToCloud({ interrupted_session: snap, active_track: currentTrack, active_module_id: resolvedModuleId });
       setSessionState('dashboard');
       setIslandState('idle');
@@ -454,67 +523,88 @@ export function EducationContainer() {
   );
 
   const handleDiscardInterruptedSession = useCallback(() => {
-    setInterruptedSession(null);
+    setInterruptedSessionsByTrack((prev) => {
+      const next = { ...prev };
+      delete next[currentTrack];
+      try {
+        localStorage.setItem(INTERRUPTED_BY_TRACK_KEY, JSON.stringify(next));
+        localStorage.removeItem(LEGACY_INTERRUPTED_KEY);
+      } catch {}
+      return next;
+    });
     setActiveResumeTimeSeconds(null);
     setActiveResumeViewMode(null);
-    try {
-      localStorage.removeItem('medusa_edu_interrupted_v2');
-    } catch {}
     void syncEducationStateToCloud({ interrupted_session: null });
     playFeedback('navigation');
-  }, []);
+  }, [currentTrack]);
 
   const handleResumeInterruptedSession = useCallback(() => {
-    if (interruptedSession && interruptedSession.track === currentTrack) {
-      setActiveResumeTimeSeconds(interruptedSession.currentTimeSeconds);
-      setActiveResumeViewMode(interruptedSession.viewMode);
-      const resumeMod = interruptedSession.moduleId ?? undefined;
-      setInterruptedSession(null);
-      try {
-        localStorage.removeItem('medusa_edu_interrupted_v2');
-      } catch {}
+    const trackInterrupted = interruptedSessionsByTrack[currentTrack];
+    if (trackInterrupted && (!trackInterrupted.moduleId || isModuleInTrack(trackInterrupted.moduleId, currentTrack, facultyExtraDisciplines))) {
+      setActiveResumeTimeSeconds(trackInterrupted.currentTimeSeconds);
+      setActiveResumeViewMode(trackInterrupted.viewMode);
+      const resumeMod = trackInterrupted.moduleId ?? undefined;
+      setInterruptedSessionsByTrack((prev) => {
+        const next = { ...prev };
+        delete next[currentTrack];
+        try {
+          localStorage.setItem(INTERRUPTED_BY_TRACK_KEY, JSON.stringify(next));
+          localStorage.removeItem(LEGACY_INTERRUPTED_KEY);
+        } catch {}
+        return next;
+      });
       void syncEducationStateToCloud({ interrupted_session: null });
-      handleStartStudy(false, resumeMod);
+      handleStartStudy(false, resumeMod, trackInterrupted.viewMode);
       return;
     }
     handleStartStudy(false);
-  }, [interruptedSession, currentTrack, handleStartStudy]);
+  }, [interruptedSessionsByTrack, currentTrack, facultyExtraDisciplines, handleStartStudy]);
 
-  // Abrir Medusa IA unificada a partir da aula (substitui o antigo Tutor separado)
+  // Abrir Medusa IA unificada a partir da aula (com isolamento estrito por trilha e aula)
   const handleOpenTutorFromVideo = useCallback(
     (timestamp: number) => {
       const mins = Math.floor(timestamp / 60);
       const secs = Math.floor(timestamp % 60);
       const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
       openChat({
-        extraContext: `Estudando agora: ${trackDef.name} — ${trackDef.lesson.discipline}: ${trackDef.lesson.topic} (tempo: ${formatted}).`,
+        contextKey: activeTutorContextKey,
+        extraContext: `Estudando agora: ${trackDef.name} — ${trackDef.lesson.discipline}: ${trackDef.lesson.topic} (tempo: ${formatted}). Não misture com outras trilhas.`,
       });
     },
-    [openChat, trackDef.lesson.discipline, trackDef.lesson.topic, trackDef.name],
+    [activeTutorContextKey, openChat, trackDef.lesson.discipline, trackDef.lesson.topic, trackDef.name],
   );
 
   // Abrir Medusa IA unificada a partir de erro no exercício ("[ Entender meu erro ]")
   const handleOpenTutorForError = useCallback(
     (question: ExerciseQuestion) => {
       openChat({
+        contextKey: activeTutorContextKey,
         prompt: `Errei esta questão de ${trackDef.lesson.discipline} (${question.topic}) e quero entender de forma direta e com um exemplo prático:\n"${question.question}"`,
         autoSend: true,
-        extraContext: `Diagnóstico pedagógico da questão: ${question.confusionDiagnosis}`,
+        extraContext: `Trilha: ${trackDef.name} | Diagnóstico pedagógico da questão: ${question.confusionDiagnosis}`,
       });
     },
-    [openChat, trackDef.lesson.discipline],
+    [activeTutorContextKey, openChat, trackDef.lesson.discipline, trackDef.name],
   );
 
   const handleSaveNote = useCallback((note: StudyNote) => {
+    const normalized = normalizeStudyNote({
+      ...note,
+      scope: note.scope ?? 'lesson',
+      track: note.scope === 'global' ? undefined : (note.track ?? currentTrack),
+      moduleId: note.scope === 'global' ? null : (note.moduleId ?? resolvedModuleId),
+      discipline: note.scope === 'global' ? undefined : (note.discipline ?? trackDef.lesson.discipline),
+      lessonTopic: note.scope === 'global' ? undefined : (note.lessonTopic ?? trackDef.lesson.topic),
+    });
     setNotes((prev) => {
-      const next = [note, ...prev].slice(0, 60);
+      const next = [normalized, ...prev].slice(0, 120);
       try {
         localStorage.setItem('medusa_edu_notes_v2', JSON.stringify(next));
       } catch {}
       void syncEducationStateToCloud({ notes: next });
       return next;
     });
-  }, []);
+  }, [currentTrack, resolvedModuleId, trackDef.lesson.discipline, trackDef.lesson.topic]);
 
   const handleUpdateNote = useCallback((id: string, newText: string) => {
     setNotes((prev) => {
@@ -571,7 +661,7 @@ export function EducationContainer() {
   return (
     <main
       id="education-experience-root"
-      className={`w-full flex-1 flex flex-col relative transition-all duration-300 ${
+      className={`orbita-education w-full flex-1 flex flex-col relative transition-all duration-300 ${
         showStudyStage
           ? 'px-2 sm:px-6 max-w-none pt-2'
           : 'px-4 sm:px-8 max-w-7xl mx-auto pt-4'

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { AnimatePresence, motion } from 'framer-motion';
+import { motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
 import { useFinance, type FinanceTabId } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { useReactiveHighlight } from '@/lib/aiPanelBus';
@@ -22,11 +24,13 @@ import type {
   FinanceVariableExpense,
   InvoiceStatus,
 } from '@/lib/finance/types';
+import { CashRiver } from './CashRiver';
 import { AnimatedMoney, formatBrl } from './AnimatedMoney';
 import { FinanceUploadPanel } from './FinanceUploadPanel';
 import { AndroidPurchaseReviewStrip } from './AndroidPurchaseReviewStrip';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 import { FinanceCategoryInsights } from './FinanceCategoryInsights';
+import './orbita-financas.css';
 
 const FINANCE_TABS: Array<{ id: FinanceTabId; label: string; icon: string }> = [
   { id: 'visao', label: 'Visão Geral', icon: 'space_dashboard' },
@@ -76,7 +80,7 @@ export function FinanceContainer() {
     deleteEntity,
   } = useFinance();
 
-  const reduced = useReducedMotion();
+  const reduced = useSystemReducedMotion();
   const cardsHighlight = useReactiveHighlight('finance-cards');
   const fixedHighlight = useReactiveHighlight('finance-fixed');
   const varsHighlight = useReactiveHighlight('finance-variables');
@@ -196,7 +200,7 @@ export function FinanceContainer() {
     return [-1, 0, 1, 2, 3, 4].map((offset) => addMonthsYm(anchor, offset));
   }, []);
 
-  const transition = reduced ? { duration: 0.01 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const };
+  const transition = reduced ? { duration: motionTime.reduced } : { duration: motionTime.contextual, ease: motionEase };
   const tapScale = reduced ? undefined : { scale: 0.97 };
 
   // Marcos completos da Linha do Caixa (todos os dias com evento, preservando Dia 15 e Dia 30, sem saída sobrescrever saldo positivo)
@@ -465,7 +469,7 @@ export function FinanceContainer() {
   return (
     <main
       id="financas-main"
-      className="w-full min-w-0 max-w-5xl mx-auto pb-24 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1 overflow-x-hidden"
+      className="orbita-financas w-full min-w-0 max-w-5xl mx-auto pb-24 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1 overflow-x-hidden"
       aria-label="Finanças reais"
     >
       {/* CABEÇALHO LIMPO + SELETOR DE MÊS PASTEL */}
@@ -875,7 +879,7 @@ export function FinanceContainer() {
               {isActive && (
                 <motion.span
                   layoutId="finance-v2-tab"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  transition={motionSpring.precise}
                   className="absolute inset-0 rounded-xl bg-[#94DFC8] -z-0"
                 />
               )}
@@ -898,14 +902,13 @@ export function FinanceContainer() {
       {/* =================================================================== */}
       {/* CONTEÚDO DA ABA ATIVA (MODELO 1 OBSIDIAN BENTO)                     */}
       {/* =================================================================== */}
-      <AnimatePresence mode="wait">
+      <>
         {activeTab === 'visao' && (
           <motion.div
             key="tab-visao"
             initial={reduced ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6 }}
-            transition={transition}
+                        transition={transition}
             className="flex flex-col gap-5"
           >
             {/* T1 PRIORIDADE 2 (ACIMA DA DOBRA): RADAR DE VENCIMENTOS 15 DIAS */}
@@ -1009,6 +1012,7 @@ export function FinanceContainer() {
                     )}
                     <button
                       type="button"
+                      aria-expanded={showFullTimeline}
                       onClick={() => setShowFullTimeline((v) => !v)}
                       className="px-2.5 py-1 rounded-lg bg-[#94DFC8]/12 border border-[#94DFC8]/30 text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8]"
                     >
@@ -1017,8 +1021,9 @@ export function FinanceContainer() {
                   </div>
                 </div>
 
+                {!showFullTimeline && <CashRiver events={cashflow.events} />}
                 {!showFullTimeline ? (
-                  <div className="pt-3 pb-1 overflow-x-auto">
+                  <div className="motion-local-enter pt-3 pb-1 overflow-x-auto">
                     <div className="relative flex items-start gap-2.5 min-w-full w-max pb-1">
                       <div className="hidden sm:block absolute left-8 right-8 top-[16px] h-[1px] bg-border/80 dark:bg-white/10" />
                       {keyMilestones.map((m) => {
@@ -1221,7 +1226,7 @@ export function FinanceContainer() {
                                   : 'text-[#2E7D6A] dark:text-[#94DFC8]'
                             }`}
                           >
-                            {isPaid ? 'Quitada ✓' : isUncovered ? 'Atenção' : 'Coberta'}
+                            {isPaid ? 'Quitada ' : isUncovered ? 'Atenção' : 'Coberta'}
                           </div>
                         </div>
                       </motion.button>
@@ -1696,7 +1701,7 @@ export function FinanceContainer() {
                     </div>
                     <h3 className="text-[14.5px] font-bold text-text-primary leading-snug">
                       {projection2027.totalDebtLoad <= 0
-                        ? 'Todas as dívidas zeradas ✓'
+                        ? 'Todas as dívidas zeradas '
                         : projection2027.estimatedZeroMonth
                           ? `Previsão com seu aporte: zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
                           : 'Defina um aporte mensal'}
@@ -1789,8 +1794,7 @@ export function FinanceContainer() {
             key="tab-insights"
             initial={reduced ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6 }}
-            transition={transition}
+                        transition={transition}
           >
             <FinanceCategoryInsights />
           </motion.div>
@@ -1803,8 +1807,7 @@ export function FinanceContainer() {
             aria-label="Cartões e faturas"
             initial={reduced ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6 }}
-            transition={transition}
+                        transition={transition}
             className={`${bentoCardClass} p-5 space-y-4`}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2177,8 +2180,7 @@ export function FinanceContainer() {
             key="tab-fluxo"
             initial={reduced ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6 }}
-            transition={transition}
+                        transition={transition}
             className="flex flex-col gap-4"
           >
             {/* ENTRADAS ADICIONAIS */}
@@ -2704,13 +2706,12 @@ export function FinanceContainer() {
             key="tab-openfinance"
             initial={reduced ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6 }}
-            transition={transition}
+                        transition={transition}
           >
             <FinanceRealDecisionsPanel />
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
     </main>
   );
 }

@@ -142,8 +142,8 @@ export async function POST(req: NextRequest) {
           : memoryReason
             ? `Feedback salvo (${memoryReason}).`
             : rating === 'up'
-              ? 'Salvo no treino ✓'
-              : 'Feedback registrado ✓',
+              ? 'Salvo no treino '
+              : 'Feedback registrado ',
       },
       { headers: NO_STORE },
     );

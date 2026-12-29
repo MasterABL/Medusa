@@ -1,0 +1,71 @@
+/* E-mail Órbita 3 — painel original com mensagens compactas e pequeno resumo,
+   sem Importar/Anexar e sem bloco independente Notas Fiscais, preservando
+   classificação contextual, overrides manuais e sincronização com o painel lateral. */
+.orbita-email {
+  container: email / inline-size;
+  --email-warm: #f5f4f0;
+  --email-ink-btn: #25282c;
+  --email-ink-btn-text: #ffffff;
+}
+.dark .orbita-email {
+  --email-warm: var(--color-surface-secondary);
+  --email-ink-btn: #c6ebdf;
+  --email-ink-btn-text: #183b30;
+}
+.orbita-experience .motion-stage:has(.orbita-email) {
+  background: #f8f7f4;
+}
+.dark .orbita-experience .motion-stage:has(.orbita-email) {
+  background: var(--color-bg);
+}
+.orbita-email > header h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(23px, 2.4vw, 31px);
+  letter-spacing: -0.035em;
+}
+.orbita-email h2,
+.orbita-email h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.orbita-email .orbita-email-priorities > button {
+  background: var(--color-surface-elevated);
+  border-radius: 13px;
+  box-shadow: 0 1px 3px #25273a08;
+}
+.orbita-email .orbita-email-priorities > button[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.5px #2e7d6a, 0 2px 8px #25273a10;
+}
+.orbita-email .orbita-email-row {
+  border-color: var(--color-border-subtle);
+}
+.orbita-email .orbita-email-summary {
+  padding-inline: 8px;
+}
+.orbita-email .orbita-email-summary:hover {
+  background: var(--email-warm);
+}
+.orbita-email .btn-interactive {
+  background: var(--email-ink-btn);
+  color: var(--email-ink-btn-text);
+  border-radius: 9px;
+}
+@container email (max-width: 639px) {
+  .orbita-email {
+    gap: 14px;
+    padding-inline: 12px;
+  }
+  .orbita-email .orbita-email-priorities > button {
+    padding: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-email .orbita-email-priorities > button {
+    transition: transform 150ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+  .orbita-email .orbita-email-priorities > button:active {
+    transform: scale(0.98);
+  }
+}

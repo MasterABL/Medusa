@@ -82,8 +82,7 @@ export function LabStageFrame({
               animate={{ scale: 1, opacity: 1 }}
               className="text-[10.5px] font-mono font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/40 shrink-0"
             >
-              Dominado ✓
-            </motion.span>
+              Dominado </motion.span>
           )}
         </motion.div>
       )}

@@ -10,7 +10,9 @@ interface SpectrumBand {
   freqRange: string;
   lambdaRange: string;
   freqHzExp: number; // Expoente de 10
-  isIonizing: boolean;
+  ionizationType: 'non_ionizing' | 'partial_uv' | 'ionizing';
+  ionizationLabel: string;
+  ionizationExplanation: string;
   enemContext: string;
   application: string;
   penetrationLevel: number; // 1 a 5
@@ -24,7 +26,10 @@ const BANDS: SpectrumBand[] = [
     freqRange: '10⁴ – 10⁸ Hz',
     lambdaRange: '10³ – 1 m',
     freqHzExp: 7,
-    isIonizing: false,
+    ionizationType: 'non_ionizing',
+    ionizationLabel: 'Não-Ionizante',
+    ionizationExplanation:
+      'Radiação Não-Ionizante: fótons de baixa energia que induzem correntes elétricas em antenas sem ionizar átomos.',
     enemContext: 'Transmissão AM/FM e telecomunicações de longo alcance por difração na atmosfera.',
     application: 'Antenas de transmissão e telecomunicação.',
     penetrationLevel: 1,
@@ -36,7 +41,10 @@ const BANDS: SpectrumBand[] = [
     freqRange: '10⁹ – 10¹¹ Hz',
     lambdaRange: '1 m – 1 mm',
     freqHzExp: 10,
-    isIonizing: false,
+    ionizationType: 'non_ionizing',
+    ionizationLabel: 'Não-Ionizante',
+    ionizationExplanation:
+      'Radiação Não-Ionizante: excita a rotação dipolar de moléculas de água (aquecimento) e transmite dados Wi-Fi sem ionizar átomos.',
     enemContext: 'Aquecimento por agitação dipolar das moléculas de água e redes Wi-Fi (2.4 GHz e 5 GHz).',
     application: 'Fornos micro-ondas e roteadores Wi-Fi.',
     penetrationLevel: 2,
@@ -48,7 +56,10 @@ const BANDS: SpectrumBand[] = [
     freqRange: '4·10¹⁴ – 8·10¹⁴ Hz',
     lambdaRange: '700 – 400 nm',
     freqHzExp: 14.5,
-    isIonizing: false,
+    ionizationType: 'non_ionizing',
+    ionizationLabel: 'Não-Ionizante',
+    ionizationExplanation:
+      'Radiação Não-Ionizante: excita transições eletrônicas suaves (visão e fotossíntese) sem energia suficiente para arrancar elétrons de átomos.',
     enemContext: 'Fotossíntese nas plantas e percepção visual humana pelos cones e bastonetes da retina.',
     application: 'Iluminação, fibra óptica e fotossíntese.',
     penetrationLevel: 2,
@@ -60,9 +71,12 @@ const BANDS: SpectrumBand[] = [
     freqRange: '8·10¹⁴ – 3·10¹⁶ Hz',
     lambdaRange: '400 – 10 nm',
     freqHzExp: 15.5,
-    isIonizing: true,
-    enemContext: 'Quebra de ligações moleculares de DNA na pele (necessidade de filtro solar) e camada de ozônio.',
-    application: 'Esterilização hospitalar e síntese de vitamina D.',
+    ionizationType: 'partial_uv',
+    ionizationLabel: 'Parcial (UV extremo)',
+    ionizationExplanation:
+      'Faixa de transição: UVA (315–400 nm) e UVB (280–315 nm) são NÃO-ionizantes, mas ainda causam lesões fotoquímicas no DNA (como dímeros de pirimidina). Apenas o UV extremo / de vácuo (< ~121 nm, > 10 eV) é ionizante.',
+    enemContext: 'Filtro solar protege contra danos fotoquímicos de UVA/UVB na pele; a camada de ozônio (O₃) absorve a maior parte do UVB e todo o UVC solar.',
+    application: 'Esterilização germicida (UVC), síntese de vitamina D (UVB) e proteção solar.',
     penetrationLevel: 3,
     color: '#B6A6E0',
   },
@@ -72,7 +86,10 @@ const BANDS: SpectrumBand[] = [
     freqRange: '3·10¹⁶ – 3·10¹⁹ Hz',
     lambdaRange: '10 nm – 0,01 nm',
     freqHzExp: 18,
-    isIonizing: true,
+    ionizationType: 'ionizing',
+    ionizationLabel: 'Ionizante',
+    ionizationExplanation:
+      'Radiação Ionizante: possui energia de fóton suficiente para ejetar elétrons de átomos e romper ligações químicas diretamente.',
     enemContext: 'Diferencial de absorção entre tecido mole (atravessa) e osso denso rico em cálcio (absorve).',
     application: 'Radiografia médica, tomografia e inspeção de bagagens.',
     penetrationLevel: 5,
@@ -159,10 +176,14 @@ export function InteractiveEnemElectromagneticSpectrum() {
                 <span className="text-[10px] font-mono text-text-muted">{band.freqRange}</span>
                 <span
                   className={`text-[9px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded self-start mt-0.5 ${
-                    band.isIonizing ? 'bg-medusa-alert/20 text-medusa-alert' : 'bg-medusa-support/15 text-medusa-support'
+                    band.ionizationType === 'ionizing'
+                      ? 'bg-medusa-alert/20 text-medusa-alert'
+                      : band.ionizationType === 'partial_uv'
+                        ? 'bg-amber-500/20 text-amber-400'
+                        : 'bg-medusa-support/15 text-medusa-support'
                   }`}
                 >
-                  {band.isIonizing ? 'Ionizante' : 'Não-Ionizante'}
+                  {band.ionizationLabel}
                 </span>
               </button>
             );
@@ -218,11 +239,7 @@ export function InteractiveEnemElectromagneticSpectrum() {
 
           <div className="text-[11px] text-text-secondary flex items-start gap-1.5 pt-1 border-t border-border/50">
             <AnimatedIcon name="info" size={14} className="text-[#8FB4E0] flex-shrink-0 mt-0.5" />
-            <span>
-              {selectedBand.isIonizing
-                ? 'Radiação Ionizante: possui energia fóton suficiente para ejetar elétrons dos átomos e romper ligações químicas vitais.'
-                : 'Radiação Não-Ionizante: excita rotação/vibração molecular ou corrente elétrica leve, sem alterar estruturas atômicas do DNA.'}
-            </span>
+            <span>{selectedBand.ionizationExplanation}</span>
           </div>
         </div>
       </div>
@@ -242,7 +259,7 @@ export function InteractiveEnemElectromagneticSpectrum() {
                   : 'bg-medusa-alert/20 text-medusa-alert'
               }`}
             >
-              {enemFeedback === 'correct' ? '✓ Resposta Correta!' : 'Tente Novamente'}
+              {enemFeedback === 'correct' ? 'Resposta Correta!' : 'Tente Novamente'}
             </span>
           )}
         </div>

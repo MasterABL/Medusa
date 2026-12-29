@@ -1,13 +1,15 @@
 'use client';
 
+import { StageBoundary } from '@/components/shell/StageBoundary';
 import React from 'react';
 import dynamic from 'next/dynamic';
+import { domainTides } from '@/lib/medusaMotion';
 import { useShell } from '@/context/ShellContext';
 import { HojeContainer } from '@/components/hoje/HojeContainer';
 
 function TabLoadingSkeleton() {
   return (
-    <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-8 pt-8 pb-20 animate-pulse space-y-4">
+    <div role="status" aria-label="Abrindo guia" className="w-full max-w-[1360px] mx-auto px-4 sm:px-8 pt-8 pb-20 animate-pulse space-y-4">
       <div className="h-8 w-44 rounded-xl bg-surface-secondary/70" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="h-36 rounded-2xl bg-surface-secondary/60" />
@@ -79,8 +81,8 @@ export default function HomePage() {
   };
 
   return (
-    <div key={activeRoute} className="medusa-stage-enter w-full flex-1 flex flex-col min-w-0">
-      {renderActiveStage()}
+    <div data-domain={activeRoute} data-tide={domainTides[activeRoute]} key={activeRoute} className="motion-stage w-full flex-1 flex flex-col min-w-0">
+      <StageBoundary>{renderActiveStage()}</StageBoundary>
     </div>
   );
 }

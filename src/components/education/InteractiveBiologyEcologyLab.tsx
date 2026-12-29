@@ -40,7 +40,7 @@ export function InteractiveBiologyEcologyLab() {
       example: 'Peixes grandes, garças e humanos',
       energy: '~1% da energia',
       mercury: '100x+ (Magnificação Trófica)',
-      desc: 'Recebem menos energia, mas concentram muito mais metais pesados (mercúrio/DDT) — pegadinha clássica do ENEM!',
+      desc: 'Recebem menos energia, mas concentram muito mais poluentes persistentes (como o metal pesado mercúrio e o inseticida organoclorado DDT) — pegadinha clássica do ENEM!',
     },
     decompositor: {
       label: 'Decompositores (Bactérias & Fungos)',

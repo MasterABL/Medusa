@@ -18,7 +18,7 @@ jobs:
         run: |
           if [ -z "$CRON_SECRET" ]; then
             echo "CRON_SECRET não configurado nos Secrets do GitHub — configure em Settings > Secrets > Actions."
-            exit 0
+            exit 1
           fi
-          curl -fsS -H "Authorization: Bearer $CRON_SECRET" \
-            "https://medusa-livid-iota.vercel.app/api/personal-os/jobs/run?mode=live"
+          curl --max-time 75 -fsS -H "Authorization: Bearer $CRON_SECRET" \
+            "https://medusa-livid-iota.vercel.app/api/personal-os/jobs/run?mode=live" | jq -e '{ok,quiet,queued,processed,done,retried,deadLettered} | select(.ok == true)'

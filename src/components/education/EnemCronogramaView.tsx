@@ -241,7 +241,7 @@ export function EnemCronogramaView({ blocks, onStartStudy, plan }: EnemCronogram
           >
             <div className="flex items-center gap-2.5 text-text-primary">
               <span className="w-9 h-9 rounded-xl bg-medusa-primary/15 text-medusa-primary flex items-center justify-center flex-shrink-0">
-                <span className="material-symbols-outlined text-[20px]">calendar_sync</span>
+                <span className="material-symbols-outlined text-[20px]">calendar_month</span>
               </span>
               <div>
                 <h3 id="redo-dialog-title" className="text-[15px] font-semibold text-text-primary leading-tight">

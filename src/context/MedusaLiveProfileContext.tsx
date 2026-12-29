@@ -1,6 +1,8 @@
 'use client';
 
+import {mergeStudyProfile, studyFields} from '@/lib/progress';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { fetchMedusaCloudLoad } from '@/lib/iahub/clientCloudLoad';
 
 export interface LiveInvoiceCard {
   id: string;
@@ -96,6 +98,7 @@ interface MedusaLiveProfileContextValue {
   smartFitActive: boolean;
   councilTop3: string[];
   cloudSynced: boolean;
+  profileLoaded: boolean;
   updateProfile: (updater: (prev: MedusaLiveProfile) => MedusaLiveProfile) => void;
   toggleInvoicePaid: (cardId: string, month: string) => void;
   toggleFixedActive: (billId: string) => void;
@@ -117,23 +120,17 @@ function pickCloudProfile(p: MedusaLiveProfile) {
   };
 }
 
-function pickLocalUiOnlyProfile(p: MedusaLiveProfile) {
-  return {
-    pesoKg: p.pesoKg,
-    alturaM: p.alturaM,
-    dormirMeta: p.dormirMeta,
-    aacHoras: p.aacHoras,
-    studyTimeline: p.studyTimeline,
-    updatedAt: p.updatedAt,
-  };
-}
-
 export function MedusaLiveProfileProvider({ children }: { children: React.ReactNode }) {
-  const [profile, setProfile] = useState<MedusaLiveProfile>(DEFAULT_PROFILE);
+  const [draft, setDraft] = useState({ profile: DEFAULT_PROFILE, pending: false });
+  const { profile, pending } = draft;
+  const [cloudReady, setCloudReady] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const saveInFlight = useRef(false);
   const [councilTop3, setCouncilTop3] = useState<string[]>([]);
-  const [cloudSynced, setCloudSynced] = useState(false);
-  const hydratedRef = useRef(false);
-  const cloudLoadedRef = useRef(false);
+
+  const [localReady, setLocalReady] = useState(false);
+  const [profileLoaded,setProfileLoaded] = useState(false);
+  const loadedProfile = useRef(false);
 
   // 1. Limpa chaves financeiras legadas do localStorage e hidrata apenas dados não-financeiros + Supabase /api/financas em memória
   useEffect(() => {
@@ -144,84 +141,96 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
-          const clean = pickLocalUiOnlyProfile({ ...DEFAULT_PROFILE, ...parsed });
-          setProfile((prev) => ({ ...prev, ...clean }));
+          const clean = studyFields({ ...DEFAULT_PROFILE, ...parsed });
+          setDraft(prev => prev.pending ? prev : {profile:{...prev.profile, ...clean}, pending:false});
           localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
         }
       }
     } catch {}
-    hydratedRef.current = true;
+    setLocalReady(true);
 
     let alive = true;
     if (typeof window !== 'undefined' && window.location.pathname === '/login') {
-      cloudLoadedRef.current = true;
       return () => {
         alive = false;
       };
     }
-    (async () => {
+    const controller = new AbortController();
+    let reading = false;
+    async function loadCloud() {
+      if (reading) return;
+      reading = true;
       try {
-        const res = await fetch('/api/iahub', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'medusa_cloud_load' }),
-        });
-        const data = await res.json();
+        const data = await fetchMedusaCloudLoad();
         if (!alive || !data?.ok) return;
-        if (data.liveProfile && typeof data.liveProfile === 'object') {
-          setProfile((prev) => {
-            const localTs = Date.parse(prev.updatedAt || '1970-01-01T00:00:00Z') || 0;
-            const remoteTs = Date.parse(data.liveProfile.updatedAt || '1970-01-01T00:00:00Z') || 0;
-            const cleanRemote = pickCloudProfile({ ...prev, ...data.liveProfile });
-            const merged = remoteTs >= localTs ? { ...prev, ...cleanRemote } : prev;
-            if (Array.isArray(data.liveProfile.exames) && data.liveProfile.exames.length > 0 && (!merged.exames || merged.exames.length === 0)) {
-              merged.exames = data.liveProfile.exames;
-            }
-            return merged;
-          });
-        }
+        const remote = data.liveProfile && typeof data.liveProfile === 'object'
+          ? pickCloudProfile({ ...DEFAULT_PROFILE, ...data.liveProfile }) : null;
+        loadedProfile.current = remote !== null;
+        setProfileLoaded(Number.isFinite(data.liveProfile?.pesoKg) && Number.isFinite(data.liveProfile?.alturaM));
+        setDraft(prev => mergeStudyProfile(prev.profile, remote, prev.pending));
         if (Array.isArray(data.councilState?.top3)) {
           setCouncilTop3(data.councilState.top3);
         }
-        setCloudSynced(true);
-      } catch {}
-      finally {
-        cloudLoadedRef.current = true;
-      }
-    })();
-
+        setCloudReady(true);
+        window.removeEventListener('online', loadCloud);
+      } catch { /* Retry on the next reconnect. */ }
+      finally { reading = false; }
+    }
+    void loadCloud();
+    window.addEventListener('online', loadCloud);
     return () => {
       alive = false;
+      controller.abort();
+      window.removeEventListener('online', loadCloud);
     };
   }, []);
 
-  // 2. Auto-save no localStorage APENAS dos campos não-financeiros (R2 estrita)
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!localReady) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(pickLocalUiOnlyProfile(profile)));
-    } catch {}
-    if (!cloudLoadedRef.current) return;
-    if (typeof window !== 'undefined' && window.location.pathname === '/login') return;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(studyFields(profile)));
+    } catch { /* The in-memory profile remains usable. */ }
+  }, [profile, localReady]);
 
-    const timer = setTimeout(() => {
-      fetch('/api/iahub', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'medusa_profile_save', profile: pickCloudProfile(profile) }),
-      })
-        .then((r) => r.json())
-        .then((d) => {
-          if (d?.ok) setCloudSynced(true);
-        })
-        .catch(() => {});
+  useEffect(() => {
+    const reconnect = () => setRetry(value => value + 1);
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, []);
+
+  useEffect(() => {
+    if (!pending || !cloudReady || saveInFlight.current) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      saveInFlight.current = true;
+      try {
+        const response = await fetch('/api/iahub', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'medusa_profile_save',
+            profile: loadedProfile.current ? pickCloudProfile(profile) : studyFields(profile),
+          }),
+          signal: AbortSignal.timeout(12000),
+        });
+        const result = await response.json();
+        if (response.ok && result?.ok) {
+          const updatedAt = typeof result.updatedAt === 'string' ? result.updatedAt : profile.updatedAt;
+          setDraft(prev => prev.profile === profile
+            ? { profile: {...profile, updatedAt}, pending: false } : prev);
+        }
+      } catch { /* Pending changes can be retried on reconnect. */ }
+      finally {
+        saveInFlight.current = false;
+        if (!current) setRetry(value => value + 1);
+      }
     }, 600);
-
-    return () => clearTimeout(timer);
-  }, [profile]);
+    return () => { current = false; clearTimeout(timer); };
+  }, [profile, pending, cloudReady, retry]);
 
   const updateProfile = (updater: (prev: MedusaLiveProfile) => MedusaLiveProfile) => {
-    setProfile((prev) => ({ ...updater(prev), updatedAt: new Date().toISOString() }));
+    const updatedAt = new Date().toISOString();
+    setDraft(prev => ({ profile: { ...updater(prev.profile), updatedAt }, pending: true }));
   };
 
   const toggleInvoicePaid = (cardId: string, month: string) => {
@@ -265,7 +274,8 @@ export function MedusaLiveProfileProvider({ children }: { children: React.ReactN
         activeFixedTotal,
         smartFitActive,
         councilTop3,
-        cloudSynced,
+        cloudSynced: cloudReady && !pending,
+        profileLoaded,
         updateProfile,
         toggleInvoicePaid,
         toggleFixedActive,

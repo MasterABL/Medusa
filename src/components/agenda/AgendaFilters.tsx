@@ -30,7 +30,7 @@ export function AgendaFilters({
   return (
     <nav
       aria-label="Filtros por domínio"
-      className="summary-item-rise flex items-center justify-between gap-2.5 flex-wrap px-3 py-2.5 rounded-2xl bg-surface/95 border border-border/70 shadow-subtle"
+      className="orbita-agenda-filters summary-item-rise flex items-center justify-between gap-2.5 flex-wrap px-3 py-2.5 rounded-2xl bg-surface/95 border border-border/70 shadow-subtle"
     >
       <div className="flex items-center gap-1.5 flex-wrap">
         {FILTER_OPTIONS.map((opt) => {
@@ -43,6 +43,7 @@ export function AgendaFilters({
               type="button"
               onClick={() => onSelectDomain(opt.id)}
               aria-pressed={isActive}
+              data-filter={opt.id}
               className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium flex items-center gap-1 transition-colors duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                 isActive
                   ? 'bg-surface-elevated text-text-primary border border-medusa-primary/60 shadow-subtle font-semibold'

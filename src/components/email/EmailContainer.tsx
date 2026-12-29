@@ -1,66 +1,33 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useEmailWorkspace } from '@/lib/useEmailWorkspace';
-import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
-import { EmailImportModal } from './EmailImportModal';
 import { GmailLiveRadarPanel } from './GmailLiveRadarPanel';
+import './orbita-email.css';
 
 export function EmailContainer() {
   const {
     proposals,
-    importLocal,
     approve,
     reject,
   } = useEmailWorkspace();
-
-  const { triggerIslandNotification } = useShell();
-  const [isImportModalOpen, setImportModalOpen] = useState(false);
 
   const pendingProposals = proposals.filter(
     (p) => !p.view?.state || p.view.state === 'aguardando_aprovacao',
   );
 
-  const handleImport = (content: string) => {
-    const result = importLocal(content);
-    if (result) {
-      setImportModalOpen(false);
-      triggerIslandNotification({
-        title: result.duplicate ? 'E-mail já registrado' : 'E-mail importado',
-        tag: 'E-MAIL',
-        description: result.duplicate
-          ? 'Conteúdo idêntico identificado.'
-          : `${result.proposals} ação(ões) sugerida(s).`,
-        badge: 'OK',
-        state: 'active',
-        durationMs: 4500,
-      });
-    }
-  };
-
   return (
     <main
       id="email-main"
-      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
+      className="orbita-email w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
     >
-      {/* Cabeçalho único e limpo: sem subguias superiores, apenas Importar / Anexar */}
+      {/* Cabeçalho único e limpo: sem importação manual na interface */}
       <header className="flex items-center justify-between gap-4 border-b border-border/60 pb-4 flex-wrap">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
           E-mail
         </h1>
 
-        <button
-          type="button"
-          onClick={() => {
-            playFeedback('open');
-            setImportModalOpen(true);
-          }}
-          className="px-3.5 py-2 rounded-2xl bg-medusa-primary text-[#1C2420] font-semibold text-xs shadow-subtle hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap"
-        >
-          <span className="material-symbols-outlined text-[16px]">attach_file</span>
-          <span>Importar / Anexar</span>
-        </button>
       </header>
 
       {/* Ações sugeridas de e-mails importados manualmente (aparece só quando houver) */}
@@ -113,11 +80,6 @@ export function EmailContainer() {
       {/* Visualização única integrada do Gmail */}
       <GmailLiveRadarPanel />
 
-      <EmailImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setImportModalOpen(false)}
-        onImport={handleImport}
-      />
     </main>
   );
 }

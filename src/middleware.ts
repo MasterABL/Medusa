@@ -20,6 +20,7 @@ const EXACT_PUBLIC_PATHS = new Set([
   '/icon.svg',
   '/manifest.json',
   '/manifest.webmanifest',
+  '/offline.html',
   '/sw.js',
   '/robots.txt',
 ]);
@@ -29,6 +30,7 @@ function isPublicStaticAsset(pathname: string): boolean {
     pathname.startsWith('/_next/static/') ||
     pathname.startsWith('/_next/image/') ||
     pathname.startsWith('/mascotes/') ||
+    pathname.startsWith('/fonts/') ||
     pathname.startsWith('/icons/')
   );
 }

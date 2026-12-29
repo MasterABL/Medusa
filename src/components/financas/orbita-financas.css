@@ -1,0 +1,88 @@
+/* Finanças Órbita — composição editorial aprovada no Stitch, preservando 100%
+   da matemática real, confirmação humana, edição ao vivo e abas de gestão. */
+.orbita-financas {
+  container: financas / inline-size;
+  --fin-warm: #f5f4f0;
+  --fin-ink-btn: #25282c;
+  --fin-ink-btn-text: #ffffff;
+}
+.dark .orbita-financas {
+  --fin-warm: var(--color-surface-secondary);
+  --fin-ink-btn: #c6ebdf;
+  --fin-ink-btn-text: #183b30;
+}
+.orbita-experience .motion-stage:has(.orbita-financas) {
+  background: #f8f7f4;
+}
+.dark .orbita-experience .motion-stage:has(.orbita-financas) {
+  background: var(--color-bg);
+}
+.orbita-financas > header h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(23px, 2.4vw, 31px);
+  letter-spacing: -0.035em;
+}
+.orbita-financas h2,
+.orbita-financas h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.orbita-financas > header > div:last-child {
+  background: var(--fin-warm);
+  border-color: var(--color-border-subtle);
+  border-radius: 10px;
+}
+.orbita-financas #financas-equacao {
+  border-radius: 16px;
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border);
+  box-shadow: 0 1px 4px #25273a0a;
+}
+.orbita-financas #financas-equacao > div:nth-child(2) > :is(button, div) {
+  border-radius: 11px;
+  min-width: 0;
+  background: var(--fin-warm);
+}
+.dark .orbita-financas #financas-equacao > div:nth-child(2) > :is(button, div) {
+  background: var(--color-surface-secondary);
+}
+.orbita-financas nav[aria-label] {
+  background: var(--fin-warm);
+  border-radius: 11px;
+  border-color: var(--color-border-subtle);
+}
+.orbita-financas .shadow-calm,
+.orbita-financas .shadow-subtle {
+  box-shadow: 0 1px 3px #25273a08;
+}
+.orbita-financas section,
+.orbita-financas article {
+  min-width: 0;
+}
+@container financas (max-width: 639px) {
+  .orbita-financas {
+    gap: 14px;
+    padding-inline: 12px;
+  }
+  .orbita-financas #financas-equacao {
+    padding: 14px;
+    border-radius: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-financas #financas-equacao {
+    animation: orbita-fin-enter 0.28s var(--motion-ease) both;
+  }
+  .orbita-financas #financas-equacao > div:nth-child(2) > button {
+    transition: transform 150ms ease, border-color 180ms ease, background-color 180ms ease;
+  }
+  .orbita-financas #financas-equacao > div:nth-child(2) > button:active {
+    transform: scale(0.98);
+  }
+}
+@keyframes orbita-fin-enter {
+  from { opacity: 0.65; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}

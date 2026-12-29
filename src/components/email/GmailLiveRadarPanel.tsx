@@ -2,12 +2,18 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useShell } from '@/context/ShellContext';
+import { decodeEmailEntities } from '@/lib/decodeEmailEntities';
 import { playFeedback } from '@/lib/audioFeedback';
 import { MascotAvatar } from '@/components/conselho/MascotesIA';
 import {
-  classifyEmailTriage,
+  classifyEmailWithOverride,
+  loadEmailTriageOverrides,
   maskSecurityCodeText,
+  publishEmailSyncSnapshot,
+  saveEmailTriageOverride,
+  summarizeTriagedEmails,
   type ArchiveFolder,
+  type EmailClassificationOverridesMap,
   type PriorityBucket,
 } from '@/lib/email/triageRules';
 
@@ -92,10 +98,17 @@ export function GmailLiveRadarPanel() {
   const [expandedBody, setExpandedBody] = useState<Record<string, string>>({});
   const [aiNotes, setAiNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyOp, setBusyOp] = useState<'ler' | 'analisar_ia' | 'other' | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [useDirectGoogle, setUseDirectGoogle] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'loading' | 'connected' | 'disconnected' | 'unavailable'>('loading');
+  const [overrides, setOverrides] = useState<EmailClassificationOverridesMap>({});
+
+  useEffect(() => {
+    setOverrides(loadEmailTriageOverrides());
+  }, []);
 
   // Padrão = 'dashboard' (prioridades em destaque, NÃO lista crua de todos os e-mails)
   const [activeView, setActiveView] = useState<'dashboard' | PriorityBucket | 'all'>('dashboard');
@@ -103,6 +116,7 @@ export function GmailLiveRadarPanel() {
 
   const loadEmails = async (forcePulse = false) => {
     setLoading(true);
+    setSyncStatus('loading');
     setIslandState('processing');
     try {
       // 1. Tenta primeiro Google OAuth direto (Fase 4)
@@ -137,6 +151,7 @@ export function GmailLiveRadarPanel() {
         setEmails(mapped);
         setUpdatedAt(typeof gData.lastSyncAt === 'string' ? gData.lastSyncAt : new Date().toISOString());
         setSource('Gmail conectado');
+        setSyncStatus('connected');
         if (forcePulse) setNotice(`Gmail sincronizado (${mapped.length} mensagens).`);
         return;
       }
@@ -147,12 +162,17 @@ export function GmailLiveRadarPanel() {
       if (r && r.ok && Array.isArray(r.emailsAcionaveis)) {
         setEmails(r.emailsAcionaveis);
         setUpdatedAt(typeof r.emailsUpdatedAt === 'string' ? r.emailsUpdatedAt : null);
-        setSource('Gmail conectado');
+        setSource('Gmail (ponte)');
+        setSyncStatus('connected');
         if (forcePulse) setNotice(`Caixa atualizada (${r.emailsAcionaveis.length} mensagens classificadas).`);
       } else {
+        setSyncStatus('disconnected');
+        setSource(null);
         setNotice('Conecte sua conta Google em Configurações para sincronizar o Gmail direto.');
       }
     } catch {
+      setSyncStatus('unavailable');
+      setSource(null);
       setNotice('Não foi possível consultar o Gmail agora.');
     } finally {
       setLoading(false);
@@ -168,11 +188,29 @@ export function GmailLiveRadarPanel() {
   const classified = useMemo(() => {
     return emails
       .map((em) => {
-        const triage = classifyEmailTriage(em);
+        const triage = classifyEmailWithOverride(em, overrides);
         return { em, bucket: triage.bucket, triage };
       })
       .sort((a, b) => BUCKET_META[a.bucket].order - BUCKET_META[b.bucket].order);
-  }, [emails]);
+  }, [emails, overrides]);
+
+  // Publica fonte única de verdade para o EmailContextPanel (elimina divergência entre lista sincronizada e resumo lateral)
+  useEffect(() => {
+    publishEmailSyncSnapshot({
+      status: syncStatus,
+      total: emails.length,
+      countsByBucket: summarizeTriagedEmails(emails, overrides),
+      updatedAt,
+      sourceLabel: source,
+    });
+  }, [emails, overrides, syncStatus, updatedAt, source]);
+
+  const handleOverrideBucket = (emailId: string, nextBucket: PriorityBucket) => {
+    const updated = saveEmailTriageOverride(emailId, nextBucket);
+    setOverrides(updated);
+    playFeedback('success');
+    setNotice(`Classificação ajustada para "${BUCKET_META[nextBucket].label}".`);
+  };
 
   const byBucket = useMemo(() => {
     const acc: Record<PriorityBucket, ActionableEmail[]> = {
@@ -224,9 +262,10 @@ export function GmailLiveRadarPanel() {
     }
 
     if (op === 'analisar_ia') {
-      const triage = classifyEmailTriage(em);
+      const triage = classifyEmailWithOverride(em, overrides);
       const bucket = triage.bucket;
       setBusyId(em.id);
+      setBusyOp('analisar_ia');
       setIslandState('processing');
       try {
         const res = await fetch('/api/ia', {
@@ -255,6 +294,7 @@ Trecho: ${em.snippet}`,
         setAiNotes((prev) => ({ ...prev, [em.id]: triage.reason }));
       } finally {
         setBusyId(null);
+        setBusyOp(null);
         setIslandState('idle');
       }
       return;
@@ -268,6 +308,7 @@ Trecho: ${em.snippet}`,
     setConfirmDeleteId(null);
 
     setBusyId(em.id);
+    setBusyOp(op === 'ler' ? 'ler' : 'other');
     setIslandState('processing');
     try {
       const r = useDirectGoogle
@@ -298,6 +339,7 @@ Trecho: ${em.snippet}`,
       }
     } finally {
       setBusyId(null);
+      setBusyOp(null);
       setIslandState('idle');
     }
   };
@@ -322,7 +364,7 @@ Trecho: ${em.snippet}`,
           </h2>
           <p className="text-[12px] text-text-muted">
             {updatedAt
-              ? `Sincronizado na nuvem · Última atualização em ${new Date(updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${
+              ? `Sincronizado na nuvem · Última atualização em ${new Date(updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}${
                   Date.now() - Date.parse(updatedAt) > 60 * 60 * 1000 ? ' · mais de 1h atrás' : ''
                 }`
               : source
@@ -353,9 +395,9 @@ Trecho: ${em.snippet}`,
         </div>
       </div>
 
-      {/* 2. CINCO CARTÕES DE KPI POR PRIORIDADE (INCLUINDO NOTAS FISCAIS) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        {(['urgente', 'acao', 'notas_fiscais', 'arquivar', 'excluir'] as PriorityBucket[]).map((b) => {
+      {/* 2. QUATRO CARTÕES DE PRIORIDADE; notas fiscais continuam na fila */}
+      <div className="orbita-email-priorities grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {(['urgente', 'acao', 'arquivar', 'excluir'] as PriorityBucket[]).map((b) => {
           const meta = BUCKET_META[b];
           const count = byBucket[b].length;
           const isSelected = activeView === b;
@@ -368,9 +410,8 @@ Trecho: ${em.snippet}`,
                 setSelectedArchiveFolder('todas');
                 setActiveView(isSelected ? 'dashboard' : b);
               }}
-              className={`p-4 rounded-2xl border text-left transition-colors duration-75 flex flex-col justify-between gap-2 shadow-subtle ${
-                b === 'excluir' ? 'col-span-2 md:col-span-1' : ''
-              } ${
+              aria-pressed={isSelected}
+              className={`p-4 rounded-2xl border text-left transition-colors duration-75 flex flex-col justify-between gap-2 shadow-subtle  ${
                 isSelected
                   ? 'bg-surface-elevated border-medusa-primary ring-1 ring-medusa-primary/40'
                   : `bg-surface ${meta.cardBorder}`
@@ -386,7 +427,7 @@ Trecho: ${em.snippet}`,
               </div>
               <div>
                 <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
-                  {loading ? '—' : count}
+                  {loading || syncStatus !== 'connected' ? '—' : count}
                 </div>
                 <div className="text-[11px] text-text-muted mt-0.5 leading-snug">
                   {meta.subtitle}
@@ -474,8 +515,10 @@ Trecho: ${em.snippet}`,
       <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className="text-[13.5px] font-semibold text-text-primary">
-            {activeView === 'dashboard'
-              ? `Prioridade agora · Urgente & Ação (${displayedList.length})`
+            {syncStatus !== 'connected' ? 'Mensagens' : activeView === 'dashboard'
+              ? byBucket.notas_fiscais.length > 0
+                ? `Prioridade agora · Urgente, Ação & Notas Fiscais (${displayedList.length})`
+                : `Prioridade agora · Urgente & Ação (${displayedList.length})`
               : activeView === 'all'
               ? `Todos os e-mails (${displayedList.length})`
               : `${BUCKET_META[activeView].label} (${displayedList.length})`}
@@ -486,7 +529,7 @@ Trecho: ${em.snippet}`,
             onClick={() => setActiveView(activeView === 'all' ? 'dashboard' : 'all')}
             className="text-[11.5px] font-medium text-text-muted hover:text-text-primary"
           >
-            {activeView === 'all' ? 'Focar em prioridades' : `Ver todos (${emails.length})`}
+            {activeView === 'all' ? 'Focar em prioridades' : syncStatus === 'connected' ? `Ver todos (${emails.length})` : 'Ver todos'}
           </button>
         </div>
 
@@ -521,24 +564,24 @@ Trecho: ${em.snippet}`,
           </div>
         )}
 
-        {!loading && displayedList.length === 0 ? (
+        {loading ? (
+          <div role="status" aria-busy="true" className="min-h-[120px] grid place-items-center p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">Carregando prévias de e-mail…</div>
+        ) : displayedList.length === 0 ? (
           <div className="p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">
-            {activeView === 'dashboard'
+            {syncStatus !== 'connected' ? 'Não foi possível consultar as mensagens.' : activeView === 'dashboard'
               ? 'Nenhum e-mail urgente, pedindo ação ou nota fiscal pendente agora. Os demais estão separados nos cartões acima.'
               : 'Nenhuma mensagem nesta categoria.'}
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="orbita-email-list">
             {displayedList.slice(0, visibleCount).map(({ em, bucket, triage }) => {
               const isSecCode = triage.isSecurityCode;
               return (
-              <div
-                key={em.id}
-                className="summary-item-rise p-4 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col gap-2.5"
-              >
-                <div className="min-w-0">
+              <details key={em.id} className="orbita-email-row">
+                <summary className="orbita-email-summary">
+                  <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-text-muted min-w-0">
+                    <div className="flex items-center gap-2 text-[11px] text-text-muted min-w-0 flex-wrap">
                       <span className="truncate font-semibold text-text-secondary">
                         {em.from.replace(/<.*>/, '').trim()}
                       </span>
@@ -562,12 +605,15 @@ Trecho: ${em.snippet}`,
                     {maskSecurityCodeText(em.subject, isSecCode)}
                   </h4>
                   <p className="text-[12px] text-text-secondary mt-0.5 line-clamp-2">
-                    {maskSecurityCodeText(em.snippet, isSecCode)}
+                    {maskSecurityCodeText(decodeEmailEntities(em.snippet), isSecCode)}
                   </p>
-                  <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary mt-1">
+                  </div>
+                  <span className="orbita-email-chevron material-symbols-outlined" aria-hidden="true">expand_more</span>
+                </summary>
+                <div className="orbita-email-detail">
+                  <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary">
                     {triage.reason}
                   </p>
-                </div>
 
                 {expandedBody[em.id] && (
                   <div className="summary-item-rise p-3 rounded-xl bg-surface border border-border/60 text-[12px] text-text-secondary whitespace-pre-line max-h-52 overflow-y-auto">
@@ -590,7 +636,7 @@ Trecho: ${em.snippet}`,
                       onClick={() => handleAction(em, 'analisar_ia')}
                       className="btn-interactive px-2.5 py-1 rounded-lg bg-medusa-primary/20 border border-medusa-primary/45 text-[11.5px] font-semibold text-text-primary"
                     >
-                      {busyId === em.id ? 'Analisando...' : 'Explicar & Rascunho IA'}
+                      {busyId === em.id && busyOp === 'analisar_ia' ? 'Analisando...' : 'Explicar & Rascunho IA'}
                     </button>
                   )}
                   {!isSecCode && (
@@ -615,9 +661,12 @@ Trecho: ${em.snippet}`,
                               },
                             }),
                           });
-                          if (res.ok) {
+                          const result = await res.json();
+                          if (res.ok && result.ok && !result.approval) {
+                            setNotice('Já existe uma solicitação para este e-mail. Consulte o Guardian.');
+                          } else if (res.ok && result.ok) {
                             playFeedback('success');
-                            setNotice('Enviado para a fila real de aprovação do Guardian.');
+                            setNotice('Enviado para aprovação do Guardian.');
                           } else {
                             setNotice('Não foi possível enviar para o Guardian agora.');
                           }
@@ -645,10 +694,11 @@ Trecho: ${em.snippet}`,
                   <button
                     type="button"
                     disabled={busyId === em.id}
+                    aria-busy={busyId === em.id && busyOp === 'ler'}
                     onClick={() => handleAction(em, 'ler')}
-                    className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary"
+                    className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary disabled:opacity-60"
                   >
-                    Prévia
+                    {busyId === em.id && busyOp === 'ler' ? 'Carregando prévia...' : 'Prévia'}
                   </button>
                   <a
                     href={em.url}
@@ -686,6 +736,21 @@ Trecho: ${em.snippet}`,
                       Arquivar
                     </button>
                   )}
+                  <label className="inline-flex items-center gap-1 text-[11px] text-text-muted">
+                    <span className="sr-only">Reclassificar e-mail</span>
+                    <select
+                      aria-label="Reclassificar e-mail"
+                      value={bucket}
+                      onChange={(e) => handleOverrideBucket(em.id, e.target.value as PriorityBucket)}
+                      className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] font-medium text-text-primary focus:outline-none focus:border-medusa-primary"
+                    >
+                      <option value="urgente">Urgente</option>
+                      <option value="acao">Precisa de ação</option>
+                      <option value="notas_fiscais">Notas Fiscais</option>
+                      <option value="arquivar">Arquivar</option>
+                      <option value="excluir">Excluir</option>
+                    </select>
+                  </label>
                   <button
                     type="button"
                     disabled={busyId === em.id}
@@ -695,7 +760,8 @@ Trecho: ${em.snippet}`,
                     {confirmDeleteId === em.id ? 'Confirmar exclusão' : 'Excluir'}
                   </button>
                 </div>
-              </div>
+                </div>
+              </details>
               );
             })}
             {displayedList.length > visibleCount && (

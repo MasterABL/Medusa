@@ -794,7 +794,7 @@ export function IaHubV2LivePanel() {
                         onClick={() => void handleCopyBriefing(m)}
                         className="text-[10.5px] px-2 py-0.5 rounded-md bg-surface border border-border/60 text-text-secondary hover:text-text-primary"
                       >
-                        {copiedId === m.id ? 'Copiado ✓' : 'Copiar'}
+                        {copiedId === m.id ? 'Copiado ' : 'Copiar'}
                       </button>
                       <span className="text-[11px] text-text-muted">
                         {formatBrtShort(m.created_at, mounted)}

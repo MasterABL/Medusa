@@ -1,12 +1,12 @@
 'use client';
 
+import { getTodayBrtIso } from '@/lib/dateBrt';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   SCRIPTURE_PASSAGES,
   READING_PLANS,
   MEMORY_CARDS,
   PRAYER_INTENTIONS,
-  GRATITUDE_ENTRIES,
   ScripturePassage,
   ScriptureVerse,
   MemoryVerseCard,
@@ -15,10 +15,9 @@ import { useShell } from '@/context/ShellContext';
 import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { playFeedback } from '@/lib/audioFeedback';
 import { usePersonalOS } from '@/context/PersonalOSContext';
-import { useDemoMode } from '@/lib/dataMode';
-import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
 import type { RecallGrade } from '@/domains/spiritual/model/memory';
 import type { BibleReference } from '@/domains/spiritual/model/bible';
+import './orbita-espiritual.css';
 
 // Os textos bíblicos desta aba são conteúdo de exemplo (passagens fixas);
 // o que o usuário REGISTRA (gratidão, oração, revisão de memória) é salvo no Personal OS.
@@ -35,7 +34,7 @@ function parseReference(ref: string): BibleReference {
 }
 const GRADE_LABEL: Record<RecallGrade, string> = { errei: 'Errei', dificil: 'Difícil', bom: 'Bom', facil: 'Fácil' };
 
-type SpiritualSubView = 'estudo_diario' | 'escritura' | 'planos' | 'memoria' | 'oracao' | 'gratidao';
+type SpiritualSubView = 'estudo_diario' | 'escritura' | 'planos' | 'memoria' | 'oracao';
 type BreathPhase = 'inspira' | 'retém1' | 'expira' | 'retém2';
 
 const APOCALIPSE_DAILY_STUDIES = [
@@ -91,7 +90,8 @@ export function SpiritualContainer() {
 
   useEffect(() => {
     try {
-      const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
+      const today = getTodayBrtIso();
+      const dayOfYear = (Date.parse(today) - Date.UTC(Number(today.slice(0,4)), 0, 0)) / 86400000;
       setDailyStudyIdx(dayOfYear % APOCALIPSE_DAILY_STUDIES.length);
       const raw = localStorage.getItem('medusa_spiritual_studies_v1');
       if (raw) {
@@ -138,27 +138,7 @@ export function SpiritualContainer() {
   const [isMeditating, setIsMeditating] = useState<boolean>(false);
   const [intentions, setIntentions] = useState(PRAYER_INTENTIONS);
 
-  // Estados do Diário de Gratidão
-  const { os, version } = usePersonalOS();
-  const demo = useDemoMode();
-  const gratitudeEntries = useMemo(() => {
-    const groups = new Map<string, string[]>();
-    for (const g of os.spiritual.gratitude()) {
-      const list = groups.get(g.date) ?? [];
-      list.push(g.content);
-      groups.set(g.date, list);
-    }
-    const todayKey = os.now().slice(0, 10);
-    const real = Array.from(groups.entries()).map(([date, motives]) => ({
-      id: `real-${date}`,
-      date: date === todayKey ? 'Hoje' : `${date.slice(8, 10)}/${date.slice(5, 7)}`,
-      motives,
-      isExample: false,
-    }));
-    return [...real, ...(demo ? GRATITUDE_ENTRIES.map((e) => ({ ...e, isExample: true })) : [])];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [os, version, demo]);
-  const [newMotiveDraft, setNewMotiveDraft] = useState<string>('');
+  const { os } = usePersonalOS();
 
   const { triggerIslandNotification } = useShell();
 
@@ -254,15 +234,7 @@ export function SpiritualContainer() {
     playFeedback('press');
   }, []);
 
-  // Adicionar motivo de gratidão
-  const handleAddGratitude = useCallback(() => {
-    if (!newMotiveDraft.trim()) return;
-    os.spiritual.addGratitude(newMotiveDraft);
-    setNewMotiveDraft('');
-    playFeedback('success');
-  }, [newMotiveDraft, os]);
-
-  // Revisão de memória: SM-2 real do domínio espiritual (o intervalo mostrado é o calculado, não um texto fixo)
+  // Revisão de memória: intervalo calculado pelo domínio espiritual.
   const handleReviewMemory = useCallback(
     (grade: RecallGrade) => {
       const card = os.spiritual.addMemoryCard(parseReference(activeMemoryCard.reference));
@@ -301,7 +273,7 @@ export function SpiritualContainer() {
 
   return (
     <main
-      className={`w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 transition-colors duration-700 study-stage-enter ${
+      className={`orbita-espiritual w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 transition-colors duration-700 study-stage-enter min-w-0 ${
         subView === 'oracao' ? 'bg-[#101513] text-[#FAFDF5] rounded-3xl p-6 sm:p-10 shadow-2xl' : ''
       }`}
       aria-label="Escritura Viva · Vida Espiritual"
@@ -317,12 +289,10 @@ export function SpiritualContainer() {
             ? 'Planos de Leitura'
             : subView === 'memoria'
             ? 'Memória Bíblica'
-            : subView === 'oracao'
-            ? 'Oração'
-            : 'Gratidão'}
+            : 'Oração'}
         </h1>
 
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-nowrap overflow-x-auto max-w-full">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap max-w-full">
           <button
             type="button"
             onClick={() => {
@@ -404,21 +374,6 @@ export function SpiritualContainer() {
             <span>Oração</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setSubView('gratidao');
-              playFeedback('press');
-            }}
-            className={`px-3 py-1.5 rounded-xl text-[12px] font-mono font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
-              subView === 'gratidao'
-                ? 'bg-surface-elevated font-semibold text-text-primary shadow-subtle border border-border/60'
-                : 'text-text-muted hover:text-text-primary'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">favorite</span>
-            <span>Gratidão</span>
-          </button>
         </div>
       </header>
 
@@ -555,7 +510,7 @@ export function SpiritualContainer() {
                         : 'bg-surface border-border/70 text-text-primary hover:border-medusa-primary'
                     }`}
                   >
-                    {isDone ? 'Estudo concluído ✓' : 'Concluir estudo'}
+                    {isDone ? 'Estudo concluído ' : 'Concluir estudo'}
                   </button>
                 </div>
               </section>
@@ -706,11 +661,8 @@ export function SpiritualContainer() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Constância &amp; Continuidade Bíblica
+                Planos ativos
               </span>
-              <p className="text-[13px] text-text-secondary">
-                Planos de leitura estruturados por livros temáticos e cronologia da fé.
-              </p>
             </div>
           </div>
 
@@ -784,11 +736,8 @@ export function SpiritualContainer() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Ocultação Progressiva de Palavras
+                Ocultação progressiva
               </span>
-              <p className="text-[13px] text-text-secondary">
-                Guarde a Palavra no coração ocultando partes do versículo e revelando ao clique.
-              </p>
             </div>
 
             {/* Seletor de Nível de Ocultação */}
@@ -891,7 +840,7 @@ export function SpiritualContainer() {
       {/* SUBVIEW 4: ORAÇÃO CONTEMPLATIVA & SILÊNCIO                */}
       {/* ========================================================= */}
       {subView === 'oracao' && (
-        <div className="flex flex-col items-center justify-center gap-8 py-6 text-center animate-in fade-in duration-700">
+        <div className="flex flex-col items-center justify-center gap-8 py-6 text-center motion-local-enter">
           {/* Versículo Âncora */}
           <div className="space-y-1 max-w-xl">
             <span className="text-[11px] font-mono uppercase tracking-widest text-[#ADE4B5] font-semibold">
@@ -904,18 +853,12 @@ export function SpiritualContainer() {
           </div>
 
           {/* CÍRCULO VIVO DE RESPIRAÇÃO GUIADA (4 TEMPOS REAIS) */}
-          <div className="relative w-64 h-64 flex items-center justify-center my-4">
+          <div className="relative w-full max-w-64 aspect-square flex items-center justify-center my-4">
             {/* Círculo Externo com Escala Suave */}
             <div
-              className={`absolute rounded-full border border-[#ADE4B5]/30 transition-all duration-1000 ease-in-out ${
-                breathPhase === 'inspira'
-                  ? 'w-60 h-60 bg-[#ADE4B5]/10 scale-105'
-                  : breathPhase === 'retém1'
-                  ? 'w-60 h-60 bg-[#ADE4B5]/15 scale-105'
-                  : breathPhase === 'expira'
-                  ? 'w-44 h-44 bg-[#ADE4B5]/5 scale-90'
-                  : 'w-44 h-44 bg-[#ADE4B5]/5 scale-90'
-              }`}
+              aria-hidden="true"
+              className="motion-breath absolute inset-4 rounded-full border border-[#ADE4B5]/40 bg-[#ADE4B5]/10"
+              data-full={breathPhase === 'inspira' || breathPhase === 'retém1'}
             />
 
             {/* Núcleo Central de Respiração */}
@@ -981,7 +924,7 @@ export function SpiritualContainer() {
                         : 'bg-surface-secondary text-text-muted hover:text-[#FAFDF5]'
                     }`}
                   >
-                    {intent.isAnswered ? 'Atendida ✓' : 'Interceder'}
+                    {intent.isAnswered ? 'Atendida ' : 'Interceder'}
                   </button>
                 </div>
               ))}
@@ -990,72 +933,6 @@ export function SpiritualContainer() {
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* SUBVIEW 5: DIÁRIO DE GRATIDÃO & REFLEXÕES                 */}
-      {/* ========================================================= */}
-      {subView === 'gratidao' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-border/50 pb-4">
-            <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Coração Grato · Blindagem contra a Ansiedade
-              </span>
-              <p className="text-[13px] text-text-secondary">
-                Registre os motivos diários de ação de graças perante a providência de Deus.
-              </p>
-            </div>
-          </div>
-
-          {/* Adicionar Motivo Rápido */}
-          <div className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              value={newMotiveDraft}
-              onChange={(e) => setNewMotiveDraft(e.target.value)}
-              placeholder="Pelo que você é grato a Deus hoje?"
-              className="flex-1 px-4 py-2 rounded-xl bg-surface-secondary/40 border border-border/70 text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-[#71DBD2]"
-              onKeyDown={(e) => e.key === 'Enter' && handleAddGratitude()}
-            />
-            <button
-              type="button"
-              onClick={handleAddGratitude}
-              className="px-5 py-2 rounded-xl bg-[#ADE4B5] hover:bg-[#ADE4B5]/90 text-[#1C2420] text-xs font-bold font-mono transition-transform active:scale-95 shadow-subtle flex items-center justify-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px]">add</span>
-              <span>Agradecer</span>
-            </button>
-          </div>
-
-          {/* Lista de Registros Preservados */}
-          <div className="space-y-4">
-            {gratitudeEntries.length === 0 && (
-              <p className="text-[13px] text-text-muted" data-testid="gratitude-empty">
-                Nenhum registro ainda. O que você escrever acima fica salvo neste aparelho.
-              </p>
-            )}
-            {gratitudeEntries.map((entry) => (
-              <div
-                key={entry.id}
-                className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-3"
-              >
-                <span className="text-[11px] font-mono font-bold text-text-muted uppercase flex items-center gap-2">
-                  {entry.date}
-                  {entry.isExample && <ProvenanceBadge kind="fixture" />}
-                </span>
-
-                <div className="space-y-2">
-                  {entry.motives.map((mot, i) => (
-                    <div key={i} className="flex items-start gap-2.5 text-[13px] text-text-secondary">
-                      <span className="text-[#71DBD2] select-none font-bold">●</span>
-                      <p className="leading-relaxed">{mot}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </main>
   );
 }

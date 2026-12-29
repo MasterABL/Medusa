@@ -51,7 +51,7 @@ function ContextPanelBody({
         <>
           <div className="flex items-center justify-between pb-3 border-b border-border/60">
             <div className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary living-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary" aria-hidden="true" />
               <span className="text-[10px] font-mono font-medium uppercase tracking-widest text-text-muted">
                 Painel
               </span>
@@ -114,9 +114,13 @@ function ContextPanelBody({
 export function ContextPanel() {
   const { geometry, isContextOpen, setContextOpen, breakpoint } = useShell();
   const { isChatOpen, closeChat } = useMedusaChat();
+  const sheetRef = React.useRef<HTMLElement>(null);
+  const mobileVisible = isContextOpen || isChatOpen;
+  React.useEffect(() => {
+    if (sheetRef.current) sheetRef.current.inert = !mobileVisible;
+  }, [mobileVisible, breakpoint]);
 
   if (breakpoint === 'mobile') {
-    const mobileVisible = isContextOpen || isChatOpen;
     return (
       <>
         <div
@@ -133,10 +137,11 @@ export function ContextPanel() {
 
         <aside
           id="context-panel-mobile-sheet"
+          ref={sheetRef}
           aria-label="Painel de Contexto Regional"
           aria-hidden={!mobileVisible}
           className={`fixed left-0 right-0 bottom-0 z-50 bg-surface rounded-t-2xl shadow-island max-h-[85vh] flex flex-col pt-2 pb-6 panel-transition border-t border-border/70 ${
-            mobileVisible ? 'translate-y-0' : 'translate-y-full pointer-events-none'
+            mobileVisible ? 'translate-y-0' : 'translate-y-full pointer-events-none invisible'
           }`}
         >
           <div className="flex justify-center pb-3 flex-shrink-0">

@@ -5,6 +5,8 @@ import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 import { StudyTrack, LessonViewMode } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
+import { getRealModuleLesson } from './admRealLessons';
+import { resolveTrackModuleId } from '@/lib/education/contextIsolation';
 import {
   computeDeadlineMeta,
   computeSafeStudyDate,
@@ -182,9 +184,10 @@ export function EducationDashboard({
   // O painel de QA/Dev nunca é renderizado para usuários finais — só existe quando a própria URL
   // carrega `?qa=1` (usado exclusivamente pelos scripts de QA para alcançar o Error State
   // mandatório sem expor um controle de teste na experiência real do produto).
-  const [isQaModeEnabled] = useState(
-    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('qa') === '1'
-  );
+  const [isQaModeEnabled, setIsQaModeEnabled] = useState(false);
+  useEffect(() => {
+    setIsQaModeEnabled(new URLSearchParams(window.location.search).get('qa') === '1');
+  }, []);
 
   const trackDef = TRACK_DEFINITIONS[currentTrack];
   const { lesson, modules } = trackDef;
@@ -203,6 +206,13 @@ export function EducationDashboard({
   const selectedDisciplineFirstModuleId =
     selectedFaculdadeDiscipline?.content.find((m) => m.status === 'in_progress')?.id ??
     selectedFaculdadeDiscipline?.content[0]?.id;
+  const recommendedModuleId =
+    resolveTrackModuleId({
+      track: currentTrack,
+      activeModuleId: currentTrack === 'faculdade' ? selectedDisciplineFirstModuleId : null,
+      faculdadeDisciplineCode,
+    }) ?? undefined;
+  const recommendedRealLesson = getRealModuleLesson(recommendedModuleId);
 
   const paceConfig = getStudyPaceConfig(paceMode);
 
@@ -261,7 +271,7 @@ export function EducationDashboard({
     triggerIslandNotification({
       title: `Agendado para ${dd}/${mm} (${duration} min)`,
       desc: `${item.discipline} · sincronizado na Agenda`,
-      badge: 'Agenda ✓',
+      badge: 'Agenda ',
       state: 'success',
       durationMs: 3800,
     });
@@ -277,10 +287,10 @@ export function EducationDashboard({
     playFeedback('success');
   };
 
-  const heroDiscipline = selectedFaculdadeDiscipline?.title ?? lesson.discipline;
-  const heroTopic = selectedFaculdadeDiscipline?.focusTopic ?? lesson.topic;
-  const heroObjective = selectedFaculdadeDiscipline?.focusObjective ?? lesson.sessionObjective;
-  const heroDuration = selectedFaculdadeDiscipline?.focusDuration ?? lesson.estimatedDuration;
+  const heroDiscipline = recommendedRealLesson?.discipline ?? selectedFaculdadeDiscipline?.title ?? lesson.discipline;
+  const heroTopic = recommendedRealLesson?.topic ?? selectedFaculdadeDiscipline?.focusTopic ?? lesson.topic;
+  const heroObjective = recommendedRealLesson?.sessionObjective ?? selectedFaculdadeDiscipline?.focusObjective ?? lesson.sessionObjective;
+  const heroDuration = recommendedRealLesson?.estimatedDuration ?? selectedFaculdadeDiscipline?.focusDuration ?? lesson.estimatedDuration;
 
   const trackItems = modules.map((item) => {
     if (completedModules.includes(item.id)) {
@@ -350,7 +360,7 @@ export function EducationDashboard({
   return (
     <div
       id="education-dashboard"
-      className="study-stage-enter w-full flex flex-col gap-8 max-w-[1360px] mx-auto pb-16"
+      className="orbita-education-dashboard study-stage-enter w-full flex flex-col gap-5 max-w-[1360px] mx-auto pb-16"
     >
       {shortSleepMin !== null && (
         <div className="px-4 py-3 rounded-2xl bg-[#C6B7F5]/20 border border-[#9C88DB]/45 flex items-center justify-between gap-3 flex-wrap">
@@ -370,7 +380,7 @@ export function EducationDashboard({
         </div>
       )}
       {/* ================= 1. CABEÇALHO DO LEARNING OS & SUB-NAVEGAÇÃO (4 PILARES) ================= */}
-      <section aria-label="Visão Geral de Educação" className="flex flex-col gap-6">
+      <section aria-label="Visão Geral de Educação" className="flex flex-col gap-4">
         {/* Sub-navegação da Educação */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
           <div className="flex flex-wrap items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle">
@@ -529,7 +539,7 @@ export function EducationDashboard({
         */}
         <div
           key={currentTrack}
-          className={`${trackContentMotionClass} flex flex-col gap-8 ${
+          className={`${trackContentMotionClass} flex flex-col gap-5 ${
             eduSection !== 'trilhas' ? 'hidden' : ''
           }`}
         >
@@ -609,7 +619,7 @@ export function EducationDashboard({
                   <button
                     type="button"
                     id="btn-post-work-quick-mode"
-                    onClick={() => onStartStudy(false, selectedDisciplineFirstModuleId, 'resumo')}
+                    onClick={() => onStartStudy(false, recommendedModuleId, 'resumo')}
                     title="Sem peso de vídeo: abre direto Aula Escrita + Simulador + Flashcards + Checkpoint (10 min)"
                     className="btn-interactive bg-surface-secondary hover:bg-surface border border-border/70 hover:border-medusa-primary/50 text-text-primary px-3.5 py-2 rounded-full text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
                   >
@@ -622,7 +632,7 @@ export function EducationDashboard({
                     onClick={() =>
                       lastOpenedLesson && lastOpenedLesson.track === currentTrack && onResumeLastOpened
                         ? onResumeLastOpened()
-                        : onStartStudy(qaSimulateFailure, selectedDisciplineFirstModuleId)
+                        : onStartStudy(qaSimulateFailure, recommendedModuleId)
                     }
                     className={`btn-interactive ${accent.solidBg} hover:opacity-95 ${accent.solidText} px-4 py-2 rounded-full text-[12px] font-semibold transition-all shadow-subtle flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none whitespace-nowrap`}
                   >

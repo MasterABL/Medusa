@@ -21,7 +21,6 @@ export function Header() {
     openCommand,
     breakpoint,
     activeRoute,
-    geometry,
   } = useShell();
 
   const [toolsExpanded, setToolsExpanded] = useState(false);
@@ -95,10 +94,9 @@ export function Header() {
     <header
       id="top-header"
       role="banner"
-      style={geometry.headerStyle}
-      className="fixed top-0 h-14 bg-background/90 backdrop-blur-md border-b border-border/70 dark:border-border/50 z-30 panel-transition"
+      className="motion-shell-header fixed top-0 h-14 bg-background/90 backdrop-blur-md border-b border-border/70 dark:border-border/50 z-30 panel-transition"
     >
-      <div className="w-full h-full px-3 sm:px-6 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="w-full h-full px-3 sm:px-6 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]">
         {/* ================= ZONA 1 (ESQUERDA): Breadcrumb & Drawer ================= */}
         <div className="flex items-center gap-2.5 justify-self-start overflow-hidden min-w-0">
           {(mode === 'foco' || breakpoint !== 'desktop') && (
@@ -115,7 +113,7 @@ export function Header() {
           )}
 
           <nav aria-label="Trilha de navegação" className="flex items-center gap-1.5 text-[12px] font-medium text-text-secondary whitespace-nowrap overflow-hidden min-w-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary living-pulse flex-shrink-0" aria-hidden="true" />
+            <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary flex-shrink-0" aria-hidden="true" />
             <span className="text-text-primary font-semibold truncate">{formatRoute(activeRoute)}</span>
           </nav>
         </div>

@@ -127,7 +127,7 @@ function CustoTotalLecLab() {
       <label className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col gap-1.5 text-[12px]">
         <div className="flex justify-between">
           <span>Tamanho do Lote de Compra (Q)</span>
-          <span className="font-mono font-bold text-medusa-primary">{lotSize} un {nearLec ? '· ★ Ponto Ótimo LEC!' : ''}</span>
+          <span className="font-mono font-bold text-medusa-primary">{lotSize} un {nearLec ? '· Ponto Ótimo LEC!' : ''}</span>
         </div>
         <input type="range" min={80} max={600} step={10} value={lotSize} onChange={(e) => setLotSize(Number(e.target.value))} className="w-full accent-[#71DBD2] cursor-pointer" />
       </label>
@@ -253,7 +253,7 @@ function CurvaAbcAcuracidadeLab() {
                   Ajustar divergência ({s.phys - s.sys} un)
                 </button>
               ) : (
-                <span className="text-[11px] font-mono text-emerald-300">✓ Batido com o físico</span>
+                <span className="text-[11px] font-mono text-emerald-300">Batido com o físico</span>
               )}
             </div>
           );

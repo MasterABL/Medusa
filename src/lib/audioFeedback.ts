@@ -31,6 +31,9 @@ export type AudioCategory =
   | 'tutor'
   | 'voice'
   | 'completion'
+  | 'session_start'
+  | 'session_pause'
+  | 'session_resume'
   | 'celebration'
   // Compatibilidade com eventos anteriores
   | 'notification'
@@ -70,6 +73,9 @@ export const DEFAULT_AUDIO_PREFS: AudioPrefs = {
     tutor: true,
     voice: true,
     completion: true,
+    session_start: false,
+    session_pause: false,
+    session_resume: false,
     celebration: true,
     notification: true,
     action: true,
@@ -381,6 +387,18 @@ export function playFeedback(category: AudioCategory) {
     case 'delete':
       // Médio: sweep de remoção
       playFilteredSweep(320, 110, 160, 0.32, 800);
+      break;
+
+    case 'session_start':
+      playFilteredSweep(288, 580, 105, 0.24, 1500);
+      break;
+
+    case 'session_pause':
+      playFilteredSweep(478, 294, 83, 0.19, 1100);
+      break;
+
+    case 'session_resume':
+      playFilteredSweep(357, 621, 76, 0.22, 1700);
       break;
 
     case 'completion':

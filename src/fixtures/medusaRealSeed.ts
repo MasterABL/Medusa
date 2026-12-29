@@ -320,7 +320,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
     durationMinutes: 150,
     allDay: false,
     isFlexible: false,
-    description: '🧠 Bloco prático transferido do domingo: Redação com tema da Glau IA e lista de questões de matemática básica.',
+    description: 'Bloco prático transferido do domingo: Redação com tema da Glau IA e lista de questões de matemática básica.',
     location: 'Glau IA & WQD Questões',
     source: { sourceType: 'education_session', sourceLabel: 'ENEM Prático' },
     status: 'scheduled',
@@ -340,7 +340,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
     durationMinutes: 59,
     allDay: false,
     isFlexible: false,
-    description: '🔴 Decidir e concluir inscrição no lote atual do Qualifica SP até 23h59 via Gov.br.',
+    description: 'Decidir e concluir inscrição no lote atual do Qualifica SP até 23h59 via Gov.br.',
     location: 'Portal Qualifica SP / Gov.br',
     source: { sourceType: 'education_session', sourceLabel: 'Qualifica SP' },
     status: 'scheduled',
@@ -382,7 +382,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
     durationMinutes: 119,
     allDay: false,
     isFlexible: false,
-    description: '🔴 Fechamento improrrogável da Prova Regimental A1 no Blackboard.',
+    description: 'Fechamento improrrogável da Prova Regimental A1 no Blackboard.',
     location: 'Blackboard Cruzeiro do Sul Virtual',
     source: { sourceType: 'education_session', sourceLabel: 'Blackboard Cruzeiro do Sul' },
     status: 'scheduled',
@@ -393,7 +393,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
   // --- 08/11/2026: 1º DIA ENEM 2026 (TREINEIRO ESTRATÉGICO) ---
   {
     id: 'seed-2026-11-08-enem-dia1',
-    title: '🔴 ENEM 2026 — 1º Dia (Linguagens, Humanas e Redação)',
+    title: 'ENEM 2026 — 1º Dia (Linguagens, Humanas e Redação)',
     kind: 'event',
     domain: 'education',
     categoryId: 'cat-enem',
@@ -479,7 +479,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
   // --- 15/11/2026: 2º DIA ENEM 2026 + PROCLAMAÇÃO DA REPÚBLICA ---
   {
     id: 'seed-2026-11-15-enem-dia2',
-    title: '🔴 ENEM 2026 — 2º Dia (Matemática e Ciências da Natureza)',
+    title: 'ENEM 2026 — 2º Dia (Matemática e Ciências da Natureza)',
     kind: 'event',
     domain: 'education',
     categoryId: 'cat-enem',
@@ -523,7 +523,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
   // --- 17/11/2026: PRAZO FATAL PROJETO DE EXTENSÃO II & MULTIDISCIPLINAR III ---
   {
     id: 'seed-2026-11-17-projeto-extensao',
-    title: '🔴 Entrega Final: Projeto de Extensão II & Projeto Multidisciplinar III (23h59)',
+    title: 'Entrega Final: Projeto de Extensão II & Projeto Multidisciplinar III (23h59)',
     kind: 'deadline',
     domain: 'education',
     categoryId: 'cat-faculdade',
@@ -607,7 +607,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
   // --- 01/12/2026: PRAZO A2 PSICOLOGIA DO TRABALHO & DEMONSTRAÇÕES FINANCEIRAS ---
   {
     id: 'seed-2026-12-01-prazo-a2-dezembro',
-    title: '🔴 Prazo Final A2: Psicologia do Trabalho (6 un.) & Demonstrações Financeiras',
+    title: 'Prazo Final A2: Psicologia do Trabalho (6 un.) & Demonstrações Financeiras',
     kind: 'deadline',
     domain: 'education',
     categoryId: 'cat-faculdade',
@@ -629,7 +629,7 @@ export const SEED_CALENDAR_EVENTS_2026: AgendaItem[] = [
   // --- 10/12/2026: PRAZO CARREIRA PÚBLICA III & TEMAS TRANSVERSAIS ---
   {
     id: 'seed-2026-12-10-prazo-carreira-temas',
-    title: '🔴 Prazo Final: Carreira Pública III & Temas Transversais + Mensalidade',
+    title: 'Prazo Final: Carreira Pública III & Temas Transversais + Mensalidade',
     kind: 'deadline',
     domain: 'education',
     categoryId: 'cat-faculdade',

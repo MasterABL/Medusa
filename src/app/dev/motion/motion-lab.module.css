@@ -1,0 +1,72 @@
+.lab {
+  min-height: 100vh;
+  padding: 0 max(20px, calc((100vw - 1380px) / 2)) 48px;
+  color: var(--color-text-primary);
+  background: var(--color-bg);
+  font-family: var(--font-epilogue), system-ui, sans-serif;
+}
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; min-height: 76px; border-bottom: 1px solid var(--color-border);
+  margin-bottom: 22px;
+}
+.header a { font-size: .86rem; font-weight: 650; }
+.header a:hover { text-decoration: underline; }
+.brand { display: flex; gap: 12px; align-items: center; }
+.brand img { flex: none; }
+.brand strong, .brand span { display: block; }
+.brand span { font-size: .74rem; color: var(--color-text-muted); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); gap: 16px; }
+.stage, .controls, .bench article {
+  min-width: 0; border: 1px solid var(--color-border); border-radius: 24px;
+  background: var(--color-surface); padding: clamp(16px, 3vw, 34px);
+}
+.stage {
+  display: grid; align-content: start; gap: 18px;
+  background:
+    radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--motion-tide) 46%, transparent), transparent 72%),
+    var(--color-surface);
+}
+.stageCopy h1 { font-size: clamp(2.4rem, 6vw, 5rem); letter-spacing: -.085em; line-height: 1; font-weight: 740; }
+.stageCopy p { margin-top: 12px; max-width: 42ch; color: var(--color-text-secondary); }
+.islandSlot { min-height: 168px; display: flex; align-items: flex-start; justify-content: center; padding-top: 18px; }
+.areas, .choices { display: flex; flex-wrap: wrap; gap: 7px; }
+.areas { padding-bottom: 14px; border-bottom: 1px solid var(--color-border); }
+.areas button, .choices button, .bench button, .primary, .dialog button {
+  border: 1px solid var(--color-border); color: var(--color-text-primary); border-radius: 12px;
+  font-size: .8rem; font-weight: 650; padding: 7px 10px; min-height: 38px;
+}
+.areas button:hover, .choices button:hover, .bench button:hover { border-color: var(--color-text-muted); }
+.choices button[aria-pressed="true"], .primary, .dialog button {
+  background: color-mix(in srgb, var(--motion-tide) 33%, var(--color-surface));
+}
+.domain { padding: 18px; border-radius: 16px; background: var(--color-surface); }
+.domain span { color: var(--color-text-muted); font-size: .75rem; }
+.domain h2 { font-size: clamp(1.35rem, 3vw, 2.05rem); font-weight: 720; letter-spacing: -.055em; }
+.controls { display: grid; align-content: start; gap: 24px; }
+.controls h2, .bench h2, .dialog h2 { font-weight: 730; font-size: 1.03rem; letter-spacing: -.035em; }
+.controls h2, .bench h2 { margin-bottom: 12px; }
+.select { display: block; font-size: .81rem; font-weight: 600; margin-bottom: 10px; }
+.select select, .select input, .primary { display: block; margin-top: 7px; width: 100%; }
+.select select { padding: 8px; background: var(--color-surface-secondary); border: 1px solid var(--color-border); border-radius: 9px; }
+.select output { float: right; }
+.check { display: flex; gap: 8px; align-items: center; min-height: 34px; font-size: .78rem; }
+.check + .select { margin-top: 10px; }
+.lab input { accent-color: #2e7d6a; }
+.bench { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+.bench article { padding: 17px; }
+.bench p, .dialog p { font-size: .8rem; color: var(--color-text-muted); margin-bottom: 12px; }
+.cards { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 12px; min-height: 64px; align-content: start; }
+.card { background: var(--color-surface-secondary); padding: 6px; font-size: .73rem; border-radius: 8px; }
+.cards[data-spread="true"] > :first-child { order: 2; background: color-mix(in srgb, var(--motion-tide) 42%, var(--color-surface)); }
+.chart { display: block; width: 100%; max-height: 100px; color: #2e7d6a; }
+:global(.dark) .chart { color: #94dfc8; }
+.mascot { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.dialog { width: min(440px, calc(100% - 28px)); color: var(--color-text-primary); background: transparent; margin: auto; }
+.dialog::backdrop { background: #11282192; }
+.dialog > div { padding: 24px; border-radius: 22px; border: 1px solid var(--color-border); background: var(--color-surface); }
+.dialog[data-panel="sheet"] { margin: auto auto 0; }
+.dialog h2 { margin-bottom: 9px; }
+@media (max-width: 1040px) { .bench { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 730px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 470px) { .bench { grid-template-columns: 1fr; } }

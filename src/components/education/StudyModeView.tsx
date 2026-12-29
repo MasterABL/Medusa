@@ -1,8 +1,10 @@
 'use client';
+import { LocalPronunciation } from './LocalPronunciation';
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { TrackDefinition, LiveSummaryPoint, StudyNote, LessonViewMode } from './types';
 import { LessonWrittenContent } from './LessonWrittenContent';
 import { useEducationPanel } from '@/context/EducationPanelContext';
@@ -15,6 +17,7 @@ import { LearningStorageService } from '@/foundation/persistence/learningStorage
 import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { getRealModuleLesson } from './admRealLessons';
 import { syncEducationStateToCloud } from './studyDeadlines';
+import { partitionStudyNotes } from '@/lib/education/contextIsolation';
 
 interface RealYouTubeLesson {
   videoId: string;
@@ -54,12 +57,13 @@ export function StudyModeView({
   initialTimeSeconds = 0,
   initialViewMode = 'aula-resumo',
 }: StudyModeViewProps) {
+  const reducedMotion = useSystemReducedMotion();
   const { lesson, summaryPoints: initialSummaryPoints } = trackDef;
   const realModule = getRealModuleLesson(activeModuleId);
   const isIngles = trackDef.id === 'ingles';
   const accent = getTrackAccent(trackDef.id);
   const { openCronogramaOverlay } = useEducationPanel();
-  const { toggleQuiet, setIslandActivity, triggerIslandNotification } = useShell();
+  const { isQuiet, toggleQuiet, setIslandActivity, triggerIslandNotification } = useShell();
 
   // Cronômetro real de foco — começa PAUSADO em 00:00 (nunca dispara sozinho antes do usuário iniciar!)
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -72,6 +76,7 @@ export function StudyModeView({
 
   // Trava de Foco opcional (Fullscreen + silencia notificações do site + exige segurar 3s para sair)
   const [focusLockRemaining, setFocusLockRemaining] = useState<number>(0);
+  const focusTotal = React.useRef(0);
   const [showFocusPicker, setShowFocusPicker] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
   const [tabSwitchNotice, setTabSwitchNotice] = useState<string | null>(null);
@@ -120,6 +125,12 @@ export function StudyModeView({
   // NÃO inicia sessão nem conta tempo só por abrir a tela; só inicia no clique explícito de Play.
   const wasRunningRef = React.useRef(false);
   const sessionStartedRef = React.useRef(false);
+  const toggleStudyTimer = React.useCallback(() => {
+    if (!isQuiet) {
+      playFeedback(isTimerRunning ? 'session_pause' : sessionStartedRef.current ? 'session_resume' : 'session_start');
+    }
+    setIsTimerRunning((running) => !running);
+  }, [isQuiet, isTimerRunning]);
 
   React.useEffect(() => {
     if (isTimerRunning && !sessionStartedRef.current) {
@@ -148,8 +159,21 @@ export function StudyModeView({
   const isAulaFocusMode = lessonViewMode === 'aula';
   const isResumoFocusMode = lessonViewMode === 'resumo';
   const [newNoteText, setNewNoteText] = useState('');
+  const [noteScopeFilter, setNoteScopeFilter] = useState<'lesson' | 'global'>('lesson');
+  const [newNoteScope, setNewNoteScope] = useState<'lesson' | 'global'>('lesson');
   const [noteSavedFeedback, setNoteSavedFeedback] = useState<string | null>(null);
   const summaryPoints: LiveSummaryPoint[] = initialSummaryPoints;
+
+  const { lessonNotes, globalNotes } = React.useMemo(
+    () =>
+      partitionStudyNotes(notes, {
+        track: trackDef.id,
+        moduleId: activeModuleId,
+        discipline: lesson.discipline,
+      }),
+    [notes, trackDef.id, activeModuleId, lesson.discipline],
+  );
+  const visibleNotes = noteScopeFilter === 'lesson' ? lessonNotes : globalNotes;
 
   // Atalhos rápidos de teclado (1=Vídeo, 2=Vídeo+Aula, 3=Aula Escrita, N=Notas) — ignorados ao digitar
   useEffect(() => {
@@ -201,7 +225,7 @@ export function StudyModeView({
       setFocusLockRemaining(0);
       setHoldProgress(0);
       toggleQuiet(false);
-      setIslandActivity(null);
+      setIslandActivity(null, 'study');
       sendAndroidFocusCommand('disable_dnd', undefined, `Foco encerrado · ${lesson.discipline}`);
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
@@ -211,7 +235,7 @@ export function StudyModeView({
         triggerIslandNotification({
           title: 'Bloco de foco concluído!',
           desc: `${lesson.discipline} · ${lesson.topic}`,
-          badge: 'Foco ✓',
+          badge: 'Foco ',
           state: 'success',
           durationMs: 5500,
         });
@@ -223,6 +247,7 @@ export function StudyModeView({
   const activateFocusLock = (minutes: number) => {
     const secs = minutes * 60;
     setShowFocusPicker(false);
+    focusTotal.current = secs;
     setFocusLockRemaining(secs);
     setIsTimerRunning(true);
     setTabSwitchNotice(null);
@@ -249,16 +274,30 @@ export function StudyModeView({
   }, [isFocusLocked, releaseFocusLock]);
 
   useEffect(() => {
-    if (!isFocusLocked) return;
-    const mins = Math.floor(focusLockRemaining / 60);
-    const secs = focusLockRemaining % 60;
+    if (isFocusLocked) {
+      setIslandActivity({
+        title: 'Trava de foco ativa',
+        desc: lesson.topic,
+        badge: formatTime(focusLockRemaining),
+        state: 'focus',
+        kind: 'focus',
+        progress: focusTotal.current > 0 ? 1 - focusLockRemaining / focusTotal.current : undefined,
+        actionLabel: 'Ver controle de foco',
+        onAction: () => document.getElementById('btn-unlock-focus-hold')?.focus(),
+      }, 'study');
+      return;
+    }
+    if (!isTimerRunning && !sessionStartedRef.current) return;
     setIslandActivity({
-      title: 'Trava de Foco ativa',
+      title: isTimerRunning ? 'Estudo em andamento' : 'Estudo pausado',
       desc: lesson.topic,
-      badge: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
-      state: 'active',
-    });
-  }, [isFocusLocked, focusLockRemaining, lesson.topic, setIslandActivity]);
+      badge: formatTime(elapsedSeconds),
+      kind: 'study',
+      state: 'context',
+      actionLabel: isTimerRunning ? 'Pausar cronômetro' : 'Retomar cronômetro',
+      onAction: toggleStudyTimer,
+    }, 'study');
+  }, [isFocusLocked, focusLockRemaining, isTimerRunning, elapsedSeconds, lesson.topic, setIslandActivity, toggleStudyTimer]);
 
   useEffect(() => {
     if (!isFocusLocked || typeof document === 'undefined') return;
@@ -294,7 +333,7 @@ export function StudyModeView({
     return () => {
       if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
       toggleQuiet(false);
-      setIslandActivity(null);
+      setIslandActivity(null, 'study');
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
       }
@@ -341,6 +380,11 @@ export function StudyModeView({
       formattedTime: formatTime(elapsedSeconds),
       text: `Ponto marcado: ${label}`,
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      scope: 'lesson',
+      track: trackDef.id,
+      moduleId: activeModuleId ?? null,
+      discipline: lesson.discipline,
+      lessonTopic: lesson.topic,
     };
     onSaveNote(note);
     try {
@@ -374,11 +418,17 @@ export function StudyModeView({
       formattedTime: formatTime(elapsedSeconds),
       text: newNoteText.trim(),
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      scope: newNoteScope,
+      track: newNoteScope === 'global' ? undefined : trackDef.id,
+      moduleId: newNoteScope === 'global' ? null : (activeModuleId ?? null),
+      discipline: newNoteScope === 'global' ? undefined : lesson.discipline,
+      lessonTopic: newNoteScope === 'global' ? undefined : lesson.topic,
     };
 
     onSaveNote(note);
     setNewNoteText('');
-    setNoteSavedFeedback('Nota salva na sessão');
+    setNoteScopeFilter(newNoteScope);
+    setNoteSavedFeedback(newNoteScope === 'global' ? 'Nota global salva' : 'Nota salva nesta aula');
     setTimeout(() => setNoteSavedFeedback(null), 2200);
   };
 
@@ -404,10 +454,29 @@ export function StudyModeView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+          <button
+            type="button"
+            id="btn-open-study-tutor"
+            onClick={() => {
+              playFeedback('open');
+              onOpenTutor(elapsedSeconds);
+            }}
+            title="Tirar dúvida com o Tutor IA dentro do contexto desta aula"
+            className="btn-interactive bg-[#C6B7F5]/20 hover:bg-[#C6B7F5]/30 border border-[#C6B7F5]/55 text-text-primary px-3 py-1.5 rounded-full text-[11.5px] font-semibold transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
+          >
+            <span className="material-symbols-outlined text-[15px] text-[#7663B8] dark:text-[#C6B7F5]">auto_awesome</span>
+            <span>Tutor IA</span>
+          </button>
+
           {isFocusLocked ? (
             <button
               type="button"
               id="btn-unlock-focus-hold"
+              onKeyDown={(event) => {
+                if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) startHoldToUnlock();
+              }}
+              onKeyUp={cancelHoldToUnlock}
+              onBlur={cancelHoldToUnlock}
               onPointerDown={startHoldToUnlock}
               onPointerUp={cancelHoldToUnlock}
               onPointerLeave={cancelHoldToUnlock}
@@ -557,10 +626,8 @@ export function StudyModeView({
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => {
-                  playFeedback('toggle');
-                  setIsTimerRunning((v) => !v);
-                }}
+                onClick={toggleStudyTimer}
+                aria-pressed={isTimerRunning}
                 className={`px-3 py-1.5 rounded-xl border text-[11.5px] font-mono flex items-center gap-1.5 transition-colors duration-150 ${
                   isTimerRunning
                     ? 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary font-semibold'
@@ -638,7 +705,11 @@ export function StudyModeView({
             >
               {selectedVideoId ? (
                 <div className="relative w-full h-full flex-1 flex flex-col">
-                  <iframe
+                  <motion.iframe
+                    key={selectedVideoId}
+                    initial={{ opacity: 0.75, scale: 0.995 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: reducedMotion ? 0 : 0.18 }}
                     src={`https://www.youtube.com/embed/${selectedVideoId}?rel=0&modestbranding=1`}
                     title={`${lesson.discipline} · ${lesson.topic}`}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -679,8 +750,7 @@ export function StudyModeView({
                           title="Curadoria inteligente carregada do cache (zero gasto de cota YouTube)"
                           className="text-[10px] font-mono text-white/45 px-1.5 hidden xl:inline"
                         >
-                          cache ✓
-                        </span>
+                          cache </span>
                       )}
                     </div>
                     <button
@@ -807,7 +877,7 @@ export function StudyModeView({
                     }`}
                   >
                     <span className="material-symbols-outlined text-[16px]">edit_note</span>
-                    <span>Notas ({notes.length})</span>
+                    <span>Notas ({lessonNotes.length})</span>
                   </button>
                 </div>
 
@@ -821,6 +891,7 @@ export function StudyModeView({
                         <span className="text-[13px] font-semibold text-text-primary">{v.term}</span>
                         <span className="text-[12px] text-text-secondary">{v.translation}</span>
                         <span className="text-[11px] text-text-muted italic">&ldquo;{v.example}&rdquo;</span>
+                        <LocalPronunciation text={v.example || v.term} />
                       </div>
                     ))}
                   </div>
@@ -871,9 +942,60 @@ export function StudyModeView({
 
                 {activeTab === 'notes' && (
                   <div className="p-4 flex-1 flex flex-col gap-3 overflow-y-auto">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-surface-secondary/70 border border-border/60">
+                      <button
+                        type="button"
+                        id="btn-notes-scope-lesson"
+                        onClick={() => setNoteScopeFilter('lesson')}
+                        className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                          noteScopeFilter === 'lesson'
+                            ? 'bg-surface text-text-primary shadow-subtle'
+                            : 'text-text-muted hover:text-text-primary'
+                        }`}
+                      >
+                        Desta aula ({lessonNotes.length})
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-notes-scope-global"
+                        onClick={() => setNoteScopeFilter('global')}
+                        className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-semibold transition-colors ${
+                          noteScopeFilter === 'global'
+                            ? 'bg-surface text-text-primary shadow-subtle'
+                            : 'text-text-muted hover:text-text-primary'
+                        }`}
+                      >
+                        Notas globais ({globalNotes.length})
+                      </button>
+                    </div>
+
                     <form onSubmit={handleCreateNote} className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between text-[11px] font-mono text-text-muted">
-                        <span>Nova anotação</span>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-text-muted">
+                        <div className="flex items-center gap-1.5">
+                          <span>Salvar em:</span>
+                          <button
+                            type="button"
+                            onClick={() => setNewNoteScope('lesson')}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                              newNoteScope === 'lesson'
+                                ? 'bg-medusa-primary/15 border-medusa-primary/50 text-text-primary'
+                                : 'border-border/60 text-text-muted'
+                            }`}
+                          >
+                            Esta aula
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNewNoteScope('global')}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                              newNoteScope === 'global'
+                                ? 'bg-medusa-accent/20 border-medusa-accent/50 text-text-primary'
+                                : 'border-border/60 text-text-muted'
+                            }`}
+                          >
+                            Global
+                          </button>
+                        </div>
                         {elapsedSeconds > 0 && (
                           <span className="font-semibold text-text-primary bg-surface-secondary px-2 py-0.5 rounded border border-border/60 tabular-nums">
                             {formatTime(elapsedSeconds)}
@@ -884,7 +1006,11 @@ export function StudyModeView({
                         id="note-input-textarea"
                         value={newNoteText}
                         onChange={(e) => setNewNoteText(e.target.value)}
-                        placeholder="Escreva sua anotação ou dúvida sobre esta aula..."
+                        placeholder={
+                          newNoteScope === 'global'
+                            ? 'Escreva uma anotação global (aparece em qualquer estudo)...'
+                            : `Escreva sua anotação sobre ${lesson.discipline}...`
+                        }
                         rows={2}
                         className="w-full p-2.5 rounded-xl bg-surface-secondary/70 border border-border/70 text-[12px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-medusa-primary/80 transition-colors resize-none"
                       />
@@ -902,12 +1028,14 @@ export function StudyModeView({
                     <div className="h-px bg-border/60 my-1" />
 
                     <div className="flex flex-col gap-2 overflow-y-auto">
-                      {notes.length === 0 ? (
+                      {visibleNotes.length === 0 ? (
                         <p className="text-[12px] text-text-muted italic text-center py-6">
-                          Nenhuma nota registrada nesta sessão ainda.
+                          {noteScopeFilter === 'lesson'
+                            ? 'Nenhuma nota específica desta aula ainda.'
+                            : 'Nenhuma nota global registrada.'}
                         </p>
                       ) : (
-                        notes.map((n) => {
+                        visibleNotes.map((n) => {
                           const isEditing = editingNoteId === n.id;
                           return (
                             <div

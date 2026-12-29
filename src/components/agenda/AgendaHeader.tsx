@@ -8,9 +8,13 @@
 
 'use client';
 
+import { m } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { motionSpring } from '@/lib/medusaMotion';
+
 import React, { useEffect } from 'react';
 import { AgendaDomain, AgendaViewMode } from '@/types/agenda';
-import { formatPeriodLabel } from './agendaHelpers';
+import { formatPeriodLabel, getWeekDays } from './agendaHelpers';
 
 interface AgendaHeaderProps {
   currentDate: Date;
@@ -39,7 +43,11 @@ export function AgendaHeader({
   onToggleFilters,
   selectedDomain = 'all',
 }: AgendaHeaderProps) {
+  const reduced = useSystemReducedMotion();
   const periodLabel = formatPeriodLabel(currentDate, viewMode);
+  const week = viewMode === 'semana' ? getWeekDays(currentDate) : null;
+  const shortDate = (day: Date) => day.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  const visiblePeriod = week ? `${shortDate(week[0])} – ${shortDate(week[6])}` : periodLabel;
 
   // Suporte a atalhos de teclado (t = hoje, setas = anterior/próximo, 1-4 = modos)
   useEffect(() => {
@@ -79,10 +87,10 @@ export function AgendaHeader({
   }, [onToday, onPrevDate, onNextDate, onChangeViewMode]);
 
   return (
-    <header className="flex flex-col gap-3 pb-4 border-b border-border/60">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <header className="orbita-agenda-header flex flex-col gap-2 pb-3 border-b border-border/60">
+      <div className="orbita-agenda-toolbar flex flex-wrap items-center justify-between gap-2">
         {/* Bloco de Navegação Temporal */}
-        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <div className="orbita-agenda-period flex items-center gap-2 sm:gap-3 flex-wrap">
           <div className="flex items-center gap-1 bg-surface border border-border/70 rounded-xl p-1 shadow-subtle">
             <button
               type="button"
@@ -115,17 +123,17 @@ export function AgendaHeader({
             </button>
           </div>
 
-          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-text-primary select-none capitalize">
-            {periodLabel}
+          <h1 aria-label={periodLabel} title={periodLabel} className="text-lg sm:text-2xl font-bold tracking-tight text-text-primary select-none capitalize">
+            {visiblePeriod}
           </h1>
         </div>
 
         {/* Bloco de Ações e Modos de Visualização (Semana em primeiro + Filtros integrado no cabeçalho!) */}
-        <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
+        <div className="orbita-agenda-controls flex items-center gap-2 flex-wrap self-start sm:self-center">
           <div
             role="tablist"
             aria-label="Modo de visualização da agenda"
-            className="flex items-center bg-surface border border-border/70 rounded-xl p-1 shadow-subtle"
+            className="orbita-agenda-modes flex items-center bg-surface border border-border/70 rounded-xl p-1 shadow-subtle"
           >
             {[
               { id: 'semana', label: 'Semana' },
@@ -142,13 +150,14 @@ export function AgendaHeader({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onChangeViewMode(v.id as AgendaViewMode)}
-                  className={`px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
+                  className={`motion-nav-item relative px-2.5 py-1 rounded-lg text-[11.5px] font-medium transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none ${
                     isActive
-                      ? 'bg-surface-elevated text-text-primary font-semibold shadow-subtle ring-1 ring-border/50'
+                      ? 'text-text-primary font-semibold'
                       : 'text-text-muted hover:text-text-primary hover:bg-surface-secondary/50'
                   }`}
                 >
-                  {v.label}
+                  {isActive && <m.span aria-hidden="true" layoutId={reduced ? undefined : 'agenda-view-selection'} transition={motionSpring.precise} className="motion-selection" />}
+                  <span>{v.label}</span>
                 </button>
               );
             })}
@@ -167,7 +176,7 @@ export function AgendaHeader({
               }`}
             >
               <span className="material-symbols-outlined text-[16px]">filter_list</span>
-              <span className="hidden sm:inline">Filtros</span>
+              <span className="inline">Filtros</span>
               {selectedDomain !== 'all' && (
                 <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary" />
               )}
@@ -182,14 +191,14 @@ export function AgendaHeader({
             className="p-2 rounded-xl bg-surface border border-border/70 hover:border-border text-text-secondary hover:text-text-primary shadow-subtle flex items-center gap-1.5 text-[12px] font-medium transition-colors duration-75 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
           >
             <span className="material-symbols-outlined text-[16px]">palette</span>
-            <span className="hidden sm:inline">Cores</span>
+            <span className="inline">Cores</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenAddDrawer}
             aria-label="Adicionar compromisso à agenda"
-            className="px-3 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold hover:brightness-105 shadow-calm flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none transition-colors duration-75"
+            className="orbita-agenda-add px-3 py-2 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold hover:brightness-105 shadow-calm flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none transition-colors duration-75"
           >
             <span className="material-symbols-outlined text-[17px]">add</span>
             <span>Adicionar</span>

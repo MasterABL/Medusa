@@ -1,15 +1,18 @@
 /**
- * Regras determinísticas e auditáveis de triagem de e-mails do Medusa (Lote B · 27/12/2026).
+ * Regras determinísticas, contextuais e auditáveis de triagem de e-mails do Medusa.
  *
  * Garantias:
  * - Notas fiscais (NF-e / NFS-e / DANFE / cupom fiscal) NUNCA vão para arquivar genérico:
  *   vão para a pasta 'Financeiro/Notas Fiscais'.
  * - Mensagens de Natal, Ano Novo, Boas Festas e felicitações NUNCA entram como 'Precisa de ação'.
  * - Spams, promoções e alertas de vagas de emprego NUNCA entram como 'Urgente'.
- * - 'Candidatas a arquivar' são separadas em subpastas específicas por conteúdo.
+ * - Classificação contextual de urgência: evita falsos positivos por palavras isoladas
+ *   (ex.: "à prova d'água", "Revista Exame", "consulta pública", "Inter de Milão").
+ * - Suporta sobrescrita explícita pelo proprietário (armazena apenas { bucket, updatedAt } por ID opaco).
  */
 
 export interface TriageEmailInput {
+  id?: string;
   from: string;
   subject: string;
   snippet: string;
@@ -31,7 +34,17 @@ export interface EmailTriageDecision {
   targetFolder: string | null;
   archiveFolder: ArchiveFolder | null;
   reason: string;
+  overriddenByOwner?: boolean;
 }
+
+export interface EmailClassificationOverride {
+  bucket: PriorityBucket;
+  updatedAt: string;
+}
+
+export type EmailClassificationOverridesMap = Record<string, EmailClassificationOverride>;
+
+export const EMAIL_TRIAGE_OVERRIDES_KEY = 'medusa_email_triage_overrides_v1';
 
 const SECURITY_CODE_RE =
   /(security code|verification code|c[óo]digo de verifica|c[óo]digo de seguran|one-time|otp|2fa|sign-?in code|vercel.*code|openai.*code)/i;
@@ -43,16 +56,31 @@ const HOLIDAY_GREETING_RE =
   /(feliz natal|boas festas|feliz ano novo|pr[óo]spero ano novo|feliz p[áa]scoa|merry christmas|happy new year|happy holidays|felicita[çc][õo]es|desejamos (?:a voc[êe]|um) (?:feliz|ótimo|excelente)|celebre o natal|magia do natal)/i;
 
 const JOB_SPAM_RE =
-  /(vagas? recomendadas|novas? vagas?|alerta de vagas?|oportunidade de emprego|vaga para |vaga de |gupy|catho|infojobs|indeed|glassdoor|vagas\.com|linkedin.*(?:vaga|alert|job|oportunidade)|processo seletivo.*(?:aberto|inscreva|candidat))/i;
+  /(vagas? recomendadas|novas? vagas?|vagas? abertas?|vagas? compat[íi]veis|alerta de vagas?|oportunidades? de emprego|vaga para |vaga de |gupy|catho|infojobs|indeed|glassdoor|solides|kenoby|pandape|trampos|vagas\.com|jobalerts|linkedin.*(?:vaga|alert|job|oportunidade)|processo seletivo.*(?:aberto|inscreva|candidat)|candidate-se)/i;
 
 const PROMO_SPAM_RE =
   /(pinterest|chess\.com|prime video|promo[çc][ãa]o|oferta imperd[íi]vel|\boferta\b|desconto|\bcupom\b|black friday|liquida[çc][ãa]o|frete gr[áa]tis|unsubscribe|descadastrar|cancelar inscri[çc][ãa]o|newsletter|\d{1,2}%\s*off|aproveite agora|s[óo] hoje)/i;
 
-const URGENT_RE =
-  /(toppan|\brh\b|\bciee\b|cruzeiro do sul|\bunicid\b|sobam|m[eé]dico|laudo|exame|consulta|holerite|efetiva[çc][ãa]o|\bprova\b|matr[íi]cula|prazo.*(hoje|amanh[ãa]|48h)|\[decisao-humana\]|vencimento.*hoje|fatura.*vencida)/i;
+// Expressões conhecidas que causam falso positivo se avaliadas por palavra isolada
+const FALSE_POSITIVE_GUARD_RE =
+  /(?:[àa]\s+prova\s+d['’]?[áa]gua|prova\s+de\s+conceito|prova\s+social|revista\s+exame|exame\.com|exame\s+de\s+consci[êe]ncia|consulta\s+p[úu]blica|consulte\s+(?:nossos|o\s+regulamento|as\s+condi[çc][õo]es)|inter\s+de\s+mil[ãa]o|inter\s+milan|inter-regional|rh\s+tech)/i;
 
+// Sinais contextuais de urgência real (remetente institucional ou frase contextual, nunca palavra isolada solta)
+const URGENT_HEALTH_RE =
+  /(?:sobam|unimed|fleury|dasa|lavoisier|sus|pronto-socorro|cl[íi]nica|hospital|resultado\s+de\s+exame|exame\s+(?:agendado|marcado|pronto|dispon[íi]vel|de\s+sangue|t[óo]rax)|laudo\s+(?:m[eé]dico|dispon[íi]vel|pronto)|consulta\s+(?:m[eé]dica|agendada|marcada|confirmada|amanh[ãa]|hoje)|receita\s+m[eé]dica|telemedicina)/i;
+
+const URGENT_WORK_RE =
+  /(?:toppan|inapel|\bciee\b|holerite|contracheque|efetiva[çc][ãa]o|contrato\s+de\s+est[áa]gio|termo\s+de\s+est[áa]gio|departamento\s+pessoal|recursos\s+humanos|rh\s*@(?:toppan|inapel)|(?:toppan|inapel).*\brh\b|\brh\b.*(?:holerite|ponto|f[ée]rias|documento|contrato|assinatura|admiss[ãa]o|aviso))/i;
+
+const URGENT_ACADEMIC_RE =
+  /(?:cruzeiro\s+do\s+sul|\bunicid\b|blackboard|prova\s+(?:a1|a2|regimental|final|bimestral|online|agendada|marcada|dispon[íi]vel)|prazo\s+de\s+(?:entrega|matr[íi]cula|rematr[íi]cula|inscri[çc][ãa]o)|rematr[íi]cula|matr[íi]cula\s+(?:aberta|pendente|vence|prazo))/i;
+
+const URGENT_DEADLINE_RE =
+  /(?:prazo\s+(?:final|encerra|vence).*(?:hoje|amanh[ãa]|48h|24h)|\[decisao-humana\]|vencimento\s+(?:hoje|amanh[ãa])|fatura\s+(?:vencida|em\s+atraso)|aviso\s+de\s+atraso|bloqueio\s+iminente)/i;
+
+// Financeiro contextual: evita que "inter" isolado em esportes/notícias vire ação financeira
 const FINANCE_ACTION_RE =
-  /(\bbanco inter\b|\binter\b|nubank|picpay|\bfatura\b|\bboleto\b|vencimento|\bpix\b|comprovante|cobran[çc]a|cart[ãa]o de cr[ée]dito)/i;
+  /(?:\bbanco\s+inter\b|inter\.co|@inter\.co|nubank|@nubank|picpay|@picpay|\bfatura\b|\bboleto\b|vencimento\s+da\s+fatura|\bpix\s+(?:recebido|enviado|agendado|realizado)|comprovante\s+de\s+(?:pagamento|transfer[êe]ncia|pix)|cobran[çc]a\s+(?:em\s+aberto|pendente|gerada)|cart[ãa]o\s+de\s+cr[ée]dito)/i;
 
 const ORDER_DELIVERY_RE =
   /(pedido|rastreio|rastreamento|entrega|correios|mercado livre|amazon|shopee|magalu|kabum|transportadora|em tr[âa]nsito|saiu para entrega)/i;
@@ -70,9 +98,59 @@ export function maskSecurityCodeText(text: string, isSec: boolean): string {
   return text.replace(/\b\d{4,8}\b/g, '[código oculto]');
 }
 
+export function loadEmailTriageOverrides(
+  storage?: Pick<Storage, 'getItem'> | null,
+): EmailClassificationOverridesMap {
+  const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!target) return {};
+  try {
+    const raw = target.getItem(EMAIL_TRIAGE_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const clean: EmailClassificationOverridesMap = {};
+    for (const [id, val] of Object.entries(parsed)) {
+      if (val && typeof val === 'object') {
+        const b = (val as { bucket?: unknown }).bucket;
+        if (b === 'urgente' || b === 'acao' || b === 'notas_fiscais' || b === 'arquivar' || b === 'excluir') {
+          clean[id] = {
+            bucket: b,
+            updatedAt:
+              typeof (val as { updatedAt?: unknown }).updatedAt === 'string'
+                ? String((val as { updatedAt?: string }).updatedAt)
+                : new Date().toISOString(),
+          };
+        }
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function saveEmailTriageOverride(
+  emailId: string,
+  bucket: PriorityBucket | null,
+  storage?: Pick<Storage, 'getItem' | 'setItem'> | null,
+): EmailClassificationOverridesMap {
+  const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+  const current = loadEmailTriageOverrides(target);
+  if (!bucket) {
+    delete current[emailId];
+  } else {
+    current[emailId] = { bucket, updatedAt: new Date().toISOString() };
+  }
+  try {
+    target?.setItem(EMAIL_TRIAGE_OVERRIDES_KEY, JSON.stringify(current));
+  } catch {}
+  return current;
+}
+
 export function classifyEmailTriage(em: TriageEmailInput): EmailTriageDecision {
   const subjectLower = (em.subject || '').toLowerCase();
   const hay = `${em.from} ${em.subject} ${em.snippet}`.toLowerCase();
+  // Remove expressões idiomáticas conhecidas de falso positivo antes de checar urgência/finanças
+  const sanitizedHay = hay.replace(FALSE_POSITIVE_GUARD_RE, ' ');
 
   // 1. Mensagens internas [IA-HUB]
   if (/\[ia-?hub\]/.test(subjectLower) || /ia-hub\s*2\.?1/.test(subjectLower)) {
@@ -108,7 +186,6 @@ export function classifyEmailTriage(em: TriageEmailInput): EmailTriageDecision {
   }
 
   // 4. Felicitações (Natal, Ano Novo, Boas Festas) -> arquivar em Felicitações & Avisos
-  // (Avaliado ANTES de bancos/urgente para "Feliz Natal do Nubank" nunca virar "Precisa de ação")
   if (HOLIDAY_GREETING_RE.test(hay)) {
     return {
       bucket: 'arquivar',
@@ -140,27 +217,46 @@ export function classifyEmailTriage(em: TriageEmailInput): EmailTriageDecision {
     };
   }
 
-  // 6. Urgente real (Saúde, TOPPAN/CIEE/RH, Faculdade, prazos críticos)
-  if (URGENT_RE.test(hay)) {
-    let reason = 'Contém prazo crítico ou decisão prioritária.';
-    if (/(sobam|m[eé]dico|laudo|exame|consulta)/.test(hay)) {
-      reason = 'Envolve saúde, exame ou consulta médica.';
-    } else if (/(toppan|\brh\b|\bciee\b|holerite|efetiva)/.test(hay)) {
-      reason = 'Assunto direto de trabalho (TOPPAN/CIEE/RH).';
-    } else if (/(cruzeiro do sul|unicid|\bprova\b|matr[íi]cula)/.test(hay)) {
-      reason = 'Prazo ou aviso acadêmico da faculdade.';
-    }
+  // 6. Urgente contextual real (Saúde, TOPPAN/CIEE/RH, Faculdade, prazos críticos)
+  if (URGENT_HEALTH_RE.test(sanitizedHay)) {
     return {
       bucket: 'urgente',
       isSecurityCode: false,
       targetFolder: null,
       archiveFolder: null,
-      reason,
+      reason: 'Envolve saúde, exame ou consulta médica.',
+    };
+  }
+  if (URGENT_WORK_RE.test(sanitizedHay)) {
+    return {
+      bucket: 'urgente',
+      isSecurityCode: false,
+      targetFolder: null,
+      archiveFolder: null,
+      reason: 'Assunto direto de trabalho (TOPPAN/Inapel/CIEE/RH).',
+    };
+  }
+  if (URGENT_ACADEMIC_RE.test(sanitizedHay)) {
+    return {
+      bucket: 'urgente',
+      isSecurityCode: false,
+      targetFolder: null,
+      archiveFolder: null,
+      reason: 'Prazo ou aviso acadêmico da faculdade.',
+    };
+  }
+  if (URGENT_DEADLINE_RE.test(sanitizedHay)) {
+    return {
+      bucket: 'urgente',
+      isSecurityCode: false,
+      targetFolder: null,
+      archiveFolder: null,
+      reason: 'Contém prazo crítico ou decisão prioritária.',
     };
   }
 
-  // 7. Precisa de ação (Financeiro real — faturas, boletos, comprovantes)
-  if (FINANCE_ACTION_RE.test(hay)) {
+  // 7. Precisa de ação (Financeiro contextual real — faturas, boletos, comprovantes)
+  if (FINANCE_ACTION_RE.test(sanitizedHay)) {
     return {
       bucket: 'acao',
       isSecurityCode: false,
@@ -198,4 +294,87 @@ export function classifyEmailTriage(em: TriageEmailInput): EmailTriageDecision {
     archiveFolder: 'Informativos Gerais',
     reason: 'Informativo geral — seguro para arquivar.',
   };
+}
+
+export function classifyEmailWithOverride(
+  em: TriageEmailInput,
+  overrides?: EmailClassificationOverridesMap,
+): EmailTriageDecision {
+  const base = classifyEmailTriage(em);
+  const override = em.id && overrides ? overrides[em.id] : undefined;
+  if (!override) return base;
+  return {
+    ...base,
+    bucket: override.bucket,
+    targetFolder:
+      override.bucket === 'notas_fiscais'
+        ? 'Financeiro/Notas Fiscais'
+        : override.bucket === 'acao'
+          ? 'Financeiro'
+          : override.bucket === 'arquivar'
+            ? base.targetFolder ?? 'Arquivo/Informativos'
+            : null,
+    archiveFolder: override.bucket === 'arquivar' ? base.archiveFolder ?? 'Informativos Gerais' : null,
+    reason: 'Classificação ajustada manualmente por você.',
+    overriddenByOwner: true,
+  };
+}
+
+export interface EmailSyncSummarySnapshot {
+  status: 'unknown' | 'loading' | 'connected' | 'disconnected' | 'unavailable';
+  total: number;
+  countsByBucket: Record<PriorityBucket, number>;
+  updatedAt: string | null;
+  sourceLabel: string | null;
+}
+
+export function summarizeTriagedEmails(
+  emails: TriageEmailInput[],
+  overrides?: EmailClassificationOverridesMap,
+): Record<PriorityBucket, number> {
+  const counts: Record<PriorityBucket, number> = {
+    urgente: 0,
+    acao: 0,
+    notas_fiscais: 0,
+    arquivar: 0,
+    excluir: 0,
+  };
+  for (const em of emails) {
+    const decision = classifyEmailWithOverride(em, overrides);
+    counts[decision.bucket] += 1;
+  }
+  return counts;
+}
+
+let latestEmailSyncSnapshot: EmailSyncSummarySnapshot = {
+  status: 'unknown',
+  total: 0,
+  countsByBucket: { urgente: 0, acao: 0, notas_fiscais: 0, arquivar: 0, excluir: 0 },
+  updatedAt: null,
+  sourceLabel: null,
+};
+
+const EMAIL_SYNC_EVENT = 'medusa:email-sync-summary-updated';
+
+export function publishEmailSyncSnapshot(snapshot: EmailSyncSummarySnapshot): void {
+  latestEmailSyncSnapshot = snapshot;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(EMAIL_SYNC_EVENT, { detail: snapshot }));
+  }
+}
+
+export function getLatestEmailSyncSnapshot(): EmailSyncSummarySnapshot {
+  return latestEmailSyncSnapshot;
+}
+
+export function subscribeEmailSyncSnapshot(
+  listener: (snapshot: EmailSyncSummarySnapshot) => void,
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (ev: Event) => {
+    const detail = (ev as CustomEvent<EmailSyncSummarySnapshot>).detail;
+    if (detail) listener(detail);
+  };
+  window.addEventListener(EMAIL_SYNC_EVENT, handler);
+  return () => window.removeEventListener(EMAIL_SYNC_EVENT, handler);
 }

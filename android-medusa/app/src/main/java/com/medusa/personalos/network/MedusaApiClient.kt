@@ -28,6 +28,12 @@ data class PendingExpenseUi(
     val status: String,
 )
 
+data class PendingFocusCommand(
+    val id: String,
+    val command: String,
+    val durationMinutes: Int = 45,
+)
+
 object MedusaApiClient {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val http = OkHttpClient.Builder()
@@ -311,7 +317,7 @@ object MedusaApiClient {
         return executePost("${MedusaPrefs.getBaseUrl(context)}/api/android/health", token, body)
     }
 
-    fun fetchPendingFocusCommands(context: Context): List<Pair<String, String>> {
+    fun fetchPendingFocusCommands(context: Context): List<PendingFocusCommand> {
         val token = MedusaPrefs.getToken(context)
         if (token.isBlank()) return emptyList()
         val req = Request.Builder()
@@ -330,7 +336,10 @@ object MedusaApiClient {
                         val item = arr.optJSONObject(i) ?: continue
                         val id = item.optString("id")
                         val cmd = item.optString("command")
-                        if (id.isNotBlank() && cmd.isNotBlank()) add(id to cmd)
+                        val dur = item.optInt("duration_minutes", 45).coerceIn(1, 480)
+                        if (id.isNotBlank() && cmd.isNotBlank()) {
+                            add(PendingFocusCommand(id = id, command = cmd, durationMinutes = dur))
+                        }
                     }
                 }
             }
@@ -339,11 +348,17 @@ object MedusaApiClient {
         }
     }
 
-    fun ackFocusCommand(context: Context, commandId: String, reason: String? = null): Boolean {
+    fun ackFocusCommand(
+        context: Context,
+        commandId: String,
+        reason: String? = null,
+        status: String = "acked",
+    ): Boolean {
         val token = MedusaPrefs.getToken(context)
         if (token.isBlank()) return false
         val body = JSONObject().apply {
             put("commandId", commandId)
+            put("status", status)
             if (!reason.isNullOrBlank()) put("reason", reason)
         }
         val req = Request.Builder()

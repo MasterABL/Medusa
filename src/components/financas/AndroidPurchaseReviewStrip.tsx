@@ -34,7 +34,7 @@ function formatShortBrt(iso: string) {
 /**
  * Opção B (aprovada pelo Abimael em 26/12/2026):
  * Compras detectadas pelo celular entram automaticamente com filtro rígido,
- * e aparecem nesta lista compacta para conferir em 1 toque ("Tudo certo ✓") ou remover ("Desfazer").
+ * e aparecem nesta lista compacta para conferir em 1 toque ("Tudo certo ") ou remover ("Desfazer").
  */
 export function AndroidPurchaseReviewStrip({ onChanged }: { onChanged?: () => void }) {
   const [items, setItems] = useState<AndroidExpenseRow[]>([]);
@@ -138,7 +138,7 @@ export function AndroidPurchaseReviewStrip({ onChanged }: { onChanged?: () => vo
                     onClick={() => handleAction(it, 'confirm')}
                     className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#94DFC8]/25 text-[#2E7D6A] dark:text-[#94DFC8] hover:bg-[#94DFC8]/35 transition-colors disabled:opacity-50"
                   >
-                    {isPending ? 'Lançar ✓' : 'Tudo certo ✓'}
+                    {isPending ? 'Lançar ' : 'Tudo certo '}
                   </button>
                   <button
                     type="button"

@@ -1,30 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { ContextPanelSection } from '@/components/shell/ContextPanelSection';
 import { useShell } from '@/context/ShellContext';
 import { useFinance } from '@/context/FinanceContext';
 import { playFeedback } from '@/lib/audioFeedback';
-import { trackMedusaSignal } from '@/lib/learning/medusaLearner';
+import { useCockpit } from './CockpitProvider';
 import { formatBrl } from '@/components/financas/AnimatedMoney';
-
-interface PanelCockpit {
-  now: { todayIso: string };
-  agenda: {
-    openTasks: Array<{ id: string; due_iso: string | null }>;
-  };
-  attention: {
-    focus: { active: boolean; state: 'idle' | 'pending' | 'applied'; reason: string | null };
-    screenTime: {
-      hasData: boolean;
-      tiktokMinutes: number;
-      instagramMinutes: number;
-      youtubeMinutes: number;
-      limitMinutes: number;
-      shieldActive: boolean;
-    };
-  };
-}
 
 /**
  * Painel lateral 100% complementar e acionável da guia HOJE:
@@ -33,24 +15,9 @@ interface PanelCockpit {
  * (3) Pendências e atalhos rápidos para Conselho e E-mail.
  */
 export function TodayContextPanel() {
-  const { setActiveRoute, toggleQuiet, setIslandActivity } = useShell();
-  const { radar } = useFinance();
-  const [cockpit, setCockpit] = useState<PanelCockpit | null>(null);
-  const [togglingFocus, setTogglingFocus] = useState(false);
-
-  const loadPanel = useCallback(async () => {
-    try {
-      const res = await fetch('/api/hoje/cockpit', { cache: 'no-store' });
-      const data = res.ok ? await res.json() : null;
-      if (data?.ok) setCockpit(data);
-    } catch {
-      // mantém estado atual
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadPanel();
-  }, [loadPanel]);
+  const { setActiveRoute } = useShell();
+  const { radar, bundle, loading: financeLoading } = useFinance();
+  const {data: cockpit, togglingFocus, toggleFocus: handleToggleFocus} = useCockpit();
 
   const overdueTaskCount = useMemo(() => {
     if (!cockpit) return 0;
@@ -63,34 +30,6 @@ export function TodayContextPanel() {
   const totalSocialMinutes = screenTime
     ? screenTime.tiktokMinutes + screenTime.instagramMinutes + screenTime.youtubeMinutes
     : 0;
-
-  const handleToggleFocus = async () => {
-    if (togglingFocus) return;
-    const nextOn = !focusActive;
-    setTogglingFocus(true);
-    playFeedback(nextOn ? 'success' : 'press');
-    trackMedusaSignal('focus_start', 'hoje', nextOn ? 'panel_focus_on' : 'panel_focus_off');
-    try {
-      toggleQuiet(nextOn);
-      setIslandActivity(
-        nextOn
-          ? { title: 'Foco ligado em tudo', desc: 'Site, celular e extensão blindados', badge: 'FOCO', state: 'active' }
-          : null,
-      );
-      await fetch('/api/android/focus', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          command: nextOn ? 'enable_dnd' : 'disable_dnd',
-          durationMinutes: 45,
-          reason: nextOn ? 'Foco rápido · Painel Hoje' : 'Foco encerrado · Painel Hoje',
-        }),
-      });
-      await loadPanel();
-    } finally {
-      setTogglingFocus(false);
-    }
-  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -110,7 +49,9 @@ export function TodayContextPanel() {
           </button>
         }
       >
-        {radar.length === 0 ? (
+        {!bundle ? (
+          <p className="text-[11.5px] text-text-muted">{financeLoading ? 'Carregando vencimentos…' : 'Vencimentos indisponíveis.'}</p>
+        ) : radar.length === 0 ? (
           <p className="text-[11.5px] text-text-muted">Nenhum vencimento nos próximos 15 dias.</p>
         ) : (
           <div className="space-y-1.5">
@@ -171,11 +112,11 @@ export function TodayContextPanel() {
                   : 'bg-surface text-text-muted border border-border/60'
               }`}
             >
-              {focusActive
+              {cockpit?.attention.focus.state === 'blocked' ? 'Som livre na TOPPAN' : focusActive
                 ? cockpit?.attention.focus.state === 'applied'
                   ? 'Ativo no celular'
-                  : 'Ativando...'
-                : 'Desligado'}
+                  : 'Aguardando celular'
+                : !cockpit ? 'Sem leitura' : cockpit.attention.focus.state === 'pending' ? 'Pausa solicitada' : 'Desligado'}
             </span>
           </div>
 
@@ -201,15 +142,18 @@ export function TodayContextPanel() {
 
           <button
             type="button"
-            disabled={togglingFocus}
-            onClick={() => void handleToggleFocus()}
+            disabled={togglingFocus || !cockpit}
+            onClick={() => {
+              if (focusActive || cockpit?.attention.focus.state === 'pending') void handleToggleFocus();
+              else window.dispatchEvent(new Event('medusa:review-focus'));
+            }}
             className={`w-full py-1.5 px-3 rounded-xl text-[11.5px] font-semibold transition-colors ${
               focusActive
                 ? 'bg-[#F0A8B0]/25 text-[#B95C68] dark:text-[#F0A8B0] border border-[#F0A8B0]/45'
                 : 'bg-[#94DFC8] text-[#14221E] hover:bg-[#A6E6D2]'
             }`}
           >
-            {togglingFocus ? 'Atualizando...' : focusActive ? 'Encerrar Foco' : 'Ativar Foco (45 min)'}
+            {togglingFocus ? 'Atualizando...' : focusActive ? 'Encerrar Foco' : cockpit?.attention.focus.state === 'pending' ? 'Cancelar solicitação' : !cockpit ? 'Foco indisponível' : 'Ativar Foco (45 min)'}
           </button>
         </div>
       </ContextPanelSection>

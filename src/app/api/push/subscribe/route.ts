@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     if (body.action === 'test') {
       const result = await sendWebPushToOwnerDevices({
         title: 'Medusa · Teste 24/7',
-        body: 'Notificações com o navegador fechado estão ativas neste aparelho.',
+        body: 'Se você vê esta mensagem, o aviso chegou a este navegador.',
         url: '/',
       });
       return NextResponse.json(result, { headers: NO_STORE });

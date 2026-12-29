@@ -1,5 +1,6 @@
 'use client';
 
+import { signalKey } from './preferences';
 import { useEffect, useRef } from 'react';
 
 export type MedusaSignalType =
@@ -20,9 +21,11 @@ export function trackMedusaSignal(
   eventType: MedusaSignalType,
   domain: string,
   targetKey: string,
-  options?: { durationSec?: number; metadata?: Record<string, unknown> },
+  options?: { durationSec?: number },
 ) {
   if (typeof window === 'undefined') return;
+  const key = signalKey(domain,eventType,targetKey);
+  if (!key) return;
   try {
     void fetch('/api/learning/signal', {
       method: 'POST',
@@ -31,9 +34,8 @@ export function trackMedusaSignal(
       body: JSON.stringify({
         eventType,
         domain,
-        targetKey,
+        targetKey: key,
         durationSec: options?.durationSec ?? 0,
-        metadata: options?.metadata ?? {},
       }),
     }).catch(() => null);
   } catch {}

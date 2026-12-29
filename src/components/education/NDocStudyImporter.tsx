@@ -133,7 +133,7 @@ export function NDocStudyImporter({ subject, domain }: NDocStudyImporterProps) {
               onClick={() => void handleQuickFsrsCard()}
               className="px-3 py-1.5 rounded-lg bg-surface border border-border/70 text-[12px] font-medium text-text-primary hover:border-[#94DFC8]"
             >
-              {savedCard ? 'Salvo na revisão ✓' : '+ Salvar na revisão'}
+              {savedCard ? 'Salvo na revisão ' : '+ Salvar na revisão'}
             </button>
           </div>
         </div>

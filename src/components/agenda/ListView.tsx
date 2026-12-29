@@ -19,6 +19,7 @@ import {
   groupItemsForListView,
 } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
+import { getNowBrtDate } from '@/lib/dateBrt';
 
 interface ListViewProps {
   currentDate: Date;
@@ -29,6 +30,7 @@ interface ListViewProps {
   onEditItem?: (item: AgendaItem) => void;
   onDeleteItem?: (itemId: string) => void;
   onDeleteMultiple?: (itemIds: string[]) => void;
+  filterLabel?: string;
 }
 
 export function ListView({
@@ -40,6 +42,7 @@ export function ListView({
   onEditItem,
   onDeleteItem,
   onDeleteMultiple,
+  filterLabel,
 }: ListViewProps) {
   const dateStr = formatDateISO(currentDate);
   const dayItems = items.filter((it) => it.date === dateStr);
@@ -49,7 +52,7 @@ export function ListView({
   const conflicts = detectTimeConflicts(dayItems);
 
   // Agrupamento canônico nos 4 buckets temporais
-  const buckets = groupItemsForListView(dayItems, new Date());
+  const buckets = groupItemsForListView(dayItems, getNowBrtDate());
 
   const getBucketIcon = (kind: string) => {
     switch (kind) {
@@ -103,10 +106,10 @@ export function ListView({
         </div>
         <div className="space-y-1">
           <h3 className="text-base font-semibold text-text-primary">
-            Nenhum compromisso agendado para este dia
+            {filterLabel ? `Nenhum compromisso de ${filterLabel} neste dia` : 'Nenhum compromisso agendado para este dia'}
           </h3>
           <p className="text-[13px] text-text-secondary max-w-sm mx-auto">
-            O dia está completamente livre. Use o botão Adicionar para agendar blocos de foco, eventos ou prazos.
+            {filterLabel ? 'Há itens de outros domínios ou nenhum item corresponde a este filtro.' : 'O dia está completamente livre. Use o botão Adicionar para agendar blocos de foco, eventos ou prazos.'}
           </p>
         </div>
       </div>
@@ -114,7 +117,7 @@ export function ListView({
   }
 
   return (
-    <div className="space-y-6 relative">
+    <div className="orbita-agenda-list space-y-3 relative">
       {/* Barra de Ações em Lote (Fase 5 §Exclusão em massa) */}
       <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-surface border border-border/60 text-[12px]">
         <div className="flex items-center gap-2">

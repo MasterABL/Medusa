@@ -5,6 +5,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { getTodayBrtIso } from '@/lib/dateBrt';
 import { CopoAguaAnimado } from '@/components/conselho/CopoAguaAnimado';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
+import './orbita-corpo.css';
 
 interface DailyWellbeingLog {
   date: string;
@@ -30,7 +31,7 @@ const NEXT_EXAM_STATUS: Record<string, 'a_agendar' | 'agendado' | 'retirar_resul
 };
 
 export function BodyContainer() {
-  const { profile, metaAguaMl, updateProfile } = useMedusaLiveProfile();
+  const { profile, metaAguaMl, updateProfile, profileLoaded, cloudSynced } = useMedusaLiveProfile();
   const WATER_GOAL_ML = metaAguaMl;
   const [hydrated, setHydrated] = useState(false);
   const [laudoLoading, setLaudoLoading] = useState(false);
@@ -79,7 +80,11 @@ export function BodyContainer() {
     };
     reader.readAsDataURL(file);
   };
-  const [aguaMl, setAguaMl] = useState(0);
+  const [aguaMl, setAguaMl] = useState<number | null>(null);
+  const [waterLoading, setWaterLoading] = useState(true);
+  const [healthLoading, setHealthLoading] = useState(true);
+  const [savingWater, setSavingWater] = useState(false);
+  const [waterError, setWaterError] = useState(false);
   const [customMl, setCustomMl] = useState('250');
   const [splashKey, setSplashKey] = useState(0);
 
@@ -109,8 +114,12 @@ export function BodyContainer() {
       if (healthData?.ok && Array.isArray(healthData.snapshots) && healthData.snapshots.length > 0) {
         setWatchHealth(healthData.snapshots[0]);
       }
-      if (waterData?.ok && typeof waterData.waterMl === 'number') {
-        setAguaMl(waterData.waterMl);
+      if (!waterData?.ok || typeof waterData.waterMl !== 'number') setWaterError(true);
+      else setAguaMl(waterData.waterMl);
+    }).finally(() => {
+      if (alive) {
+        setWaterLoading(false);
+        setHealthLoading(false);
       }
     });
     return () => {
@@ -129,9 +138,9 @@ export function BodyContainer() {
   const addWater = (amount: number) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
     const rounded = Math.round(amount);
-    const nextMl = Math.min(8000, aguaMl + rounded);
-    setAguaMl(nextMl);
-    setSplashKey((k) => k + 1);
+    if (savingWater) return;
+    setSavingWater(true);
+    setWaterError(false);
     playFeedback('action');
     void fetch('/api/hoje/water', {
       method: 'POST',
@@ -140,9 +149,13 @@ export function BodyContainer() {
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.ok && typeof d.waterMl === 'number') setAguaMl(d.waterMl);
+        if (!d?.ok || typeof d.waterMl !== 'number') throw new Error();
+        setAguaMl(d.waterMl);
+        setSplashKey(k => k + 1);
+        window.dispatchEvent(new Event('medusa:water-updated'));
       })
-      .catch(() => null);
+      .catch(() => setWaterError(true))
+      .finally(() => setSavingWater(false));
   };
 
   const handleSaveCheckin = (e: React.FormEvent) => {
@@ -155,17 +168,18 @@ export function BodyContainer() {
     };
     const next = [entry, ...savedLogs.filter((x) => x.date !== todayIso)].slice(0, 14);
     setSavedLogs(next);
+    window.dispatchEvent(new CustomEvent('medusa:checkin', {detail: entry}));
     playFeedback('success');
     setSavedNotice('Registrado nesta sessão.');
     setTimeout(() => setSavedNotice(null), 2600);
   };
 
-  const pct = Math.min(100, Math.round((aguaMl / WATER_GOAL_ML) * 100));
+  const pct = Math.min(100, Math.round(((aguaMl ?? 0) / WATER_GOAL_ML) * 100));
 
   return (
     <main
       id="corpo-main"
-      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1"
+      className="orbita-corpo w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
       aria-label="Corpo e Bem-estar"
     >
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-4">
@@ -174,42 +188,46 @@ export function BodyContainer() {
             Corpo
           </h1>
           <p className="text-[12px] text-text-muted mt-0.5">
-            {profile.pesoKg} kg · {profile.alturaM} m · Meta de água calculada: {WATER_GOAL_ML} ml/dia · Dormir às {profile.dormirMeta}
+            {profileLoaded ? <>{profile.pesoKg} kg · {profile.alturaM} m · Meta de água calculada: {WATER_GOAL_ML} ml/dia · Dormir às {profile.dormirMeta}</> : 'Carregando medidas do perfil…'}
           </p>
         </div>
         <span className="text-[12px] text-text-muted">
-          {(profile.exames || []).length === 1
+          {!profileLoaded ? 'Carregando perfil…' : !cloudSynced ? 'Perfil sem confirmação da nuvem' : (profile.exames || []).length === 1
             ? '1 exame acompanhado'
             : `${(profile.exames || []).length} exames acompanhados`}
         </span>
       </header>
 
-      {/* Dados reais do Relógio / Xiaomi Health Connect */}
-      {watchHealth && (
-        <section className="bg-surface rounded-2xl p-5 border border-[#94DFC8]/35 shadow-calm flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[19px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
-              <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde</h2>
-            </div>
-            <span className="text-[11px] font-mono text-text-muted">
-              {watchHealth.snapshot_date.split('-').reverse().join('/')}
-            </span>
+      {/* Dados reais do Relógio / Xiaomi Health Connect — altura reservada para zero layout shift (CLS) */}
+      <section
+        id="corpo-watch-card"
+        aria-busy={healthLoading}
+        className="bg-surface rounded-2xl p-5 border border-[#94DFC8]/35 shadow-calm flex flex-col justify-between gap-3 min-h-[148px]"
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[19px] text-[#2E7D6A] dark:text-[#94DFC8]">watch</span>
+            <h2 className="text-[14.5px] font-semibold text-text-primary">Relógio &amp; Saúde</h2>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+          <span className="text-[11px] font-mono text-text-muted">
+            {watchHealth ? watchHealth.snapshot_date.split('-').reverse().join('/') : healthLoading ? 'Carregando…' : 'Sem leitura'}
+          </span>
+        </div>
+        {watchHealth ? (
+          <div className="orbita-body-metrics grid gap-3">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Passos</div>
               <div className="text-xl font-bold font-mono text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
                 {watchHealth.steps_count.toLocaleString('pt-BR')}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Calorias ativas</div>
               <div className="text-xl font-bold font-mono text-[#9E6F32] dark:text-[#F2CFA0] tabular-nums">
                 {watchHealth.active_calories} kcal
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Sono</div>
               <div className="text-xl font-bold font-mono text-[#8B7AC9] dark:text-[#C6B7F5] tabular-nums">
                 {watchHealth.sleep_minutes > 0
@@ -217,7 +235,7 @@ export function BodyContainer() {
                   : '—'}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60">
+            <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Batimentos / Treino</div>
               <div className="text-xl font-bold font-mono text-[#3B74A6] dark:text-[#9ACBF5] tabular-nums">
                 {watchHealth.avg_heart_rate
@@ -228,26 +246,44 @@ export function BodyContainer() {
               </div>
             </div>
           </div>
-        </section>
-      )}
+        ) : (
+          <div role="status" className="min-h-[68px] grid place-items-center rounded-xl bg-surface-secondary/35 border border-border/50 text-[13px] text-text-muted">
+            {healthLoading ? 'Carregando dados reais do relógio…' : 'Sem leitura real do relógio para mostrar.'}
+          </div>
+        )}
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="orbita-body-detail grid gap-4 items-start">
         {/* 1. Hidratação real (sincronizada com Hoje e Agenda) */}
         <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-[15px] font-semibold text-text-primary">Hidratação de hoje</h2>
             <span className="text-[12px] font-mono text-text-muted tabular-nums">
-              {hydrated ? `${pct}%` : '—'}
+              {waterLoading ? 'Carregando…' : aguaMl !== null ? `${pct}%` : 'Sem leitura'}
             </span>
           </div>
 
+          {hydrated && aguaMl !== null && (
+            <div className="motion-cadence" role="progressbar" aria-label="Meta diária de hidratação" aria-valuenow={pct}>
+              <span style={{ width: '100%', transform: `scaleX(${pct / 100})` }} />
+            </div>
+          )}
           <div className="flex flex-col sm:flex-row items-center gap-5">
-            <CopoAguaAnimado ml={aguaMl} meta={WATER_GOAL_ML} splashKey={splashKey} />
+            {waterError && <p role="alert" className="text-sm">Sem confirmação. Confira o total antes de repetir.</p>}
+            {waterLoading ? (
+              <div role="status" aria-label="Carregando hidratação" className="h-36 w-36 shrink-0 rounded-full bg-surface-secondary/55 animate-pulse" />
+            ) : aguaMl === null ? (
+              <div role="status" className="h-36 w-36 shrink-0 grid place-items-center rounded-full border border-border/60 bg-surface-secondary/35 px-4 text-center text-[12px] text-text-muted">
+                {waterError ? 'Leitura indisponível' : 'Sem leitura de hoje'}
+              </div>
+            ) : (
+              <CopoAguaAnimado ml={aguaMl} meta={WATER_GOAL_ML} splashKey={splashKey} />
+            )}
 
             <div className="flex-1 w-full space-y-3">
               <div>
                 <div className="text-2xl font-bold text-text-primary tabular-nums">
-                  {hydrated ? `${aguaMl} ml` : '—'}
+                  {waterLoading ? 'Carregando…' : aguaMl !== null ? `${aguaMl} ml` : 'Sem leitura'}
                 </div>
                 <div className="text-[12px] text-text-muted">
                   Meta diária: {WATER_GOAL_ML} ml
@@ -259,7 +295,7 @@ export function BodyContainer() {
                   <button
                     key={val}
                     type="button"
-                    onClick={() => addWater(val)}
+                    disabled={savingWater} onClick={() => addWater(val)}
                     className="btn-interactive px-3 py-1.5 rounded-xl bg-surface-secondary hover:bg-surface-elevated border border-border/70 text-[12px] font-medium text-text-primary"
                   >
                     +{val} ml
@@ -467,9 +503,6 @@ export function BodyContainer() {
           <h2 className="text-[14px] font-semibold text-text-primary">
             Treinos &amp; Atividade Física
           </h2>
-          <p className="text-[12.5px] text-text-secondary max-w-2xl">
-            Assim que o relógio registrar sua próxima caminhada, corrida ou treino, o resumo aparece automaticamente aqui.
-          </p>
         </div>
         <span className="shrink-0 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/60 text-[11.5px] text-text-muted">
           {watchHealth ? `Última leitura: ${watchHealth.snapshot_date.split('-').reverse().join('/')}` : 'Aguardando relógio'}

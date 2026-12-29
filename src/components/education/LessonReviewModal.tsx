@@ -284,7 +284,7 @@ ${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('
             </h1>
             {realModule?.sourceVerification && (
               <p className="text-[10.5px] font-mono text-text-muted truncate">
-                ✓ {realModule.sourceVerification}
+                {realModule.sourceVerification}
               </p>
             )}
           </div>
@@ -527,8 +527,7 @@ ${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('
                             : 'bg-medusa-primary/15 border-medusa-primary/45 text-text-primary hover:bg-medusa-primary/25'
                         }`}
                       >
-                        Domino ✓
-                      </button>
+                        Domino </button>
                     </div>
                   </div>
                 </section>

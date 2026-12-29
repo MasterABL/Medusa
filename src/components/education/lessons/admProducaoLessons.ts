@@ -186,19 +186,19 @@ export const ADM_PRODUCAO_LESSONS: Record<string, RichModuleLesson> = {
           body: 'Cada tipo de fábrica se organiza conforme o volume e a variedade do que produz:',
           items: [
             {
-              label: '🏗️ Projeto Único (Pontes, Navios, Prédios)',
+              label: 'Projeto Único (Pontes, Navios, Prédios)',
               text: 'Produto exclusivo, sob encomenda e de grande porte. A equipe e os materiais vão até o local da obra; prazo longo e altíssima personalização.',
             },
             {
-              label: '🛠️ Jobbing / Sob Medida (Móveis planejados, Ferramentaria)',
+              label: 'Jobbing / Sob Medida (Móveis planejados, Ferramentaria)',
               text: 'Encomendas pequenas e personalizadas feitas por especialistas. Cada pedido exige um ajuste diferente das máquinas (alta variedade, baixo volume).',
             },
             {
-              label: '🚗 Produção em Massa (Carros, Eletrodomésticos)',
+              label: 'Produção em Massa (Carros, Eletrodomésticos)',
               text: 'Linha de montagem padronizada produzindo milhares de unidades muito parecidas com custo unitário baixo e ritmo constante.',
             },
             {
-              label: '⛽ Processo Contínuo (Refinarias, Usinas elétricas, Papel)',
+              label: 'Processo Contínuo (Refinarias, Usinas elétricas, Papel)',
               text: 'Fluxo ininterrupto 24h por dia em equipamentos altamente automatizados — parar a linha custa muito caro (volume altíssimo, variedade mínima).',
             },
           ],
@@ -210,11 +210,11 @@ export const ADM_PRODUCAO_LESSONS: Record<string, RichModuleLesson> = {
           body: 'Ao investir em máquinas ou linhas rígidas, a empresa enfrenta dois riscos práticos:',
           items: [
             {
-              label: '⚙️ Risco Técnico (Obsolescência Tecnológica)',
+              label: 'Risco Técnico (Obsolescência Tecnológica)',
               text: 'Comprar uma máquina cara demais que fica ultrapassada antes de se pagar porque surgiu uma tecnologia mais rápida, econômica ou digital.',
             },
             {
-              label: '📉 Risco de Mercado (Queda Súbita de Demanda)',
+              label: 'Risco de Mercado (Queda Súbita de Demanda)',
               text: 'O cliente mudar de gosto ou a economia esfriar de repente, deixando uma fábrica gigantesca parada com custo fixo alto rodando.',
             },
           ],

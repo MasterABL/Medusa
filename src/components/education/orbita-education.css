@@ -1,0 +1,102 @@
+/* Educação Órbita — composição editorial aprovada no Stitch, preservando integralmente
+   o isolamento de trilhas, aula escrita interativa, tutor e modos de estudo (#54). */
+.orbita-education {
+  container: education / inline-size;
+  --edu-warm: #f5f4f0;
+  --edu-ink-btn: #25282c;
+  --edu-ink-btn-text: #ffffff;
+  --edu-accent: #7664b5;
+}
+.dark .orbita-education {
+  --edu-warm: var(--color-surface-secondary);
+  --edu-ink-btn: #c6ebdf;
+  --edu-ink-btn-text: #183b30;
+  --edu-accent: #c6b7f5;
+}
+.orbita-experience .motion-stage:has(.orbita-education) {
+  background: #f8f7f4;
+}
+.dark .orbita-experience .motion-stage:has(.orbita-education) {
+  background: var(--color-bg);
+}
+.orbita-education #education-dashboard {
+  gap: 16px;
+}
+.orbita-education h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+.orbita-education h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.orbita-education #education-dashboard > section:first-of-type > div:first-child > div {
+  background: var(--edu-warm);
+  border-color: var(--color-border-subtle);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.orbita-education #education-dashboard button[aria-pressed="true"] {
+  background: var(--color-surface-elevated);
+  border-color: color-mix(in srgb, #94dfc8 60%, var(--color-border));
+  box-shadow: 0 1px 4px #25273a14;
+}
+.orbita-education #education-dashboard [id^="btn-tab-edu-"][aria-pressed="true"] {
+  position: relative;
+}
+.orbita-education #education-dashboard [id^="btn-tab-edu-"][aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 22%;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: #2e7d6a;
+}
+.orbita-education :is(section, article) {
+  min-width: 0;
+}
+.orbita-education .shadow-calm,
+.orbita-education .shadow-subtle {
+  box-shadow: 0 1px 3px #25273a08;
+}
+.orbita-education #btn-start-study-primary,
+.orbita-education #btn-open-study-tutor {
+  border-radius: 10px;
+}
+.orbita-education #btn-start-study-primary {
+  background: var(--edu-ink-btn);
+  color: var(--edu-ink-btn-text);
+}
+.orbita-education #lesson-transition-wrapper {
+  width: 100%;
+  min-width: 0;
+}
+@container education (max-width: 639px) {
+  .orbita-education #education-dashboard {
+    gap: 12px;
+  }
+  .orbita-education #education-dashboard [id^="btn-tab-edu-"] {
+    padding-inline: 10px;
+    font-size: 11.5px;
+    min-height: 34px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-education #education-dashboard > section {
+    animation: orbita-edu-enter 0.28s var(--motion-ease) both;
+  }
+  .orbita-education #education-dashboard button {
+    transition: background-color 180ms ease, border-color 180ms ease, transform 140ms ease;
+  }
+  .orbita-education #education-dashboard button:active {
+    transform: scale(0.98);
+  }
+}
+@keyframes orbita-edu-enter {
+  from { opacity: 0.65; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
