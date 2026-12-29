@@ -23,8 +23,8 @@ export function EnglishDiagnosticV2(){
  }
  function reset(){setAnswers({});setListened(false);setWriting('');setSpeaking('');setReady(false);setAudioError('');}
  return <section id="english-diagnostic-v2" className="rounded-2xl border border-border/70 bg-surface p-4 sm:p-5 space-y-3">
-  <div><h3 className="font-semibold text-text-primary">Diagnóstico de inglês</h3><p className="text-sm text-text-secondary">Gramática, vocabulário, leitura, escuta, fala e escrita. Comece pelo seu nível real.</p></div>
-  {!unlocked?<p className="text-sm text-text-muted">Disponível a partir de 21/01/2027. O diagnóstico não altera seu cronograma antecipadamente.</p>:!started?<button type="button" className="rounded-lg bg-medusa-primary text-[#1C2420] px-4 py-2 text-sm font-semibold" onClick={()=>setStarted(true)}>Iniciar diagnóstico</button>:item?<div className="space-y-3">
+  <div><h3 className="font-semibold text-text-primary">Diagnóstico de inglês</h3></div>
+  {!unlocked?<p className="text-sm text-text-muted">Disponível em 21/01/2027.</p>:!started?<button type="button" className="rounded-lg bg-medusa-primary text-[#1C2420] px-4 py-2 text-sm font-semibold" onClick={()=>setStarted(true)}>Iniciar diagnóstico</button>:item?<div className="space-y-3">
    <p className="text-xs text-text-muted">{skillLabels[item.skill]} · Etapa {item.level} · {Object.keys(answers).length} respostas</p>
    <p className="text-sm font-medium">{item.prompt}</p>
    {item.audio&&<><button type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={playAudio}>Ouvir em inglês</button>{audioError&&<p role="alert" className="text-sm">{audioError}</p>}</>}
@@ -38,7 +38,7 @@ export function EnglishDiagnosticV2(){
    <label className="block text-sm">Fala: diga em voz alta como foi seu dia de trabalho e como resolveu um problema. Anote o que conseguiu explicar e onde travou.
     <textarea className="block w-full rounded-lg border border-border bg-surface p-2 mt-1" rows={3} value={speaking} onChange={e=>{setSpeaking(e.target.value);setReady(false);}}/></label>
    <button type="button" disabled={!writing.trim()||!speaking.trim()} className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50" onClick={()=>setReady(true)}>Preparar respostas para revisão</button>
-   {ready&&<p role="status" className="text-sm">Respostas preparadas nesta sessão. Copie-as para o Tutor; avaliação e persistência ainda pendentes.</p>}
+   {ready&&<p role="status" className="text-sm">Respostas prontas para enviar à Medusa IA.</p>}
    <button type="button" onClick={reset} className="block text-sm underline">Refazer diagnóstico</button>
   </div>}
  </section>;

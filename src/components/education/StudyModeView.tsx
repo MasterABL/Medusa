@@ -454,20 +454,6 @@ export function StudyModeView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
-          <button
-            type="button"
-            id="btn-open-study-tutor"
-            onClick={() => {
-              playFeedback('open');
-              onOpenTutor(elapsedSeconds);
-            }}
-            title="Tirar dúvida com o Tutor IA dentro do contexto desta aula"
-            className="btn-interactive bg-[#C6B7F5]/20 hover:bg-[#C6B7F5]/30 border border-[#C6B7F5]/55 text-text-primary px-3 py-1.5 rounded-full text-[11.5px] font-semibold transition-colors shadow-subtle flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none"
-          >
-            <span className="material-symbols-outlined text-[15px] text-[#7663B8] dark:text-[#C6B7F5]">auto_awesome</span>
-            <span>Tutor IA</span>
-          </button>
-
           {isFocusLocked ? (
             <button
               type="button"
@@ -528,10 +514,10 @@ export function StudyModeView({
                 <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-surface border border-border/80 shadow-island p-3 z-50 flex flex-col gap-2.5 animate-fadeRise">
                   <div className="space-y-0.5">
                     <span className="text-[11px] font-mono font-bold uppercase text-medusa-primary">
-                      Trava de Foco no Navegador
+                      Trava de Foco
                     </span>
                     <p className="text-[11px] text-text-secondary leading-snug">
-                      Entra em tela cheia, silencia alertas do Medusa, registra saídas de aba para as IAs e exige segurar 3s para sair.
+                      Tela cheia · segure 3s para sair.
                     </p>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">

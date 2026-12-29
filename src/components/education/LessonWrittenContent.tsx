@@ -688,24 +688,18 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         )}
 
         {/* 8. Ação Direta com a Medusa IA Unificada */}
-        <div className="stagger-item flex items-center justify-between gap-4 flex-wrap p-5 rounded-2xl bg-surface border border-border/70 shadow-calm">
-          <div className="space-y-1 max-w-md">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-medusa-primary font-bold flex items-center gap-1.5">
-              <AnimatedIcon name="tutor" size={14} />
-              Quer mais exemplos ou simplificar algum trecho?
-            </span>
-            <p className="text-[12.5px] text-text-secondary leading-relaxed">
-              Peça à Medusa IA para explicar do seu jeito, dar exemplos do dia a dia ou montar perguntas extras sobre este tema.
-            </p>
-          </div>
+        <div className="stagger-item flex items-center justify-between gap-3 flex-wrap px-4 py-3 rounded-2xl bg-surface border border-border/70 shadow-calm">
+          <span className="text-[12.5px] font-medium text-text-primary">
+            Dúvidas sobre esta aula?
+          </span>
           <button
             type="button"
             id="btn-ask-tutor-from-lesson"
             onClick={onAskTutor}
-            className={`btn-interactive flex items-center gap-2 px-5 py-2.5 rounded-full text-[12.5px] font-semibold ${accent.solidBg} ${accent.solidText} shadow-subtle focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none flex-shrink-0 hover:opacity-95`}
+            className={`btn-interactive flex items-center gap-1.5 px-4 py-2 rounded-full text-[12px] font-semibold ${accent.solidBg} ${accent.solidText} shadow-subtle focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none flex-shrink-0 hover:opacity-95`}
           >
-            <AnimatedIcon name="tutor" size={16} interactive />
-            <span>Perguntar à Medusa IA</span>
+            <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
+            <span>Medusa IA</span>
           </button>
         </div>
       </article>

@@ -495,16 +495,13 @@ export function EducationDashboard({
         {/* 1A. CABEÇALHO DA TRILHA ATIVA (Apenas quando em Trilhas Acadêmicas) */}
         {eduSection === 'trilhas' && (
           <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 border-b border-border/70 pb-5">
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               <span className="text-[10px] font-mono font-medium tracking-widest uppercase text-text-muted">
                 {trackDef.domainLabel}
               </span>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
                 {trackDef.name}
               </h1>
-              <p className="text-[13px] text-text-secondary leading-relaxed max-w-2xl">
-                {trackDef.tagline}
-              </p>
             </div>
 
             {/* Seletor Discreto e Elegante de Trilhas com pill deslizante Framer Motion */}
@@ -722,10 +719,10 @@ export function EducationDashboard({
               </div>
               <p className="text-[11px] text-text-muted">
                 {isLastOpenedLegacyAggregated
-                  ? 'Conteúdo anterior · histórico preservado'
+                  ? 'Conteúdo anterior'
                   : trackLastOpened
-                    ? 'Retomada instantânea em 1 clique'
-                    : 'Começa agora'}
+                    ? 'Retomar aula'
+                    : 'Sem sessão'}
               </p>
             </div>
           </div>
@@ -733,13 +730,13 @@ export function EducationDashboard({
         {/* ================= 2B. FILA DE REVISÕES ADAPTADA AO RITMO & SINCRONIZADA COM A AGENDA ================= */}
         {paceMode === 'pausa' && (
           <div className="rounded-2xl px-4 py-3 border border-border/60 bg-surface-secondary/40 flex items-center justify-between gap-3 flex-wrap text-[12px] text-text-secondary">
-            <span>Modo Pausa ativo — descanso válido, fila oculta e sem acúmulo na Agenda.</span>
+            <span>Modo Pausa ativo.</span>
             <button
               type="button"
               onClick={() => handleChangePaceMode('ferias')}
               className="text-[11.5px] font-semibold text-medusa-primary hover:underline"
             >
-              Voltar ao modo Férias · leve
+              Voltar ao modo Férias
             </button>
           </div>
         )}
@@ -758,8 +755,8 @@ export function EducationDashboard({
                 </span>
                 <span className="text-[12.5px] font-bold text-text-primary">
                   {paceMode === 'ferias'
-                    ? 'Sugestão única de férias (25 min · sem pressão)'
-                    : 'Fila completa · Revisões e Prazos (45 min)'}
+                    ? 'Revisão sugerida · 25 min'
+                    : 'Revisões e Prazos · 45 min'}
                 </span>
               </div>
               <span className="text-[10.5px] font-mono text-text-muted">
