@@ -29,6 +29,7 @@ import { AnimatedMoney, formatBrl } from './AnimatedMoney';
 import { FinanceUploadPanel } from './FinanceUploadPanel';
 import { AndroidPurchaseReviewStrip } from './AndroidPurchaseReviewStrip';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
+import { DecisionSimulatorCard } from './DecisionSimulatorCard';
 import { FinanceCategoryInsights } from './FinanceCategoryInsights';
 import './orbita-financas.css';
 
@@ -2183,6 +2184,8 @@ export function FinanceContainer() {
                         transition={transition}
             className="flex flex-col gap-4"
           >
+            <DecisionSimulatorCard />
+
             {/* ENTRADAS ADICIONAIS */}
             <section id="financas-extras" aria-label="Entradas adicionais" className={`${bentoCardClass} p-5 border-[#94DFC8]/30 space-y-3`}>
               <div className="flex items-center justify-between gap-2 flex-wrap">

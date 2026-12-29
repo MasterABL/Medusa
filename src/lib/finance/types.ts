@@ -160,7 +160,10 @@ export interface FinancePluggyTransaction {
   currency_code: string;
 }
 
+export type CashSetting = 'current_balance' | 'balance_anchor_month' | 'salary_day_15' | 'salary_day_30' | 'monthly_premium_amount';
+
 export interface FinanceBundle {
+  missingCashSettings?: CashSetting[];
   settings: FinanceSettings;
   extraIncomes?: FinanceExtraIncome[];
   fixedBills: FinanceFixedBill[];
