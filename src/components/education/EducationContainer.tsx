@@ -67,6 +67,7 @@ export function EducationContainer() {
     setSessionResultMirror,
     setRequestStartStudyMirror,
     faculdadeDisciplineCode,
+    setFaculdadeDisciplineCode,
     facultyExtraDisciplines,
   } = useEducationPanel();
   const { openChat, setActiveStudyContext } = useMedusaChat();
@@ -255,6 +256,15 @@ export function EducationContainer() {
               faculdadeDisciplineCode,
               facultyExtraDisciplines,
             }) ?? undefined;
+
+      if (effectiveTrack === 'faculdade' && safeModId) {
+        const ownerDiscipline = [...(TRACK_DEFINITIONS.faculdade.disciplines ?? []), ...facultyExtraDisciplines].find(
+          (disc) => disc.content.some((m) => m.id === safeModId),
+        );
+        if (ownerDiscipline && ownerDiscipline.code !== faculdadeDisciplineCode) {
+          setFaculdadeDisciplineCode(ownerDiscipline.code);
+        }
+      }
 
       setActiveModuleId(safeModId ?? null);
 

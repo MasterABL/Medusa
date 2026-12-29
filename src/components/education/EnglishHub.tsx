@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { TrackDefinition, TrackModuleItem } from './types';
 import { CompletedActivityList } from './CompletedActivityList';
 import { FsrsReviewDeck } from './FsrsReviewDeck';
 import { EnglishShadowingStudio } from './EnglishShadowingStudio';
+import { UnifiedTrackScheduleView } from './UnifiedTrackScheduleView';
 import { getTrackAccent } from './trackAccent';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 
@@ -28,6 +29,7 @@ const LESSON_STATUS_ICON: Record<string, string> = {
  * fluxo da aula, para não competir visualmente com a hierarquia de módulos.
  */
 export function EnglishHub({ trackDef, trackItems, onStartModule }: EnglishHubProps) {
+  const [hubTab, setHubTab] = useState<'modulos' | 'cronograma'>('modulos');
   const accent = getTrackAccent(trackDef.id);
   const { openReviewModal } = useEducationPanel();
   const lessonStatusStyle: Record<string, string> = {
@@ -44,8 +46,47 @@ export function EnglishHub({ trackDef, trackItems, onStartModule }: EnglishHubPr
 
   const history = trackDef.completedLessonsHistory ?? [];
 
+  const completedIds = trackItems.filter((m) => m.status === 'completed').map((m) => m.id);
+
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/60 rounded-xl w-fit">
+        <button
+          type="button"
+          id="btn-english-tab-modulos"
+          onClick={() => setHubTab('modulos')}
+          aria-pressed={hubTab === 'modulos'}
+          className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${
+            hubTab === 'modulos'
+              ? 'bg-surface text-text-primary shadow-subtle font-semibold'
+              : 'text-text-muted hover:text-text-primary'
+          }`}
+        >
+          Módulos &amp; Aulas
+        </button>
+        <button
+          type="button"
+          id="btn-english-tab-cronograma"
+          onClick={() => setHubTab('cronograma')}
+          aria-pressed={hubTab === 'cronograma'}
+          className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${
+            hubTab === 'cronograma'
+              ? 'bg-surface text-text-primary shadow-subtle font-semibold'
+              : 'text-text-muted hover:text-text-primary'
+          }`}
+        >
+          Cronograma
+        </button>
+      </div>
+
+      {hubTab === 'cronograma' ? (
+        <UnifiedTrackScheduleView
+          scopeTrack="ingles"
+          completedModules={completedIds}
+          onOpenModule={onStartModule}
+        />
+      ) : (
+        <div className="flex flex-col gap-8">
       {/* ================= MÓDULOS & AULAS — HIERARQUIA DO CURSO ================= */}
       <section aria-label="Módulos & Aulas do Curso" className="flex flex-col gap-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -228,6 +269,8 @@ export function EnglishHub({ trackDef, trackItems, onStartModule }: EnglishHubPr
           durationMinutes: rec.durationMinutes,
         }))}
       />
+        </div>
+      )}
     </div>
   );
 }

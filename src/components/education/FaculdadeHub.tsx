@@ -6,6 +6,7 @@ import { TrackModuleList } from './TrackModuleList';
 import { CompletedActivityList } from './CompletedActivityList';
 import { FsrsReviewDeck } from './FsrsReviewDeck';
 import { NDocStudyImporter } from './NDocStudyImporter';
+import { UnifiedTrackScheduleView } from './UnifiedTrackScheduleView';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { getTrackAccent } from './trackAccent';
 import { playFeedback } from '@/lib/audioFeedback';
@@ -52,6 +53,7 @@ export function FaculdadeHub({ trackDef, trackItems, completedModules = [], onSt
     }),
   }));
 
+  const [hubTab, setHubTab] = useState<'disciplinas' | 'cronograma'>('disciplinas');
   const [isAdding, setIsAdding] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newCode, setNewCode] = useState('');
@@ -104,6 +106,43 @@ export function FaculdadeHub({ trackDef, trackItems, completedModules = [], onSt
 
   return (
     <div className="flex flex-col gap-6">
+      <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/60 rounded-xl w-fit">
+        <button
+          type="button"
+          id="btn-faculdade-tab-disciplinas"
+          onClick={() => setHubTab('disciplinas')}
+          aria-pressed={hubTab === 'disciplinas'}
+          className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${
+            hubTab === 'disciplinas'
+              ? 'bg-surface text-text-primary shadow-subtle font-semibold'
+              : 'text-text-muted hover:text-text-primary'
+          }`}
+        >
+          Disciplinas &amp; Aulas
+        </button>
+        <button
+          type="button"
+          id="btn-faculdade-tab-cronograma"
+          onClick={() => setHubTab('cronograma')}
+          aria-pressed={hubTab === 'cronograma'}
+          className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all ${
+            hubTab === 'cronograma'
+              ? 'bg-surface text-text-primary shadow-subtle font-semibold'
+              : 'text-text-muted hover:text-text-primary'
+          }`}
+        >
+          Cronograma
+        </button>
+      </div>
+
+      {hubTab === 'cronograma' ? (
+        <UnifiedTrackScheduleView
+          scopeTrack="faculdade"
+          completedModules={completedModules}
+          onOpenModule={onStartModule}
+        />
+      ) : (
+        <div className="flex flex-col gap-6">
       <section aria-label="Disciplinas Ativas" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
@@ -259,6 +298,8 @@ export function FaculdadeHub({ trackDef, trackItems, completedModules = [], onSt
           }))}
         />
       </div>
+        </div>
+      )}
     </div>
   );
 }
