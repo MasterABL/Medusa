@@ -2,7 +2,9 @@
 
 import React, { useState, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m } from 'framer-motion';
+import { motionDistance, orbitaReveal } from '@/lib/medusaMotion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { useShell } from '@/context/ShellContext';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useMedusaChat } from '@/context/MedusaChatContext';
@@ -57,10 +59,9 @@ const StudyCompletionView = dynamic(() => import('./StudyCompletionView').then((
 const LessonReviewModal = dynamic(() => import('./LessonReviewModal').then((m) => m.LessonReviewModal), { ssr: false });
 const CronogramaOverlay = dynamic(() => import('./CronogramaOverlay').then((m) => m.CronogramaOverlay), { ssr: false });
 
-const RECEDE_MS = 320;
-
 export function EducationContainer() {
-  const { setIslandState, setMode, mode, triggerIslandNotification } = useShell();
+  const reduced = useSystemReducedMotion();
+  const { setIslandState, setMode, mode, triggerIslandNotification, setIslandActivity } = useShell();
   const {
     setCurrentTrackMirror,
     setIsSessionCompletedMirror,
@@ -234,18 +235,12 @@ export function EducationContainer() {
   const handleSelectTrack = useCallback(
     (track: StudyTrack) => {
       if (track === currentTrack) return;
-      const restingIslandState = sessionState === 'study' ? 'active' : 'idle';
-      setIslandState('processing');
       setActiveModuleId(null);
       setActiveResumeTimeSeconds(null);
       setActiveResumeViewMode(null);
       setCurrentTrack(track);
-      setActiveModuleId(null);
-      window.setTimeout(() => {
-        setIslandState(restingIslandState);
-      }, 320);
     },
-    [currentTrack, sessionState, setIslandState]
+    [currentTrack]
   );
 
   // 1. Entrada INSTANTÂNEA (< 150ms) na aula — sempre respeitando a trilha verdadeira do módulo!
@@ -387,18 +382,10 @@ export function EducationContainer() {
     setMode('foco');
   }, [mode, setIslandState, setMode]);
 
-  // Transição genérica entre etapas do fluxo de estudo, reaproveitando a MESMA coreografia
-  // já provada (recede 320ms + pulso `processing` do Island) que antes só existia para o salto
-  // Aula -> Exercícios. Generalizada aqui para servir também às etapas extras da trilha de
-  // Inglês (Exercício de Voz / Live Immersion / Flashcards) sem inventar um segundo mecanismo.
   const advanceStudyFlow = useCallback(
-    (nextState: StudySessionState, transitioningState: StudySessionState, restingIslandState: 'active' | 'success' = 'active') => {
-      setSessionState(transitioningState);
-      setIslandState('processing');
-      setTimeout(() => {
-        setSessionState(nextState);
-        setIslandState(restingIslandState);
-      }, RECEDE_MS);
+    (nextState: StudySessionState, restingIslandState: 'active' | 'success' = 'active') => {
+      setSessionState(nextState);
+      setIslandState(restingIslandState);
     },
     [setIslandState]
   );
@@ -410,20 +397,20 @@ export function EducationContainer() {
   // mudar a estrutura das trilhas que já funcionam.
   const handleCompleteLesson = useCallback(() => {
     if (currentTrack === 'ingles') {
-      advanceStudyFlow('voice_exercise', 'transitioning_to_voice_exercise');
+      advanceStudyFlow('voice_exercise');
     } else {
-      advanceStudyFlow('exercises', 'transitioning_to_exercises');
+      advanceStudyFlow('exercises');
     }
   }, [currentTrack, advanceStudyFlow]);
 
   // 5b. Somente Inglês: Exercício de Voz -> Live Immersion
   const handleFinishVoiceExercise = useCallback(() => {
-    advanceStudyFlow('live_immersion', 'transitioning_to_immersion');
+    advanceStudyFlow('live_immersion');
   }, [advanceStudyFlow]);
 
   // 5c. Somente Inglês: Live Immersion -> Exercícios (reaproveita StudyExercisesView já existente)
   const handleFinishImmersion = useCallback(() => {
-    advanceStudyFlow('exercises', 'transitioning_to_exercises');
+    advanceStudyFlow('exercises');
   }, [advanceStudyFlow]);
 
   // 6. Finalizar bateria de exercícios: exercises -> completion (ENEM/Faculdade) ou -> flashcards (Inglês)
@@ -475,7 +462,7 @@ export function EducationContainer() {
       });
 
       if (currentTrack === 'ingles') {
-        advanceStudyFlow('flashcards', 'transitioning_to_flashcards');
+        advanceStudyFlow('flashcards');
       } else {
         setSessionState('completion');
         setIslandState('success');
@@ -659,13 +646,9 @@ export function EducationContainer() {
   useEffect(() => {
     const isStudyActive = [
       'study',
-      'transitioning_to_voice_exercise',
       'voice_exercise',
-      'transitioning_to_immersion',
       'live_immersion',
-      'transitioning_to_exercises',
       'exercises',
-      'transitioning_to_flashcards',
       'flashcards',
       'completion',
     ].includes(sessionState);
@@ -674,21 +657,25 @@ export function EducationContainer() {
     }
   }, [sessionState, mode, setMode]);
 
-  // A etapa "transitioning_to_exercises" é compartilhada por dois caminhos diferentes: ENEM/
-  // Faculdade saltam direto de Aula, enquanto Inglês chega vindo de Live Immersion. A tela que
-  // deve receder (`study-recede`) durante essa transição depende de qual delas está saindo.
-  const showStudyStage =
-    sessionState === 'study' ||
-    sessionState === 'transitioning_to_voice_exercise' ||
-    (sessionState === 'transitioning_to_exercises' && currentTrack !== 'ingles');
-  const showLiveImmersion =
-    sessionState === 'live_immersion' ||
-    (sessionState === 'transitioning_to_exercises' && currentTrack === 'ingles');
+  useEffect(() => {
+    if (sessionState === 'loading') {
+      setIslandActivity({ title: 'Preparando aula', state: 'processing' }, 'education-stage');
+    } else if (sessionState === 'error') {
+      setIslandActivity({ title: 'Falha ao preparar aula', state: 'error' }, 'education-stage');
+    } else if (sessionState === 'ready') {
+      setIslandActivity({ title: 'Aula pronta', state: 'success' }, 'education-stage');
+    } else {
+      return;
+    }
+    return () => setIslandActivity(null, 'education-stage');
+  }, [sessionState, setIslandActivity]);
+
+  const showStudyStage = sessionState === 'study';
 
   return (
     <main
       id="education-experience-root"
-      className={`orbita-education w-full flex-1 flex flex-col relative transition-all duration-300 ${
+      className={`orbita-education w-full flex-1 flex flex-col relative min-w-0 ${
         showStudyStage
           ? 'px-2 sm:px-6 max-w-none pt-2'
           : 'px-4 sm:px-8 max-w-7xl mx-auto pt-4'
@@ -739,18 +726,8 @@ export function EducationContainer() {
         />
       )}
 
-      {/* 5. Study Mode: Entrada suave Framer Motion (zero corte seco!) */}
-      <AnimatePresence mode="wait">
-        {showStudyStage && (
-          <motion.div
-            key="study-stage-active"
-            id="lesson-transition-wrapper"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className={sessionState === 'transitioning_to_voice_exercise' || (sessionState === 'transitioning_to_exercises' && currentTrack !== 'ingles') ? 'study-recede' : ''}
-          >
+      {showStudyStage && (
+        <m.div id="lesson-transition-wrapper" {...orbitaReveal(reduced, motionDistance.near)}>
             <StudyModeView
               trackDef={trackDef}
               activeModuleId={resolvedModuleId}
@@ -764,27 +741,26 @@ export function EducationContainer() {
               initialTimeSeconds={activeResumeTimeSeconds ?? undefined}
               initialViewMode={activeResumeViewMode ?? undefined}
             />
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </m.div>
+      )}
 
       {/* 5b. Somente Inglês: Exercício de Voz (Idle -> Listening -> Processing -> Resposta) */}
-      {(sessionState === 'voice_exercise' || sessionState === 'transitioning_to_immersion') && trackDef.voicePrompts && (
-        <div className={sessionState === 'transitioning_to_immersion' ? 'study-recede' : ''}>
+      {sessionState === 'voice_exercise' && trackDef.voicePrompts && (
+        <div className="orbita-reveal">
           <VoiceExerciseView trackDef={trackDef} onFinish={handleFinishVoiceExercise} />
         </div>
       )}
 
       {/* 5c. Somente Inglês: Live Immersion (cenário de conversação guiada) */}
-      {showLiveImmersion && trackDef.immersionScenario && (
-        <div className={sessionState === 'transitioning_to_exercises' ? 'study-recede' : ''}>
+      {sessionState === 'live_immersion' && trackDef.immersionScenario && (
+        <div className="orbita-reveal">
           <LiveImmersionView trackDef={trackDef} onFinish={handleFinishImmersion} />
         </div>
       )}
 
       {/* 6. Exercícios: Prática Deliberada da Trilha Ativa */}
-      {(sessionState === 'exercises' || sessionState === 'transitioning_to_flashcards') && (
-        <div className={sessionState === 'transitioning_to_flashcards' ? 'study-recede' : ''}>
+      {sessionState === 'exercises' && (
+        <div className="orbita-reveal">
           <StudyExercisesView
             trackDef={trackDef}
             onFinishExercises={handleFinishExercises}

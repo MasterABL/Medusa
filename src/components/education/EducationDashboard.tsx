@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
+import { motionSpring } from '@/lib/medusaMotion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { StudyTrack, LessonViewMode } from './types';
 import { TRACK_DEFINITIONS } from './educationFixtures';
 import { getRealModuleLesson } from './admRealLessons';
@@ -27,24 +29,17 @@ import { useAgenda } from '@/context/AgendaContext';
 import { getTrackAccent } from './trackAccent';
 import { playFeedback } from '@/lib/audioFeedback';
 
+function EducationSectionLoading() {
+  return <p role="status" className="orbita-edu-state">Carregando conteúdo…</p>;
+}
+
 // Lazy loading das abas secundárias e trilhas — reduz fortemente o First Load JS!
-const EnglishHub = dynamic(() => import('./EnglishHub').then((m) => m.EnglishHub), { ssr: false });
-const EnemHub = dynamic(() => import('./EnemHub').then((m) => m.EnemHub), { ssr: false });
-const AacCalculatorView = dynamic(() => import('./AacCalculatorView').then((m) => m.AacCalculatorView), { ssr: false });
-const BolsasEstagiosView = dynamic(() => import('./BolsasEstagiosView').then((m) => m.BolsasEstagiosView), { ssr: false });
-const EducacaoFrentesPanel = dynamic(() => import('./EducacaoFrentesPanel').then((m) => m.EducacaoFrentesPanel), { ssr: false });
-const UnifiedTrackScheduleView = dynamic(() => import('./UnifiedTrackScheduleView').then((m) => m.UnifiedTrackScheduleView), { ssr: false });
-
-// Ordem espacial fixa das trilhas (DESIGN.md §5.1): ENEM(0) → Faculdade(1) → Inglês(2).
-// Controla a DIREÇÃO do carrossel — não é o mesmo índice usado como StudyTrack.
-const TRACK_SPATIAL_ORDER: Record<StudyTrack, number> = {
-  vestibular: 0,
-  faculdade: 1,
-  ingles: 2,
-};
-
-const TRACK_EXIT_MS = 100;
-const TRACK_ENTER_MS = 260;
+const EnglishHub = dynamic(() => import('./EnglishHub').then((m) => m.EnglishHub), { ssr: false, loading: EducationSectionLoading });
+const EnemHub = dynamic(() => import('./EnemHub').then((m) => m.EnemHub), { ssr: false, loading: EducationSectionLoading });
+const AacCalculatorView = dynamic(() => import('./AacCalculatorView').then((m) => m.AacCalculatorView), { ssr: false, loading: EducationSectionLoading });
+const BolsasEstagiosView = dynamic(() => import('./BolsasEstagiosView').then((m) => m.BolsasEstagiosView), { ssr: false, loading: EducationSectionLoading });
+const EducacaoFrentesPanel = dynamic(() => import('./EducacaoFrentesPanel').then((m) => m.EducacaoFrentesPanel), { ssr: false, loading: EducationSectionLoading });
+const UnifiedTrackScheduleView = dynamic(() => import('./UnifiedTrackScheduleView').then((m) => m.UnifiedTrackScheduleView), { ssr: false, loading: EducationSectionLoading });
 
 interface EducationDashboardProps {
   currentTrack: StudyTrack;
@@ -141,46 +136,12 @@ export function EducationDashboard({
     }
   }, [deadlines, paceMode, onStartModule, openReviewModal, triggerIslandNotification]);
 
-  // Motion de travessia entre trilhas (carrossel direcional, ver DESIGN.md §5.1). Fica local a
-  // este componente — não duplica nem substitui a máquina de estados de EducationContainer
-  // (Island processing/currentTrack continuam no dono real do estado). O clique só é repassado
-  // ao pai (`onSelectTrack`) depois da fase de saída, então o conteúdo visível nunca fica "preso"
-  // mostrando a trilha nova com o conteúdo antigo.
-  const [transitionPhase, setTransitionPhase] = useState<'idle' | 'exiting' | 'entering'>('idle');
-  const [transitionDirection, setTransitionDirection] = useState<'forward' | 'backward'>('forward');
-  const transitionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const reduced = useSystemReducedMotion();
   const handleTrackClick = (track: StudyTrack) => {
-    if (eduSection !== 'trilhas') {
-      setEduSection('trilhas');
-    }
-    if (track === currentTrack) return;
-    if (transitionTimeoutRef.current) {
-      clearTimeout(transitionTimeoutRef.current);
-    }
-    const direction: 'forward' | 'backward' =
-      TRACK_SPATIAL_ORDER[track] > TRACK_SPATIAL_ORDER[currentTrack] ? 'forward' : 'backward';
-    setTransitionDirection(direction);
-    setTransitionPhase('exiting');
-    transitionTimeoutRef.current = setTimeout(() => {
-      onSelectTrack(track);
-      setTransitionPhase('entering');
-      transitionTimeoutRef.current = setTimeout(() => {
-        setTransitionPhase('idle');
-      }, TRACK_ENTER_MS);
-    }, TRACK_EXIT_MS);
+    setEduSection('trilhas');
+    onSelectTrack(track);
   };
 
-  const trackContentMotionClass =
-    transitionPhase === 'exiting'
-      ? transitionDirection === 'forward'
-        ? 'track-exit-left'
-        : 'track-exit-right'
-      : transitionPhase === 'entering'
-        ? transitionDirection === 'forward'
-          ? 'track-enter-from-right'
-          : 'track-enter-from-left'
-        : '';
   // O painel de QA/Dev nunca é renderizado para usuários finais — só existe quando a própria URL
   // carrega `?qa=1` (usado exclusivamente pelos scripts de QA para alcançar o Error State
   // mandatório sem expor um controle de teste na experiência real do produto).
@@ -371,7 +332,7 @@ export function EducationDashboard({
   return (
     <div
       id="education-dashboard"
-      className="orbita-education-dashboard study-stage-enter w-full flex flex-col gap-5 max-w-[1360px] mx-auto pb-16"
+      className="orbita-education-dashboard w-full min-w-0 flex flex-col gap-5 max-w-[1360px] mx-auto pb-16"
     >
       {shortSleepMin !== null && (
         <div className="px-4 py-3 rounded-2xl bg-[#C6B7F5]/20 border border-[#9C88DB]/45 flex items-center justify-between gap-3 flex-wrap">
@@ -394,7 +355,7 @@ export function EducationDashboard({
       <section aria-label="Visão Geral de Educação" className="flex flex-col gap-4">
         {/* Sub-navegação da Educação */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
-          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle">
+          <nav aria-label="Seções de Educação" className="orbita-edu-nav">
             <button
               type="button"
               id="btn-tab-edu-trilhas"
@@ -407,7 +368,7 @@ export function EducationDashboard({
               aria-pressed={eduSection === 'trilhas'}
             >
               <span className="material-symbols-outlined text-[15px]">school</span>
-              <span>Trilhas Acadêmicas</span>
+              <span>Trilhas</span>
             </button>
             <button
               type="button"
@@ -421,7 +382,7 @@ export function EducationDashboard({
               aria-pressed={eduSection === 'cronograma_geral'}
             >
               <span className="material-symbols-outlined text-[15px]">calendar_month</span>
-              <span>Cronograma Geral</span>
+              <span>Cronograma</span>
             </button>
             <button
               type="button"
@@ -435,7 +396,7 @@ export function EducationDashboard({
               aria-pressed={eduSection === 'frentes'}
             >
               <span className="material-symbols-outlined text-[15px]">bolt</span>
-              <span>Atualizações &amp; Férias</span>
+              <span>Atualizações e férias</span>
             </button>
             <button
               type="button"
@@ -465,7 +426,7 @@ export function EducationDashboard({
               <span className="material-symbols-outlined text-[15px]">account_balance</span>
               <span>Dossiê Bolsas &amp; Estágios</span>
             </button>
-          </div>
+          </nav>
 
           {/* Seletor de Ritmo (Zapia + ChatGPT Lote A): Férias leve / Normal / Pausa */}
           <div className="flex items-center gap-1 p-1 bg-surface-secondary/60 border border-border/60 rounded-xl">
@@ -494,18 +455,15 @@ export function EducationDashboard({
 
         {/* 1A. CABEÇALHO DA TRILHA ATIVA (Apenas quando em Trilhas Acadêmicas) */}
         {eduSection === 'trilhas' && (
-          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 border-b border-border/70 pb-5">
+          <div className="orbita-edu-track-heading">
             <div className="space-y-0.5">
-              <span className="text-[10px] font-mono font-medium tracking-widest uppercase text-text-muted">
-                {trackDef.domainLabel}
-              </span>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
                 {trackDef.name}
               </h1>
             </div>
 
             {/* Seletor Discreto e Elegante de Trilhas com pill deslizante Framer Motion */}
-            <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle flex-shrink-0">
+            <div role="group" aria-label="Trilhas" className="orbita-edu-tracks">
               {tracks.map((t) => {
                 const isSelected = currentTrack === t.id;
                 return (
@@ -520,9 +478,10 @@ export function EducationDashboard({
                     aria-pressed={isSelected}
                   >
                     {isSelected && (
-                      <motion.span
-                        layoutId="edu-track-active-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      <m.span
+                        aria-hidden="true"
+                        layoutId={reduced ? undefined : "edu-track-active-pill"}
+                        transition={motionSpring.precise}
                         className="absolute inset-0 rounded-xl bg-surface shadow-subtle border border-border/60"
                       />
                     )}
@@ -537,58 +496,38 @@ export function EducationDashboard({
 
         {/* 1A-2. SEÇÃO ATUALIZAÇÕES FISCAIS, POWER QUERY & FÉRIAS */}
         {eduSection === 'frentes' && (
-          <EducacaoFrentesPanel />
+          <div className="orbita-reveal"><EducacaoFrentesPanel /></div>
         )}
 
         {/* 1B. SEÇÃO HORAS AAC (120H) */}
         {eduSection === 'aac' && (
-          <div className="study-stage-enter">
+          <div className="orbita-reveal">
             <AacCalculatorView />
           </div>
         )}
 
         {/* 1C. SEÇÃO DOSSIÊ BOLSAS & ESTÁGIOS */}
         {eduSection === 'bolsas' && (
-          <div className="study-stage-enter">
+          <div className="orbita-reveal">
             <BolsasEstagiosView />
           </div>
         )}
 
-        {/*
-          Conteúdo dependente da trilha usa o carrossel direcional de travessia entre trilhas
-          (ver DESIGN.md §5.1) — a troca de `key` só acontece depois da fase de saída
-          (`handleTrackClick`), então o remount já nasce na fase "entering".
-        */}
         <div
           key={currentTrack}
-          className={`${trackContentMotionClass} flex flex-col gap-5 ${
-            eduSection !== 'trilhas' ? 'hidden' : ''
-          }`}
+          className={`${eduSection === 'trilhas' ? 'orbita-reveal flex flex-col gap-5' : 'hidden'}`}
         >
-        {/* ================= 2. CARTÃO DE PRÓXIMA AÇÃO OPERACIONAL (HERO DA TRILHA) ================= */}
-        {/* ================= 2. CARTÃO DE PRÓXIMA AÇÃO OPERACIONAL (HERO DA TRILHA) ================= */}
+        {/* Próxima aula */}
         <div
           id="education-next-action-card"
-          className={`bg-surface/80 backdrop-blur-xl rounded-2xl p-3 sm:p-3.5 border border-border/70 shadow-glass dark:shadow-glass-dark flex flex-col gap-2 transition-all duration-220 hover:-translate-y-0.5 hover:shadow-glass-hover dark:hover:shadow-glass-hover-dark ${accent.hoverBorder}`}
+          className="orbita-edu-next flex min-w-0 flex-col gap-3"
         >
-          <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
-            <div className="flex items-center gap-2">
-              <span className={`w-1.5 h-1.5 rounded-full ${accent.solidBg} living-pulse`} />
-              <h3 className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                {isSessionCompleted ? 'Próxima Ação Desbloqueada' : 'Próxima Ação Recomendada'}
-              </h3>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-surface-secondary border border-border/60 text-text-muted">
-                {trackDef.name}
-              </span>
-              <span className="text-[10px] font-mono text-text-muted uppercase tabular-nums">
-                {isSessionCompleted ? 'Etapa Concluída' : 'Etapa Ativa'}
-              </span>
-            </div>
+          <div className="flex items-baseline justify-between gap-2 border-b border-border/60 pb-2">
+            <h2 className="text-lg text-text-primary">Próxima aula</h2>
+            {!isSessionCompleted && <span className="shrink-0 text-xs text-text-secondary">{heroDuration}</span>}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3 min-w-0">
               <div className={`w-8 h-8 rounded-xl ${accent.softBg} border ${accent.softBorder} flex items-center justify-center ${accent.text} flex-shrink-0 shadow-subtle`}>
                 <span className={`material-symbols-outlined text-[18px] ${accent.text}`}>
@@ -596,25 +535,13 @@ export function EducationDashboard({
                 </span>
               </div>
               <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-[9px] font-mono font-semibold uppercase tracking-wider ${accent.text} ${accent.softBg} px-1.5 py-0.2 rounded border ${accent.softBorder}`}>
-                    {isSessionCompleted ? 'Próximo Bloco' : 'Sessão Pronta'}
-                  </span>
-                  <span className="text-[10.5px] font-mono text-text-muted">
-                    {isSessionCompleted ? '50 min estimados' : heroDuration}
-                  </span>
-                  <span className="text-text-muted/40">•</span>
-                  <span className="text-[10.5px] font-mono text-text-secondary truncate">
-                    {heroDiscipline}
-                  </span>
-                </div>
-                <h4 className="text-[14px] sm:text-[15px] font-semibold text-text-primary tracking-tight leading-snug line-clamp-2">
+                <h3 className="break-words text-[15px] font-semibold leading-snug text-text-primary">
                   {isSessionCompleted ? lesson.nextTopic : heroHeading}
-                </h4>
+                </h3>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap flex-shrink-0 self-end sm:self-auto">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {interruptedSession?.track === currentTrack ? (
                 <>
                   <button
@@ -646,7 +573,7 @@ export function EducationDashboard({
                     className="btn-interactive bg-surface-secondary hover:bg-surface border border-border/70 hover:border-medusa-primary/50 text-text-primary px-3.5 py-2 rounded-full text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <span className="material-symbols-outlined text-[15px] text-amber-400">bedtime</span>
-                    <span>Modo Pós-Trabalho (10m)</span>
+                    <span>Revisão de 10 min</span>
                   </button>
                   <button
                     type="button"
@@ -661,10 +588,10 @@ export function EducationDashboard({
                     <span className="material-symbols-outlined text-[16px]">play_circle</span>
                     <span>
                       {canResumeTrackLastOpened
-                        ? 'Continuar de onde parei'
+                        ? 'Continuar aula'
                         : isSessionCompleted
-                          ? `Nova Sessão de ${trackDef.name}`
-                          : 'Abrir Aula Agora'}
+                          ? 'Nova sessão'
+                          : 'Abrir aula'}
                     </span>
                   </button>
                 </>
@@ -734,7 +661,7 @@ export function EducationDashboard({
             <button
               type="button"
               onClick={() => handleChangePaceMode('ferias')}
-              className="text-[11.5px] font-semibold text-medusa-primary hover:underline"
+              className="text-[11.5px] font-semibold text-[#18534B] hover:underline dark:text-medusa-primary"
             >
               Voltar ao modo Férias
             </button>
@@ -750,7 +677,7 @@ export function EducationDashboard({
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="material-symbols-outlined text-[18px] text-medusa-primary">
+                <span className="material-symbols-outlined text-[18px] text-[#18534B] dark:text-medusa-primary">
                   {paceMode === 'ferias' ? 'beach_access' : 'event_upcoming'}
                 </span>
                 <span className="text-[12.5px] font-bold text-text-primary">
@@ -781,7 +708,7 @@ export function EducationDashboard({
                           className={`text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded-full border ${
                             isOfficial && paceMode === 'normal'
                               ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
-                              : 'bg-medusa-primary/12 text-medusa-primary border-medusa-primary/30'
+                              : 'bg-medusa-primary/12 text-[#18534B] border-medusa-primary/30 dark:text-medusa-primary'
                           }`}
                         >
                           {isOfficial ? 'Prazo oficial' : paceMode === 'ferias' ? 'Férias · opcional' : 'Revisão'} · {meta.dueLabel}
@@ -855,7 +782,7 @@ export function EducationDashboard({
         acadêmica (disciplinas→conteúdo). Nenhuma trilha reaproveita a IA das outras.
       */}
       {eduSection === 'cronograma_geral' && (
-        <section aria-label="Cronograma Geral Integrado" className="flex flex-col gap-4">
+        <section aria-label="Cronograma Geral Integrado" className="orbita-reveal flex flex-col gap-4">
           <div className="flex items-baseline justify-between gap-3 flex-wrap border-b border-border/60 pb-3">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
               Cronograma Geral
@@ -872,7 +799,7 @@ export function EducationDashboard({
         </section>
       )}
 
-      <div key={`${currentTrack}-body`} className={`${trackContentMotionClass} ${eduSection !== 'trilhas' ? 'hidden' : ''}`}>
+      <div key={`${currentTrack}-body`} className={`${eduSection === 'trilhas' ? 'orbita-reveal min-w-0' : 'hidden'}`}>
         {currentTrack === 'ingles' && (
           <EnglishHub trackDef={trackDef} trackItems={trackItems} onStartModule={onStartModule} />
         )}

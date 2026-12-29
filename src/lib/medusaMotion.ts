@@ -16,6 +16,14 @@ export const motionSpring = {
   soft: { type: 'spring', stiffness: 235, damping: 28, mass: 1 },
 } as const satisfies Record<string, Transition>;
 
+export function orbitaReveal(reduced: boolean, offset = 0) {
+  return {
+    initial: reduced ? false as const : { opacity: 0.76, y: offset },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: reduced ? motionTime.reduced : motionTime.contextual, ease: motionEase },
+  };
+}
+
 export const motionDistance = { near: 6, section: 14, sheet: 32 } as const;
 export const motionScale = { press: 0.97, reveal: 0.985 } as const;
 export const motionPriority = { context: 1, success: 2, attention: 3, error: 4 } as const;

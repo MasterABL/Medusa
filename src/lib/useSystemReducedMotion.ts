@@ -11,7 +11,7 @@ function subscribe(notify: () => void) {
 }
 
 const read = () => window.matchMedia(query).matches;
-const serverSnapshot = () => false;
+const serverSnapshot = () => true;
 
 export function useSystemReducedMotion() {
   return useSyncExternalStore(subscribe, read, serverSnapshot);

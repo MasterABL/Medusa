@@ -13,7 +13,7 @@ const linkClass = 'inline-flex min-h-9 items-center rounded-lg px-2 text-xs font
 const rateLimitMessage = 'O Spotify limitou as solicitações. Aguarde antes de tentar novamente.';
 
 export function SpotifyMiniPlayer({ initiallyExpanded = false } = {}) {
-  const { triggerIslandNotification } = useShell();
+  const { triggerIslandNotification, setIslandActivity } = useShell();
   const panelId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const playbackRead = useRef<AbortController | null>(null);
@@ -122,6 +122,18 @@ export function SpotifyMiniPlayer({ initiallyExpanded = false } = {}) {
   const disallows = playback?.actions?.disallows;
   const isPlaying = playback?.is_playing === true;
   const toggleLabel = isPlaying ? 'Pausar' : 'Reproduzir';
+  const showPlayback = isPlaying && connected && expanded;
+  const playingItem = showPlayback ? item?.name : undefined;
+  useEffect(() => {
+    if (!showPlayback) return;
+    setIslandActivity({
+      title: 'Spotify em reprodução',
+      desc: playingItem,
+      kind: 'playback',
+      state: 'active',
+    }, 'spotify-connected');
+    return () => setIslandActivity(null, 'spotify-connected');
+  }, [playingItem, setIslandActivity, showPlayback]);
 
   async function sendCommand(action: PlaybackCommand) {
     if (!canControl || playbackRead.current || playbackCommand.current) return;
@@ -133,15 +145,14 @@ export function SpotifyMiniPlayer({ initiallyExpanded = false } = {}) {
     try {
       await postSpotifyPlayback(action, controller.signal);
       const labelMap: Record<PlaybackCommand, string> = {
-        play: 'Reproduzindo',
-        pause: 'Pausado',
-        next: 'Próxima faixa',
-        previous: 'Faixa anterior',
+        play: 'Reprodução solicitada',
+        pause: 'Pausa solicitada',
+        next: 'Avanço solicitado',
+        previous: 'Faixa anterior solicitada',
       };
       triggerIslandNotification({
         title: `Spotify · ${labelMap[action]}`,
-        desc: item?.name || 'Controle enviado',
-        badge: 'Música',
+        kind: 'playback',
         state: 'active',
         durationMs: 2800,
       });
