@@ -1,4 +1,5 @@
 'use client';
+import type { BriefingEvent } from '@/lib/hoje/dailyBriefing';
 import { useHiddenSuggestions } from './useHiddenSuggestions';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useShell } from '@/context/ShellContext';
@@ -26,6 +27,9 @@ interface CockpitData {
     nextEvent: { id: string; title: string; timeLabel: string; location: string | null; allDay: boolean } | null;
     todayEvents: Array<{ id: string; title: string; timeLabel: string; location: string | null; allDay: boolean }>;
     openTasks: GoogleTaskItem[];
+    briefingDate?: string;
+    briefingEvents?: BriefingEvent[] | null;
+    tasksAvailable?: boolean;
   };
   money: {
     freeCash: number | null;

@@ -7,6 +7,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { IaHubV2LivePanel } from '@/components/conselho/IaHubV2LivePanel';
+import { DailyBriefingCard } from './DailyBriefingCard';
+import { useAgenda } from '@/context/AgendaContext';
+import { usePersonalOS } from '@/context/PersonalOSContext';
+import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
+import { withoutAgendaExamples } from '@/lib/agendaExamples';
+import { buildDailyBriefing, getBriefingPeriod, type BriefingWeather } from '@/lib/hoje/dailyBriefing';
+import {
+  parseAdaptiveFeedback, recordSuggestionResponse,
+  type AdaptiveFeedback, type BriefingSuggestion, type SuggestionResponse,
+} from '@/lib/hoje/adaptiveFilter';
 import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 import { trackMedusaSignal, useDomainDwell } from '@/lib/learning/medusaLearner';
 import { formatYmShortPt } from '@/lib/dateBrt';
@@ -16,6 +26,8 @@ import {
   isMedusaVoiceChannelActive,
   releaseMedusaVoiceChannel,
 } from '@/lib/voice/globalAudioCoordinator';
+
+const BRIEFING_FEEDBACK_KEY = 'medusa:hoje:briefing-feedback:v1';
 
 type HojeTab = 'visao' | 'conselho' | 'tarefas';
 type TaskCategory = 'todas' | 'atrasadas' | 'estudo' | 'trabalho' | 'saude' | 'financas' | 'pessoal';
@@ -83,6 +95,10 @@ export function HojeContainer() {
   const [mapInitialDest, setMapInitialDest] = useState<string | undefined>(undefined);
 
   const {hidden, dismiss, restore, data, setData, loading, stale, loadCockpit, togglingFocus, toggleFocus: handleToggleFocusAll} = useCockpit();
+  const { items: agendaItems } = useAgenda();
+  const { ready: agendaReady } = usePersonalOS();
+  const [briefingWeather, setBriefingWeather] = useState<BriefingWeather | null>(null);
+  const [briefingFeedback, setBriefingFeedback] = useState<AdaptiveFeedback | null>(null);
   const [weatherTemp, setWeatherTemp] = useState<number | null>(null);
   const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
   const [hideMoney, setHideMoney] = useState(false);
@@ -95,6 +111,7 @@ export function HojeContainer() {
   const [creatingTask, setCreatingTask] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const briefingEditTaskId = useRef<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editDue, setEditDue] = useState('');
 
@@ -147,9 +164,26 @@ export function HojeContainer() {
   }, []);
 
   useEffect(() => {
+    try {
+      setBriefingFeedback(parseAdaptiveFeedback(localStorage.getItem(BRIEFING_FEEDBACK_KEY)));
+    } catch {
+      setBriefingFeedback({});
+    }
+  }, []);
+
+  const saveBriefingFeedback = (key: BriefingSuggestion, response: SuggestionResponse) => {
+    const next = recordSuggestionResponse(briefingFeedback ?? {}, key, response, Date.now());
+    setBriefingFeedback(next);
+    try {
+      localStorage.setItem(BRIEFING_FEEDBACK_KEY, JSON.stringify(next));
+    } catch { /* Preferences can still be used in memory. */ }
+  };
+
+  useEffect(() => {
     fetch('/api/clima')
       .then((r) => r.json())
-      .then((c: { temp?: number; tempC?: number; description?: string; condition?: string }) => {
+      .then((c: { temp?: number; tempC?: number; description?: string; condition?: string; briefingWeather?: BriefingWeather | null }) => {
+        setBriefingWeather(c.briefingWeather ?? null);
         const t = c.temp ?? c.tempC;
         const desc = c.description || c.condition || '';
         if (typeof t === 'number') {
@@ -247,6 +281,10 @@ export function HojeContainer() {
       });
       if (res.ok) {
         setEditingTaskId(null);
+        if (briefingEditTaskId.current === taskId) {
+          briefingEditTaskId.current = null;
+          saveBriefingFeedback('pending', 'edit');
+        }
         playFeedback('success');
         triggerIslandNotification({
           title: 'Alterada no Google Tasks ',
@@ -451,6 +489,41 @@ export function HojeContainer() {
   const {rule,choose,failed} = useDisplayRule();
   const visibleInsights = visibleSuggestions(data?.insights || [], hidden, rule);
 
+  const briefingNow = new Date();
+  const briefingDate = getBriefingPeriod(briefingNow).date;
+  const studyWindows = useMemo(() => {
+    if (!agendaReady) return null;
+    const day = new Date(`${briefingDate}T12:00:00`);
+    return withoutAgendaExamples(expandRecurringItems(agendaItems, day, day), false)
+      .flatMap((item) => item.date === briefingDate && item.domain === 'education'
+        && item.status !== 'cancelled' && !item.allDay && item.startTime && item.endTime
+        ? [{ startTime: item.startTime, endTime: item.endTime }] : []);
+  }, [agendaItems, agendaReady, briefingDate]);
+  const briefing = buildDailyBriefing({
+    now: briefingNow,
+    events: data?.agenda.briefingDate === briefingDate ? data.agenda.briefingEvents : null,
+    pending: data?.agenda.tasksAvailable ? data.agenda.openTasks.map((task) => ({
+      id: task.id, title: task.title, dueDate: task.due_iso?.slice(0, 10),
+    })) : null,
+    weather: briefingWeather,
+    studyWindows,
+  });
+
+  const openBriefingTasks = () => {
+    setTaskCat('todas');
+    setTab('tarefas');
+  };
+
+  const editBriefingTask = (id: string) => {
+    const task = categorizedTasks.find((item) => item.id === id);
+    if (!task) return;
+    briefingEditTaskId.current = task.id;
+    setEditingTaskId(task.id);
+    setEditTitle(task.title);
+    setEditDue(task.dueDay || '');
+    openBriefingTasks();
+  };
+
   const renderTaskRow = (t: (typeof categorizedTasks)[number]) => {
     const meta = CATEGORY_META[t.category];
     const isEditing = editingTaskId === t.id;
@@ -484,7 +557,10 @@ export function HojeContainer() {
           </button>
           <button
             type="button"
-            onClick={() => setEditingTaskId(null)}
+            onClick={() => {
+              briefingEditTaskId.current = null;
+              setEditingTaskId(null);
+            }}
             className="px-2 py-1 text-[11.5px] text-text-muted hover:text-text-primary"
           >
             Cancelar
@@ -537,6 +613,7 @@ export function HojeContainer() {
             type="button"
             disabled={isBusy}
             onClick={() => {
+              briefingEditTaskId.current = null;
               setEditingTaskId(t.id);
               setEditTitle(t.title);
               setEditDue(t.dueDay || '');
@@ -750,6 +827,18 @@ export function HojeContainer() {
       {/* ABA 1 — COCKPIT COMPLETO SEM ESPAÇOS VAZIOS */}
       {tab === 'visao' && (
         <div className="flex flex-col gap-3.5">
+          {briefingFeedback && (
+            <DailyBriefingCard
+              briefing={briefing}
+              feedback={briefingFeedback}
+              nowMs={briefingNow.getTime()}
+              openAgenda={() => setActiveRoute('agenda')}
+              openTasks={openBriefingTasks}
+              editTask={editBriefingTask}
+              openStudy={() => setActiveRoute('educacao')}
+              onFeedback={saveBriefingFeedback}
+            />
+          )}
           {mapStageOpen && (
             <MapaTrajetoHojeCard
               prominent
