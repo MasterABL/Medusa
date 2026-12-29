@@ -95,7 +95,7 @@ export function EventListItem({
       }}
       aria-pressed={isSelected}
       aria-label={`${item.title}, ${item.startTime || 'Dia todo'} às ${item.endTime || ''}`}
-      className={`group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl border transition-all duration-160 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+      className={`orbita-agenda-list-row group relative flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl border transition-all duration-160 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
         isSelected
           ? 'bg-surface-elevated border-medusa-primary/50 shadow-calm ring-1 ring-medusa-primary/30'
           : 'bg-surface border-border/70 hover:border-border hover:bg-surface-secondary hover:shadow-subtle'
