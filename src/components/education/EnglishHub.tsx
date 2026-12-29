@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { TrackDefinition, TrackModuleItem } from './types';
 import { CompletedActivityList } from './CompletedActivityList';
 import { FsrsReviewDeck } from './FsrsReviewDeck';
+import { EnglishDiagnosticV2 } from './EnglishDiagnosticV2';
 import { EnglishShadowingStudio } from './EnglishShadowingStudio';
 import { UnifiedTrackScheduleView } from './UnifiedTrackScheduleView';
 import { getTrackAccent } from './trackAccent';
@@ -87,6 +88,7 @@ export function EnglishHub({ trackDef, trackItems, onStartModule }: EnglishHubPr
         />
       ) : (
         <div className="flex flex-col gap-8">
+      <EnglishDiagnosticV2 />
       {/* ================= MÓDULOS & AULAS — HIERARQUIA DO CURSO ================= */}
       <section aria-label="Módulos & Aulas do Curso" className="flex flex-col gap-4">
         <div className="flex items-center justify-between flex-wrap gap-2">

@@ -7,6 +7,7 @@ import { TrackModuleList } from './TrackModuleList';
 import { EnemCronogramaView } from './EnemCronogramaView';
 import { CompletedActivityList } from './CompletedActivityList';
 import { FsrsReviewDeck } from './FsrsReviewDeck';
+import { EnemAdaptivePractice } from './EnemAdaptivePractice';
 import { EnemRealPracticePanel } from './EnemRealPracticePanel';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { useAgenda } from '@/context/AgendaContext';
@@ -17,6 +18,7 @@ import { gerarBlocosAgendaSemana } from './cronogramaPlanner';
 import { getTrackAccent } from './trackAccent';
 import { computeSafeStudyDate, getStudyPaceConfig, loadStudyPaceMode } from './studyDeadlines';
 import { playFeedback } from '@/lib/audioFeedback';
+import { resolveEnemTopic } from '@/lib/education/learningV2';
 
 interface EnemSubjectTop5 {
   id: string;
@@ -35,13 +37,13 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     area: 'Matemática',
     icon: 'calculate',
     moduleId: 'enem-mod-1',
-    source: 'SAS/Inep 2009–2024',
+    source: 'Matriz Inep',
     top5: [
-      'Proporcionalidade, Regra de Três e Escalas (~14,8%)',
-      'Estatística: Média, Mediana, Moda e Gráficos (~12,8%)',
-      'Geometria Plana: Áreas e Semelhança (~7,5%)',
-      'Geometria Espacial: Prismas, Cilindros e Volumes (~6,5%)',
-      'Probabilidade e Funções 1º/2º Grau (~10,8% somados)',
+      'Proporcionalidade, Regra de Três e Escalas',
+      'Estatística: Média, Mediana, Moda e Gráficos',
+      'Geometria Plana: Áreas e Semelhança',
+      'Geometria Espacial: Prismas, Cilindros e Volumes',
+      'Funções de 1º e 2º grau',
     ],
   },
   {
@@ -50,11 +52,11 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     area: 'Natureza',
     icon: 'eco',
     moduleId: 'enem-mod-5',
-    source: 'SAS/Inep 2009–2024',
+    source: 'Matriz Inep',
     top5: [
-      'Ecologia: Cadeias, Eutrofização e Impactos (#1)',
+      'Ecologia: Cadeias, Eutrofização e Impactos',
       'Fisiologia Humana e Sistemas do Corpo',
-      'Genética, DNA, Biotecnologia e Evolução',
+      'Genética, DNA e herança',
       'Citologia: Organelas e Transporte de Membrana',
       'Programas de Saúde, Vacinas e Imunologia',
     ],
@@ -65,13 +67,13 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     area: 'Natureza',
     icon: 'bolt',
     moduleId: 'enem-mod-5',
-    source: 'SAS/Inep 2009–2024',
+    source: 'Matriz Inep',
     top5: [
-      'Eletrodinâmica: Potência, Circuitos e kWh (#1)',
+      'Eletrodinâmica: Potência, Circuitos e kWh',
       'Mecânica: Cinemática, Leis de Newton e Energia',
       'Ondulatória: v = λ·f, Refração e Acústica',
       'Termologia e Calorimetria (Trocas de Calor)',
-      'Óptica Geométrica e Hidrostática',
+      'Óptica geométrica e hidrostática',
     ],
   },
   {
@@ -80,9 +82,9 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     area: 'Natureza',
     icon: 'science',
     moduleId: 'enem-mod-5',
-    source: 'SAS/Inep 2009–2024',
+    source: 'Matriz Inep',
     top5: [
-      'Funções Orgânicas e Reações Orgânicas (#1)',
+      'Funções orgânicas e esterificação',
       'Estequiometria e Cálculos Químicos',
       'Soluções, Concentração e pH (Ácidos/Bases)',
       'Termoquímica e Eletroquímica (Pilhas)',
@@ -97,11 +99,11 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     moduleId: 'enem-mod-3',
     source: 'Matriz Inep C1/C6/C8',
     top5: [
-      'Competência Leitora e Interpretação (500+ questões)',
+      'Competência Leitora e Interpretação',
       'Funções da Linguagem (Jakobson) e Gêneros Textuais',
       'Variação Linguística e Adequação Situacional',
       'Modernismo, Realismo e Arte Contemporânea',
-      'Inglês Instrumental: Leitura e Inferência (~45%)',
+      'Inglês Instrumental: Leitura e Inferência',
     ],
   },
   {
@@ -110,9 +112,9 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     area: 'Humanas',
     icon: 'history_edu',
     moduleId: 'enem-mod-4',
-    source: 'SAS/Inep 2009–2024',
+    source: 'Matriz Inep',
     top5: [
-      'Era Vargas (1930–1945), Trabalhismo e Estado Novo',
+      'Era Vargas e Estado Novo',
       'Brasil Colonial: Escravidão, Açúcar e Mineração',
       'Segundo Reinado, Abolição e Proclamação da República',
       'Regime Militar (1964–1985) e Redemocratização',
@@ -125,9 +127,9 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     area: 'Humanas',
     icon: 'public',
     moduleId: 'enem-mod-4',
-    source: 'SAS/Inep 2009–2024',
+    source: 'Matriz Inep',
     top5: [
-      'Urbanização Brasileira, Metrópoles e Segregação',
+      'Urbanização brasileira e segregação',
       'Geografia Agrária, Agronegócio e Conflitos no Campo',
       'Meio Ambiente, Biomas Brasileiros e Clima',
       'Globalização, Blocos Econômicos e Geopolítica',
@@ -142,7 +144,7 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     moduleId: 'enem-mod-4',
     source: 'Matriz Inep C3/C5',
     top5: [
-      'Contratualismo: Hobbes, Locke e Rousseau',
+      'Contratualismo: Hobbes, Locke e Rousseau (aula integrada de Humanas)',
       'Ética, Cidadania, Direitos Humanos e Democracia',
       'Filosofia Antiga: Sócrates, Platão e Aristóteles',
       'Trabalho, Indústria Cultural e Desigualdade Social',
@@ -157,11 +159,11 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     moduleId: 'enem-mod-6',
     source: 'Cartilha Inep/MEC',
     top5: [
-      'C1: Norma culta (máx. 2 desvios leves p/ 200 pts)',
+      'C1: Norma culta',
       'C2: Tema completo + Repertório produtivo',
-      'C3: Projeto de texto com 2 causas desenvolvidas',
+      'C3: Seleção e organização dos argumentos',
       'C4: Conectivos inter e intraparágrafos',
-      'C5: 5 elementos obrigatórios da Proposta de Intervenção',
+      'C5: Proposta de intervenção detalhada e articulada',
     ],
   },
 ];
@@ -210,7 +212,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
   const completedModules = trackItems.filter((m) => m.status === 'completed');
   const activeSubject = ENEM_SUBJECTS_TOP5.find((s) => s.id === selectedSubjectId) ?? ENEM_SUBJECTS_TOP5[0];
 
-  const handleScheduleSubjectTopic = (subj: EnemSubjectTop5, topicText: string) => {
+  const handleScheduleSubjectTopic = (subj: EnemSubjectTop5, topicText: string, moduleId: string) => {
     const pace = loadStudyPaceMode();
     const cfg = getStudyPaceConfig(pace);
     const duration = cfg.agendaDurationMinutes > 0 ? cfg.agendaDurationMinutes : 25;
@@ -226,9 +228,9 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
       startTime: cfg.defaultStartTime,
       endTime: cfg.defaultEndTime,
       durationMinutes: duration,
-      source: { sourceType: 'education_session', sourceId: subj.moduleId, sourceLabel: `ENEM · ${subj.subject}` },
+      source: { sourceType: 'education_session', sourceId: moduleId, sourceLabel: `ENEM · ${subj.subject}` },
       status: 'scheduled',
-      description: `Tópico de alta incidência (${subj.source}). Bloco de ${duration} min no ritmo ${cfg.label}.`,
+      description: `Tópico de estudo (${subj.source}). Bloco de ${duration} min no ritmo ${cfg.label}.`,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
@@ -338,7 +340,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
             <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[11.5px] text-text-secondary">
               <span className="material-symbols-outlined text-[16px] text-medusa-primary shrink-0">verified</span>
               <span>
-                Incidência verificada pelo <strong className="text-text-primary">Raio X do ENEM (SAS Educação, 2009–2024)</strong> e <strong className="text-text-primary">Matriz/Cartilha Inep</strong>.
+                Seleção de estudo baseada no escopo da Matriz/Cartilha Inep. Aulas pendentes não abrem conteúdo de outra matéria.
               </span>
             </div>
 
@@ -347,10 +349,10 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="space-y-0.5">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-medusa-primary font-bold">
-                    Separado por Matéria · 9 Disciplinas
+                    Tópicos de preparação
                   </span>
                   <h3 className="text-[15px] font-bold text-text-primary">
-                    Os 5 Principais Tópicos que Mais Caem em Cada Matéria
+                    Mapa de conteúdos por matéria
                   </h3>
                 </div>
                 <span className="text-[10.5px] font-mono text-text-muted">{activeSubject.source}</span>
@@ -378,7 +380,10 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
               </div>
 
               <div className="flex flex-col gap-2">
-                {activeSubject.top5.map((topic, idx) => (
+                {activeSubject.top5.map((topic, idx) => {
+                  const moduleId = resolveEnemTopic(activeSubject.id, idx);
+                  const available = !!moduleId && trackItems.some(m => m.id === moduleId);
+                  return (
                   <div
                     key={topic}
                     className="p-3 rounded-xl bg-surface-secondary/45 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
@@ -392,24 +397,27 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleScheduleSubjectTopic(activeSubject, topic)}
+                        disabled={!available}
+                        onClick={() => { if (moduleId && available) handleScheduleSubjectTopic(activeSubject, topic, moduleId); }}
                         className="px-2.5 py-1 rounded-full bg-surface border border-border/70 text-[11px] text-text-secondary hover:text-text-primary whitespace-nowrap"
                       >
                         + Agenda
                       </button>
                       <button
                         type="button"
-                        onClick={() => onStartModule?.(activeSubject.moduleId)}
+                        disabled={!available}
+                        onClick={() => { if (moduleId && available) onStartModule?.(moduleId); }}
                         className="px-3 py-1 rounded-full bg-medusa-primary text-[#1C2420] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
                       >
-                        Abrir aula
+                        {available ? "Abrir aula" : "Aula pendente"}
                       </button>
                     </div>
                   </div>
-                ))}
+                ); })}
               </div>
             </section>
 
+            <EnemAdaptivePractice />
             <EnemRealPracticePanel />
 
             <FsrsReviewDeck domain="enem" defaultSubject={activeSubject.subject} />
