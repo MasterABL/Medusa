@@ -34,6 +34,7 @@ const EnemStrategyHub = dynamic(() => import('./EnemStrategyHub').then((m) => m.
 const AacCalculatorView = dynamic(() => import('./AacCalculatorView').then((m) => m.AacCalculatorView), { ssr: false });
 const BolsasEstagiosView = dynamic(() => import('./BolsasEstagiosView').then((m) => m.BolsasEstagiosView), { ssr: false });
 const EducacaoFrentesPanel = dynamic(() => import('./EducacaoFrentesPanel').then((m) => m.EducacaoFrentesPanel), { ssr: false });
+const UnifiedTrackScheduleView = dynamic(() => import('./UnifiedTrackScheduleView').then((m) => m.UnifiedTrackScheduleView), { ssr: false });
 
 // Ordem espacial fixa das trilhas (DESIGN.md §5.1): ENEM(0) → Faculdade(1) → Inglês(2).
 // Controla a DIREÇÃO do carrossel — não é o mesmo índice usado como StudyTrack.
@@ -86,7 +87,7 @@ export function EducationDashboard({
   lastOpenedLesson,
   onResumeLastOpened,
 }: EducationDashboardProps) {
-  const [eduSection, setEduSection] = useState<'trilhas' | 'frentes' | 'aac' | 'bolsas'>('trilhas');
+  const [eduSection, setEduSection] = useState<'trilhas' | 'cronograma_geral' | 'frentes' | 'aac' | 'bolsas'>('trilhas');
   const [qaSimulateFailure, setQaSimulateFailure] = useState(false);
   const [qaPanelOpen, setQaPanelOpen] = useState(false);
   const [deadlines, setDeadlines] = useState<StudyDeadlineItem[]>([]);
@@ -397,6 +398,20 @@ export function EducationDashboard({
             >
               <span className="material-symbols-outlined text-[15px]">school</span>
               <span>Trilhas Acadêmicas</span>
+            </button>
+            <button
+              type="button"
+              id="btn-tab-edu-cronograma-geral"
+              onClick={() => setEduSection('cronograma_geral')}
+              className={`px-3.5 py-1.5 rounded-xl text-[12px] font-medium transition-colors duration-150 flex items-center gap-1.5 focus:outline-none border ${
+                eduSection === 'cronograma_geral'
+                  ? 'bg-surface text-text-primary shadow-subtle font-semibold border-border/60'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
+              }`}
+              aria-pressed={eduSection === 'cronograma_geral'}
+            >
+              <span className="material-symbols-outlined text-[15px]">calendar_month</span>
+              <span>Cronograma Geral</span>
             </button>
             <button
               type="button"
@@ -835,6 +850,24 @@ export function EducationDashboard({
         (módulo→aulas), ENEM é planejamento temporal (cronograma) e Faculdade é organização
         acadêmica (disciplinas→conteúdo). Nenhuma trilha reaproveita a IA das outras.
       */}
+      {eduSection === 'cronograma_geral' && (
+        <section aria-label="Cronograma Geral Integrado" className="flex flex-col gap-4">
+          <div className="flex items-baseline justify-between gap-3 flex-wrap border-b border-border/60 pb-3">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">
+              Cronograma Geral
+            </h1>
+            <span className="text-[11px] font-mono text-text-muted">
+              Faculdade · ENEM · Inglês
+            </span>
+          </div>
+          <UnifiedTrackScheduleView
+            scopeTrack="todas"
+            completedModules={completedModules}
+            onOpenModule={onStartModule}
+          />
+        </section>
+      )}
+
       <div key={`${currentTrack}-body`} className={`${trackContentMotionClass} ${eduSection !== 'trilhas' ? 'hidden' : ''}`}>
         {currentTrack === 'ingles' && (
           <EnglishHub trackDef={trackDef} trackItems={trackItems} onStartModule={onStartModule} />
