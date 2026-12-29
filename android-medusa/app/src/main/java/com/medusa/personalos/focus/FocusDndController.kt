@@ -82,23 +82,92 @@ object FocusDndController {
         }
     }
 
+    data class FocusCommandDecision(
+        val shouldApplyDnd: Boolean,
+        val enableDnd: Boolean,
+        val durationMinutes: Int,
+        val reportStatus: String,
+        val reportReason: String? = null,
+    )
+
+    /**
+     * Regra determinística e testável para o ciclo requested -> received -> acked/failed/blocked.
+     */
+    fun decideFocusCommand(
+        command: String,
+        durationMinutes: Int,
+        toppanActive: Boolean,
+        hasDndPermission: Boolean,
+    ): FocusCommandDecision {
+        val safeDuration = durationMinutes.coerceIn(1, 480)
+        if (command == "enable_dnd" && toppanActive) {
+            return FocusCommandDecision(
+                shouldApplyDnd = false,
+                enableDnd = false,
+                durationMinutes = safeDuration,
+                reportStatus = "acked",
+                reportReason = "blocked_by_toppan_rule",
+            )
+        }
+        if ((command == "enable_dnd" || command == "disable_dnd") && !hasDndPermission) {
+            return FocusCommandDecision(
+                shouldApplyDnd = false,
+                enableDnd = false,
+                durationMinutes = safeDuration,
+                reportStatus = "failed",
+                reportReason = "missing_dnd_permission",
+            )
+        }
+        return when (command) {
+            "enable_dnd" -> FocusCommandDecision(
+                shouldApplyDnd = true,
+                enableDnd = true,
+                durationMinutes = safeDuration,
+                reportStatus = "acked",
+            )
+            "disable_dnd" -> FocusCommandDecision(
+                shouldApplyDnd = true,
+                enableDnd = false,
+                durationMinutes = safeDuration,
+                reportStatus = "acked",
+            )
+            else -> FocusCommandDecision(
+                shouldApplyDnd = false,
+                enableDnd = false,
+                durationMinutes = safeDuration,
+                reportStatus = "acked",
+            )
+        }
+    }
+
     fun pollAndApplyPendingCommands(context: Context): Int {
         enforceExpirationIfNeeded(context)
         val pending = MedusaApiClient.fetchPendingFocusCommands(context)
         var applied = 0
-        for ((commandId, command) in pending) {
-            if (command == "enable_dnd" && isToppanSoundFreeActive(context)) {
-                // Regra dura TOPPAN: nunca ativa Não Perturbe, mas envia ack reconhecido para drenar a fila
-                // e impedir que o comando fique pendente e dispare horas depois ao sair da TOPPAN.
-                MedusaApiClient.ackFocusCommand(context, commandId, "blocked_by_toppan_rule")
+        for (item in pending) {
+            // 1. Confirma recebimento explícito antes de executar (requested -> received)
+            MedusaApiClient.ackFocusCommand(context, item.id, status = "received")
+
+            val decision = decideFocusCommand(
+                command = item.command,
+                durationMinutes = item.durationMinutes,
+                toppanActive = isToppanSoundFreeActive(context),
+                hasDndPermission = hasPermission(context),
+            )
+
+            if (!decision.shouldApplyDnd) {
+                MedusaApiClient.ackFocusCommand(
+                    context = context,
+                    commandId = item.id,
+                    reason = decision.reportReason,
+                    status = decision.reportStatus,
+                )
                 continue
             }
-            val ok = when (command) {
-                "enable_dnd" -> setDoNotDisturb(context, true, 45)
-                "disable_dnd" -> setDoNotDisturb(context, false)
-                else -> true
-            }
-            if (ok && MedusaApiClient.ackFocusCommand(context, commandId)) {
+
+            val ok = setDoNotDisturb(context, decision.enableDnd, decision.durationMinutes)
+            val finalStatus = if (ok) "acked" else "failed"
+            if (MedusaApiClient.ackFocusCommand(context, item.id, status = finalStatus) && ok) {
                 applied += 1
             }
         }

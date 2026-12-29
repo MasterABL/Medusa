@@ -4,6 +4,7 @@ import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import {
   adjustForQuietHoursBrt,
   computeRetryBackoffSeconds,
+  isDeadLetterEligibleForRecovery,
   isNotificationJobExpired,
   sendWebPushToOwnerDevices,
 } from '@/lib/personalOs/notificationRouter';
@@ -304,12 +305,44 @@ export async function POST(req: NextRequest) {
   return processJobs(req);
 }
 
+async function recoverEligibleDeadLetterJobs(): Promise<number> {
+  const deadLetters = await sbRest<
+    Array<{ id: string; status?: string; attempts?: number; max_attempts?: number; run_at?: string | null; updated_at?: string | null }>
+  >(
+    `/rest/v1/personal_os_jobs?owner_key=eq.${FINANCE_OWNER_KEY}&status=eq.dead_letter&order=updated_at.asc&limit=5`,
+  ).catch(() => []);
+
+  if (!Array.isArray(deadLetters) || deadLetters.length === 0) return 0;
+
+  let recovered = 0;
+  const now = new Date();
+  for (const job of deadLetters) {
+    if (recovered >= 3) break;
+    if (!isDeadLetterEligibleForRecovery(job, now)) continue;
+    const ok = await sbRest(`/rest/v1/personal_os_jobs?id=eq.${encodeURIComponent(job.id)}&status=eq.dead_letter`, {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: {
+        status: 'queued',
+        run_at: now.toISOString(),
+        lease_until: null,
+        last_error: 'dead_letter_recovery_scheduled',
+        updated_at: now.toISOString(),
+      },
+    }).then(() => true, () => false);
+    if (ok) recovered += 1;
+  }
+  return recovered;
+}
+
 async function processJobs(req:NextRequest, queued?:number, quiet = false) {
   try {
     const payload = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
     if (payload?.morningCheck) {
       await enqueueDailyMorningCheckIfDue();
     }
+
+    const recoveredDeadLetters = quiet ? 0 : await recoverEligibleDeadLetterJobs();
 
     const claimed = await sbRest<ClaimedJobRow[]>('/rest/v1/rpc/claim_personal_os_jobs', {
       method: 'POST',
@@ -325,7 +358,7 @@ async function processJobs(req:NextRequest, queued?:number, quiet = false) {
 
     if (!Array.isArray(claimed) || claimed.length === 0) {
       return NextResponse.json(
-        { ok: true, quiet, queued, processed: 0, message: 'Nenhum job vencido agora.', iaHub: iaHubSync },
+        { ok: true, quiet, queued, recoveredDeadLetters, processed: 0, message: 'Nenhum job vencido agora.', iaHub: iaHubSync },
         { headers: NO_STORE },
       );
     }
@@ -404,7 +437,7 @@ async function processJobs(req:NextRequest, queued?:number, quiet = false) {
     }
 
     return NextResponse.json(
-      { ok: true, quiet, queued, processed: claimed.length, done, retried, deadLettered, iaHub: iaHubSync },
+      { ok: true, quiet, queued, recoveredDeadLetters, processed: claimed.length, done, retried, deadLettered, iaHub: iaHubSync },
       { headers: NO_STORE },
     );
   } catch (err) {
