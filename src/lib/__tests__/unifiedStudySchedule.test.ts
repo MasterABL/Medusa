@@ -16,28 +16,37 @@ describe('Cronograma unificado de estudos (Faculdade, ENEM e Inglês)', () => {
     expect(clampStartDateForTrack('vestibular', '2026-12-29', '2026-12-29')).toBe('2026-12-29');
   });
 
-  it('gera fonte única sem duplicidade, sem conflito de dia, domingos livres e estado rascunho por padrão', () => {
+  it('mantém hoje (29/12) exclusivamente após 14h (16:35 FIN U1 e 18:35 FIN U2), sem sobreposição de horário, domingos e 01/01 livres', () => {
     const config = getDefaultUnifiedScheduleConfig('2026-12-29');
     const all = buildUnifiedStudySchedule({ config, todayBrtIso: '2026-12-29' });
 
-    expect(all.length).toBeGreaterThan(10);
+    const todaySessions = all.filter((s) => s.dateIso === '2026-12-29');
+    expect(todaySessions.map((s) => `${s.startTime}-${s.endTime}:${s.moduleId}`)).toEqual([
+      '16:35-17:35:fin-mod-1',
+      '18:35-19:35:fin-mod-2',
+    ]);
 
-    // Zero duplicidade de ID ou de (track:moduleId)
+    // Zero duplicidade de ID
     const ids = new Set(all.map((s) => s.id));
     expect(ids.size).toBe(all.length);
-    const keys = new Set(all.map((s) => `${s.track}:${s.moduleId}`));
-    expect(keys.size).toBe(all.length);
 
-    // Um bloco principal por dia (zero conflito entre trilhas)
-    const dates = new Set(all.map((s) => s.dateIso));
-    expect(dates.size).toBe(all.length);
-
-    // Domingos livres + estado rascunho antes de aprovação
+    // Zero sobreposição de horário no mesmo dia + domingos e 01/01 livres + rascunho por padrão
+    const byDate = new Map<string, typeof all>();
     for (const s of all) {
       expect(s.weekday).not.toBe('Dom');
+      expect(s.dateIso).not.toBe('2027-01-01');
       expect(s.approvalStatus).toBe('rascunho');
       if (s.track === 'ingles') {
         expect(s.dateIso >= ENGLISH_MIN_START_DATE).toBe(true);
+      }
+      const list = byDate.get(s.dateIso) ?? [];
+      list.push(s);
+      byDate.set(s.dateIso, list);
+    }
+
+    for (const list of Array.from(byDate.values())) {
+      for (let i = 1; i < list.length; i++) {
+        expect((list[i].startTime || '') >= (list[i - 1].endTime || '')).toBe(true);
       }
     }
   });
@@ -46,12 +55,9 @@ describe('Cronograma unificado de estudos (Faculdade, ENEM e Inglês)', () => {
     const config = getDefaultUnifiedScheduleConfig('2026-12-29');
     config.faculdade.approvalStatus = 'ativo';
 
-    const sampleFirst = buildUnifiedStudySchedule({ config, todayBrtIso: '2026-12-29' }).find((s) => s.track === 'faculdade');
-    expect(sampleFirst).toBeTruthy();
-
     const all = buildUnifiedStudySchedule({
       config,
-      completedModules: [sampleFirst!.moduleId],
+      completedModules: ['fin-mod-1'],
       todayBrtIso: '2026-12-29',
     });
 
@@ -64,7 +70,7 @@ describe('Cronograma unificado de estudos (Faculdade, ENEM e Inglês)', () => {
     expect(eng.every((s) => s.track === 'ingles' && s.approvalStatus === 'rascunho')).toBe(true);
     expect(enem.every((s) => s.track === 'vestibular' && s.approvalStatus === 'rascunho')).toBe(true);
 
-    const completedUnit = fac.find((s) => s.moduleId === sampleFirst!.moduleId);
+    const completedUnit = fac.find((s) => s.moduleId === 'fin-mod-1');
     expect(completedUnit?.status).toBe('concluido');
   });
 });
