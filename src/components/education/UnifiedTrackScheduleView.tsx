@@ -5,6 +5,7 @@ import { getTodayBrtIso } from '@/lib/dateBrt';
 import { useEducationPanel } from '@/context/EducationPanelContext';
 import { getDisciplineColor } from './disciplineColor';
 import { playFeedback } from '@/lib/audioFeedback';
+import { FacultyMilestonesAndReport } from './FacultyMilestonesAndReport';
 import type { StudyTrack } from './types';
 import {
   buildUnifiedStudySchedule,
@@ -440,6 +441,13 @@ export function UnifiedTrackScheduleView({
             )}
           </div>
         </div>
+      )}
+
+      {(scopeTrack === 'todas' || scopeTrack === 'faculdade') && (
+        <FacultyMilestonesAndReport
+          allSessions={allSessions}
+          showWeeklyReport={scopeTrack === 'todas'}
+        />
       )}
     </div>
   );

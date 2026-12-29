@@ -211,14 +211,18 @@ export function EducationContainer() {
   );
 
   useEffect(() => {
+    const keyPoints = (trackDef.summaryPoints ?? [])
+      .slice(0, 4)
+      .map((pt) => `${pt.title}: ${pt.text}`)
+      .join(' | ');
     setActiveStudyContext({
       contextKey: activeTutorContextKey,
-      extraContext: `Trilha: ${trackDef.name} | Disciplina: ${trackDef.lesson.discipline} | Aula: ${trackDef.lesson.topic}. Responda estritamente dentro deste contexto de estudo.`,
+      extraContext: `Trilha: ${trackDef.name} | Disciplina: ${trackDef.lesson.discipline} | Aula: ${trackDef.lesson.topic} | Objetivo: ${trackDef.lesson.sessionObjective || ''} | Pontos-chave do material real: ${keyPoints}. Responda estritamente dentro deste contexto de estudo.`,
     });
     return () => {
       setActiveStudyContext(null);
     };
-  }, [activeTutorContextKey, setActiveStudyContext, trackDef.lesson.discipline, trackDef.lesson.topic, trackDef.name]);
+  }, [activeTutorContextKey, setActiveStudyContext, trackDef.lesson.discipline, trackDef.lesson.sessionObjective, trackDef.lesson.topic, trackDef.name, trackDef.summaryPoints]);
 
   // Alternância de Trilha sem reload de página — limpa imediatamente activeModuleId e retomadas da trilha anterior.
   const handleSelectTrack = useCallback(

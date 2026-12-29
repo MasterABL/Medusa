@@ -43,8 +43,15 @@ describe('Revisão pedagógica das aulas da Faculdade (29/12/2026)', () => {
       }
     }
 
+    // Distribuição real de gabaritos em TODAS as 5 disciplinas (nenhuma disciplina pode ficar só na letra A)
+    for (const group of ALL_FACULTY_GROUPS) {
+      const letters = Object.values(group.lessons).flatMap((l) =>
+        l.exercises.map((e) => e.options.find((o) => o.id === e.correctOptionId)?.letter),
+      );
+      expect(new Set(letters).size, `${group.name} precisa ter gabaritos distribuídos`).toBeGreaterThanOrEqual(3);
+    }
     expect(totalModules).toBe(28);
-    expect(totalExercises).toBeGreaterThanOrEqual(50);
+    expect(totalExercises).toBeGreaterThanOrEqual(58);
   });
 
   it('aprofundou FIN U1 e U2 (estudo de hoje 16h35/18h35) com 4 blocos escritos, 4 flashcards e 3 questões cada', () => {
