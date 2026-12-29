@@ -135,6 +135,174 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
 }
 .orbita-progress-kpis > *, .orbita-progress-detail > *, .orbita-body-detail > * { min-width: 0; }
+
+.orbita-corpo, .orbita-espiritual {
+  --orbita-tool-line: #79847f;
+  --orbita-tool-focus: #24675b;
+  --orbita-tool-record: #dcefe6;
+  --orbita-tool-estimate: #f5e8cd;
+  --orbita-tool-selected: #d7eee6;
+  --orbita-tool-ink: #1c2420;
+}
+.dark :is(.orbita-corpo, .orbita-espiritual) {
+  --orbita-tool-line: #7f958a;
+  --orbita-tool-focus: #a8e9d7;
+  --orbita-tool-record: #2a4439;
+  --orbita-tool-estimate: #4c3b25;
+  --orbita-tool-selected: #344e44;
+  --orbita-tool-ink: #f0f7f3;
+}
+.orbita-body-detail.orbita-tool-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+@container corpo (min-width: 620px) {
+  .orbita-body-detail.orbita-tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.orbita-tool-card {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface-elevated);
+  color: var(--orbita-tool-ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.orbita-tool-card h2 { font-size: 1.375rem; }
+.orbita-tool-card h3 { font-size: 1.0625rem; }
+.orbita-tool-group, .orbita-tool-list {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+.orbita-tool-list:empty { display: none; }
+.orbita-tool-card > .orbita-tool-group + .orbita-tool-group {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+.orbita-tool-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-block-start: 1px solid var(--color-border);
+  padding-block: 0.5rem;
+  min-width: 0;
+}
+.orbita-tool-list > li > * { min-width: 0; }
+.orbita-tool-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.5rem;
+  align-items: end;
+  min-width: 0;
+}
+.orbita-tool-wide { grid-column: 1 / -1; }
+.orbita-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+form.orbita-tool-actions { align-items: end; }
+.orbita-tool-card label {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+  font-size: 0.8125rem;
+}
+.orbita-tool-card details > :not(summary) { margin-top: 0.5rem; }
+.orbita-tool-card summary {
+  min-height: 44px;
+  width: fit-content;
+  padding-block: 0.65rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.orbita-tool-card :is(input, textarea, select, button), .orbita-tool-button {
+  min-height: 44px;
+  border: 1px solid var(--orbita-tool-line);
+  border-radius: 9px;
+  padding: 0.45rem 0.65rem;
+  background: var(--color-surface-elevated);
+  color: var(--orbita-tool-ink);
+  font-size: 1rem;
+}
+.orbita-tool-card :is(input, textarea, select) {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+.orbita-tool-card input:is([type=number], [type=date]) { max-inline-size: 11rem; }
+.orbita-tool-card button, .orbita-tool-button {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.orbita-tool-card button[type=submit],
+.orbita-tool-card button:hover:not(:disabled), .orbita-tool-button:hover:not(:disabled),
+.orbita-tool-card button[aria-pressed=true] {
+  background: var(--orbita-tool-selected);
+}
+.orbita-tool-card button:disabled, .orbita-tool-button:disabled { cursor: default; opacity: 0.65; }
+.orbita-tool-card :is(input, textarea, select, button, summary):focus-visible, .orbita-tool-button:focus-visible {
+  outline: 2px solid var(--orbita-tool-focus);
+  outline-offset: 2px;
+}
+.orbita-tool-card progress {
+  appearance: none;
+  width: 100%;
+  height: 0.45rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 99px;
+  background: var(--color-surface-secondary);
+  accent-color: var(--orbita-tool-focus);
+}
+.orbita-tool-card progress::-webkit-progress-bar { background: var(--color-surface-secondary); }
+.orbita-tool-card progress::-webkit-progress-value { background: var(--orbita-tool-focus); }
+.orbita-tool-card progress::-moz-progress-bar { background: var(--orbita-tool-focus); }
+.orbita-tool-source {
+  display: inline-flex;
+  min-height: 1.45rem;
+  align-items: center;
+  border: 1px solid var(--orbita-tool-line);
+  border-radius: 6px;
+  padding-inline: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.orbita-tool-source[data-source=missing] { border-style: dashed; }
+.orbita-tool-source:is([data-source=record], [data-source=watch]) { background: var(--orbita-tool-record); }
+.orbita-tool-source[data-source=estimate], .orbita-tool-reminder { background: var(--orbita-tool-estimate); }
+.orbita-tool-reminder { border-radius: 8px; padding: 0.6rem 0.75rem; }
+.orbita-scripture button.orbita-scripture-verse {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  font-size: inherit;
+  font-weight: 400;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-tool-card button, .orbita-tool-button {
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbita-espiritual .motion-breath,
+  .orbita-espiritual .orbita-scripture * {
+    animation: none;
+    transition: none;
+  }
+}
 .orbita-education-dashboard [aria-pressed="true"] { border-color: color-mix(in srgb, var(--tide-lavender) 65%, var(--color-border)); }
 @media (max-width: 767px) {
   .orbita-hoje-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

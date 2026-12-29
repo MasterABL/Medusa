@@ -1,6 +1,4 @@
-/* Corpo Órbita — composição editorial aprovada no Stitch.
-   Mantém dados reais (Relógio sem CLS, Hidratação, Check-in, Exames, Registros)
-   sem simular futuras subguias de Treino/Cuidados/Alimentação/Recuperação. */
+/* Corpo Órbita. */
 .orbita-corpo {
   container: corpo / inline-size;
   --corpo-warm: #f5f4f0;
@@ -62,8 +60,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .orbita-corpo > section,
-  .orbita-corpo .orbita-body-detail > section {
+  .orbita-corpo > section {
     animation: orbita-corpo-in 0.28s var(--motion-ease) both;
   }
   .orbita-corpo .btn-interactive {

@@ -22,7 +22,7 @@ const EXAM_STATUS_TEXT: Record<string, string> = {
  * Zero exames fixos no código público, zero água antiga do navegador.
  */
 export function BodyContextPanel() {
-  const { profile, metaAguaMl } = useMedusaLiveProfile();
+  const { profile, metaAguaMl, profileLoaded, cloudSynced } = useMedusaLiveProfile();
   const [aguaMl, setAguaMl] = useState<number | null>(null);
   const [last, setLast] = useState<CheckinLog | null>(null);
 
@@ -33,7 +33,7 @@ export function BodyContextPanel() {
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (alive && d?.ok && typeof d.waterMl === 'number') {
-            setAguaMl(d.waterMl);
+            setAguaMl(d.waterMl > 0 ? d.waterMl : null);
           }
         })
         .catch(() => null);
@@ -56,18 +56,22 @@ export function BodyContextPanel() {
     <div className="space-y-5">
       <div className="space-y-1.5 pb-4 border-b border-border/60">
         <span className="text-[11px] font-semibold text-text-primary">Perfil físico</span>
-        <div className="text-[13px] text-text-primary font-mono">
-          {profile.pesoKg} kg · {String(profile.alturaM).replace('.', ',')} m (IMC {imc})
-        </div>
-        <div className="text-[11px] text-text-muted">Meta de sono: dormir às {profile.dormirMeta}</div>
+        {profileLoaded ? (
+          <>
+            <div className="text-[13px] text-text-primary font-mono">
+              {profile.pesoKg} kg · {String(profile.alturaM).replace('.', ',')} m (IMC {imc})
+            </div>
+            <div className="text-[11px] text-text-secondary">Meta de sono: dormir às {profile.dormirMeta}</div>
+          </>
+        ) : <p className="text-[12px] text-text-secondary">Sem dado</p>}
       </div>
 
       <div className="space-y-2 pb-4 border-b border-border/60">
         <span className="text-[11px] font-semibold text-text-primary">Água hoje</span>
         <div className="text-2xl font-bold text-text-primary tabular-nums">
-          {aguaMl === null ? '—' : `${aguaMl} ml`}
+          {aguaMl === null ? <span className="text-sm font-normal">Sem dado</span> : `${aguaMl} ml`}
         </div>
-        <div className="text-[11px] text-text-muted">Meta {metaAguaMl} ml (35 ml/kg)</div>
+        {profileLoaded && <div className="text-[11px] text-text-secondary">Meta estimada de {metaAguaMl} ml</div>}
       </div>
 
       <div className="space-y-1.5 pb-4 border-b border-border/60">
@@ -81,7 +85,7 @@ export function BodyContextPanel() {
             ))}
           </div>
         ) : (
-          <p className="text-[11.5px] text-text-muted">Nenhum exame pendente cadastrado.</p>
+          <p className="text-[11.5px] text-text-secondary">{cloudSynced ? 'Nenhum exame pendente cadastrado.' : 'Sem confirmação do perfil.'}</p>
         )}
       </div>
 
@@ -91,7 +95,7 @@ export function BodyContextPanel() {
           <div className="p-3 rounded-xl bg-surface-secondary/50 border border-border/60 text-[12px] space-y-1">
             <div className="font-mono text-[10.5px] text-text-muted">{last.date} · informado por você</div>
             <div className="text-text-primary">
-              {last.sleepHours ? `Sono ${last.sleepHours}h` : 'Sono não informado'}
+              {last.sleepHours ? `Sono estimado ${last.sleepHours} h` : 'Sono não informado'}
               {last.energy ? ` · Energia ${last.energy}/5` : ''}
             </div>
             {last.note && <div className="text-text-secondary">{last.note}</div>}
