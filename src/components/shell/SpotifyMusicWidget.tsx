@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useShell } from '@/context/ShellContext';
 import { SpotifyMiniPlayer } from '@/components/spotify/SpotifyMiniPlayer';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { useClickOutside } from '@/lib/useClickOutside';
@@ -93,7 +94,9 @@ function parseSpotifyUri(input: string): string | null {
   return null;
 }
 
-export function SpotifyMusicWidget() {
+export function SpotifyMusicWidget({ available = true }: { available?: boolean }) {
+  const { setIslandActivity } = useShell();
+  const requestVersion = useRef(0);
   const [isOpen, setIsOpen] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>('idle');
   const [linkInput, setLinkInput] = useState('');
@@ -101,16 +104,25 @@ export function SpotifyMusicWidget() {
   const [error, setError] = useState<string | null>(null);
   const embedHostRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<SpotifyEmbedController | null>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const visible = available && isOpen;
 
-  useClickOutside(popoverRef, () => setIsOpen(false), isOpen);
-  useEscapeKey(isOpen, () => setIsOpen(false));
+  useClickOutside(widgetRef, () => setIsOpen(false), visible);
+  useEscapeKey(visible, () => setIsOpen(false));
+
+  useEffect(() => {
+    if (!available) setIsOpen(false);
+  }, [available]);
 
   useEffect(() => {
     return () => {
-      controllerRef.current?.destroy();
+      requestVersion.current += 1;
+      const controller = controllerRef.current;
+      controllerRef.current = null;
+      controller?.destroy();
+      setIslandActivity(null, 'spotify-embed');
     };
-  }, []);
+  }, [setIslandActivity]);
 
   const handleCarregar = async () => {
     const uri = parseSpotifyUri(linkInput);
@@ -120,18 +132,35 @@ export function SpotifyMusicWidget() {
     }
     setError(null);
     setLoadState('loading');
+    const version = ++requestVersion.current;
     try {
       const IFrameAPI = await loadSpotifyIframeApi();
-      if (!embedHostRef.current) return;
-      embedHostRef.current.innerHTML = '';
+      if (version !== requestVersion.current || !embedHostRef.current) return;
       IFrameAPI.createController(embedHostRef.current, { uri, height: '80' }, (controller) => {
+        if (version !== requestVersion.current) {
+          controller.destroy();
+          return;
+        }
         controllerRef.current = controller;
-        controller.addListener('playback_update', (e) => setIsPaused(e.data.isPaused));
+        let playing = false;
+        controller.addListener('playback_update', ({ data }) => {
+          if (controllerRef.current !== controller || data.isBuffering) return;
+          setIsPaused(data.isPaused);
+          if (playing === !data.isPaused) return;
+          playing = !data.isPaused;
+          setIslandActivity(playing ? {
+            title: 'Spotify em reprodução',
+            kind: 'playback',
+            state: 'active',
+            actionLabel: 'Pausar Spotify',
+            onAction: () => controller.pause(),
+          } : null, 'spotify-embed');
+        });
         setLoadState('ready');
       });
     } catch {
       // Bloqueio real deste ambiente (rede negada pelo proxy) — nunca finge que carregou.
-      setLoadState('failed');
+      if (version === requestVersion.current) setLoadState('failed');
     }
   };
 
@@ -143,14 +172,14 @@ export function SpotifyMusicWidget() {
   })();
 
   return (
-    <div className="relative flex-shrink-0">
+    <div ref={widgetRef} className="relative flex-shrink-0">
       <button
         type="button"
         id="btn-spotify-entry"
         onClick={() => setIsOpen((v) => !v)}
         title="Música (Spotify)"
         aria-label="Abrir player de música"
-        aria-expanded={isOpen}
+        aria-expanded={visible}
         className={`btn-interactive w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-surface/80 border border-border/60 text-text-secondary hover:text-text-primary hover:border-medusa-primary/40 shadow-subtle focus-visible:ring-2 focus-visible:ring-focus-ring focus:outline-none flex items-center justify-center flex-shrink-0 ${
           loadState === 'ready' && !isPaused ? 'text-[#18534B] dark:text-medusa-primary border-medusa-primary/40' : ''
         }`}
@@ -158,13 +187,13 @@ export function SpotifyMusicWidget() {
         <span className="material-symbols-outlined text-[16px]">graphic_eq</span>
       </button>
 
-      {isOpen && (
+      {(visible || loadState !== 'idle') && (
         <div
-          ref={popoverRef}
           id="spotify-widget-popover"
           role="dialog"
           aria-label="Player de música"
-          className="modal-pop-enter absolute right-0 top-10 z-40 w-72 bg-surface border border-border/70 rounded-2xl shadow-island p-3.5 flex flex-col gap-3"
+          hidden={!visible}
+          className={visible ? 'orbita-reveal absolute right-0 top-10 z-40 w-72 bg-surface border border-border/70 rounded-2xl shadow-island p-3.5 flex flex-col gap-3' : 'hidden'}
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">Música</span>
@@ -179,7 +208,7 @@ export function SpotifyMusicWidget() {
             </button>
           </div>
 
-          <SpotifyMiniPlayer initiallyExpanded />
+          {visible && <SpotifyMiniPlayer initiallyExpanded />}
 
           {loadState !== 'ready' && (
             <>
@@ -249,8 +278,8 @@ export function SpotifyMusicWidget() {
                 {[40, 70, 50, 90, 60, 35, 75, 55].map((h, i) => (
                   <div
                     key={i}
-                    style={{ height: !isPaused ? `${h}%` : '20%' }}
-                    className="flex-1 bg-medusa-primary rounded-full transition-all duration-300 ease-out"
+                    style={{ transform: `scaleY(${isPaused ? 0.2 : h / 100})` }}
+                    className="orbita-transform h-full origin-bottom flex-1 bg-medusa-primary rounded-full"
                   />
                 ))}
               </div>

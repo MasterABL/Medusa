@@ -29,7 +29,7 @@ const isPlaying = () => mascotVoiceEngine.getSnapshot().isPlaying;
 const serverNotPlaying = () => false;
 const tones: Partial<Record<keyof typeof ISLAND_FIXTURES, IslandTone>> = {
   idle: 'rest', active: 'context', collapsed: 'rest', focus: 'focus',
-  success: 'success', attention: 'attention', error: 'error',
+  success: 'success', attention: 'attention', error: 'error', processing: 'processing',
 };
 
 export function DynamicIsland({ mobile = false }: { mobile?: boolean }) {
@@ -60,7 +60,7 @@ export function DynamicIsland({ mobile = false }: { mobile?: boolean }) {
     title: event?.title || event?.tag || (tones[state] === 'focus' ? 'Modo foco' : contextual.tag),
     detail: event ? event.desc || event.description : contextual.desc,
     badge: event ? event.badge : contextual.timerBadge,
-    tone: event?.kind ?? (event && state === 'processing' ? 'processing' : tones[state] ?? 'context'),
+    tone: event?.kind ?? (tones[state] ?? 'context'),
     progress: event?.progress,
     action: event?.onAction && event.actionLabel
       ? { label: event.actionLabel, run: event.onAction }

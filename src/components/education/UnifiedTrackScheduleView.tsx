@@ -345,17 +345,17 @@ export function UnifiedTrackScheduleView({
       <div
         className={
           period === 'semana'
-            ? 'grid grid-flow-col auto-cols-[176px] gap-3 overflow-x-auto pb-2 -mx-1 px-1'
+            ? 'grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,176px),1fr))] gap-3 pb-2'
             : 'flex flex-col gap-3'
         }
       >
         {groups.length === 0 && (
-          <p className="text-[12px] text-text-muted py-6 text-center col-span-full">
+          <p role="status" className="orbita-edu-state col-span-full text-sm">
             Nenhum bloco neste período.
           </p>
         )}
         {groups.map((group) => (
-          <div key={group.dateIso} className={`flex flex-col gap-2 min-w-0 ${period === 'semana' ? 'w-[176px] flex-shrink-0' : ''}`}>
+          <div key={group.dateIso} className={`flex flex-col gap-2 min-w-0 `}>
             <div className="flex items-baseline gap-1.5 px-0.5">
               <span
                 className={`text-[11px] font-mono font-semibold uppercase ${

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { m, type Transition } from 'framer-motion';
-import { motionDistance, motionEase, motionSpring, motionTime } from '@/lib/medusaMotion';
+import { motionSpring, orbitaReveal } from '@/lib/medusaMotion';
 
 export type IslandTone = 'rest' | 'context' | 'study' | 'focus' | 'voice' | 'microphone' | 'processing' | 'sync' | 'playback' | 'success' | 'attention' | 'error' | 'offline';
 
@@ -36,8 +36,12 @@ type Props = {
 
 export function IslandSurface({ view, tide, mobile, quiet, compact, still, spring = motionSpring.elastic }: Props) {
   const [open, setOpen] = useState(false);
-  const reduced = useSystemReducedMotion() || still;
-  const expanded = open && !compact;
+  const reduced = useSystemReducedMotion() || Boolean(still);
+  const progress = typeof view.progress === 'number' && Number.isFinite(view.progress)
+    ? Math.min(1, Math.max(0, view.progress))
+    : undefined;
+  const canExpand = !compact && Boolean(view.detail || view.action || progress !== undefined);
+  const expanded = open && canExpand;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -66,16 +70,12 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
   function endGesture(event: PointerEvent<HTMLButtonElement>) {
     const start = gesture.current;
     gesture.current = null;
-    if (start === null || compact) return;
+    if (start === null || !canExpand) return;
     const distance = event.clientY - start;
     if (Math.abs(distance) < 24) return;
     ignoreClickUntil.current = performance.now() + 350;
     setOpen(distance > 0);
   }
-
-  const progress = typeof view.progress === 'number' && Number.isFinite(view.progress)
-    ? Math.min(1, Math.max(0, view.progress))
-    : undefined;
 
   return (
     <m.div
@@ -85,9 +85,9 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
       data-tone={view.tone}
       data-tide={tide}
       data-still={still || undefined}
-      layout={reduced ? false : true}
-      layoutDependency={`${expanded}:${view.tone}:${view.title}:${view.badge?.length ?? 0}`}
-      transition={spring}
+      layout={reduced ? false : "size"}
+      layoutDependency={`${expanded}:${view.tone}:${view.title}`}
+      transition={reduced ? { duration: 0 } : spring}
       style={{ borderRadius: expanded ? 23 : 26 }}
     >
       <button
@@ -95,10 +95,11 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
         type="button"
         className="motion-island-trigger"
         aria-label={`Island: ${view.title}`}
-        aria-expanded={expanded}
+        aria-expanded={canExpand ? expanded : undefined}
+        aria-disabled={!canExpand || undefined}
         aria-controls={id}
         onClick={(event) => {
-          if (!compact && (event.detail === 0 || performance.now() >= ignoreClickUntil.current)) setOpen((current) => !current);
+          if (canExpand && (event.detail === 0 || performance.now() >= ignoreClickUntil.current)) setOpen((current) => !current);
         }}
         style={mobile ? { touchAction: 'pan-x' } : undefined}
         onPointerDown={mobile ? (event) => {
@@ -114,7 +115,7 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
         {view.indicator}
         {view.badge && <span className="max-w-[34%] truncate rounded-full bg-surface-secondary px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{view.badge}</span>}
         {quiet && <span className="material-symbols-outlined text-[14px]" aria-label="Silencioso">volume_off</span>}
-        <span className="material-symbols-outlined text-[16px] text-text-muted" aria-hidden="true">{expanded ? 'expand_less' : 'expand_more'}</span>
+        {canExpand && <span className="motion-island-chevron material-symbols-outlined text-[16px] text-text-muted" aria-hidden="true">expand_more</span>}
       </button>
 
       <span className="sr-only" role="status">{view.title}</span>
@@ -122,13 +123,11 @@ export function IslandSurface({ view, tide, mobile, quiet, compact, still, sprin
         {expanded && (
           <m.div
             className="motion-island-detail"
-            initial={reduced ? false : { opacity: 0.45, y: -motionDistance.near }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: motionTime.contextual, ease: motionEase }}
+            {...orbitaReveal(reduced)}
           >
             {view.detail && <p className="text-[12px] leading-relaxed text-text-secondary">{view.detail}</p>}
             {progress !== undefined && (
-              <div className="motion-island-meter" role="progressbar" aria-label="Progresso da sessão" aria-valuenow={Math.round(progress * 100)}>
+              <div className="motion-island-meter" role="progressbar" aria-label="Progresso" aria-valuenow={Math.round(progress * 100)}>
                 <span style={{ transform: `scaleX(${progress})` } as CSSProperties} />
               </div>
             )}

@@ -73,6 +73,8 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const islandActivity = activities.microphone
     ?? Object.values(activities).find((activity) => activity.state === 'processing')
     ?? Object.values(activities).find((activity) => activity.kind === 'focus')
+    ?? activities.study
+    ?? activities['education-stage']
     ?? Object.values(activities)[0]
     ?? null;
   const notificationTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);

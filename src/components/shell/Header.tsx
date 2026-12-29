@@ -96,7 +96,7 @@ export function Header() {
       role="banner"
       className="motion-shell-header fixed top-0 h-14 bg-background/90 backdrop-blur-md border-b border-border/70 dark:border-border/50 z-30 panel-transition"
     >
-      <div className="w-full h-full px-3 sm:px-6 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)]">
+      <div className="w-full h-full px-3 sm:px-6 flex items-center justify-between gap-2 md:grid orbita-header-layout">
         {/* ================= ZONA 1 (ESQUERDA): Breadcrumb & Drawer ================= */}
         <div className="flex items-center gap-2.5 justify-self-start overflow-hidden min-w-0">
           {(mode === 'foco' || breakpoint !== 'desktop') && (
@@ -119,7 +119,7 @@ export function Header() {
         </div>
 
         {/* ================= ZONA 2 (CENTRAL): DYNAMIC ISLAND ================= */}
-        <div className="justify-self-center hidden md:flex">
+        <div className="min-w-0 w-full justify-self-center hidden md:flex">
           <DynamicIsland />
         </div>
 
@@ -138,8 +138,10 @@ export function Header() {
 
           {/* Barra recolhível de controles extras (Modo, Tema, Música, Som, Configurações) */}
           <div ref={toolsRef} className="flex items-center gap-1">
-            {toolsExpanded && (
-              <div className="flex items-center gap-1 p-0.5 rounded-full bg-surface-secondary/70 border border-border/70 animate-in fade-in slide-in-from-right-2 duration-150">
+            <div
+              hidden={!toolsExpanded}
+              className={toolsExpanded ? 'flex items-center gap-1 p-0.5 rounded-full bg-surface-secondary/70 border border-border/70 orbita-reveal' : 'hidden'}
+            >
                 {/* Modo do Shell */}
                 <div className="relative flex-shrink-0" ref={modeRef}>
                   <button
@@ -241,8 +243,8 @@ export function Header() {
                 </div>
 
                 <div className="hidden sm:flex items-center gap-1">
-                  <SpotifyMusicWidget />
-                  <AudioSettingsWidget />
+                  <SpotifyMusicWidget available={toolsExpanded} />
+                  {toolsExpanded && <AudioSettingsWidget />}
                 </div>
 
                 {/* Configurações / Conexões */}
@@ -259,8 +261,7 @@ export function Header() {
                 >
                   <span className="material-symbols-outlined text-[15px]">settings</span>
                 </button>
-              </div>
-            )}
+            </div>
 
             <button
               type="button"
