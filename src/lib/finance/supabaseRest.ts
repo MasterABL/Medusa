@@ -2,6 +2,7 @@
 // R1: service_role NEVER touches the browser. Always gated by requireOwnerSession(req).
 
 import type {
+  CashSetting,
   FinanceBundle,
   FinanceCreditCard,
   FinanceDebt,
@@ -115,7 +116,7 @@ export async function loadFinanceBundle(): Promise<FinanceBundle> {
     txRows,
   ] = await Promise.all([
     sbRest<FinanceSettings[]>(`finance_settings?${qOwner}&limit=1`),
-    sbRest<FinanceExtraIncome[]>(`finance_extra_incomes?${qOwner}&order=received_date.desc&limit=100`).catch(() => []),
+    sbRest<FinanceExtraIncome[]>(`finance_extra_incomes?${qOwner}&order=received_date.desc&limit=100`).catch(() => undefined),
     sbRest<FinanceFixedBill[]>(`finance_fixed_bills?${qOwner}&order=due_day.asc,name.asc`),
     sbRest<FinanceVariableExpense[]>(`finance_variable_expenses?${qOwner}&order=committed_date.desc,created_at.desc&limit=200`),
     sbRest<FinanceCreditCard[]>(`finance_credit_cards?${qOwner}&order=name.asc`),
@@ -137,7 +138,16 @@ export async function loadFinanceBundle(): Promise<FinanceBundle> {
     settings = created[0];
   }
 
+  // Os valores padrão das telas existentes não são evidência para a projeção.
+  const cashAmounts: CashSetting[] = ['current_balance', 'salary_day_15', 'salary_day_30', 'monthly_premium_amount'];
+  const missingCashSettings = cashAmounts.filter((key) => {
+    const value = settings[key];
+    return value == null || String(value).trim() === '' || !Number.isFinite(Number(value));
+  });
+  if (!settings.balance_anchor_month) missingCashSettings.push('balance_anchor_month');
+
   return {
+    missingCashSettings,
     settings: {
       ...settings,
       current_balance: num(settings.current_balance),
@@ -153,7 +163,7 @@ export async function loadFinanceBundle(): Promise<FinanceBundle> {
       monthly_premium_amount: num(settings.monthly_premium_amount, 150),
       plan_2027_monthly_commitment: num(settings.plan_2027_monthly_commitment, 400),
     },
-    extraIncomes: (extraIncomeRows || []).map((r) => ({ ...r, amount: num(r.amount) })),
+    extraIncomes: extraIncomeRows?.map((r) => ({ ...r, amount: num(r.amount) })),
     fixedBills: (fixedRows || []).map((r) => ({ ...r, amount: num(r.amount), due_day: num(r.due_day, 10) })),
     variableExpenses: (varRows || []).map((r) => ({ ...r, amount: num(r.amount) })),
     creditCards: (cardRows || []).map((r) => ({
