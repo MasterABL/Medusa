@@ -1,6 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { useFinance } from '@/context/FinanceContext';
 import { MAX_SIMULATED_INSTALLMENTS, simulateCashDecision } from '@/lib/finance/decisionSimulator';
 import { formatYmLabel, parseBrazilianMoney } from '@/lib/finance/engine';
@@ -24,6 +26,7 @@ function shortDate(date: string): string {
 }
 
 export function DecisionSimulatorCard() {
+  const reducedMotion = useSystemReducedMotion();
   const headingId = useId();
   const { bundle, loading, error } = useFinance();
   const [pix, setPix] = useState('');
@@ -55,7 +58,13 @@ export function DecisionSimulatorCard() {
   });
 
   return (
-    <section aria-labelledby={headingId} className="space-y-3 rounded-2xl border border-medusa-primary/30 bg-surface p-4 shadow-calm sm:p-5">
+    <motion.section
+      aria-labelledby={headingId}
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-3 rounded-2xl border border-medusa-primary/30 bg-surface p-4 shadow-calm sm:p-5"
+    >
       <h2 id={headingId} className="text-sm font-semibold text-text-primary">Simulador de decisões</h2>
       {!bundle ? (
         <p role="status" className="text-xs text-text-secondary">
@@ -129,13 +138,27 @@ export function DecisionSimulatorCard() {
               </tbody>
             </table>
           </div>
-          {warnings.length > 0 && (
-            <ul aria-live="polite" className="space-y-1 rounded-xl border border-medusa-alert/40 bg-medusa-alert/10 px-3 py-2 text-xs text-text-primary">
-              {warnings.map(({ key, label, shortfall, partial }) => (
-                <li key={key}><strong>{label}</strong> · {partial ? 'Possível falta de saldo' : 'Saldo insuficiente'} em {shortDate(shortfall.date)} · {brl(shortfall.missingCents)}</li>
-              ))}
-            </ul>
-          )}
+          <AnimatePresence>
+            {warnings.length > 0 && (
+              <motion.ul
+                aria-live="polite"
+                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="space-y-1 rounded-xl border border-[#F0A8B0]/65 bg-[#F0A8B0]/18 px-3 py-2.5 text-xs text-text-primary"
+              >
+                {warnings.map(({ key, label, shortfall, partial }) => (
+                  <li key={key} className="flex items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-[#D96B7A] living-pulse" aria-hidden="true" />
+                    <span>
+                      <strong>{label}</strong> · {partial ? 'Possível falta de saldo' : 'Saldo insuficiente'} em {shortDate(shortfall.date)} · {brl(shortfall.missingCents)}
+                    </span>
+                  </li>
+                ))}
+              </motion.ul>
+            )}
+          </AnimatePresence>
           <details className="text-xs text-text-secondary">
             <summary className="min-h-9 cursor-pointer py-2 font-medium text-text-primary">Origem dos valores</summary>
             <ul className="max-h-48 space-y-1 overflow-y-auto">
@@ -164,6 +187,6 @@ export function DecisionSimulatorCard() {
           </details>
         </>
       )}
-    </section>
+    </motion.section>
   );
 }

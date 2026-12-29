@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useShell } from '@/context/ShellContext';
 import type { SpotifyPlaybackState, SpotifyStatus } from '@/lib/spotify/spotifyClient';
 import {
   fetchSpotifyPlayback, fetchSpotifyStatus, postSpotifyPlayback, spotifyConnectPath,
@@ -12,6 +13,7 @@ const linkClass = 'inline-flex min-h-9 items-center rounded-lg px-2 text-xs font
 const rateLimitMessage = 'O Spotify limitou as solicitações. Aguarde antes de tentar novamente.';
 
 export function SpotifyMiniPlayer({ initiallyExpanded = false } = {}) {
+  const { triggerIslandNotification } = useShell();
   const panelId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const playbackRead = useRef<AbortController | null>(null);
@@ -130,6 +132,19 @@ export function SpotifyMiniPlayer({ initiallyExpanded = false } = {}) {
     setError(null);
     try {
       await postSpotifyPlayback(action, controller.signal);
+      const labelMap: Record<PlaybackCommand, string> = {
+        play: 'Reproduzindo',
+        pause: 'Pausado',
+        next: 'Próxima faixa',
+        previous: 'Faixa anterior',
+      };
+      triggerIslandNotification({
+        title: `Spotify · ${labelMap[action]}`,
+        desc: item?.name || 'Controle enviado',
+        badge: 'Música',
+        state: 'active',
+        durationMs: 2800,
+      });
     } catch (problem) {
       if (!controller.signal.aborted) reportError(problem, 'Não foi possível confirmar o comando no Spotify.');
       return;

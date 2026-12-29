@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { motion } from 'framer-motion';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 
 export interface LiveReportAgent {
   agent_id: string;
@@ -107,6 +109,7 @@ export function TeamLiveReportPanel({
   onRefresh,
   refreshing,
 }: TeamLiveReportPanelProps) {
+  const reducedMotion = useSystemReducedMotion();
   const meaningfulMessages = useMemo(
     () => messages.filter((m) => !isNoiseMessage(m)).slice(0, 5),
     [messages],
@@ -157,9 +160,12 @@ export function TeamLiveReportPanel({
   const completedCount = ROADMAP_PHASES.filter((p) => p.status === 'concluido').length;
 
   return (
-    <section
+    <motion.section
       id="team-live-report-panel"
       aria-label="Relatório ao Vivo do Time"
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       className="bg-surface rounded-2xl p-4 sm:p-5 border border-border/70 shadow-calm flex flex-col gap-4"
     >
       {/* Topo compacto */}
@@ -307,6 +313,6 @@ export function TeamLiveReportPanel({
           )}
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }
