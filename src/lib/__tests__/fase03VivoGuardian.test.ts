@@ -19,7 +19,7 @@ import { POST as guardianPost } from '@/app/api/guardian/approvals/route';
 
 describe('Fase 03 — Guardian Desfazer (Revert) e Contratos de Reversibilidade', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     requireOwnerSessionMock.mockResolvedValue({ ok: true });
   });
 
@@ -50,6 +50,28 @@ describe('Fase 03 — Guardian Desfazer (Revert) e Contratos de Reversibilidade'
     expect(data.reverted?.status).toBe('reverted');
     expect(data.auditRecord?.reversible).toBe(true);
   });
+
+  it.each(['executed', 'approved'])(
+    'preserva uma execução concorrente ao desfazer a aprovação (%s)',
+    async (status) => {
+      sbRestMock
+        .mockResolvedValueOnce([{ status, domain: 'agenda', action_type: 'safe_reorganization' }])
+        .mockResolvedValueOnce([]);
+
+      const response = await guardianPost(new NextRequest('http://127.0.0.1/api/guardian/approvals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'revert', id: 'apr-race', expectedStatus: 'approved' }),
+      }));
+
+      expect(response.status).toBe(409);
+      if (status === 'executed') {
+        expect(sbRestMock).toHaveBeenCalledTimes(1);
+      } else {
+        expect(sbRestMock).toHaveBeenNthCalledWith(2, expect.stringContaining('&status=eq.approved'), expect.any(Object));
+      }
+    },
+  );
 
   it('bloqueia revert (HTTP 409) para ações irreversíveis como finance_write', async () => {
     sbRestMock.mockResolvedValueOnce([

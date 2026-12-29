@@ -2,17 +2,13 @@
    da matemática real, confirmação humana, edição ao vivo e abas de gestão. */
 .orbita-financas {
   container: financas / inline-size;
-  --fin-warm: #f5f4f0;
-  --fin-ink-btn: #25282c;
-  --fin-ink-btn-text: #ffffff;
+  --fin-warm: var(--orbita-warm-surface);
 }
 .dark .orbita-financas {
   --fin-warm: var(--color-surface-secondary);
-  --fin-ink-btn: #c6ebdf;
-  --fin-ink-btn-text: #183b30;
 }
 .orbita-experience .motion-stage:has(.orbita-financas) {
-  background: #f8f7f4;
+  background: var(--orbita-warm-surface);
 }
 .dark .orbita-experience .motion-stage:has(.orbita-financas) {
   background: var(--color-bg);
@@ -62,10 +58,6 @@
   min-width: 0;
 }
 @container financas (max-width: 639px) {
-  .orbita-financas {
-    gap: 14px;
-    padding-inline: 12px;
-  }
   .orbita-financas #financas-equacao {
     padding: 14px;
     border-radius: 14px;
@@ -73,16 +65,43 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .orbita-financas #financas-equacao {
-    animation: orbita-fin-enter 0.28s var(--motion-ease) both;
+    animation: orbita-fin-enter var(--motion-contextual) var(--motion-ease) both;
   }
   .orbita-financas #financas-equacao > div:nth-child(2) > button {
-    transition: transform 150ms ease, border-color 180ms ease, background-color 180ms ease;
+    transition: transform var(--motion-essential) var(--motion-ease),
+      border-color var(--motion-essential) var(--motion-ease),
+      background-color var(--motion-essential) var(--motion-ease);
   }
   .orbita-financas #financas-equacao > div:nth-child(2) > button:active {
-    transform: scale(0.98);
+    transform: scale(var(--motion-press));
   }
 }
 @keyframes orbita-fin-enter {
-  from { opacity: 0.65; transform: translateY(5px); }
+  from { opacity: 0.65; transform: translateY(var(--motion-near)); }
   to { opacity: 1; transform: none; }
+}
+
+.orbita-financas #financas-equacao[data-orbita-tone="urgent"] {
+  border-color: var(--orbita-urgent-border);
+  background: var(--orbita-urgent-surface);
+}
+.orbita-financas #financas-equacao[data-orbita-tone="urgent"] :is(.orbita-finance-total, [data-finance-balance-status]),
+.orbita-financas .orbita-finance-analysis [data-orbita-tone="urgent"] dd {
+  color: var(--orbita-urgent-ink);
+}
+.orbita-financas .orbita-finance-overdue { border-inline-start-width: 3px; }
+.orbita-financas .orbita-finance-total { font-size: clamp(1.5rem, 6cqi, 2.625rem); }
+.orbita-financas .orbita-finance-analysis {
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border);
+  border-radius: var(--orbita-radius);
+}
+.orbita-finance-analysis .orbita-finance-table :is(th, td) { overflow-wrap: anywhere; }
+.orbita-finance-inputs > label { min-width: 0; }
+.orbita-finance-analysis dl > [data-orbita-tone="urgent"] { padding-inline: .375rem; }
+@container financas (min-width: 620px) {
+  .orbita-finance-inputs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container financas (max-width: 420px) {
+  .orbita-finance-table :is(th, td) { padding-inline: .25rem; }
 }

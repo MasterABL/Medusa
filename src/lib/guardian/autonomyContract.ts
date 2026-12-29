@@ -90,12 +90,16 @@ const REVERSIBLE_BY_CATEGORY: Record<GuardianActionCategory, boolean> = {
   permission_change: true,
 };
 
+export function isGuardianCategoryReversible(category: GuardianActionCategory): boolean {
+  return REVERSIBLE_BY_CATEGORY[category];
+}
+
 export function evaluateAutonomyGate(req: AutonomyGateRequest, now = new Date()): AutonomyGateDecision {
   const baseRequiredLevel = REQUIRED_LEVEL_BY_CATEGORY[req.actionCategory];
   const hasExternalEffect = Boolean(req.hasExternalEffect || req.actionCategory === 'external_send');
   const requiredLevel: GuardianAutonomyLevel =
     hasExternalEffect && baseRequiredLevel !== 'L3' ? 'L3' : baseRequiredLevel;
-  const reversible = hasExternalEffect ? false : REVERSIBLE_BY_CATEGORY[req.actionCategory];
+  const reversible = hasExternalEffect ? false : isGuardianCategoryReversible(req.actionCategory);
 
   let allowed = false;
   let authorizationUsed = 'none';

@@ -1,6 +1,6 @@
 'use client';
 
-import {activeWindow,progressIndex} from '@/lib/progress';
+import { activeWindow, progressIndex } from '@/lib/progress';
 import React, { useEffect, useState } from 'react';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 import { useFinance } from '@/context/FinanceContext';
@@ -14,9 +14,10 @@ export function ProgressContainer() {
 
   const [mounted, setMounted] = useState(false);
   const [aguaMl, setAguaMl] = useState<number|null>(null);
-  const waterGoal = metaAguaMl || 2000;
+  const [readingsLoading, setReadingsLoading] = useState(true);
+  const waterGoal = cloudSynced ? metaAguaMl : null;
   const [eduDoneCount, setEduDoneCount] = useState<number|null>(null);
-  const [spiritualCount, setSpiritualCount] = useState(0);
+  const [spiritualCount, setSpiritualCount] = useState<number | null>(null);
   const [checkInDates, setCheckInDates] = useState<string[]>([]);
   const [retroLoading, setRetroLoading] = useState(false);
   const [retroText, setRetroText] = useState<string | null>(null);
@@ -28,10 +29,12 @@ export function ProgressContainer() {
     const dates = new Set<string>();
     try {
       const spRaw = localStorage.getItem('medusa_spiritual_studies_v1');
-      if (spRaw) {
-        const parsed = JSON.parse(spRaw);
-        if (Array.isArray(parsed)) setSpiritualCount(parsed.length);
+      const studies: unknown = JSON.parse(spRaw ?? '[]');
+      if (Array.isArray(studies)) {
+        setSpiritualCount(new Set(studies.filter((id) => typeof id === 'string' && id.trim())).size);
       }
+    } catch {}
+    try {
       const days = JSON.parse(localStorage.getItem('medusa:closing:dates') || '[]');
       if (Array.isArray(days)) days.forEach(d => typeof d === 'string' && dates.add(d));
       const nightRaw = localStorage.getItem('medusa_night_checkins_v1');
@@ -42,8 +45,8 @@ export function ProgressContainer() {
     } catch {}
 
     Promise.all([
-      fetch('/api/hoje/water', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch('/api/educacao/state', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/hoje/water', { cache: 'no-store', signal: AbortSignal.timeout(12000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/educacao/state', { cache: 'no-store', signal: AbortSignal.timeout(12000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]).then(([waterRes, eduRes]) => {
       if (!alive) return;
       if (waterRes?.ok && Number.isFinite(waterRes.waterMl)) {
@@ -60,6 +63,7 @@ export function ProgressContainer() {
         setEduDoneCount(mods.length);
       }
       setCheckInDates(activeWindow(Array.from(dates)));
+      setReadingsLoading(false);
     });
 
     return () => {
@@ -80,13 +84,14 @@ export function ProgressContainer() {
       ? Math.max(0, Math.min(100, Math.round(((totalInvoicesMonth - openInvoicesMonth) / totalInvoicesMonth) * 100)))
       : null;
 
-  const waterPct = aguaMl === null ? null : Math.min(100, Math.round((aguaMl / Math.max(1, waterGoal)) * 100));
+  const waterPct = aguaMl === null || !waterGoal ? null : Math.min(100, Math.round((aguaMl / waterGoal) * 100));
   const eduPct = eduDoneCount === null ? null : Math.min(100, Math.round((eduDoneCount / 6) * 100));
   const examsTotal = (profile.exames || []).length;
   const examsDone = (profile.exames || []).filter((e) => e.status === 'concluido').length;
   const activeDaysPct = Math.min(100, Math.round((checkInDates.length / 14) * 100));
   const lifeScore = progressIndex(waterPct, eduPct, activeDaysPct, paidInvoicesPct);
-  const billText = !finance.bundle ? 'Dados indisponíveis' : !monthInvoices.length ? 'Sem faturas no período'
+  const readingPlaceholder = readingsLoading ? 'Carregando…' : 'Dados indisponíveis';
+  const billText = finance.loading ? 'Carregando…' : !finance.bundle ? 'Dados indisponíveis' : !monthInvoices.length ? 'Sem faturas no período'
     : openInvoicesMonth > 0 ? 'Faturas em aberto' : 'Faturas quitadas';
 
   // Últimos 28 dias em horário de Brasília, alinhados ao dia real da semana (Dom=0 .. Sáb=6)
@@ -111,8 +116,8 @@ export function ProgressContainer() {
     },
     {
       label: 'Horas AAC Faculdade (Meta 120h)',
-      detail: `${profile.aacHoras}h / 120h`,
-      pct: Math.min(100, Math.round((profile.aacHoras / 120) * 100)),
+      detail: cloudSynced ? `${profile.aacHoras}h / 120h` : 'Dados indisponíveis',
+      pct: cloudSynced ? Math.min(100, Math.round((profile.aacHoras / 120) * 100)) : null,
     },
     {
       label: 'Exames médicos concluídos',
@@ -156,26 +161,26 @@ export function ProgressContainer() {
         </button>
       </header>
 
-      <div className="orbita-progress-kpis grid gap-3.5">
+      <div className="orbita-progress-kpis grid gap-3.5" aria-busy={readingsLoading}>
         <div className="p-4 rounded-2xl bg-surface border border-medusa-primary/50 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Índice de rotina</span>
-          <div className="text-3xl font-bold font-mono text-[#2A7A73] dark:text-medusa-primary mt-1">{lifeScore ?? '—'}</div>
-          <span className="text-[11px] text-text-secondary">{lifeScore === null ? 'Aguardando dados' : paidInvoicesPct === null ? 'de 100 · sem faturas no cálculo' : 'de 100 pontos hoje'}</span>
+          <div className="text-3xl font-bold font-mono text-[var(--orbita-positive-ink)] mt-1">{lifeScore ?? '—'}</div>
+          <span className="text-[11px] text-text-secondary">{lifeScore === null ? readingPlaceholder : 'de 100 pontos'}</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Hidratação</span>
           <div className="text-2xl font-bold font-mono text-text-primary mt-1">{waterPct === null ? '—' : waterPct + '%'}</div>
-          <span className="text-[11px] text-text-secondary">{aguaMl ?? '—'} / {waterGoal} ml</span>
+          <span className="text-[11px] text-text-secondary">{aguaMl === null ? readingPlaceholder : `${aguaMl}${waterGoal ? ` / ${waterGoal}` : ''} ml`}</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Educação</span>
           <div className="text-2xl font-bold font-mono text-text-primary mt-1">{eduDoneCount ?? '—'}</div>
-          <span className="text-[11px] text-text-secondary">módulos concluídos</span>
+          <span className="text-[11px] text-text-secondary">{eduDoneCount === null ? readingPlaceholder : 'módulos concluídos'}</span>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border/70 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Espiritual</span>
-          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{spiritualCount}</div>
-          <span className="text-[11px] text-text-secondary">estudos concluídos</span>
+          <div className="text-2xl font-bold font-mono text-text-primary mt-1">{spiritualCount ?? '—'}</div>
+          <span className="text-[11px] text-text-secondary">{spiritualCount === null ? 'Dados indisponíveis' : 'estudos concluídos'}</span>
         </div>
       </div>
 
@@ -188,17 +193,17 @@ export function ProgressContainer() {
 
       <div className="orbita-progress-detail grid gap-4">
         <section className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-3.5">
-          <h2 className="text-[15px] font-semibold text-text-primary">Metas 2027</h2>
+          <h2 className="text-[15px] font-semibold text-text-primary">Metas</h2>
           <div className="space-y-3">
             {goals2027.map((g) => (
               <div key={g.label} className="space-y-1">
-                <div className="flex items-center justify-between text-[12px]">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
                   <span className="font-medium text-text-primary">{g.label}</span>
                   <span className="font-mono text-[11px] text-text-muted">{g.detail}</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
-                  <div className="h-full bg-medusa-primary rounded-full transition-all" style={{ width: `${g.pct ?? 0}%` }} />
-                </div>
+                {g.pct !== null && (
+                  <progress className="orbita-progress-meter block h-2 w-full" aria-label={g.label} max={100} value={g.pct} />
+                )}
               </div>
             ))}
           </div>
@@ -207,7 +212,7 @@ export function ProgressContainer() {
         <section className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-3.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="text-[15px] font-semibold text-text-primary">Consistência (28 dias)</h2>
-            <div className="flex items-center gap-3 text-[11px] text-text-muted">
+            {checkInDates.length > 0 && <div className="flex flex-wrap items-center gap-3 text-[11px] text-text-muted">
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded bg-medusa-primary/45 border border-medusa-primary" />
                 Ativo ({checkInDates.length})
@@ -216,8 +221,13 @@ export function ProgressContainer() {
                 <span className="w-2.5 h-2.5 rounded bg-surface-secondary/70 border border-border/60" />
                 Sem registro
               </span>
-            </div>
+            </div>}
           </div>
+          {checkInDates.length === 0 ? (
+            <p role="status" className="text-xs text-text-secondary">
+              {readingsLoading ? 'Carregando registros…' : aguaMl === null ? 'Histórico indisponível.' : 'Sem registros no período.'}
+            </p>
+          ) : <>
           <div className="grid grid-cols-7 gap-2 text-center text-[10px] font-mono text-text-muted">
             {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((wd, idx) => (
               <span key={`wd-${idx}`}>{wd}</span>
@@ -230,10 +240,10 @@ export function ProgressContainer() {
             {last28Days.map((d) => (
               <div
                 key={d.iso}
-                title={d.iso}
+                title={`${d.iso} · ${d.active ? 'Com registro' : 'Sem registro'}`}
                 className={`h-8 rounded-lg border flex items-center justify-center text-[10px] font-mono ${
                   d.active
-                    ? 'bg-medusa-primary/35 border-medusa-primary text-text-primary font-semibold'
+                    ? 'bg-medusa-primary/25 dark:bg-medusa-primary/10 border-medusa-primary text-text-primary font-semibold'
                     : 'bg-surface-secondary/50 border-border/50 text-text-muted'
                 }`}
               >
@@ -241,39 +251,10 @@ export function ProgressContainer() {
               </div>
             ))}
           </div>
+          </>}
         </section>
       </div>
 
-      {/* Resumo integrado do ecossistema (elimina espaço vazio inferior) */}
-      <section className="p-5 rounded-2xl bg-surface border border-border/70 shadow-subtle grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="space-y-1">
-          <div className="text-[11px] font-mono uppercase text-text-muted">Direção Financeira</div>
-          <div className="text-[14px] font-semibold text-text-primary">
-            {openInvoicesMonth > 0 ? `${brl(openInvoicesMonth)} em faturas abertas` : billText}
-          </div>
-          <p className="text-[11.5px] text-text-secondary">
-            Referência de {formatYmShortPt(finance.selectedMonth)}.
-          </p>
-        </div>
-        <div className="space-y-1">
-          <div className="text-[11px] font-mono uppercase text-text-muted">Ritmo de Estudos</div>
-          <div className="text-[14px] font-semibold text-text-primary">
-            {eduDoneCount ?? '—'} módulo(s) · {profile.aacHoras}h AAC
-          </div>
-          <p className="text-[11.5px] text-text-secondary">
-            {eduDoneCount === null ? 'Sem leitura de Educação' : 'Fonte · Educação'}
-          </p>
-        </div>
-        <div className="space-y-1">
-          <div className="text-[11px] font-mono uppercase text-text-muted">Saúde &amp; Hábitos</div>
-          <div className="text-[14px] font-semibold text-text-primary">
-            {waterPct === null ? '—' : waterPct + '%'} da meta de água {cloudSynced && examsTotal > 0 && <>· {examsDone}/{examsTotal} exames</>}
-          </div>
-          <p className="text-[11.5px] text-text-secondary">
-            Fonte · Hoje e Corpo
-          </p>
-        </div>
-      </section>
     </main>
   );
 }

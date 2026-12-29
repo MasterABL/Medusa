@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { motionDistance, orbitaReveal } from '@/lib/medusaMotion';
 import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import { useFinance } from '@/context/FinanceContext';
 import { MAX_SIMULATED_INSTALLMENTS, simulateCashDecision } from '@/lib/finance/decisionSimulator';
@@ -60,10 +61,8 @@ export function DecisionSimulatorCard() {
   return (
     <motion.section
       aria-labelledby={headingId}
-      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-      className="space-y-3 rounded-2xl border border-medusa-primary/30 bg-surface p-4 shadow-calm sm:p-5"
+      {...orbitaReveal(reducedMotion, motionDistance.near)}
+      className="orbita-finance-analysis space-y-3 rounded-2xl border border-medusa-primary/30 bg-surface p-4 shadow-calm sm:p-5"
     >
       <h2 id={headingId} className="text-sm font-semibold text-text-primary">Simulador de decisões</h2>
       {!bundle ? (
@@ -73,7 +72,7 @@ export function DecisionSimulatorCard() {
       ) : (
         <>
           {error && <p className="text-xs text-text-secondary">Exibindo a última leitura disponível.</p>}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="orbita-finance-inputs grid grid-cols-2 gap-2.5">
             <label className="space-y-1 text-xs text-text-secondary">
               <span>Pix à vista (R$)</span>
               <input className={fieldClass} inputMode="decimal" value={pix} onChange={(event) => setPix(event.target.value)} />
@@ -114,8 +113,8 @@ export function DecisionSimulatorCard() {
               {laterPayments.length > 0 && ` · ${laterPayments.length} após ${formatYmLabel(lastMonth)}`}
             </p>
           )}
-          <div className="overflow-x-auto rounded-xl border border-border/70">
-            <table className="w-full text-xs">
+          <div className="rounded-xl border border-border/70">
+            <table className="orbita-finance-table w-full table-fixed text-xs">
               <caption className="sr-only">Caixa projetado no fim de cada mês</caption>
               <thead className="bg-medusa-primary/10 text-text-secondary">
                 <tr>
@@ -131,7 +130,7 @@ export function DecisionSimulatorCard() {
                       {month.partial && <span className="block font-normal text-text-secondary">{month.beforeCents === null ? 'Saldo indisponível' : 'Parcial'}</span>}
                     </th>
                     {[month.beforeCents, month.pixCents, month.cardCents].map((cents, index) => (
-                      <td key={options[index].key} className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums text-text-primary">{brl(cents)}</td>
+                      <td key={options[index].key} className="px-2.5 py-2 text-right tabular-nums text-text-primary">{brl(cents)}</td>
                     ))}
                   </tr>
                 ))}
@@ -142,15 +141,13 @@ export function DecisionSimulatorCard() {
             {warnings.length > 0 && (
               <motion.ul
                 aria-live="polite"
-                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
+                {...orbitaReveal(reducedMotion, motionDistance.near)}
+                data-orbita-tone="urgent"
                 className="space-y-1 rounded-xl border border-[#F0A8B0]/65 bg-[#F0A8B0]/18 px-3 py-2.5 text-xs text-text-primary"
               >
                 {warnings.map(({ key, label, shortfall, partial }) => (
                   <li key={key} className="flex items-center gap-2">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-[#D96B7A] living-pulse" aria-hidden="true" />
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-current" aria-hidden="true" />
                     <span>
                       <strong>{label}</strong> · {partial ? 'Possível falta de saldo' : 'Saldo insuficiente'} em {shortDate(shortfall.date)} · {brl(shortfall.missingCents)}
                     </span>

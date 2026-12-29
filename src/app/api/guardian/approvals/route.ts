@@ -37,6 +37,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       action?: 'create' | 'approve' | 'reject' | 'execute_atomic' | 'revert';
       id?: string;
+      expectedStatus?: 'approved';
       idempotencyKey?: string;
       domain?: string;
       actionType?: string;
@@ -158,16 +159,22 @@ export async function POST(req: NextRequest) {
           { status: 409, headers: NO_STORE },
         );
       }
+      if (body.expectedStatus && existing[0].status !== body.expectedStatus) {
+        return NextResponse.json({ ok: false, error: 'A aprovação mudou de estado.' }, { status: 409, headers: NO_STORE });
+      }
       const reverted = await sbRest<unknown[]>(
-        `/rest/v1/guardian_approvals?id=eq.${encodeURIComponent(body.id)}&owner_key=eq.${FINANCE_OWNER_KEY}`,
+        `/rest/v1/guardian_approvals?id=eq.${encodeURIComponent(body.id)}&owner_key=eq.${FINANCE_OWNER_KEY}&status=eq.${existing[0].status}`,
         {
           method: 'PATCH',
           prefer: 'return=representation',
           body: { status: 'reverted', decided_at: new Date().toISOString() },
         },
       );
+      if (!reverted[0]) {
+        return NextResponse.json({ ok: false, error: 'A aprovação mudou de estado.' }, { status: 409, headers: NO_STORE });
+      }
       return NextResponse.json(
-        { ok: true, reverted: reverted[0] || null, auditRecord: gate.auditRecord },
+        { ok: true, reverted: reverted[0], auditRecord: gate.auditRecord },
         { headers: NO_STORE },
       );
     }

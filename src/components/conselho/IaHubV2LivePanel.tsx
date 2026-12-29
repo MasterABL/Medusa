@@ -445,7 +445,7 @@ export function IaHubV2LivePanel() {
   const counts = overview?.counts;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="orbita-conselho flex min-w-0 flex-col gap-4">
       <TeamLiveReportPanel
         agents={agents}
         tasks={overview?.open_tasks ?? []}
@@ -456,6 +456,8 @@ export function IaHubV2LivePanel() {
           void loadOverview(false);
         }}
         refreshing={refreshing}
+        hasOverview={Boolean(overview)}
+        loading={loading}
       />
 
       {/* Cabeçalho compacto + status dos agentes */}
@@ -464,19 +466,19 @@ export function IaHubV2LivePanel() {
           <div className="flex items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-medusa-primary living-pulse" />
             <h2 className="text-[15px] font-semibold text-text-primary">Conselho de IAs</h2>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary border border-border/60 text-text-muted">
-              {counts ? `${counts.open_tasks} abertas · ${counts.total_messages} respostas` : 'conectando...'}
-            </span>
+            {counts && <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-secondary border border-border/60 text-text-primary">
+              {counts.open_tasks} tarefas abertas
+            </span>}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {selectedAgent !== 'all' && (
               <button
                 type="button"
                 onClick={() => setSelectedAgent('all')}
                 className="px-2.5 py-1 rounded-xl text-[11.5px] bg-surface-secondary border border-border/70 text-text-secondary hover:text-text-primary"
               >
-                Limpar filtro ({selectedAgent})
+                Limpar filtro
               </button>
             )}
             <button
@@ -508,7 +510,7 @@ export function IaHubV2LivePanel() {
         </div>
 
         {error && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-medusa-alert/12 border border-medusa-alert/40 text-[12px] text-medusa-alert flex items-center justify-between gap-2">
+          <div role="alert" data-orbita-tone="urgent" className="px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
             <button type="button" onClick={() => setError(null)} className="text-[11px] underline">
               fechar
@@ -526,7 +528,7 @@ export function IaHubV2LivePanel() {
             value={councilPrompt}
             onChange={(e) => setCouncilPrompt(e.target.value)}
             disabled={consultingCouncil}
-            placeholder="Pergunte algo para as 4 IAs responderem sozinhas agora (sem copiar/colar)..."
+            placeholder="Pergunte ao Conselho" aria-label="Pergunta ao Conselho"
             className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-surface border border-border/70 text-[12.5px] text-text-primary placeholder:text-text-muted outline-none focus:border-medusa-primary"
           />
           <button
@@ -542,7 +544,7 @@ export function IaHubV2LivePanel() {
         </form>
 
         {/* Grade compacta dos 6 agentes */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div className="orbita-council-agents grid gap-2">
           {agents.map((ag) => {
             const active = selectedAgent === ag.agent_id;
             const accent = AGENT_COLORS[ag.agent_id] || '#5CB8A5';
@@ -550,6 +552,7 @@ export function IaHubV2LivePanel() {
               <button
                 key={ag.agent_id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   playFeedback('navigation');
                   setSelectedAgent(active ? 'all' : ag.agent_id);
@@ -602,6 +605,8 @@ export function IaHubV2LivePanel() {
               <button
                 key={tab.key}
                 type="button"
+                aria-pressed={isSel}
+                aria-controls="orbita-council-section"
                 onClick={() => {
                   playFeedback('navigation');
                   setSection(tab.key);
@@ -616,7 +621,7 @@ export function IaHubV2LivePanel() {
                 <span
                   className={`text-[10.5px] font-mono px-1.5 py-0.5 rounded-full ${
                     tab.alert
-                      ? 'bg-medusa-alert/20 text-medusa-alert font-semibold'
+                      ? 'bg-medusa-alert/20 text-[var(--orbita-urgent-ink)] font-semibold'
                       : 'bg-surface text-text-muted'
                   }`}
                 >
@@ -628,12 +633,8 @@ export function IaHubV2LivePanel() {
         </div>
       </div>
 
-      {loading && !overview && (
-        <div className="p-6 rounded-2xl bg-surface border border-border/70 text-[13px] text-text-muted text-center">
-          Carregando memória compartilhada...
-        </div>
-      )}
-
+      {overview && (
+      <div id="orbita-council-section" key={`${section}:${selectedAgent}`} className="orbita-stage-reveal min-w-0">
       {/* SEÇÃO 1: APROVAÇÕES GUARDIAN */}
       {section === 'aprovacoes' && (
         <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3">
@@ -659,7 +660,7 @@ export function IaHubV2LivePanel() {
                       <span
                         className={`text-[10.5px] font-mono px-2 py-0.5 rounded-full ${
                           ap.risk_level === 'alto'
-                            ? 'bg-medusa-alert/20 text-medusa-alert'
+                            ? 'bg-medusa-alert/20 text-[var(--orbita-urgent-ink)]'
                             : 'bg-surface-secondary text-text-secondary'
                         }`}
                       >
@@ -689,7 +690,7 @@ export function IaHubV2LivePanel() {
                       type="button"
                       disabled={busyActionId === ap.id}
                       onClick={() => void handleResolveApproval(ap, 'rejected')}
-                      className="px-3.5 py-1.5 rounded-xl bg-surface border border-medusa-alert/50 text-medusa-alert text-[12px] font-semibold hover:bg-medusa-alert/10 disabled:opacity-50"
+                      className="px-3.5 py-1.5 rounded-xl bg-surface border border-medusa-alert/50 text-[var(--orbita-urgent-ink)] text-[12px] font-semibold hover:bg-medusa-alert/10 disabled:opacity-50"
                     >
                       Recusar
                     </button>
@@ -737,7 +738,7 @@ export function IaHubV2LivePanel() {
                             key={t.id}
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${
                               t.status === 'blocked'
-                                ? 'bg-[#F0A8B0]/15 border-[#F0A8B0]/45 text-[#B95C68] dark:text-[#F0A8B0]'
+                                ? 'bg-[#F0A8B0]/15 border-[#F0A8B0]/45 text-[var(--orbita-urgent-ink)]'
                                 : 'bg-surface border-border/60 text-text-secondary'
                             }`}
                           >
@@ -761,7 +762,7 @@ export function IaHubV2LivePanel() {
                         onClick={() => {
                           groupTasks.forEach((t) => void handleTaskAction(t, 'cancelled'));
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-surface border border-[#F0A8B0]/50 text-[11px] text-[#B95C68] dark:text-[#F0A8B0] hover:bg-[#F0A8B0]/10"
+                        className="px-2.5 py-1 rounded-lg bg-surface border border-[#F0A8B0]/50 text-[11px] text-[var(--orbita-urgent-ink)] hover:bg-[#F0A8B0]/10"
                       >
                         Limpar
                       </button>
@@ -822,7 +823,7 @@ export function IaHubV2LivePanel() {
                     <button
                       type="button"
                       onClick={() => setExpandedMsgId(isExp ? null : m.id)}
-                      className="self-start text-[11.5px] font-medium text-medusa-primary hover:underline"
+                      className="self-start text-[11.5px] font-medium text-[var(--orbita-positive-ink)] hover:underline"
                     >
                       {isExp ? 'Recolher' : 'Ler completo'}
                     </button>
@@ -847,7 +848,7 @@ export function IaHubV2LivePanel() {
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[11px] font-mono font-semibold text-medusa-primary">
+                    <span className="text-[11px] font-mono font-semibold text-[var(--orbita-positive-ink)]">
                       {d.decision_code}
                     </span>
                     <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-medusa-support/20 text-text-primary">
@@ -870,6 +871,8 @@ export function IaHubV2LivePanel() {
             ))
           )}
         </div>
+      )}
+      </div>
       )}
     </div>
   );

@@ -358,6 +358,7 @@ export function FinanceContainer() {
   const invoiceShortfall = Math.max(0, Math.round((equation.faturas - availableForInvoices) * 100) / 100);
 
   // Decomposição honesta Plano 2027
+  const overdueInvoices = openInvoicesThisMonth.filter((invoice) => invoice.due_date && invoice.due_date < todayIso);
   const allOpenInvoices = bundle.invoices.filter((i) => i.status !== 'paga' && i.amount > 0);
   const futureInvoicesSum =
     Math.round(allOpenInvoices.filter((i) => i.reference_month > selectedMonth).reduce((a, i) => a + i.amount, 0) * 100) / 100;
@@ -471,14 +472,14 @@ export function FinanceContainer() {
   return (
     <main
       id="financas-main"
-      className="orbita-financas w-full min-w-0 max-w-5xl mx-auto pb-24 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1 overflow-x-hidden"
+      className="orbita-financas w-full min-w-0 max-w-5xl mx-auto pb-24 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1"
       aria-label="Finanças reais"
     >
       {/* CABEÇALHO LIMPO + SELETOR DE MÊS PASTEL */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
           <span className="w-8 h-8 rounded-xl bg-[#94DFC8]/15 border border-[#94DFC8]/30 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[18px] text-[#2E7D6A] dark:text-[#94DFC8]">
+            <span className="material-symbols-outlined text-[18px] text-[var(--orbita-positive-ink)]">
               account_balance_wallet
             </span>
           </span>
@@ -491,7 +492,7 @@ export function FinanceContainer() {
           )}
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-surface dark:bg-[#101419] border border-border/70 dark:border-white/[0.08] overflow-x-auto max-w-full">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-surface dark:bg-[#101419] border border-border/70 dark:border-white/[0.08] flex-wrap max-w-full">
           {monthOptions.map((ym) => {
             const active = selectedMonth === ym;
             return (
@@ -499,18 +500,19 @@ export function FinanceContainer() {
                 key={ym}
                 type="button"
                 whileTap={tapScale}
+                aria-pressed={active}
                 onClick={() => {
                   playFeedback('press');
                   setSelectedMonth(ym);
                 }}
                 className={`relative px-2.5 py-1.5 rounded-lg text-[11.5px] font-mono transition-colors shrink-0 ${
-                  active ? 'text-[#2E7D6A] dark:text-[#94DFC8] font-semibold' : 'text-text-muted hover:text-text-primary'
+                  active ? 'text-[var(--orbita-positive-ink)] font-semibold' : 'text-text-muted hover:text-text-primary'
                 }`}
               >
                 {active && (
                   <motion.span
-                    layoutId="finance-month-underline"
-                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                    layoutId={reduced ? undefined : 'finance-month-underline'}
+                    transition={motionSpring.precise}
                     className="absolute inset-x-1.5 bottom-0.5 h-[2px] rounded-full bg-[#94DFC8]"
                   />
                 )}
@@ -522,7 +524,7 @@ export function FinanceContainer() {
       </header>
 
       {error && (
-        <div className="rounded-xl border border-[#F0A8B0]/40 bg-[#F0A8B0]/10 px-4 py-2.5 text-[12.5px] text-[#B95C68] dark:text-[#F0A8B0]">
+        <div className="rounded-xl border border-[#F0A8B0]/40 bg-[#F0A8B0]/10 px-4 py-2.5 text-[12.5px] text-[var(--orbita-urgent-ink)]">
           {error}
         </div>
       )}
@@ -533,6 +535,7 @@ export function FinanceContainer() {
       <section
         id="financas-equacao"
         aria-label="Equação do saldo real"
+        data-orbita-tone={equation.isNegative ? 'urgent' : undefined}
         className={`relative overflow-hidden rounded-3xl p-4 sm:p-5 border shadow-calm space-y-3.5 transition-colors ${
           equation.isNegative
             ? 'bg-gradient-to-br from-[#F0A8B0]/[0.07] via-surface to-surface dark:from-[#1B1316] dark:via-[#111519] dark:to-[#0E1115] border-[#F0A8B0]/30'
@@ -547,18 +550,19 @@ export function FinanceContainer() {
                 {formatYmLabel(selectedMonth)}
               </span>
               <span
+                data-finance-balance-status
                 className={`px-2 py-0.5 rounded-md text-[10.5px] font-mono font-semibold border ${
                   equation.isNegative
-                    ? 'bg-[#F0A8B0]/15 border-[#F0A8B0]/30 text-[#B95C68] dark:text-[#F0A8B0]'
-                    : 'bg-[#94DFC8]/15 border-[#94DFC8]/30 text-[#2E7D6A] dark:text-[#94DFC8]'
+                    ? 'bg-[#F0A8B0]/15 border-[#F0A8B0]/30 text-[var(--orbita-urgent-ink)]'
+                    : 'bg-[#94DFC8]/15 border-[#94DFC8]/30 text-[var(--orbita-positive-ink)]'
                 }`}
               >
-                {equation.isNegative ? '↘ Déficit' : '↗ Positivo'}
+                {equation.isNegative ? 'Saldo insuficiente' : equation.saldoReal === 0 ? 'Saldo zerado' : 'Saldo positivo'}
               </span>
             </div>
             <div
-              className={`text-4xl sm:text-[42px] font-bold font-mono tracking-tight tabular-nums leading-none pt-0.5 ${
-                equation.isNegative ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-text-primary dark:text-white'
+              className={`orbita-finance-total text-4xl sm:text-[42px] font-bold font-mono tracking-tight tabular-nums leading-none pt-0.5 ${
+                equation.isNegative ? 'text-[var(--orbita-urgent-ink)]' : 'text-text-primary dark:text-white'
               }`}
             >
               <AnimatedMoney value={equation.saldoReal} showSign />
@@ -607,17 +611,16 @@ export function FinanceContainer() {
             >
               <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-text-muted">
                 <span>Virada {formatYmLabel(equation.balanceAnchorMonth)}</span>
-                <span className={equation.balanceAppliedThisMonth ? 'text-[#2E7D6A] dark:text-[#94DFC8]' : 'text-text-muted'}>
+                <span className={equation.balanceAppliedThisMonth ? 'text-[var(--orbita-positive-ink)]' : 'text-text-muted'}>
                   {equation.balanceAppliedThisMonth ? 'Ativa' : 'Pausada'}
                 </span>
               </div>
-              <div className="text-[15px] font-bold font-mono tabular-nums text-[#2E7D6A] dark:text-[#94DFC8] mt-1">
-                {equation.balanceAppliedThisMonth ? '+' : ''}
-                <AnimatedMoney value={equation.saldoInicial} />
+              <div className="text-[15px] font-bold font-mono tabular-nums text-[var(--orbita-positive-ink)] mt-1">
+                <AnimatedMoney value={equation.saldoInicial} showSign />
               </div>
               <div className="text-[10px] text-text-muted truncate mt-0.5">
                 {equation.balanceAppliedThisMonth
-                  ? bundle.settings.balance_purpose || 'Faculdade, Mãe e Pai'
+                  ? bundle.settings.balance_purpose || 'Sem finalidade cadastrada'
                   : 'Toque para incluir no mês'}
               </div>
             </motion.button>
@@ -638,7 +641,7 @@ export function FinanceContainer() {
                   playFeedback('press');
                   setSelectedMonth(equation.balanceAnchorMonth);
                 }}
-                className="text-[10.5px] font-medium text-[#2E7D6A] dark:text-[#94DFC8] hover:underline text-left truncate mt-0.5"
+                className="text-[10.5px] font-medium text-[var(--orbita-positive-ink)] hover:underline text-left truncate mt-0.5"
               >
                 Ver em {formatYmLabel(equation.balanceAnchorMonth)} →
               </button>
@@ -655,8 +658,8 @@ export function FinanceContainer() {
             <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
               Salário + Prêmio
             </div>
-            <div className="text-[15px] font-bold font-mono tabular-nums text-[#2E7D6A] dark:text-[#94DFC8] mt-1">
-              +<AnimatedMoney value={equation.salaryDay15 + equation.salaryDay30 + equation.monthlyPremium + equation.entradasExtras} />
+            <div className="text-[15px] font-bold font-mono tabular-nums text-[var(--orbita-positive-ink)] mt-1">
+              <AnimatedMoney value={equation.salaryDay15 + equation.salaryDay30 + equation.monthlyPremium + equation.entradasExtras} showSign />
             </div>
             <div className="text-[10px] text-text-muted truncate mt-0.5">
               Dia {bundle.settings.payday_1} e {bundle.settings.payday_2} · Prêmio {formatBrl(equation.monthlyPremium)}
@@ -692,7 +695,7 @@ export function FinanceContainer() {
           >
             <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted">Fixos</div>
             <div className="text-[15px] font-bold font-mono tabular-nums text-text-primary mt-1">
-              −<AnimatedMoney value={equation.fixos} />
+              <AnimatedMoney value={-equation.fixos} showSign />
             </div>
             <div className="text-[10px] text-text-muted truncate mt-0.5">
               {bundle.fixedBills.filter((b) => b.is_active).length} contas
@@ -710,7 +713,7 @@ export function FinanceContainer() {
           >
             <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted">Variáveis</div>
             <div className="text-[15px] font-bold font-mono tabular-nums text-text-primary mt-1">
-              −<AnimatedMoney value={equation.variaveis} />
+              <AnimatedMoney value={-equation.variaveis} showSign />
             </div>
             <div className="text-[10px] text-text-muted truncate mt-0.5">
               {cashflow && cashflow.variableSafeCeiling > 0
@@ -719,7 +722,7 @@ export function FinanceContainer() {
             </div>
           </motion.button>
 
-          {/* 6. Faturas + Pai (PULSA SOMENTE SE HOUVER FATURA SEM CAIXA) */}
+          {/* 6. Faturas e parcelas de dívidas */}
           <motion.button
             type="button"
             whileTap={tapScale}
@@ -732,16 +735,16 @@ export function FinanceContainer() {
                   : 'border-border/70 dark:border-white/[0.08]'
             }`}
           >
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[#B95C68] dark:text-[#F0A8B0]">
-              Faturas + Pai
+            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--orbita-urgent-ink)]">
+              Faturas e dívidas
             </div>
-            <div className="text-[15px] font-bold font-mono tabular-nums text-[#B95C68] dark:text-[#F0A8B0] mt-1">
-              −<AnimatedMoney value={equation.faturas + equation.parcelaDivida} />
+            <div className="text-[15px] font-bold font-mono tabular-nums text-[var(--orbita-urgent-ink)] mt-1">
+              <AnimatedMoney value={-(equation.faturas + equation.parcelaDivida)} showSign />
             </div>
             <div className="text-[10px] text-text-muted truncate mt-0.5">
               {invoiceShortfall > 0
                 ? `Faltam ${formatBrl(invoiceShortfall)}`
-                : `Cartões ${formatBrl(equation.faturas)} · Pai ${formatBrl(equation.parcelaDivida)}`}
+                : `Cartões ${formatBrl(equation.faturas)} · Dívidas ${formatBrl(equation.parcelaDivida)}`}
             </div>
           </motion.button>
         </div>
@@ -858,12 +861,26 @@ export function FinanceContainer() {
         </AnimatePresence>
       </section>
 
+      {overdueInvoices.length > 0 && (
+        <section className="orbita-finance-overdue rounded-xl border px-4 py-3" data-orbita-tone="urgent" aria-label="Faturas vencidas">
+          <h2>Faturas vencidas</h2>
+          <ul className="mt-1 space-y-1 text-xs">
+            {overdueInvoices.map((invoice) => (
+              <li key={invoice.id} className="flex flex-wrap justify-between gap-x-3">
+                <span>{bundle.creditCards.find((card) => card.id === invoice.card_id)?.name || 'Fatura'}</span>
+                <span><AnimatedMoney value={invoice.amount} /></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* =================================================================== */}
       {/* NAVEGAÇÃO SLIDING PILL PASTEL                                       */}
       {/* =================================================================== */}
       <nav
         aria-label="Seções de Finanças"
-        className="flex items-center gap-1 p-1.5 rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] overflow-x-auto max-w-full"
+        className="flex items-center gap-1 p-1.5 rounded-2xl bg-surface dark:bg-[#101419] border border-border/75 dark:border-white/[0.08] flex-wrap max-w-full"
       >
         {FINANCE_TABS.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -873,6 +890,7 @@ export function FinanceContainer() {
               key={tab.id}
               type="button"
               whileTap={tapScale}
+              aria-pressed={isActive}
               onClick={() => switchTab(tab.id)}
               className={`relative flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-medium transition-colors shrink-0 ${
                 isActive ? 'text-[#14221E] font-semibold' : 'text-text-secondary hover:text-text-primary'
@@ -880,7 +898,7 @@ export function FinanceContainer() {
             >
               {isActive && (
                 <motion.span
-                  layoutId="finance-v2-tab"
+                  layoutId={reduced ? undefined : 'finance-v2-tab'}
                   transition={motionSpring.precise}
                   className="absolute inset-0 rounded-xl bg-[#94DFC8] -z-0"
                 />
@@ -921,7 +939,7 @@ export function FinanceContainer() {
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h2 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[17px] text-[#9E6F32] dark:text-[#F2CFA0]">schedule</span>
+                  <span className="material-symbols-outlined text-[17px] text-[var(--orbita-warning-ink)]">schedule</span>
                   Radar de vencimentos
                 </h2>
                 <span className="text-[11px] font-mono text-text-muted">
@@ -962,7 +980,7 @@ export function FinanceContainer() {
                           <span
                             className={`px-2 py-0.5 rounded text-[9.5px] font-mono font-semibold ${
                               item.isUrgent
-                                ? 'bg-[#F0A8B0]/15 text-[#B95C68] dark:text-[#F0A8B0]'
+                                ? 'bg-[#F0A8B0]/15 text-[var(--orbita-urgent-ink)]'
                                 : 'bg-surface dark:bg-[#0B0E11] text-text-muted'
                             }`}
                           >
@@ -1005,8 +1023,8 @@ export function FinanceContainer() {
                       <span
                         className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold border ${
                           cashflow.lowestBalance < 0
-                            ? 'bg-[#F0A8B0]/15 border-[#F0A8B0]/35 text-[#B95C68] dark:text-[#F0A8B0]'
-                            : 'bg-[#94DFC8]/12 border-[#94DFC8]/30 text-[#2E7D6A] dark:text-[#94DFC8]'
+                            ? 'bg-[#F0A8B0]/15 border-[#F0A8B0]/35 text-[var(--orbita-urgent-ink)]'
+                            : 'bg-[#94DFC8]/12 border-[#94DFC8]/30 text-[var(--orbita-positive-ink)]'
                         }`}
                       >
                         Menor saldo: Dia {String(cashflow.tightestDay).padStart(2, '0')} ({formatBrl(cashflow.lowestBalance, true)})
@@ -1016,7 +1034,7 @@ export function FinanceContainer() {
                       type="button"
                       aria-expanded={showFullTimeline}
                       onClick={() => setShowFullTimeline((v) => !v)}
-                      className="px-2.5 py-1 rounded-lg bg-[#94DFC8]/12 border border-[#94DFC8]/30 text-[11px] font-mono text-[#2E7D6A] dark:text-[#94DFC8]"
+                      className="px-2.5 py-1 rounded-lg bg-[#94DFC8]/12 border border-[#94DFC8]/30 text-[11px] font-mono text-[var(--orbita-positive-ink)]"
                     >
                       {showFullTimeline ? 'Resumo visual' : `Ver ${cashflow.events.length} eventos`}
                     </button>
@@ -1054,7 +1072,7 @@ export function FinanceContainer() {
                                 }`}
                               />
                             </span>
-                            <div className={`text-[10.5px] font-mono ${isCriticalDay ? 'text-[#B95C68] dark:text-[#F0A8B0] font-bold' : 'text-text-muted'}`}>
+                            <div className={`text-[10.5px] font-mono ${isCriticalDay ? 'text-[var(--orbita-urgent-ink)] font-bold' : 'text-text-muted'}`}>
                               Dia {String(m.day).padStart(2, '0')}
                             </div>
                             <div className="text-[11px] font-semibold text-text-primary truncate max-w-full">
@@ -1063,8 +1081,8 @@ export function FinanceContainer() {
                             <div
                               className={`text-[11px] font-mono font-semibold tabular-nums ${
                                 isPositive
-                                  ? 'text-[#2E7D6A] dark:text-[#94DFC8]'
-                                  : 'text-[#B95C68] dark:text-[#F0A8B0]'
+                                  ? 'text-[var(--orbita-positive-ink)]'
+                                  : 'text-[var(--orbita-urgent-ink)]'
                               }`}
                             >
                               {formatBrl(m.net, true)}
@@ -1099,10 +1117,10 @@ export function FinanceContainer() {
                           <span
                             className={`font-semibold ${
                               ev.kind === 'in'
-                                ? 'text-[#2E7D6A] dark:text-[#94DFC8]'
+                                ? 'text-[var(--orbita-positive-ink)]'
                                 : ev.kind === 'info'
                                   ? 'text-text-muted'
-                                  : 'text-[#B95C68] dark:text-[#F0A8B0]'
+                                  : 'text-[var(--orbita-urgent-ink)]'
                             }`}
                           >
                             {ev.kind === 'in' ? '+' : ev.kind === 'out' ? '−' : ''}
@@ -1110,7 +1128,7 @@ export function FinanceContainer() {
                           </span>
                           <span
                             className={`text-[11px] min-w-[74px] text-right ${
-                              ev.runningBalance < 0 ? 'text-[#B95C68] dark:text-[#F0A8B0] font-semibold' : 'text-text-muted'
+                              ev.runningBalance < 0 ? 'text-[var(--orbita-urgent-ink)] font-semibold' : 'text-text-muted'
                             }`}
                           >
                             {formatBrl(ev.runningBalance, true)}
@@ -1149,7 +1167,7 @@ export function FinanceContainer() {
               <section className={`${bentoCardClass} p-5 lg:col-span-5 flex flex-col justify-between gap-4`}>
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-[15px] font-semibold text-text-primary">Cartões &amp; Faturas</h2>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#F0A8B0]/12 border border-[#F0A8B0]/30 font-mono text-[11px] font-semibold text-[#B95C68] dark:text-[#F0A8B0]">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#F0A8B0]/12 border border-[#F0A8B0]/30 font-mono text-[11px] font-semibold text-[var(--orbita-urgent-ink)]">
                     Total {formatBrl(equation.faturas)}
                   </span>
                 </div>
@@ -1179,7 +1197,7 @@ export function FinanceContainer() {
                             style={{
                               borderColor: `${card.brand_color}55`,
                               backgroundColor: `${card.brand_color}14`,
-                              color: card.brand_color,
+                              color: 'var(--color-text-primary)',
                             }}
                           >
                             {cardInitials(card.slug, card.name)}
@@ -1188,14 +1206,14 @@ export function FinanceContainer() {
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-[13px] font-semibold text-text-primary truncate">{card.name}</span>
                               {card.planned_pay_day && card.planned_pay_day !== card.due_day && (
-                                <span className="px-1.5 py-0.5 rounded bg-[#94DFC8]/15 text-[9.5px] font-mono font-semibold text-[#2E7D6A] dark:text-[#94DFC8]">
+                                <span className="px-1.5 py-0.5 rounded bg-[#94DFC8]/15 text-[9.5px] font-mono font-semibold text-[var(--orbita-positive-ink)]">
                                   Pagar dia {card.planned_pay_day}
                                 </span>
                               )}
                             </div>
                             <div
                               className={`text-[11px] truncate ${
-                                isUncovered ? 'text-[#B95C68] dark:text-[#F0A8B0]' : 'text-text-muted'
+                                isUncovered ? 'text-[var(--orbita-urgent-ink)]' : 'text-text-muted'
                               }`}
                             >
                               {isUncovered
@@ -1213,7 +1231,7 @@ export function FinanceContainer() {
                               isPaid
                                 ? 'line-through text-text-muted'
                                 : isUncovered
-                                  ? 'text-[#B95C68] dark:text-[#F0A8B0]'
+                                  ? 'text-[var(--orbita-urgent-ink)]'
                                   : 'text-text-primary'
                             }`}
                           >
@@ -1222,10 +1240,10 @@ export function FinanceContainer() {
                           <div
                             className={`text-[10.5px] font-medium ${
                               isPaid
-                                ? 'text-[#2E7D6A] dark:text-[#94DFC8]'
+                                ? 'text-[var(--orbita-positive-ink)]'
                                 : isUncovered
-                                  ? 'text-[#B95C68] dark:text-[#F0A8B0]'
-                                  : 'text-[#2E7D6A] dark:text-[#94DFC8]'
+                                  ? 'text-[var(--orbita-urgent-ink)]'
+                                  : 'text-[var(--orbita-positive-ink)]'
                             }`}
                           >
                             {isPaid ? 'Quitada ' : isUncovered ? 'Atenção' : 'Coberta'}
@@ -1239,7 +1257,7 @@ export function FinanceContainer() {
                 <button
                   type="button"
                   onClick={() => switchTab('cartoes')}
-                  className="text-[11.5px] font-medium text-[#2E7D6A] dark:text-[#94DFC8] hover:underline self-end"
+                  className="text-[11.5px] font-medium text-[var(--orbita-positive-ink)] hover:underline self-end"
                 >
                   Gerenciar faturas →
                 </button>
@@ -1252,7 +1270,7 @@ export function FinanceContainer() {
                   <button
                     type="button"
                     onClick={() => switchTab('insights')}
-                    className="text-[11.5px] font-mono text-[#2E7D6A] dark:text-[#94DFC8] hover:underline shrink-0"
+                    className="text-[11.5px] font-mono text-[var(--orbita-positive-ink)] hover:underline shrink-0"
                   >
                     {intelligence?.categories.length || 0} categorias →
                   </button>
@@ -1328,14 +1346,14 @@ export function FinanceContainer() {
                   <div className="pt-2 border-t border-border/50 dark:border-white/[0.06] flex items-center justify-between gap-2 text-[11.5px]">
                     <span className="text-text-muted">
                       Juros e multas (60 dias):{' '}
-                      <strong className="font-mono text-[#B95C68] dark:text-[#F0A8B0]">
+                      <strong className="font-mono text-[var(--orbita-urgent-ink)]">
                         {formatBrl(intelligence.interestAndFeesTotal)}
                       </strong>
                     </span>
                     <button
                       type="button"
                       onClick={() => switchTab('insights')}
-                      className="text-[#2E7D6A] dark:text-[#94DFC8] font-medium hover:underline"
+                      className="text-[var(--orbita-positive-ink)] font-medium hover:underline"
                     >
                       Plano de corte IA →
                     </button>
@@ -1439,7 +1457,7 @@ export function FinanceContainer() {
                   <button
                     type="button"
                     onClick={() => switchTab('fluxo')}
-                    className="text-[#2E7D6A] dark:text-[#94DFC8] font-medium hover:underline"
+                    className="text-[var(--orbita-positive-ink)] font-medium hover:underline"
                   >
                     Editar fixos &amp; lista →
                   </button>
@@ -1466,7 +1484,7 @@ export function FinanceContainer() {
                         <button
                           type="button"
                           onClick={() => (isEditing ? setEditingDebtId(null) : openEditDebt(debt))}
-                          className="text-[11px] text-[#2E7D6A] dark:text-[#94DFC8] hover:underline"
+                          className="text-[11px] text-[var(--orbita-positive-ink)] hover:underline"
                         >
                           {isEditing ? 'Fechar' : 'Editar'}
                         </button>
@@ -1589,7 +1607,7 @@ export function FinanceContainer() {
                         <button
                           type="button"
                           onClick={() => (isEditing ? setEditingGoalId(null) : openEditGoal(goal))}
-                          className="text-[11px] text-[#2E7D6A] dark:text-[#94DFC8] hover:underline"
+                          className="text-[11px] text-[var(--orbita-positive-ink)] hover:underline"
                         >
                           {isEditing ? 'Fechar' : 'Editar'}
                         </button>
@@ -1686,7 +1704,7 @@ export function FinanceContainer() {
                 <div className={`${bentoCardClass} p-5 border-[#94DFC8]/35 flex flex-col justify-between gap-3`}>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-mono uppercase text-[#2E7D6A] dark:text-[#94DFC8]">
+                      <span className="text-[10.5px] font-mono uppercase text-[var(--orbita-positive-ink)]">
                         Plano Zerar Dívidas 2027
                       </span>
                       <button
@@ -1696,7 +1714,7 @@ export function FinanceContainer() {
                           setPlanStartDraft(bundle.settings.plan_2027_start_month);
                           setEditingPlan2027((v) => !v);
                         }}
-                        className="text-[11px] text-[#2E7D6A] dark:text-[#94DFC8] hover:underline"
+                        className="text-[11px] text-[var(--orbita-positive-ink)] hover:underline"
                       >
                         {editingPlan2027 ? 'Fechar' : 'Ajustar'}
                       </button>
@@ -1717,7 +1735,7 @@ export function FinanceContainer() {
                       )}
                       <div className="flex justify-between">
                         <span>Seu aporte mensal:</span>
-                        <strong className="font-mono text-[#2E7D6A] dark:text-[#94DFC8]">
+                        <strong className="font-mono text-[var(--orbita-positive-ink)]">
                           {formatBrl(projection2027.monthlyCommitment)}/mês
                         </strong>
                       </div>
@@ -1735,7 +1753,7 @@ export function FinanceContainer() {
                       </div>
                       <div className="flex justify-between pt-1 border-t border-border/50 dark:border-white/10">
                         <span>Total ({allOpenInvoices.length} fat.):</span>
-                        <strong className="font-mono text-[#2E7D6A] dark:text-[#94DFC8]">
+                        <strong className="font-mono text-[var(--orbita-positive-ink)]">
                           {formatBrl(projection2027.totalDebtLoad)}
                         </strong>
                       </div>
@@ -1780,7 +1798,7 @@ export function FinanceContainer() {
                     <button
                       type="button"
                       onClick={() => switchTab('cartoes')}
-                      className="w-full py-1.5 rounded-xl bg-surface-secondary dark:bg-white/[0.05] border border-border/70 dark:border-white/10 text-[11.5px] font-semibold text-[#2E7D6A] dark:text-[#94DFC8]"
+                      className="w-full py-1.5 rounded-xl bg-surface-secondary dark:bg-white/[0.05] border border-border/70 dark:border-white/10 text-[11.5px] font-semibold text-[var(--orbita-positive-ink)]"
                     >
                       Revisar faturas em aberto →
                     </button>
@@ -1911,23 +1929,25 @@ export function FinanceContainer() {
                 const cycle = computeInvoiceCycleProgress(card.closing_day, card.due_day, selectedMonth, todayIso);
                 const dueDate = invoice?.due_date || cycle.dueDate;
                 const isUncoveredCard = Boolean(invoice && uncoveredInvoiceIds.has(invoice.id));
+                const isOverdue = Boolean(invoice && invoice.status !== 'paga' && invoice.amount > 0 && dueDate < todayIso);
                 const invKey = `${card.id}:${selectedMonth}`;
                 const isEditingInv = editingInvoiceKey === invKey;
                 const isEditingCard = editingCardId === card.id;
 
                 const statusBadge =
                   invoice?.status === 'paga'
-                    ? 'bg-[#94DFC8]/15 text-[#2E7D6A] dark:text-[#94DFC8] border-[#94DFC8]/35'
+                    ? 'bg-[#94DFC8]/15 text-[var(--orbita-positive-ink)] border-[#94DFC8]/35'
                     : isUncoveredCard
-                      ? 'bg-[#F0A8B0]/15 text-[#B95C68] dark:text-[#F0A8B0] border-[#F0A8B0]/35'
+                      ? 'bg-[#F0A8B0]/15 text-[var(--orbita-urgent-ink)] border-[#F0A8B0]/35'
                       : invoice?.status === 'fechada'
-                        ? 'bg-[#F2CFA0]/15 text-[#9E6F32] dark:text-[#F2CFA0] border-[#F2CFA0]/35'
+                        ? 'bg-[#F2CFA0]/15 text-[var(--orbita-warning-ink)] border-[#F2CFA0]/35'
                         : 'bg-surface text-text-secondary border-border/70';
 
                 return (
                   <div
                     key={card.id}
-                    className={`p-4 rounded-2xl bg-surface-secondary/45 dark:bg-[#141A21] border flex flex-col justify-between gap-3 ${
+                    data-orbita-tone={isOverdue || isUncoveredCard ? 'urgent' : undefined}
+                    className={`min-w-0 p-4 rounded-2xl bg-surface-secondary/45 dark:bg-[#141A21] border flex flex-col justify-between gap-3 ${
                       isUncoveredCard ? 'finance-due-soon' : 'border-border/60 dark:border-white/[0.07]'
                     }`}
                   >
@@ -1946,17 +1966,17 @@ export function FinanceContainer() {
                           </div>
                         </div>
                         <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold capitalize shrink-0 ${statusBadge}`}>
-                          {isUncoveredCard ? 'sem caixa' : invoice?.status || 'sem fatura'}
+                          {isOverdue ? 'Vencida' : isUncoveredCard ? 'Saldo insuficiente' : invoice?.status || 'Sem fatura'}
                         </span>
                       </div>
 
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <div
                           className={`text-2xl font-bold font-mono tabular-nums ${
                             invoice?.status === 'paga' ? 'line-through text-text-muted' : 'text-text-primary'
                           }`}
                         >
-                          <AnimatedMoney value={invoice?.amount ?? 0} />
+                          {invoice ? <AnimatedMoney value={invoice.amount} /> : '—'}
                         </div>
                         <span className="text-[11px] font-mono text-text-muted">
                           vence {dueDate.slice(8, 10)}/{dueDate.slice(5, 7)}
@@ -2113,7 +2133,7 @@ export function FinanceContainer() {
                                 setEditingCardId(null);
                               }
                             }}
-                            className="text-[11px] text-[#B95C68] dark:text-[#F0A8B0] hover:underline"
+                            className="text-[11px] text-[var(--orbita-urgent-ink)] hover:underline"
                           >
                             Excluir cartão
                           </button>
@@ -2192,11 +2212,11 @@ export function FinanceContainer() {
             <section id="financas-extras" aria-label="Entradas adicionais" className={`${bentoCardClass} p-5 border-[#94DFC8]/30 space-y-3`}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h2 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-[#2E7D6A] dark:text-[#94DFC8]">add_circle</span>
+                  <span className="material-symbols-outlined text-[18px] text-[var(--orbita-positive-ink)]">add_circle</span>
                   Entradas adicionais · {formatYmLabel(selectedMonth)}
                 </h2>
-                <span className="text-[12.5px] font-mono font-bold text-[#2E7D6A] dark:text-[#94DFC8]">
-                  +{formatBrl(equation.entradasExtras)}
+                <span className="text-[12.5px] font-mono font-bold text-[var(--orbita-positive-ink)]">
+                  {formatBrl(equation.entradasExtras, true)}
                 </span>
               </div>
 
@@ -2309,8 +2329,8 @@ export function FinanceContainer() {
                             <span className="truncate text-text-primary font-medium">{item.name}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-mono font-semibold text-[#2E7D6A] dark:text-[#94DFC8]">
-                              +{formatBrl(item.amount)}
+                            <span className="font-mono font-semibold text-[var(--orbita-positive-ink)]">
+                              {formatBrl(item.amount, true)}
                             </span>
                             <button
                               type="button"
@@ -2326,7 +2346,7 @@ export function FinanceContainer() {
                                   void deleteEntity('extra_income', item.id);
                                 }
                               }}
-                              className="text-text-muted hover:text-[#B95C68] dark:text-[#F0A8B0] font-semibold"
+                              className="text-text-muted hover:text-[var(--orbita-urgent-ink)] font-semibold"
                               aria-label={`Excluir ${item.name}`}
                             >
                               ×
@@ -2485,7 +2505,7 @@ export function FinanceContainer() {
                                   setEditingFixedId(null);
                                 }
                               }}
-                              className="text-[#B95C68] dark:text-[#F0A8B0] hover:underline"
+                              className="text-[var(--orbita-urgent-ink)] hover:underline"
                             >
                               Excluir
                             </button>
@@ -2689,7 +2709,7 @@ export function FinanceContainer() {
                                     void deleteEntity('variable', v.id);
                                   }
                                 }}
-                                className="text-text-muted hover:text-[#B95C68] dark:text-[#F0A8B0] font-semibold"
+                                className="text-text-muted hover:text-[var(--orbita-urgent-ink)] font-semibold"
                                 aria-label={`Excluir ${v.name}`}
                               >
                                 ×

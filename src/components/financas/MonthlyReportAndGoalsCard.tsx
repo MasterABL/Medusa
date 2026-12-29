@@ -37,7 +37,7 @@ export function MonthlyReportAndGoalsCard() {
   const report = useMemo(() => buildMonthlyReportAndGoals(bundle, selectedMonth, today), [bundle, selectedMonth, today]);
 
   return (
-    <section aria-labelledby={headingId} className="min-w-0 space-y-4 rounded-2xl border border-[#94DFC8]/40 bg-surface p-3.5 shadow-calm sm:p-5">
+    <section aria-labelledby={headingId} className="orbita-finance-analysis min-w-0 space-y-4 rounded-2xl border border-[#94DFC8]/40 bg-surface p-3.5 shadow-calm sm:p-5">
       <h2 id={headingId} className="text-sm font-semibold text-text-primary">
         Relatório mensal · {formatYmLabel(selectedMonth)}
       </h2>
@@ -49,12 +49,12 @@ export function MonthlyReportAndGoalsCard() {
         <>
           {error && <p className="text-xs text-text-secondary">Última leitura disponível.</p>}
           {report.gaps.length > 0 && <p className="text-xs text-text-secondary">Dados parciais. Consulte as origens.</p>}
-          <dl className="grid grid-cols-2 gap-2 rounded-xl bg-[#94DFC8]/15 p-3 text-xs text-text-secondary">
+          <dl className="grid grid-cols-2 gap-2 rounded-xl bg-[#94DFC8]/15 dark:bg-surface-secondary p-3 text-xs text-text-secondary">
             <div className="min-w-0">
               <dt>Renda comprometida</dt>
               <dd className="mt-1 font-semibold tabular-nums text-text-primary">{percent(report.incomeCommitmentPercent)}</dd>
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 rounded-lg" data-orbita-tone={report.projectedBalanceCents !== null && report.projectedBalanceCents < 0 ? 'urgent' : undefined}>
               <dt>Saldo livre projetado</dt>
               <dd className="mt-1 break-words font-semibold tabular-nums text-text-primary">
                 {report.projectedBalanceCents === null ? 'Indisponível' : money(report.projectedBalanceCents)}
@@ -62,7 +62,7 @@ export function MonthlyReportAndGoalsCard() {
             </div>
           </dl>
 
-          <table className="w-full table-fixed text-xs">
+          <table className="orbita-finance-table w-full table-fixed text-xs">
             <caption className="sr-only">Valores planejados e realizados no mês</caption>
             <thead className="text-text-secondary">
               <tr>

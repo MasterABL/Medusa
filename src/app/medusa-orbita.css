@@ -510,3 +510,106 @@ form.orbita-tool-actions { align-items: end; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Shared surfaces and interactive states for the final Órbita views. */
+.orbita-experience {
+  --orbita-urgent-surface: #f9e4e8;
+  --orbita-urgent-ink: #702c40;
+  --orbita-urgent-border: #a65a6c;
+  --orbita-action-surface: #ccece2;
+  --orbita-action-ink: #153c32;
+  --orbita-positive-ink: #1f5042;
+  --orbita-warning-ink: #603e17;
+  --orbita-detail-ink-rgb: 61 67 86;
+}
+.dark .orbita-experience {
+  --orbita-urgent-surface: #432a35;
+  --orbita-urgent-ink: #ffd8e1;
+  --orbita-urgent-border: #d8899d;
+  --orbita-positive-ink: #b8f0dc;
+  --orbita-warning-ink: #ffe1af;
+  --orbita-detail-ink-rgb: 211 218 237;
+}
+.orbita-experience [data-orbita-tone="urgent"] {
+  background: var(--orbita-urgent-surface);
+  border-color: var(--orbita-urgent-border);
+  color: var(--orbita-urgent-ink);
+}
+.orbita-experience :is(.orbita-financas, .orbita-conselho, .orbita-docked-chat, .orbita-guardian, .orbita-progresso) {
+  overflow-wrap: anywhere;
+  --color-text-muted-rgb: var(--orbita-detail-ink-rgb);
+  --color-text-secondary-rgb: var(--orbita-detail-ink-rgb);
+  --color-text-muted: rgb(var(--color-text-muted-rgb));
+  --color-text-secondary: rgb(var(--color-text-secondary-rgb));
+}
+.orbita-experience :is(.orbita-financas, .orbita-conselho, .orbita-docked-chat, .orbita-guardian, .orbita-progresso)
+  :is(button, input, select, textarea, a, summary):focus-visible {
+  outline: 2px solid var(--orbita-focus);
+  outline-offset: 2px;
+}
+.orbita-experience :is(.orbita-conselho, .orbita-guardian) button[aria-pressed="true"] {
+  background: var(--orbita-accent-surface);
+  border-color: var(--orbita-focus);
+  color: var(--orbita-ink);
+}
+.orbita-team-report {
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border);
+  border-radius: var(--orbita-radius);
+}
+.orbita-team-report h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.125rem;
+}
+.orbita-team-roadmap { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
+.orbita-council-agents { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
+.orbita-conselho pre { white-space: pre-wrap; }
+.orbita-conselho form, .orbita-docked-chat form { min-width: 0; }
+.orbita-docked-chat {
+  height: calc(100vh - 5.5rem);
+  height: calc(100dvh - 5.5rem);
+}
+.orbita-docked-chat header, .orbita-docked-chat [role="log"] { min-width: 0; }
+.orbita-docked-chat [role="log"] :is(img, video) { max-width: 100%; }
+.orbita-guardian-state {
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--orbita-radius);
+  color: var(--color-text-secondary);
+  padding: 1rem;
+  font-size: 0.8125rem;
+}
+.orbita-guardian-actions button { min-height: 36px; }
+.orbita-guardian-actions button:disabled { opacity: .65; }
+.orbita-guardian-approve {
+  background: var(--orbita-action-surface);
+  color: var(--orbita-action-ink);
+}
+.orbita-guardian-reject {
+  background: var(--orbita-urgent-surface);
+  border-color: var(--orbita-urgent-border);
+  color: var(--orbita-urgent-ink);
+}
+.orbita-progress-meter { accent-color: var(--orbita-line); }
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-stage-reveal {
+    animation: orbita-stage-reveal var(--motion-contextual) var(--motion-ease) both;
+  }
+  .orbita-experience :is(.orbita-conselho, .orbita-docked-chat, .orbita-guardian, .orbita-progresso) button {
+    transition: background-color var(--motion-essential) var(--motion-ease),
+      border-color var(--motion-essential) var(--motion-ease),
+      color var(--motion-essential) var(--motion-ease);
+  }
+}
+@keyframes orbita-stage-reveal {
+  from { opacity: .76; transform: translateY(var(--motion-near)); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbita-experience :is(.orbita-financas, .orbita-conselho, .orbita-docked-chat, .orbita-guardian, .orbita-progresso),
+  .orbita-experience :is(.orbita-financas, .orbita-conselho, .orbita-docked-chat, .orbita-guardian, .orbita-progresso) * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

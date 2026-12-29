@@ -2,17 +2,9 @@
    preservando métricas reais, Metas 2027, Consistência 28 dias e Resumo integrado. */
 .orbita-progresso {
   container: progresso / inline-size;
-  --prog-warm: #f5f4f0;
-  --prog-ink-btn: #25282c;
-  --prog-ink-btn-text: #ffffff;
-}
-.dark .orbita-progresso {
-  --prog-warm: var(--color-surface-secondary);
-  --prog-ink-btn: #c6ebdf;
-  --prog-ink-btn-text: #183b30;
 }
 .orbita-experience .motion-stage:has(.orbita-progresso) {
-  background: #f8f7f4;
+  background: var(--orbita-warm-surface);
 }
 .dark .orbita-experience .motion-stage:has(.orbita-progresso) {
   background: var(--color-bg);
@@ -30,15 +22,15 @@
   letter-spacing: -0.02em;
 }
 .orbita-progresso > header > button {
-  background: var(--prog-ink-btn);
-  color: var(--prog-ink-btn-text);
+  background: var(--orbita-action-surface);
+  color: var(--orbita-action-ink);
   border-radius: 10px;
 }
 .orbita-progresso .orbita-progress-kpis > div,
 .orbita-progresso .orbita-progress-detail > section,
 .orbita-progresso > section {
   background: var(--color-surface-elevated);
-  border-radius: 14px;
+  border-radius: var(--orbita-radius);
   border-color: var(--color-border);
   box-shadow: 0 1px 3px #25273a08;
   min-width: 0;
@@ -52,10 +44,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .orbita-progresso .orbita-progress-kpis > div,
   .orbita-progresso .orbita-progress-detail > section {
-    animation: orbita-prog-in 0.28s var(--motion-ease) both;
+    animation: orbita-prog-in var(--motion-contextual) var(--motion-ease) both;
   }
 }
 @keyframes orbita-prog-in {
-  from { opacity: 0.65; transform: translateY(5px); }
+  from { opacity: 0.65; transform: translateY(var(--motion-near)); }
   to { opacity: 1; transform: none; }
 }
