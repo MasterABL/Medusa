@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { FormattedChatText } from '@/components/ui/FormattedChatText';
+import { TeamLiveReportPanel } from './TeamLiveReportPanel';
 
 interface AgentStatusRow {
   agent_id: string;
@@ -445,6 +446,18 @@ export function IaHubV2LivePanel() {
 
   return (
     <div className="flex flex-col gap-4">
+      <TeamLiveReportPanel
+        agents={agents}
+        tasks={overview?.open_tasks ?? []}
+        messages={overview?.recent_messages ?? []}
+        approvals={approvals}
+        onRefresh={() => {
+          playFeedback('navigation');
+          void loadOverview(false);
+        }}
+        refreshing={refreshing}
+      />
+
       {/* Cabeçalho compacto + status dos agentes */}
       <div className="bg-surface rounded-2xl p-4 sm:p-5 border border-border/70 shadow-calm flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
