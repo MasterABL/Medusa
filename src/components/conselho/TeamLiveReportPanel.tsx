@@ -53,9 +53,9 @@ const ROADMAP_PHASES: RoadmapPhase[] = [
   { code: '01', name: 'Educação', owners: 'Anti + Codex', status: 'concluido' },
   { code: '02', name: 'Google + Spotify', owners: 'Anti (Google) · Codex (Spotify)', status: 'concluido' },
   { code: '03', name: 'Medusa Vivo & Hoje', owners: 'Anti + Codex', status: 'concluido' },
-  { code: '04', name: 'Finanças', owners: 'Anti + Codex', status: 'em_andamento' },
-  { code: '05', name: 'Órbita UX', owners: 'Codex + Anti', status: 'proxima' },
-  { code: '06', name: 'Corpo & Espiritual', owners: 'Codex + Anti', status: 'proxima' },
+  { code: '04', name: 'Finanças', owners: 'Anti + Codex', status: 'concluido' },
+  { code: '05', name: 'Órbita UX', owners: 'Contínuo em todas', status: 'em_andamento' },
+  { code: '06', name: 'Corpo & Espiritual', owners: 'Codex + Anti', status: 'em_andamento' },
   { code: '07', name: 'Certificação 7d', owners: 'Revisão cruzada', status: 'proxima' },
 ];
 
