@@ -37,7 +37,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
     <LazyMotion features={loadMotionFeatures}>
     <MotionConfig reducedMotion={reduced ? "always" : "never"}>
     <CockpitProvider>
-    <div style={shellStyle} data-shell-breakpoint={breakpoint} className="medusa-motion min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
+    <div style={shellStyle} data-shell-breakpoint={breakpoint} data-identity="orbita" className="medusa-motion orbita-experience min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
       {/* 1. Sidebar Estrutural e Drawer */}
       <Sidebar />
 

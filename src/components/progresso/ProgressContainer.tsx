@@ -155,7 +155,7 @@ export function ProgressContainer() {
         </button>
       </header>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="orbita-progress-kpis grid gap-3.5">
         <div className="p-4 rounded-2xl bg-surface border border-medusa-primary/50 shadow-calm">
           <span className="text-[11px] font-mono text-text-muted uppercase">Índice de rotina</span>
           <div className="text-3xl font-bold font-mono text-[#2A7A73] dark:text-medusa-primary mt-1">{lifeScore ?? '—'}</div>
@@ -185,7 +185,7 @@ export function ProgressContainer() {
         </section>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="orbita-progress-detail grid gap-4">
         <section className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm space-y-3.5">
           <h2 className="text-[15px] font-semibold text-text-primary">Metas 2027</h2>
           <div className="space-y-3">

@@ -364,7 +364,7 @@ Trecho: ${em.snippet}`,
           </h2>
           <p className="text-[12px] text-text-muted">
             {updatedAt
-              ? `Sincronizado na nuvem · Última atualização em ${new Date(updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${
+              ? `Sincronizado na nuvem · Última atualização em ${new Date(updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}${
                   Date.now() - Date.parse(updatedAt) > 60 * 60 * 1000 ? ' · mais de 1h atrás' : ''
                 }`
               : source
@@ -395,9 +395,9 @@ Trecho: ${em.snippet}`,
         </div>
       </div>
 
-      {/* 2. CINCO CARTÕES DE KPI POR PRIORIDADE (INCLUINDO NOTAS FISCAIS) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        {(['urgente', 'acao', 'notas_fiscais', 'arquivar', 'excluir'] as PriorityBucket[]).map((b) => {
+      {/* 2. QUATRO CARTÕES DE PRIORIDADE; notas fiscais continuam na fila */}
+      <div className="orbita-email-priorities grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {(['urgente', 'acao', 'arquivar', 'excluir'] as PriorityBucket[]).map((b) => {
           const meta = BUCKET_META[b];
           const count = byBucket[b].length;
           const isSelected = activeView === b;
@@ -410,9 +410,8 @@ Trecho: ${em.snippet}`,
                 setSelectedArchiveFolder('todas');
                 setActiveView(isSelected ? 'dashboard' : b);
               }}
-              className={`p-4 rounded-2xl border text-left transition-colors duration-75 flex flex-col justify-between gap-2 shadow-subtle ${
-                b === 'excluir' ? 'col-span-2 md:col-span-1' : ''
-              } ${
+              aria-pressed={isSelected}
+              className={`p-4 rounded-2xl border text-left transition-colors duration-75 flex flex-col justify-between gap-2 shadow-subtle  ${
                 isSelected
                   ? 'bg-surface-elevated border-medusa-primary ring-1 ring-medusa-primary/40'
                   : `bg-surface ${meta.cardBorder}`
@@ -428,7 +427,7 @@ Trecho: ${em.snippet}`,
               </div>
               <div>
                 <div className="text-2xl font-bold font-mono text-text-primary tabular-nums">
-                  {loading ? '—' : count}
+                  {loading || syncStatus !== 'connected' ? '—' : count}
                 </div>
                 <div className="text-[11px] text-text-muted mt-0.5 leading-snug">
                   {meta.subtitle}
@@ -516,7 +515,7 @@ Trecho: ${em.snippet}`,
       <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className="text-[13.5px] font-semibold text-text-primary">
-            {activeView === 'dashboard'
+            {syncStatus !== 'connected' ? 'Mensagens' : activeView === 'dashboard'
               ? byBucket.notas_fiscais.length > 0
                 ? `Prioridade agora · Urgente, Ação & Notas Fiscais (${displayedList.length})`
                 : `Prioridade agora · Urgente & Ação (${displayedList.length})`
@@ -530,7 +529,7 @@ Trecho: ${em.snippet}`,
             onClick={() => setActiveView(activeView === 'all' ? 'dashboard' : 'all')}
             className="text-[11.5px] font-medium text-text-muted hover:text-text-primary"
           >
-            {activeView === 'all' ? 'Focar em prioridades' : `Ver todos (${emails.length})`}
+            {activeView === 'all' ? 'Focar em prioridades' : syncStatus === 'connected' ? `Ver todos (${emails.length})` : 'Ver todos'}
           </button>
         </div>
 
@@ -569,22 +568,20 @@ Trecho: ${em.snippet}`,
           <div role="status" aria-busy="true" className="min-h-[120px] grid place-items-center p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">Carregando prévias de e-mail…</div>
         ) : displayedList.length === 0 ? (
           <div className="p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">
-            {activeView === 'dashboard'
+            {syncStatus !== 'connected' ? 'Não foi possível consultar as mensagens.' : activeView === 'dashboard'
               ? 'Nenhum e-mail urgente, pedindo ação ou nota fiscal pendente agora. Os demais estão separados nos cartões acima.'
               : 'Nenhuma mensagem nesta categoria.'}
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="orbita-email-list">
             {displayedList.slice(0, visibleCount).map(({ em, bucket, triage }) => {
               const isSecCode = triage.isSecurityCode;
               return (
-              <div
-                key={em.id}
-                className="summary-item-rise p-4 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col gap-2.5"
-              >
-                <div className="min-w-0">
+              <details key={em.id} className="orbita-email-row">
+                <summary className="orbita-email-summary">
+                  <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 text-[11px] font-mono text-text-muted min-w-0">
+                    <div className="flex items-center gap-2 text-[11px] text-text-muted min-w-0 flex-wrap">
                       <span className="truncate font-semibold text-text-secondary">
                         {em.from.replace(/<.*>/, '').trim()}
                       </span>
@@ -610,10 +607,13 @@ Trecho: ${em.snippet}`,
                   <p className="text-[12px] text-text-secondary mt-0.5 line-clamp-2">
                     {maskSecurityCodeText(decodeEmailEntities(em.snippet), isSecCode)}
                   </p>
-                  <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary mt-1">
+                  </div>
+                  <span className="orbita-email-chevron material-symbols-outlined" aria-hidden="true">expand_more</span>
+                </summary>
+                <div className="orbita-email-detail">
+                  <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary">
                     {triage.reason}
                   </p>
-                </div>
 
                 {expandedBody[em.id] && (
                   <div className="summary-item-rise p-3 rounded-xl bg-surface border border-border/60 text-[12px] text-text-secondary whitespace-pre-line max-h-52 overflow-y-auto">
@@ -760,7 +760,8 @@ Trecho: ${em.snippet}`,
                     {confirmDeleteId === em.id ? 'Confirmar exclusão' : 'Excluir'}
                   </button>
                 </div>
-              </div>
+                </div>
+              </details>
               );
             })}
             {displayedList.length > visibleCount && (

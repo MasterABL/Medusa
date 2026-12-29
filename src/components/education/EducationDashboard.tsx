@@ -360,7 +360,7 @@ export function EducationDashboard({
   return (
     <div
       id="education-dashboard"
-      className="study-stage-enter w-full flex flex-col gap-8 max-w-[1360px] mx-auto pb-16"
+      className="orbita-education-dashboard study-stage-enter w-full flex flex-col gap-5 max-w-[1360px] mx-auto pb-16"
     >
       {shortSleepMin !== null && (
         <div className="px-4 py-3 rounded-2xl bg-[#C6B7F5]/20 border border-[#9C88DB]/45 flex items-center justify-between gap-3 flex-wrap">
@@ -380,7 +380,7 @@ export function EducationDashboard({
         </div>
       )}
       {/* ================= 1. CABEÇALHO DO LEARNING OS & SUB-NAVEGAÇÃO (4 PILARES) ================= */}
-      <section aria-label="Visão Geral de Educação" className="flex flex-col gap-6">
+      <section aria-label="Visão Geral de Educação" className="flex flex-col gap-4">
         {/* Sub-navegação da Educação */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
           <div className="flex flex-wrap items-center gap-1.5 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle">
@@ -539,7 +539,7 @@ export function EducationDashboard({
         */}
         <div
           key={currentTrack}
-          className={`${trackContentMotionClass} flex flex-col gap-8 ${
+          className={`${trackContentMotionClass} flex flex-col gap-5 ${
             eduSection !== 'trilhas' ? 'hidden' : ''
           }`}
         >

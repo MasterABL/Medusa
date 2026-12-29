@@ -213,7 +213,7 @@ export function BodyContainer() {
           </span>
         </div>
         {watchHealth ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="orbita-body-metrics grid gap-3">
             <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border/60 min-h-[68px]">
               <div className="text-[11px] text-text-muted">Passos</div>
               <div className="text-xl font-bold font-mono text-[#2E7D6A] dark:text-[#94DFC8] tabular-nums">
@@ -252,7 +252,7 @@ export function BodyContainer() {
         )}
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="orbita-body-detail grid gap-4 items-start">
         {/* 1. Hidratação real (sincronizada com Hoje e Agenda) */}
         <section className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-4">
           <div className="flex items-center justify-between">

@@ -204,7 +204,7 @@ export function BolsasEstagiosView() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface-secondary border border-border/60 text-text-muted">
-                      📍 {opp.location}
+                      <span aria-hidden="true" className="material-symbols-outlined text-[14px] align-middle">location_on</span> {opp.location}
                     </span>
                     <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${statusConfig.bg}`}>
                       {statusConfig.label}
@@ -226,7 +226,7 @@ export function BolsasEstagiosView() {
 
                   {opp.salaryBenefits && (
                     <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded w-fit border border-emerald-400/20">
-                      💰 {opp.salaryBenefits}
+                      <span aria-hidden="true" className="material-symbols-outlined text-[14px] align-middle">payments</span> {opp.salaryBenefits}
                     </div>
                   )}
                 </div>
