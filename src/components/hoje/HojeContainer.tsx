@@ -90,7 +90,7 @@ export function HojeContainer() {
   const tasksPanelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (tab !== 'tarefas' || !tasksPanelRef.current) return;
-    tasksPanelRef.current.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    tasksPanelRef.current.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
     tasksPanelRef.current.focus({ preventScroll: true });
   }, [tab, reduced]);
   const [mapStageOpen, setMapStageOpen] = useState(false);
@@ -897,7 +897,6 @@ export function HojeContainer() {
             </details>}
             {failed && <span role="status">Não foi possível salvar a preferência.</span>}
           </div>}
-          {/* Alertas urgentes com contraste pastel real + pulso bem leve + ação direta */}
           {visibleInsights.length > 0 && (
             <div className="orbita-alerts grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(100%,268px),1fr))]">
               {visibleInsights.map((ins) => {
@@ -929,9 +928,8 @@ export function HojeContainer() {
                     key={ins.id}
                     layout={reduced ? false : 'position'}
                     transition={motionSpring.precise}
-                    className={`orbita-alert px-3.5 py-2.5 rounded-2xl border ${palette} ${
-                      isUrgent ? 'medusa-gentle-urgent' : ''
-                    } flex items-start justify-between gap-2`}
+                    data-attention={isUrgent ? 'urgent' : undefined}
+                    className={`orbita-alert px-3.5 py-2.5 rounded-2xl border ${palette} flex justify-between gap-2`}
                   >
                     <div className="orbita-alert-text min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
@@ -1294,7 +1292,6 @@ export function HojeContainer() {
                 <section className="orbita-route-card p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[13.5px] font-bold text-text-primary">Ir para algum lugar?</h2>
-                    <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Escolher trajeto</span>
                   </div>
                   <form
                     onSubmit={(e) => {

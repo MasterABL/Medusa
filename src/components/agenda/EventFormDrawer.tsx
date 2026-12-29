@@ -218,21 +218,18 @@ export function EventFormDrawer({
       aria-modal="true"
       aria-labelledby="event-form-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px] transition-opacity duration-300 animate-in fade-in"
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-surface h-full shadow-2xl flex flex-col justify-between overflow-y-auto border-l border-border/80 animate-in slide-in-from-right duration-400 ease-out"
+        className="orbita-event-sheet w-full max-w-lg bg-surface h-full border-l border-border/80"
       >
-        <form onSubmit={handleSubmit} className="flex flex-col h-full justify-between">
+        <form onSubmit={handleSubmit} className="flex flex-col h-full">
           {/* Topo do Drawer */}
-          <div className="p-6 border-b border-border/70 flex items-center justify-between">
+          <div className="p-4 sm:p-5 shrink-0 border-b border-border/70 flex items-center justify-between">
             <div className="space-y-0.5">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-text-muted">
-                {initialItem ? 'Editar Registro' : 'Novo Item Temporal'}
-              </span>
               <h2 id="event-form-title" className="text-xl font-bold text-text-primary tracking-tight">
-                {initialItem ? 'Editar Compromisso' : 'Adicionar à Agenda'}
+                {initialItem ? 'Editar compromisso' : 'Novo compromisso'}
               </h2>
             </div>
 
@@ -248,7 +245,7 @@ export function EventFormDrawer({
           </div>
 
           {/* Corpo do Formulário */}
-          <div className="p-6 space-y-5 overflow-y-auto flex-1">
+          <div className="orbita-event-fields min-h-0 min-w-0 p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
             {error && (
               <div
                 role="alert"
@@ -278,7 +275,7 @@ export function EventFormDrawer({
             {/* Tipo Conceitual */}
             <div className="space-y-1.5">
               <span className="block text-[11px] font-mono uppercase tracking-wider text-text-secondary">
-                Natureza Temporal (Tipo)
+                Tipo
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
@@ -349,7 +346,7 @@ export function EventFormDrawer({
             {/* Seletor Explícito de Cor Pastel (24 cores) */}
             <div className="space-y-2">
               <label className="block text-[11px] font-mono uppercase tracking-wider text-text-secondary">
-                Cor Visual (Paleta Pastel Medusa)
+                Cor
               </label>
               <div
                 id="event-color-swatches"

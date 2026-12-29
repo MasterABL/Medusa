@@ -1,6 +1,8 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
+import { getTodayBrtIso } from '@/lib/dateBrt';
+import { motionEase, motionScale, motionTime, orbitaReveal } from '@/lib/medusaMotion';
 import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
 import type { DailyBriefing, RainTripAlert } from '@/lib/hoje/dailyBriefing';
 import {
@@ -30,6 +32,8 @@ export function DailyBriefingCard({
 }: DailyBriefingCardProps) {
   const reducedMotion = useSystemReducedMotion();
   const { eventCount, remainingEventCount, firstEvent, pendingCount, firstPending, weather, studyWindow } = briefing;
+  const today = getTodayBrtIso(new Date(nowMs));
+  const pendingUrgent = Boolean(firstPending?.dueDate && firstPending.dueDate <= today);
   const night = briefing.shift === 'night';
   const weatherLabel = [
     weather.temperatureC === null ? null : `${weather.temperatureC} °C`,
@@ -50,49 +54,50 @@ export function DailyBriefingCard({
   return (
     <motion.section
       aria-label={briefing.title}
-      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-      className="rounded-2xl border border-[#C6B7F5]/50 bg-[#C6B7F5]/14 p-4 shadow-calm"
+      {...orbitaReveal(reducedMotion, 4)}
+      className="orbita-briefing rounded-2xl border p-3"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-[#9C88DB] living-pulse" aria-hidden="true" />
           <h2 className="text-base font-bold text-text-primary">{briefing.title}</h2>
         </div>
-        <time dateTime={briefing.date} className="font-mono text-xs text-text-secondary">
-          {briefing.date.split('-').reverse().join('/')}
-        </time>
+        {night && (
+          <time dateTime={briefing.date} className="font-mono text-xs text-text-secondary">
+            {briefing.date.split('-').reverse().join('/')}
+          </time>
+        )}
       </div>
-      <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-        <div className="rounded-xl border border-border/50 bg-surface/80 p-3 transition-colors hover:border-[#C6B7F5]/60">
+      <dl className="orbita-briefing-grid mt-2 grid gap-2 text-sm">
+        <div className="orbita-briefing-cell">
           <dt className="text-xs font-mono uppercase tracking-wider text-text-muted">Agenda</dt>
           <dd className="mt-0.5 font-medium text-text-primary">{agendaLabel}</dd>
           {firstEvent && <dd className="break-words text-xs text-text-secondary">{firstEvent.timeLabel} · {firstEvent.title}</dd>}
         </div>
-        <div className="rounded-xl border border-border/50 bg-surface/80 p-3 transition-colors hover:border-[#C6B7F5]/60">
+        <div className="orbita-briefing-cell" data-attention={pendingUrgent ? 'pending' : undefined}>
           <dt className="text-xs font-mono uppercase tracking-wider text-text-muted">Pendências</dt>
           <dd className="mt-0.5 font-medium text-text-primary">{pendingCount === null ? 'Pendências indisponíveis'
             : pendingCount === 0 ? 'Sem pendências sincronizadas' : `Em aberto: ${pendingCount}`}</dd>
-          {firstPending && <dd className="break-words text-xs text-text-secondary">{firstPending.title}</dd>}
+          {firstPending && <dd className="break-words text-xs text-text-secondary">{firstPending.title}{pendingUrgent && (firstPending.dueDate === today ? ' · Vence hoje' : ' · Em atraso')}</dd>}
         </div>
-        <div className="rounded-xl border border-border/50 bg-surface/80 p-3 transition-colors hover:border-[#C6B7F5]/60">
+        <div className="orbita-briefing-cell">
           <dt className="text-xs font-mono uppercase tracking-wider text-text-muted">Clima</dt>
           <dd className="mt-0.5 font-medium text-text-primary">{weatherLabel || 'Clima indisponível'}</dd>
-          <dd className="text-xs text-text-secondary">{weather.rainProbability === null
-            ? 'Previsão de chuva indisponível' : `Chuva: até ${weather.rainProbability}%`}</dd>
+          {!rainTripAlert && (
+            <dd className="text-xs text-text-secondary">{weather.rainProbability === null
+              ? 'Previsão de chuva indisponível' : `Chuva: até ${weather.rainProbability}%`}</dd>
+          )}
         </div>
-        <div className="rounded-xl border border-border/50 bg-surface/80 p-3 transition-colors hover:border-[#C6B7F5]/60">
+        <div className="orbita-briefing-cell">
           <dt className="text-xs font-mono uppercase tracking-wider text-text-muted">Estudo</dt>
           <dd className="mt-0.5 font-medium text-text-primary">{studyWindow ? `Bloco previsto · ${studyWindow.startTime}–${studyWindow.endTime}`
             : briefing.studyAvailable ? 'Sem bloco previsto' : 'Janela indisponível'}</dd>
         </div>
       </dl>
       {rainTripAlert && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#9ACBF5]/60 bg-[#9ACBF5]/22 px-3 py-2.5 text-sm text-text-primary">
+        <div data-attention="rain" className="orbita-briefing-rain mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
           <div className="min-w-0 break-words">
             <p className="font-semibold flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#4A90D9] living-pulse" aria-hidden="true" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
               <span>Chuva hoje: até {rainTripAlert.rainProbability}%{rainTripAlert.city && ' em ' + rainTripAlert.city}</span>
             </p>
             <p className="text-xs text-text-secondary">{rainTripAlert.timeLabel} · {rainTripAlert.title} · {rainTripAlert.location}</p>
@@ -100,19 +105,19 @@ export function DailyBriefingCard({
           <button type="button" className={BUTTON} onClick={() => openTrip(rainTripAlert.location)}>Abrir trajeto</button>
         </div>
       )}
-      <div className="mt-2.5 flex flex-wrap gap-2">
+      <div className="orbita-briefing-suggestions flex flex-wrap gap-1.5">
         <AnimatePresence initial={false}>
           {filterSuggestions(suggestions, feedback, nowMs).map(({ key, label, open, edit }) => (
             <motion.div
               key={key}
               layout={!reducedMotion}
-              initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}
+              initial={reducedMotion ? false : { opacity: 0, scale: motionScale.press }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-              transition={{ duration: 0.18 }}
+              exit={reducedMotion ? undefined : { opacity: 0, scale: motionScale.press }}
+              transition={{ duration: reducedMotion ? motionTime.reduced : motionTime.essential, ease: motionEase }}
               role="group"
               aria-label={label}
-              className="flex flex-wrap items-center rounded-xl border border-border/50 bg-surface/80"
+              className="orbita-briefing-suggestion flex flex-wrap items-center rounded-lg border border-border bg-surface"
             >
               <button type="button" className={BUTTON} onClick={open}>{label}</button>
               {edit && <button type="button" className={BUTTON} onClick={edit}>Editar tarefa</button>}

@@ -93,6 +93,8 @@ export function EventBlock({
   const isMicro = compact && duration > 0 && duration <= 15;
   const isShort = compact && duration > 0 && duration <= 45;
 
+  const titleFirst = isMicro || (isShort && isNarrow);
+
   return (
     <button
       type="button"
@@ -102,6 +104,7 @@ export function EventBlock({
       data-color-id={item.colorId}
       data-status={item.status}
       data-micro={isMicro}
+      data-title-first={titleFirst}
       data-narrow={isNarrow}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
@@ -129,7 +132,7 @@ export function EventBlock({
         conflict ? `, Conflito de horário: ${conflict.durationLabel}` : ''
       }`}
       title={`${item.title} (${item.startTime || 'Dia todo'}${item.endTime ? ` — ${item.endTime}` : ''})`}
-      className={`absolute inset-0 w-full h-full z-10 text-left rounded-xl border transition-all duration-160 select-none overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+      className={`absolute inset-0 w-full h-full z-10 text-left rounded-lg border transition-colors select-none overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
         isDragging
           ? 'opacity-30 border-dashed border-2 ring-1 ring-medusa-primary pointer-events-none'
           : ''
@@ -148,14 +151,13 @@ export function EventBlock({
       />
 
       <div className="flex flex-col h-full justify-between pl-1 min-w-0">
-        {isMicro ? (
-          /* Eventos curtos (<=15 min): em coluna estreita (isNarrow) prioriza 100% da largura para o título sem depender de hover */
-          <div className="flex items-center gap-1 min-w-0 h-full pr-0.5">
+        {titleFirst ? (
+          <div className="flex items-center gap-1 min-w-0 h-full">
             {item.startTime && !isNarrow && (
               <span className="font-mono text-[8.5px] tabular-nums opacity-80 shrink-0">{item.startTime}</span>
             )}
-            <span className="orbita-event-micro-title text-[9.5px] font-semibold truncate min-w-0 flex-1 leading-tight" style={{ color: colorStyle.text }}>
-              {formatAdaptiveTitle(item.title, true, true, true)}
+            <span className="orbita-event-micro-title text-[10px] font-semibold min-w-0 flex-1 leading-none" style={{ color: colorStyle.text }}>
+              {item.title}
             </span>
             {conflict && (
               <span
@@ -210,9 +212,9 @@ export function EventBlock({
           {/* Título do Evento (ellipsis limpo, nunca parte palavras no meio!) */}
           <div className="flex items-start justify-between gap-1 min-w-0">
             <span
-              className={`font-semibold tracking-tight transition-colors ${item.status === 'completed' ? 'line-through decoration-current/60' : ''} ${
+              className={`orbita-event-title font-semibold tracking-tight transition-colors ${item.status === 'completed' ? 'line-through decoration-current/60' : ''} ${
                 isShort
-                  ? 'text-[10px] sm:text-[10.5px] leading-tight truncate max-w-full block'
+                  ? 'text-[10px] sm:text-[10.5px] leading-none line-clamp-2'
                   : isNarrow
                   ? 'text-[10px] sm:text-[10.5px] leading-snug truncate max-w-full block'
                   : compact
@@ -281,7 +283,7 @@ export function EventBlock({
 
             {conflict && (
               <span
-                className="flex items-center gap-1 text-[9px] sm:text-[10px] font-mono font-semibold text-rose-700 dark:text-rose-300 bg-rose-500/15 border border-rose-400/30 px-1.5 py-0.5 rounded-full shadow-subtle flex-shrink-0 animate-pulse"
+                className="flex items-center gap-1 text-[9px] sm:text-[10px] font-mono font-semibold text-rose-700 dark:text-rose-300 bg-rose-500/15 border border-rose-400/30 px-1.5 py-0.5 rounded-full shadow-subtle flex-shrink-0"
                 title={`Sobreposição de ${conflict.durationLabel} com outro compromisso`}
               >
                 <span className="material-symbols-outlined text-[11px]">warning</span>

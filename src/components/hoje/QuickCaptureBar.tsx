@@ -154,9 +154,9 @@ export function QuickCaptureBar({ onCapture }: QuickCaptureBarProps) {
   }
 
   return (
-    <section aria-label="Captura rápida">
+    <section aria-label="Captura rápida" className="orbita-capture">
       <form onSubmit={submit} aria-busy={busy}
-        className="flex items-center gap-1.5 rounded-xl border border-[#C6B7F5]/50 bg-[#C6B7F5]/15 p-1.5">
+        className="orbita-capture-form flex items-center gap-1.5 rounded-xl border p-1.5">
         <input ref={inputRef} aria-label="Captura rápida" placeholder="Captura rápida"
           value={text} maxLength={200} readOnly={busy}
           onChange={(event) => { setText(event.target.value); setError(''); }}
@@ -169,8 +169,8 @@ export function QuickCaptureBar({ onCapture }: QuickCaptureBarProps) {
           </button>
         )}
         <button type="submit" aria-label="Adicionar captura" disabled={busy || listening || !text.trim()}
-          className={ICON_BUTTON + ' bg-[#94DFC8] text-[#10201B]'}>
-          <span aria-hidden="true" className="material-symbols-outlined text-lg">add</span>
+          className={ICON_BUTTON + ' orbita-capture-submit'}>
+          <span aria-hidden="true" className="material-symbols-outlined text-lg">{busy ? 'hourglass_top' : 'add'}</span>
         </button>
       </form>
       {error && <p role="status" className="mt-1 px-2 text-xs text-text-secondary">{error}</p>}

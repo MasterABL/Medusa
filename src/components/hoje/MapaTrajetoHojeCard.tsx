@@ -560,7 +560,7 @@ export function MapaTrajetoHojeCard({
   return (
     <section
       aria-label="Trajeto Inteligente"
-      className={`rounded-2xl p-4 border shadow-calm flex flex-col gap-3 transition-all ${
+      className={`orbita-trip-card orbita-reveal min-w-0 rounded-2xl p-3 border flex flex-col gap-2.5 ${
         prominent ? 'bg-surface border-[#9ACBF5]/55 ring-1 ring-[#9ACBF5]/20' : 'bg-surface border-border/70'
       }`}
     >
@@ -570,7 +570,7 @@ export function MapaTrajetoHojeCard({
           <span className="w-7 h-7 rounded-xl bg-[#9ACBF5]/22 text-[#3B74A6] dark:text-[#9ACBF5] flex items-center justify-center">
             <span className="material-symbols-outlined text-[17px]">near_me</span>
           </span>
-          <h2 className="text-[14px] font-bold text-text-primary">Trajeto & Navegação</h2>
+          <h2 className="text-[14px] font-bold text-text-primary">Trajeto</h2>
           {routeActive && (
             <span className="px-2 py-0.5 rounded-full bg-[#94DFC8] text-[#10201B] text-[10.5px] font-bold">
               AO VIVO{liveGpsWatching ? ' · GPS' : ''}
@@ -696,7 +696,7 @@ export function MapaTrajetoHojeCard({
 
       {/* ÚNICA BARRA PRINCIPAL DE DESTINO + AUTOCOMPLETE EM JUNDIAÍ + INICIAR AO VIVO */}
       <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap">
-        <div className="relative flex-1 min-w-[220px]">
+        <div className="relative flex-1 min-w-[min(100%,220px)]">
           <input
             type="text"
             value={destination}
@@ -836,10 +836,10 @@ export function MapaTrajetoHojeCard({
         ))}
       </div>
 
-      {error && <p className="text-[12px] text-[#B95C68] dark:text-[#F0A8B0] font-medium">{error}</p>}
+      {error && <p role="status" className="orbita-trip-error text-xs font-medium">{error}</p>}
 
       {/* MAPA + GUIA PASSO A PASSO AO VIVO LADO A LADO */}
-      <div className={`grid gap-3 ${metric && metric.steps.length > 0 ? 'grid-cols-1 lg:grid-cols-[1.35fr_1fr]' : 'grid-cols-1'}`}>
+      <div className={`grid gap-3 ${metric && metric.steps.length > 0 ? 'grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]' : 'grid-cols-1'}`}>
         {metric && <div className="w-full h-[250px] sm:h-[290px] rounded-xl overflow-hidden border border-border/70 bg-surface-secondary">
           <iframe
             src={embedSrc}

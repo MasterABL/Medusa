@@ -432,3 +432,81 @@ form.orbita-tool-actions { align-items: end; }
     transition: none !important;
   }
 }
+
+.orbita-hoje {
+  --hoje-warning-surface: #f9e7e5;
+  --hoje-warning-ink: #762c3b;
+  --hoje-rain-surface: #e1eef9;
+  --hoje-rain-ink: #244964;
+}
+.dark .orbita-hoje {
+  --hoje-warning-surface: #432b35;
+  --hoje-warning-ink: #ffd2d8;
+  --hoje-rain-surface: #263e53;
+  --hoje-rain-ink: #d1e9ff;
+}
+.orbita-hoje .orbita-metric { min-height: 0; }
+.orbita-briefing, .orbita-capture-form {
+  background: var(--orbita-accent-surface);
+  border-color: var(--color-border);
+}
+.orbita-briefing h2 {
+  color: var(--orbita-ink);
+  font: 500 1.25rem/1.2 Georgia, 'Times New Roman', serif;
+}
+.orbita-hoje > div { min-width: 0; }
+.orbita-briefing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.orbita-briefing-cell {
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--color-surface-elevated);
+  overflow-wrap: anywhere;
+}
+.orbita-briefing-cell dt { color: var(--color-text-secondary); }
+.orbita-briefing-suggestions:not(:empty) { margin-block-start: 8px; }
+.orbita-briefing-suggestion > :first-child { color: var(--orbita-ink); }
+.orbita-briefing-suggestion button[aria-pressed="true"],
+.orbita-capture-submit {
+  background: var(--hoje-action);
+  color: var(--hoje-action-text);
+}
+.orbita-capture-form:focus-within { border-color: var(--orbita-focus); }
+.orbita-capture input::placeholder { color: var(--color-text-secondary); }
+.orbita-hoje :is([data-attention="pending"], [data-attention="urgent"]) {
+  background: var(--hoje-warning-surface);
+  border-color: var(--hoje-warning-ink);
+}
+.orbita-hoje [data-attention="pending"] { border-inline-start: 2px solid var(--hoje-warning-ink); }
+.orbita-hoje [data-attention="pending"] :is(dt, dd),
+.orbita-hoje [data-attention="urgent"] .orbita-alert-text,
+.orbita-trip-error { color: var(--hoje-warning-ink); }
+.orbita-hoje [data-attention="rain"] {
+  background: var(--hoje-rain-surface);
+  border-color: var(--hoje-rain-ink);
+  color: var(--hoje-rain-ink);
+  overflow-wrap: anywhere;
+}
+.orbita-trip-card { border-radius: var(--orbita-radius); overflow-wrap: anywhere; }
+.orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email) :is(button, input, select, textarea, a, summary):focus-visible {
+  outline: 2px solid var(--orbita-focus);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-hoje :is(.orbita-capture-form, .orbita-capture button, .orbita-filter-chips button, .orbita-briefing-suggestion button) {
+    transition: background-color var(--motion-essential) var(--motion-ease),
+      border-color var(--motion-essential) var(--motion-ease),
+      transform var(--motion-essential) var(--motion-ease);
+  }
+  .orbita-hoje :is(.orbita-capture button, .orbita-filter-chips button, .orbita-briefing-suggestion button):active:not(:disabled) {
+    transform: scale(var(--motion-press));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email),
+  .orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email) * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

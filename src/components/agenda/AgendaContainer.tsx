@@ -325,7 +325,7 @@ export function AgendaContainer() {
 
       {/* 2. Área Principal de Visualização + Painel Lateral (Ritmo de Hoje na Semana e Mês) */}
       <div className="orbita-agenda-workspace flex flex-col gap-3 items-start w-full">
-        <div key={viewMode} data-agenda-view={viewMode} className="orbita-agenda-calendar motion-local-enter flex-1 w-full min-w-0 flex flex-col gap-3">
+        <div key={viewMode} data-agenda-view={viewMode} className="orbita-agenda-calendar flex-1 w-full min-w-0 flex flex-col gap-3">
           {viewMode === 'dia' && (
             <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle w-fit">
               <button
