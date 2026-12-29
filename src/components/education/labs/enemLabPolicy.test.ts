@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest';
+import { enemLessonLabs } from './enemLabPolicy';
+describe('ENEM — laboratórios isolados por aula',()=>{
+ it('ecologia never renders a physics lab',()=>expect(enemLessonLabs('enem-v2-ecologia')).toEqual(['ecology']));
+ it('Ondulatória only shows its matching wave and electromagnetic experiments',()=>expect(enemLessonLabs('enem-mod-ondulatoria')).toEqual(['waves','spectrum']));
+ it('electrodynamics, chemistry and legacy combined lessons do not render unrelated labs',()=>{
+  for(const id of ['enem-v2-eletrodinamica','enem-v2-organica','enem-v2-genetica','enem-v2-estequiometria','enem-mod-5','enem-mod-4',null]) expect(enemLessonLabs(id)).toEqual([]);
+ });
+ it('the spring and curve experiments are independent',()=>{
+  expect(enemLessonLabs('enem-v2-mecanica')).toEqual(['spring']);
+  expect(enemLessonLabs('enem-v2-funcoes')).toEqual(['curve']);
+ });
+});

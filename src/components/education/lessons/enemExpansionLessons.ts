@@ -113,7 +113,47 @@ const units: Unit[] = [
  ['Afim','f(x)=3x+8. Qual f(4)?',['20','12','32','15'],0,'Substitua x por 4: 3×4+8=20.','Ignorar o termo fixo.'],
  ['Vértice','f(x)=−x²+8x+1. Em qual x há máximo?',['−4','8','4','0'],2,'xv=−8/(2×−1)=4; a<0.','Inverter sinal do vértice.'],
  ['Interpretação','Uma tarifa de R$10 fixos mais R$3 por km muda para R$12 fixos, mantendo R$3/km. O gráfico:',['fica horizontal','sobe 2 unidades sem mudar inclinação','duplica a inclinação','passa pela origem'],1,'A inclinação permanece 3; intercepto aumenta 2.','Confundir tarifa inicial e taxa por km.']
+ ]},
+{
+ id:'era-vargas',code:'HIS',subject:'História',topic:'Era Vargas: trabalho, Estado Novo e cidadania',
+ concept:'A Era Vargas (1930–1945) teve Governo Provisório, período constitucional e Estado Novo. A legislação trabalhista ampliou direitos de parte dos trabalhadores urbanos, coexistindo com controle estatal sobre sindicatos, censura e autoritarismo.',
+ analogy:'Uma política pública pode ampliar um direito e, ao mesmo tempo, limitar a liberdade política; analise os dois aspectos.',
+ formula:'1930–1934: Provisório · 1934–1937: Constitucional · 1937–1945: Estado Novo',
+ example:'A CLT de 1943 sistematizou normas de trabalho. Não significou cobertura universal: trabalhadores rurais e domésticos não tiveram a mesma proteção naquele momento. A propaganda oficial também associava direitos à figura do governo.',
+ application:'Ao interpretar fonte histórica, observe quem produziu o documento, o público visado e o contexto. Uma propaganda estatal não é prova de consenso unânime.',
+ contrast:['Direitos trabalhistas: mudanças na regulamentação das relações de trabalho.','Autoritarismo: censura, repressão e limitação da participação política.'],
+ questions:[
+ ['Estado Novo','Qual combinação caracteriza o Estado Novo?',['Pluralismo partidário irrestrito','Centralização política e censura','Fim de toda legislação trabalhista','Autonomia sindical plena'],1,'O regime instaurado em 1937 centralizou o poder e restringiu liberdades políticas.','Confundir política social com democracia plena.'],
+ ['CLT','O que a consolidação das leis trabalhistas de 1943 demonstra?',['Universalização imediata de todos os direitos','Eliminação do trabalho assalariado','Organização de normas trabalhistas com cobertura desigual','Fim das instituições do Estado'],2,'A CLT sistematizou direitos e deveres, mas não abrangia igualmente todos os grupos.','Generalizar direitos a toda população.'],
+ ['Fonte histórica','Ao analisar um cartaz oficial que celebra o governo, convém:',['identificar autor, propósito e contexto','tomar toda mensagem como verdade neutra','supor aprovação de toda sociedade','ignorar a data'],0,'A autoria, finalidade e contexto ajudam a compreender o caráter persuasivo da fonte.','Tratar propaganda como registro neutro.']
+ ]},
+{
+ id:'urbanizacao',code:'GEO',subject:'Geografia',topic:'Urbanização brasileira e segregação socioespacial',
+ concept:'Urbanização é o crescimento da proporção da população urbana. Expansão metropolitana pode produzir desigualdade no acesso à moradia, transporte, saneamento e emprego. Segregação socioespacial envolve organização desigual do espaço.',
+ analogy:'Duas pessoas moram na mesma cidade, mas podem gastar tempos muito diferentes para chegar ao trabalho devido à localização da moradia e ao transporte.',
+ formula:'Taxa de urbanização = população urbana / população total × 100%',
+ example:'Em um município hipotético de 120 mil habitantes, 90 mil vivem na zona urbana: 90/120=75%. A taxa não informa sozinha a qualidade da infraestrutura.',
+ application:'Compare mapas de renda, transporte e serviços públicos. Uma área distante pode ter moradia barata, mas custos elevados de deslocamento; não trate isso como causa única de segregação.',
+ contrast:['Urbanização: aumento da proporção urbana.','Crescimento urbano: aumento absoluto da população ou da área urbana.'],
+ questions:[
+ ['Urbanização','Município com 80 mil habitantes, 60 mil urbanos. Qual taxa?',['75%','25%','60%','80%'],0,'60/80×100=75%.','Confundir parcela urbana e total.'],
+ ['Segregação','Qual política tende a ampliar o acesso urbano a oportunidades?',['Isolar bairros de baixa renda','Reduzir o transporte coletivo','Concentrar serviços apenas no centro','Integrar moradia acessível e transporte coletivo'],3,'A integração de moradia e transporte reduz barreiras de acesso, embora não resolva sozinha a desigualdade.','Confundir infraestrutura seletiva com inclusão.'],
+ ['Indicadores','Duas cidades têm 90% de população urbana. O indicador permite concluir que:',['têm renda idêntica','têm a mesma proporção urbana, não necessariamente a mesma infraestrutura','possuem área igual','não há desigualdade'],1,'A taxa mede participação da população urbana, não qualidade dos serviços.','Deduzir múltiplas características de um único indicador.']
+ ]},
+{
+ id:'contratualismo',code:'FIL',subject:'Filosofia',topic:'Contratualismo: Hobbes, Locke e Rousseau',
+ concept:'O contratualismo investiga a legitimidade do poder político mediante uma ideia de pacto. Hobbes destaca segurança e autoridade comum; Locke enfatiza direitos naturais e limites ao governo; Rousseau enfatiza soberania popular e vontade geral.',
+ analogy:'Uma comunidade estabelece regras para convivência. Os pensadores divergem sobre o problema a resolver, os limites e quem deve governar.',
+ formula:'Hobbes — segurança · Locke — direitos e consentimento · Rousseau — soberania popular',
+ example:'Um governante viola direitos de seus cidadãos. Na perspectiva de Locke, o governo é um poder confiado para protegê-los, e a violação grave da confiança pode justificar resistência. Isso não é equivalente à defesa hobbesiana de uma autoridade comum capaz de evitar insegurança.',
+ application:'Compare argumentos a respeito de poder, liberdade e legitimidade em vez de associar cada filósofo a uma frase isolada. A vontade geral em Rousseau não equivale à soma de preferências individuais.',
+ contrast:['Locke: consentimento, direitos e limites ao poder.','Rousseau: soberania do povo e vontade geral dirigida ao interesse comum.'],
+ questions:[
+ ['Hobbes','Qual preocupação fundamenta a criação de uma autoridade comum na teoria de Hobbes?',['Ampliação irrestrita de conflitos','Garantia da segurança diante da insegurança do estado de natureza','Desaparecimento de toda regra','Supressão da convivência social'],1,'A autoridade comum é pensada como resposta à insegurança e ao conflito sem poder comum.','Confundir segurança com liberdade irrestrita.'],
+ ['Locke','Qual princípio se associa à teoria política de Locke?',['Poder sem qualquer limite','Vontade individual do governante acima de direitos','Consentimento e proteção dos direitos naturais','Negação do direito de resistência em qualquer circunstância'],2,'O poder político é legitimado pelo consentimento e orientado à proteção de direitos.','Associar todos os contratualistas ao mesmo modelo.'],
+ ['Rousseau','A vontade geral tem como referência:',['o interesse comum','apenas a vontade privada do governante','a soma automática de desejos particulares','o privilégio hereditário'],0,'A vontade geral se dirige ao interesse comum, diferindo da simples soma de vontades particulares.','Confundir vontade geral e vontade de todos.']
  ]}
+
 ];
 export const ENEM_EXPANSION_LESSONS: Record<string,RichModuleLesson> = Object.fromEntries(units.map(u=>{
  const id='enem-v2-'+u.id;

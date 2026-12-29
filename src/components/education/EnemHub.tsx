@@ -3,7 +3,6 @@
 import dynamic from 'next/dynamic';
 import React, { useState } from 'react';
 import { TrackDefinition, TrackModuleItem } from './types';
-import { TrackModuleList } from './TrackModuleList';
 import { EnemCronogramaView } from './EnemCronogramaView';
 import { CompletedActivityList } from './CompletedActivityList';
 import { FsrsReviewDeck } from './FsrsReviewDeck';
@@ -25,7 +24,6 @@ interface EnemSubjectTop5 {
   subject: string;
   area: string;
   icon: string;
-  moduleId: string;
   source: string;
   top5: string[];
 }
@@ -36,7 +34,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Matemática',
     area: 'Matemática',
     icon: 'calculate',
-    moduleId: 'enem-mod-1',
     source: 'Matriz Inep',
     top5: [
       'Proporcionalidade, Regra de Três e Escalas',
@@ -51,7 +48,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Biologia',
     area: 'Natureza',
     icon: 'eco',
-    moduleId: 'enem-mod-5',
     source: 'Matriz Inep',
     top5: [
       'Ecologia: Cadeias, Eutrofização e Impactos',
@@ -66,7 +62,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Física',
     area: 'Natureza',
     icon: 'bolt',
-    moduleId: 'enem-mod-5',
     source: 'Matriz Inep',
     top5: [
       'Eletrodinâmica: Potência, Circuitos e kWh',
@@ -81,7 +76,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Química',
     area: 'Natureza',
     icon: 'science',
-    moduleId: 'enem-mod-5',
     source: 'Matriz Inep',
     top5: [
       'Funções orgânicas e esterificação',
@@ -96,7 +90,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Linguagens',
     area: 'Linguagens',
     icon: 'menu_book',
-    moduleId: 'enem-mod-3',
     source: 'Matriz Inep C1/C6/C8',
     top5: [
       'Competência Leitora e Interpretação',
@@ -111,7 +104,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'História',
     area: 'Humanas',
     icon: 'history_edu',
-    moduleId: 'enem-mod-4',
     source: 'Matriz Inep',
     top5: [
       'Era Vargas e Estado Novo',
@@ -126,7 +118,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Geografia',
     area: 'Humanas',
     icon: 'public',
-    moduleId: 'enem-mod-4',
     source: 'Matriz Inep',
     top5: [
       'Urbanização brasileira e segregação',
@@ -141,10 +132,9 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Filosofia & Sociologia',
     area: 'Humanas',
     icon: 'gavel',
-    moduleId: 'enem-mod-4',
     source: 'Matriz Inep C3/C5',
     top5: [
-      'Contratualismo: Hobbes, Locke e Rousseau (aula integrada de Humanas)',
+      'Contratualismo: Hobbes, Locke e Rousseau',
       'Ética, Cidadania, Direitos Humanos e Democracia',
       'Filosofia Antiga: Sócrates, Platão e Aristóteles',
       'Trabalho, Indústria Cultural e Desigualdade Social',
@@ -156,7 +146,6 @@ const ENEM_SUBJECTS_TOP5: EnemSubjectTop5[] = [
     subject: 'Redação',
     area: 'Redação',
     icon: 'draw',
-    moduleId: 'enem-mod-6',
     source: 'Cartilha Inep/MEC',
     top5: [
       'C1: Norma culta',
@@ -175,23 +164,17 @@ interface EnemHubProps {
   onStartModule?: (moduleId: string) => void;
 }
 
-const SIMULADO_STATUS_STYLE: Record<string, string> = {
-  planejado: 'bg-surface-secondary text-text-muted border-border/60',
-  concluido: 'bg-[#94DFC8]/18 text-[#2E7D6A] dark:text-[#94DFC8] border-[#94DFC8]/35',
-  atrasado: 'bg-[#F0A8B0]/20 text-[#B95C68] dark:text-[#F0A8B0] border-[#F0A8B0]/45',
-};
-const SIMULADO_STATUS_LABEL: Record<string, string> = {
-  planejado: 'Programado',
-  concluido: 'Realizado',
-  atrasado: 'Atrasado',
-};
-
-/**
- * Hub do ENEM — trilha orientada a PLANEJAMENTO. "Visão Geral" mostra os conteúdos por
- * habilidade, os simulados (como atividade real e visível, não escondida dentro do Cronograma)
- * e o que já foi concluído; "Cronograma" é a subexperiência própria de planejamento temporal.
- */
-const Explore = dynamic(() => import('./labs/Explore'));
+const EnemStrategyHub = dynamic(() => import('./EnemStrategyHub').then(m => m.EnemStrategyHub), { ssr: false });
+const ENEM_TABS = [
+  { id: 'visao-geral', label: 'Aulas', icon: 'menu_book' },
+  { id: 'cronograma', label: 'Cronograma', icon: 'calendar_month' },
+  { id: 'pratica', label: 'Prática adaptativa', icon: 'quiz' },
+  { id: 'questoes', label: 'Questões ENEM', icon: 'fact_check' },
+  { id: 'redacao', label: 'Redação', icon: 'edit_note' },
+  { id: 'revisoes', label: 'Revisões', icon: 'psychology' },
+  { id: 'estrategia', label: 'Estratégia', icon: 'flag' },
+] as const;
+type EnemTab = typeof ENEM_TABS[number]['id'];
 
 export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: EnemHubProps) {
   const accent = getTrackAccent(trackDef.id);
@@ -202,13 +185,11 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
     cronogramaPlan,
     setCronogramaPlan,
     markCronogramaOnboardingSeen,
-    openReviewModal,
   } = useEducationPanel();
   const { reconcileEducationBlocks, addExternalItem, items: agendaItems } = useAgenda();
   const { triggerIslandNotification } = useShell();
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('mat');
   const cronograma = trackDef.cronograma ?? [];
-  const simulados = cronograma.filter((b) => b.activityType === 'simulado');
   const completedModules = trackItems.filter((m) => m.status === 'completed');
   const activeSubject = ENEM_SUBJECTS_TOP5.find((s) => s.id === selectedSubjectId) ?? ENEM_SUBJECTS_TOP5[0];
 
@@ -245,121 +226,50 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
     });
   };
 
-  const [explore,setExplore] = useState(false);
+  const [section, setSection] = useState<Exclude<EnemTab, 'cronograma'>>('visao-geral');
+  const [visited, setVisited] = useState<EnemTab[]>(['visao-geral']);
+  const tab: EnemTab = view === 'cronograma' ? 'cronograma' : section;
+  const selectTab = (next: EnemTab) => {
+    setVisited(prev => prev.includes(next) ? prev : [...prev, next]);
+    if (next === 'cronograma') setView('cronograma');
+    else { setSection(next); setView('visao-geral'); }
+  };
   return (
     <div className="flex flex-col gap-6">
-      <div
-        id="enem-subnav"
-        role="tablist"
-        aria-label="Navegação do ENEM"
-        className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/60 rounded-xl w-fit"
-      >
-        <button
-          type="button"
-          id="enem-tab-visao-geral"
-          role="tab"
-          aria-selected={view === 'visao-geral'}
-          onClick={() => setView('visao-geral')}
-          className={`px-3.5 py-1.5 rounded-lg text-[12px] font-medium transition-all flex items-center gap-1.5 ${
-            view === 'visao-geral'
-              ? 'bg-surface text-text-primary shadow-subtle font-semibold'
-              : 'text-text-muted hover:text-text-primary'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[15px]">dashboard</span>
-          Visão Geral
-        </button>
-        <button
-          type="button"
-          id="enem-tab-cronograma"
-          role="tab"
-          aria-selected={view === 'cronograma'}
-          onClick={() => setView('cronograma')}
-          className={`px-3.5 py-1.5 rounded-lg text-[12px] font-medium transition-all flex items-center gap-1.5 ${
-            view === 'cronograma'
-              ? 'bg-surface text-text-primary shadow-subtle font-semibold'
-              : 'text-text-muted hover:text-text-primary'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[15px]">calendar_month</span>
-          Cronograma
-        </button>
+      <div id="enem-subnav" role="tablist" aria-label="Navegação do ENEM"
+        className="flex flex-wrap gap-1 p-1 bg-surface-secondary/70 border border-border/60 rounded-xl w-full min-w-0"
+        onKeyDown={e => {
+          const index = ENEM_TABS.findIndex(t => t.id === tab);
+          const next = e.key === 'ArrowRight' ? (index + 1) % ENEM_TABS.length : e.key === 'ArrowLeft' ? (index + ENEM_TABS.length - 1) % ENEM_TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? ENEM_TABS.length - 1 : -1;
+          if (next < 0) return;
+          e.preventDefault();
+          selectTab(ENEM_TABS[next].id);
+          document.getElementById('enem-tab-' + ENEM_TABS[next].id)?.focus();
+        }}>
+        {ENEM_TABS.map(t => <button key={t.id} type="button" id={'enem-tab-' + t.id} role="tab"
+          aria-selected={tab === t.id} aria-controls={'enem-panel-' + t.id} tabIndex={tab === t.id ? 0 : -1}
+          onClick={() => selectTab(t.id)}
+          className={`min-w-0 flex gap-1.5 items-center rounded-lg px-3 py-2 text-[12px] font-medium transition-colors ${tab === t.id ? 'bg-surface text-text-primary shadow-subtle font-semibold' : 'text-text-secondary hover:text-text-primary'}`}>
+          <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">{t.icon}</span>{t.label}
+        </button>)}
       </div>
 
-      <div key={view} className="study-stage-enter flex flex-col gap-6">
-        {view === 'visao-geral' && (
-          <>
-            <details onToggle={e=>setExplore(e.currentTarget.open)}>
-              <summary className="cursor-pointer text-sm font-semibold py-3">Laboratório de exatas · Molas e parábolas</summary>
-              {explore && <Explore />}
-            </details>
-            {simulados.length > 0 && (
-              <section id="enem-simulados" aria-label="Simulados" className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span className="text-[10px] font-mono font-medium uppercase tracking-widest text-text-muted">
-                      Simulados
-                    </span>
-                    <div className="h-px bg-border/60 w-16" />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setView('cronograma')}
-                    className={`text-[11px] font-mono ${accent.text} hover:opacity-80 flex items-center gap-1`}
-                  >
-                    Ver no Cronograma
-                    <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {simulados.map((s) => (
-                    <div
-                      key={s.id}
-                      className="p-3.5 rounded-xl border border-border/60 bg-surface/70 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`material-symbols-outlined text-[18px] ${accent.text} flex-shrink-0`}>
-                          quiz
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-[10px] font-mono text-text-muted">{s.date} · {s.weekday}</div>
-                          <div className="text-[13px] font-semibold text-text-primary truncate">{s.topic}</div>
-                        </div>
-                      </div>
-                      <span
-                        className={`flex-shrink-0 text-[9px] font-mono font-semibold uppercase px-2 py-0.5 rounded border ${SIMULADO_STATUS_STYLE[s.status]}`}
-                      >
-                        {SIMULADO_STATUS_LABEL[s.status]}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-secondary/50 border border-border/60 text-[11.5px] text-text-secondary">
-              <span className="material-symbols-outlined text-[16px] text-medusa-primary shrink-0">verified</span>
-              <span>
-                Seleção de estudo baseada no escopo da Matriz/Cartilha Inep. Aulas pendentes não abrem conteúdo de outra matéria.
-              </span>
-            </div>
-
+      <div className="min-w-0">
+        <div id="enem-panel-visao-geral" role="tabpanel" aria-labelledby="enem-tab-visao-geral" hidden={tab !== 'visao-geral'}>
+            <div className="flex flex-col gap-4">
             {/* ================= MAPA POR MATÉRIA: TOP 5 TÓPICOS QUE MAIS CAEM ================= */}
-            <section aria-label="Top 5 Tópicos por Matéria no ENEM" className="rounded-2xl border border-border/70 bg-surface p-4 sm:p-5 flex flex-col gap-4">
+            <section aria-label="Aulas por matéria" className="rounded-2xl border border-border/70 bg-surface p-4 sm:p-5 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="space-y-0.5">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-medusa-primary font-bold">
-                    Tópicos de preparação
-                  </span>
                   <h3 className="text-[15px] font-bold text-text-primary">
-                    Mapa de conteúdos por matéria
+                    Aulas por matéria
                   </h3>
                 </div>
                 <span className="text-[10.5px] font-mono text-text-muted">{activeSubject.source}</span>
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
-                {ENEM_SUBJECTS_TOP5.map((s) => (
+                {ENEM_SUBJECTS_TOP5.filter(s => s.id !== 'red').map((s) => (
                   <button
                     key={s.id}
                     type="button"
@@ -389,9 +299,6 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                     className="p-3 rounded-xl bg-surface-secondary/45 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-6 h-6 rounded-lg bg-medusa-primary/15 border border-medusa-primary/35 text-medusa-primary font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
-                        {idx + 1}
-                      </span>
                       <span className="text-[13px] font-medium text-text-primary">{topic}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -399,7 +306,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                         type="button"
                         disabled={!available}
                         onClick={() => { if (moduleId && available) handleScheduleSubjectTopic(activeSubject, topic, moduleId); }}
-                        className="px-2.5 py-1 rounded-full bg-surface border border-border/70 text-[11px] text-text-secondary hover:text-text-primary whitespace-nowrap"
+                        className="px-2.5 py-1 rounded-full bg-surface border border-border/70 text-[11px] text-text-secondary hover:text-text-primary whitespace-nowrap disabled:opacity-40"
                       >
                         + Agenda
                       </button>
@@ -407,7 +314,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                         type="button"
                         disabled={!available}
                         onClick={() => { if (moduleId && available) onStartModule?.(moduleId); }}
-                        className="px-3 py-1 rounded-full bg-medusa-primary text-[#1C2420] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
+                        className="px-3 py-1 rounded-full bg-medusa-primary text-[#1C2420] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap disabled:bg-surface-secondary disabled:text-text-muted disabled:cursor-not-allowed"
                       >
                         {available ? "Abrir aula" : "Aula pendente"}
                       </button>
@@ -417,42 +324,33 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
               </div>
             </section>
 
-            <EnemAdaptivePractice />
-            <EnemRealPracticePanel />
-
+            </div>
+        </div>
+        <div id="enem-panel-pratica" role="tabpanel" aria-labelledby="enem-tab-pratica" hidden={tab !== 'pratica'}>
+          {visited.includes('pratica') && <EnemAdaptivePractice />}
+        </div>
+        {/* Keep user answers and essay draft mounted when switching activity tabs. */}
+        <div id="enem-panel-questoes" role="tabpanel" aria-labelledby="enem-tab-questoes" hidden={tab !== 'questoes'}>
+          {visited.includes('questoes') && <EnemRealPracticePanel mode="questoes" />}
+        </div>
+        <div id="enem-panel-redacao" role="tabpanel" aria-labelledby="enem-tab-redacao" hidden={tab !== 'redacao'}>
+          {visited.includes('redacao') && <div className="flex flex-col gap-4">
+            <button type="button" onClick={() => onStartModule?.('enem-mod-6')} className="rounded-xl border border-border bg-surface px-4 py-3 flex items-center justify-between text-sm font-semibold text-left"><span>Aprender estrutura e argumentação</span><span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+            <EnemRealPracticePanel mode="redacao" />
+          </div>}
+        </div>
+        <div id="enem-panel-revisoes" role="tabpanel" aria-labelledby="enem-tab-revisoes" hidden={tab !== 'revisoes'}>
+          {visited.includes('revisoes') && <div className="flex flex-col gap-4">
             <FsrsReviewDeck domain="enem" defaultSubject={activeSubject.subject} />
-
-            <TrackModuleList
-              title={`Trilha de Alta Incidência · ${trackDef.name}`}
-              domainLabel={trackDef.domainLabel}
-              items={trackItems}
-              accent={accent}
-              onSelectModule={(item) => onStartModule?.(item.id)}
-              onReviewModule={(item) =>
-                openReviewModal({
-                  id: item.id,
-                  title: item.title,
-                  subtitle: item.code,
-                  completedAt: item.date,
-                })
-              }
-            />
-
-            <CompletedActivityList
-              sectionId="enem-completed-activities"
-              title={`Aulas Concluídas · ${trackDef.name}`}
-              accent={accent}
-              items={completedModules.map((m) => ({
-                id: m.id,
-                title: m.title,
-                subtitle: m.code,
-                completedAt: m.date,
-                durationMinutes: undefined,
-              }))}
-            />
-          </>
-        )}
-        {view === 'cronograma' && (
+            <CompletedActivityList sectionId="enem-completed-activities" title="Aulas concluídas" accent={accent}
+              items={completedModules.map(m => ({id:m.id,title:m.title,subtitle:m.code,completedAt:m.date,durationMinutes:undefined}))} />
+          </div>}
+        </div>
+        <div id="enem-panel-estrategia" role="tabpanel" aria-labelledby="enem-tab-estrategia" hidden={tab !== 'estrategia'}>
+          {visited.includes('estrategia') && <EnemStrategyHub onStartStudy={() => onStartStudy?.(false)} />}
+        </div>
+        <div id="enem-panel-cronograma" role="tabpanel" aria-labelledby="enem-tab-cronograma" hidden={tab !== 'cronograma'}>
+        {tab === 'cronograma' && (
           !isCronogramaConfigured ? (
             <CronogramaOnboarding
               onFinish={(newPlan, diasReais) => {
@@ -468,6 +366,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
             <EnemCronogramaView blocks={cronograma} onStartStudy={onStartStudy} plan={cronogramaPlan} />
           )
         )}
+        </div>
       </div>
     </div>
   );

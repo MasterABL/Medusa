@@ -1,6 +1,6 @@
 'use client';
 
-import { lessonLab } from './labs/model';
+import { enemLessonLabs } from './labs/enemLabPolicy';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { TrackDefinition } from './types';
@@ -224,15 +224,9 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const isVestibular = trackDef.id === 'vestibular';
   const isIngles = trackDef.id === 'ingles';
 
-  // Os simuladores de Biologia/Física/Natureza só aparecem em aulas de Ciências da Natureza / Biologia
-  const isNaturezaLesson =
-    isVestibular &&
-    (activeModuleId === 'enem-mod-5' ||
-      /natureza|biolog|ecolog|f[ií]sica|ondulat|qu[ií]mica/i.test(
-        `${trackDef.lesson.discipline} ${trackDef.lesson.topic}`,
-      ));
-  const experiment = isVestibular ? lessonLab(trackDef.lesson.topic) : null;
-  const hasSimulator = experiment || isFaculdade || isNaturezaLesson || isIngles;
+  const enemLabs = isVestibular ? enemLessonLabs(activeModuleId) : [];
+  const experiment = enemLabs.includes('spring') ? 'spring' : enemLabs.includes('curve') ? 'curve' : null;
+  const hasSimulator = isFaculdade || isIngles || enemLabs.length > 0;
 
   // Roteamento 1-para-1 por UNIDADE (zero repetição genérica entre aulas da mesma matéria!)
   const disciplineCode = realModule?.disciplineCode || 'ADM-PROD';
@@ -450,14 +444,10 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         {hasSimulator && (
           <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="scroll-mt-14 flex flex-col gap-5">
             {renderFaculdadeLab()}
-            {experiment && <Explore key={experiment} initial={experiment} />}
-            {!experiment && isNaturezaLesson && (
-              <>
-                <InteractiveBiologyEcologyLab />
-                <InteractiveWaveBlock />
-                <InteractiveEnemElectromagneticSpectrum />
-              </>
-            )}
+            {experiment && <Explore key={experiment} initial={experiment} locked />}
+            {enemLabs.includes('ecology') && <InteractiveBiologyEcologyLab />}
+            {enemLabs.includes('waves') && <InteractiveWaveBlock />}
+            {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
             {isIngles && (
               <>
                 <InteractiveEnglishBlock />

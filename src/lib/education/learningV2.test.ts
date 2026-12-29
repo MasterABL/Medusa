@@ -34,10 +34,13 @@ describe('Learning OS v2',()=>{
   expect(resolveEnemTopic('fis',0)).toBe('enem-v2-eletrodinamica');
   expect(resolveEnemTopic('qui',1)).toBe('enem-v2-estequiometria');
   expect(resolveEnemTopic('bio',1)).toBeNull();
+  expect(resolveEnemTopic('hist',0)).toBe('enem-v2-era-vargas');
+  expect(resolveEnemTopic('geo',0)).toBe('enem-v2-urbanizacao');
+  expect(resolveEnemTopic('fil',0)).toBe('enem-v2-contratualismo');
   expect(resolveEnemTopic('unknown',0)).toBeNull();
  });
- it('adds eight valid modules with three explained original questions each and unique IDs',()=>{
-  expect(ENEM_EXPANSION_MODULES).toHaveLength(8);
+ it('adds eleven valid modules with three explained original questions each and unique IDs',()=>{
+  expect(ENEM_EXPANSION_MODULES).toHaveLength(11);
   for(const m of ENEM_EXPANSION_MODULES){const l=ENEM_EXPANSION_LESSONS[m.id];expect(l).toBeTruthy();expect(ENEM_REAL_LESSONS[m.id]).toBeUndefined();expect(l.writtenLesson.blocks).toHaveLength(5);expect(l.exercises).toHaveLength(3);for(const q of l.exercises){expect(new Set(q.options.map(o=>o.id)).size).toBe(4);expect(q.options.filter(o=>o.id===q.correctOptionId)).toHaveLength(1);expect(q.explanation.length).toBeGreaterThan(10);}}
  });
  it('advances English diagnostic only on actual answers and does not claim speaking/writing grade',()=>{

@@ -51,9 +51,9 @@ export const ENEM_TOPIC_MODULES:Record<string,readonly (string|null)[]>={
  fis:['enem-v2-eletrodinamica','enem-v2-mecanica','enem-mod-ondulatoria',null,null],
  qui:['enem-v2-organica','enem-v2-estequiometria',null,null,null],
  ling:['enem-mod-3','enem-mod-3','enem-mod-3',null,null],
- hist:['enem-mod-4',null,null,null,null],
- geo:['enem-mod-4',null,null,null,null],
- fil:['enem-mod-4',null,null,null,null],
+ hist:['enem-v2-era-vargas',null,null,null,null],
+ geo:['enem-v2-urbanizacao',null,null,null,null],
+ fil:['enem-v2-contratualismo',null,null,null,null],
  red:['enem-mod-6','enem-mod-6','enem-mod-6','enem-mod-6','enem-mod-6'],
 };
 export function resolveEnemTopic(subject:string,index:number){return ENEM_TOPIC_MODULES[subject]?.[index]??null;}
