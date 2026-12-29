@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { SpotifyMiniPlayer } from '@/components/spotify/SpotifyMiniPlayer';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { useClickOutside } from '@/lib/useClickOutside';
 
@@ -177,6 +178,8 @@ export function SpotifyMusicWidget() {
               <span className="material-symbols-outlined text-[16px]">close</span>
             </button>
           </div>
+
+          <SpotifyMiniPlayer initiallyExpanded />
 
           {loadState !== 'ready' && (
             <>
