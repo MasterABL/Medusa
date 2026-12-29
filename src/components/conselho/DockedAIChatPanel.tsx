@@ -18,6 +18,7 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
     loading,
     draftInput,
     setDraftInput,
+    activeStudyContext,
     sendMessage,
     submitFeedback,
     clearHistory,
@@ -86,8 +87,12 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
           <MascotAvatar id="gemini" instanceId="docked-chat" size={34} speaking={isSpeaking} mood="idle" />
           <div className="min-w-0">
             <div className="text-[13px] font-semibold text-text-primary truncate">Medusa IA</div>
-            <div className="text-[10.5px] text-text-muted truncate">
-              {loading ? 'Respondendo...' : 'Memória ativa'}
+            <div className="text-[10.5px] text-text-muted truncate" title={activeStudyContext?.label || undefined}>
+              {loading
+                ? 'Respondendo...'
+                : activeStudyContext?.label
+                  ? `Tutor · ${activeStudyContext.label}`
+                  : 'Memória ativa'}
             </div>
           </div>
         </div>
@@ -135,8 +140,10 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
       {/* Conversa expandida */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto py-3 space-y-2.5 pr-1">
         {messages.length === 0 && (
-          <div className="p-3.5 rounded-2xl bg-surface-secondary/50 border border-border/50 text-[12.5px] text-text-secondary">
-            Oi, Abimael! Pode conversar comigo sobre estudos, dúvidas da aula, finanças, PDFs ou qualquer assunto.
+          <div className="p-3 rounded-2xl bg-surface-secondary/50 border border-border/50 text-[12px] text-text-secondary">
+            {activeStudyContext?.label
+              ? 'Contexto da aula ativo. Pergunte ou anexe um material.'
+              : 'Pergunte ou anexe um arquivo.'}
           </div>
         )}
         {messages.map((msg) => (

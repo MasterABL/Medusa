@@ -18,7 +18,7 @@ function Slider({name, value, min, max, step = 1, set}: {
 
 const fmt = (v:number) => v.toLocaleString('pt-BR',{maximumFractionDigits:2});
 
-export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'curve'}) {
+export default function Explore({initial = 'spring', locked = false}: {initial?: 'spring' | 'curve'; locked?: boolean}) {
   const reduced = useSystemReducedMotion();
   const markerTransition = reduced ? { duration: 0 } : motionSpring.precise;
   const [mode,setMode] = useState(initial);
@@ -40,7 +40,7 @@ export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'cur
     if (reduced) animatedEnd.jump(end);
   }, [animatedEnd, end, endpoint, reduced]);
   const y = curveY(a,x,h);
-  const spring = mode === 'spring';
+  const spring = (locked ? initial : mode) === 'spring';
   // Map x ∈ [-3,3] and y ∈ [-8,8] to one coordinate frame.
   const px = (v:number) => 160 + 47 * v;
   const py = (v:number) => 120 - 13 * v;
@@ -48,12 +48,12 @@ export default function Explore({initial = 'spring'}: {initial?: 'spring' | 'cur
     const u = i/20 - 3;
     return (i ? 'L' : 'M') + px(u) + ' ' + py(curveY(a,u,h));
   }).join(' ');
-  return <section aria-label="Laboratório de exatas" className="rounded-3xl text-[#183a38] bg-[#eef7f3] p-5">
-    <div className="flex items-center gap-2 flex-wrap">
+  return <section aria-label={locked ? (spring ? "Simulação de força elástica" : "Simulação de parábola") : "Laboratório de exatas"} className="rounded-3xl text-[#183a38] bg-[#eef7f3] p-5">
+    {!locked && <div className="flex items-center gap-2 flex-wrap">
       {(['spring','curve'] as const).map(m => <button key={m} type="button" aria-pressed={mode===m}
         className={`px-4 py-2 text-sm rounded-full ${mode===m ? 'bg-[#154741] text-white' : 'bg-white'}`}
         onClick={()=>setMode(m)}>{m==='spring'?'Lei de Hooke':'Parábola'}</button>)}
-    </div>
+    </div>}
     <div className="grid gap-5 mt-4 items-center [grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))]">
       <svg className="w-full max-h-72 bg-white rounded-2xl" viewBox="0 0 320 240" role="img"
         aria-label={spring ? 'Mola ideal sob tração em equilíbrio' : 'Gráfico cartesiano com vértice e ponto de leitura'}>

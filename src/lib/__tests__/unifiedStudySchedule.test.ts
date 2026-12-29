@@ -72,5 +72,10 @@ describe('Cronograma unificado de estudos (Faculdade, ENEM e Inglês)', () => {
 
     const completedUnit = fac.find((s) => s.moduleId === 'fin-mod-1');
     expect(completedUnit?.status).toBe('concluido');
+
+    const quiSession = enem.find((s) => s.id === 'plan-2027-01-15-enem-qui');
+    const fisSession = enem.find((s) => s.id === 'plan-2027-01-20-enem-fis');
+    expect(quiSession?.moduleId).toBe('enem-v2-organica');
+    expect(fisSession?.moduleId).toBe('enem-v2-eletrodinamica');
   });
 });

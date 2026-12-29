@@ -1,0 +1,10 @@
+// Explicit lesson ownership. Never infer a lab from the broad Natureza category.
+export function enemLessonLabs(moduleId: string | null | undefined): readonly ('spring'|'curve'|'ecology'|'waves'|'spectrum')[] {
+ switch(moduleId){
+  case 'enem-v2-mecanica': return ['spring'];
+  case 'enem-v2-funcoes': return ['curve'];
+  case 'enem-v2-ecologia': return ['ecology'];
+  case 'enem-mod-ondulatoria': return ['waves','spectrum'];
+  default: return [];
+ }
+}

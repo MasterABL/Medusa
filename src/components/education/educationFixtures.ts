@@ -16,6 +16,7 @@
  */
 
 import { StudyTrack, TrackDefinition, TrackModuleItem } from './types';
+import { ENEM_EXPANSION_MODULES } from './lessons/enemExpansionLessons';
 
 // Conteúdo real de Administração da Produção e Operações (6 PDFs reais — Profa. Giovana Gavioli / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_PROD_MODULES: TrackModuleItem[] = [
@@ -1320,6 +1321,7 @@ export const TRACK_DEFINITIONS: Record<StudyTrack, TrackDefinition> = {
         date: 'Cartilha do Participante Inep/MEC',
         duration: '35 min',
       },
+      ...ENEM_EXPANSION_MODULES,
     ],
     writtenLesson: {
       intro:
