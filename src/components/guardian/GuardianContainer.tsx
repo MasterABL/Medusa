@@ -799,9 +799,27 @@ export function GuardianContainer() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setSubView('actions');
+                    onClick={async () => {
                       playFeedback('press');
+                      try {
+                        await fetch('/api/guardian/approvals', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            action: 'create',
+                            idempotencyKey: `radar:${item.id}`,
+                            domain: item.domainLabel,
+                            actionType: 'radar_proposal',
+                            title: item.headline,
+                            payload: {
+                              description: item.description,
+                              proposal: item.interventionProposal,
+                            },
+                          }),
+                        });
+                        await loadRealGuardianQueue();
+                      } catch {}
+                      setSubView('actions');
                     }}
                     className="px-2.5 py-1 rounded-lg bg-surface border border-border/60 hover:border-[#71DBD2] text-text-primary font-mono text-[10px] transition-colors flex-shrink-0"
                   >

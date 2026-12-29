@@ -163,67 +163,86 @@ export function UnifiedTrackScheduleView({
     playFeedback('press');
   };
 
+  const [showPlanConfig, setShowPlanConfig] = useState(false);
+
   const activeTracksForControls: StudyTrack[] =
     scopeTrack === 'todas' ? ['faculdade', 'vestibular', 'ingles'] : [scopeTrack];
 
   return (
     <div id={`unified-schedule-${scopeTrack}`} className="flex flex-col gap-4">
-      {/* Barra de configuração de início e aprovação (rascunho vs. ativo — sem mutar Agenda) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-        {activeTracksForControls.map((tr) => {
-          const cfg = config[tr];
-          const isApproved = cfg.approvalStatus === 'ativo';
-          return (
-            <div
-              key={tr}
-              className="p-3 rounded-xl bg-surface border border-border/70 flex flex-col gap-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-text-primary">{TRACK_LABEL_MAP[tr]}</span>
-                <span
-                  className={`text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded-full border ${
-                    isApproved
-                      ? 'bg-[#94DFC8]/20 text-[#1B502C] dark:text-[#94DFC8] border-[#94DFC8]/45'
-                      : 'bg-[#F2CFA0]/20 text-[#6B4E00] dark:text-[#F2CFA0] border-[#F2CFA0]/45'
-                  }`}
-                >
-                  {isApproved ? 'Ativo' : 'Rascunho'}
-                </span>
-              </div>
+      {/* Configuração de início e aprovação recolhida por padrão (foco total nas trilhas) */}
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={() => setShowPlanConfig((v) => !v)}
+          aria-expanded={showPlanConfig}
+          className="self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-secondary/70 border border-border/60 text-[11.5px] font-medium text-text-secondary hover:text-text-primary transition-colors"
+        >
+          <span className="material-symbols-outlined text-[15px]">tune</span>
+          <span>Configurar datas e aprovação dos planos</span>
+          <span className={`material-symbols-outlined text-[15px] transition-transform ${showPlanConfig ? 'rotate-180' : ''}`}>
+            expand_more
+          </span>
+        </button>
 
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="flex items-center gap-1.5 text-[11px] text-text-secondary">
-                  <span>Início:</span>
-                  <input
-                    type="date"
-                    aria-label={`Data inicial de ${TRACK_LABEL_MAP[tr]}`}
-                    min={tr === 'ingles' ? ENGLISH_MIN_START_DATE : undefined}
-                    value={cfg.startDateIso}
-                    onChange={(e) => updateTrackConfig(tr, { startDateIso: e.target.value })}
-                    className="bg-surface-secondary/70 border border-border/70 rounded-lg px-2 py-1 text-[11px] font-mono text-text-primary"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => updateTrackConfig(tr, { approvalStatus: isApproved ? 'rascunho' : 'ativo' })}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                    isApproved
-                      ? 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
-                      : 'bg-[#25282c] text-white dark:bg-[#c6ebdf] dark:text-[#183b30] border-transparent'
-                  }`}
+        {showPlanConfig && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {activeTracksForControls.map((tr) => {
+              const cfg = config[tr];
+              const isApproved = cfg.approvalStatus === 'ativo';
+              return (
+                <div
+                  key={tr}
+                  className="p-3 rounded-xl bg-surface border border-border/70 flex flex-col gap-2"
                 >
-                  {isApproved ? 'Pausar plano' : 'Aprovar plano'}
-                </button>
-              </div>
-              {tr === 'ingles' && (
-                <span className="text-[10.5px] text-text-muted">
-                  Início mínimo: 21/01/2027 (domingos livres)
-                </span>
-              )}
-            </div>
-          );
-        })}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-text-primary">{TRACK_LABEL_MAP[tr]}</span>
+                    <span
+                      className={`text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded-full border ${
+                        isApproved
+                          ? 'bg-[#94DFC8]/20 text-[#1B502C] dark:text-[#94DFC8] border-[#94DFC8]/45'
+                          : 'bg-[#F2CFA0]/20 text-[#6B4E00] dark:text-[#F2CFA0] border-[#F2CFA0]/45'
+                      }`}
+                    >
+                      {isApproved ? 'Ativo' : 'Rascunho'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="flex items-center gap-1.5 text-[11px] text-text-secondary">
+                      <span>Início:</span>
+                      <input
+                        type="date"
+                        aria-label={`Data inicial de ${TRACK_LABEL_MAP[tr]}`}
+                        min={tr === 'ingles' ? ENGLISH_MIN_START_DATE : undefined}
+                        value={cfg.startDateIso}
+                        onChange={(e) => updateTrackConfig(tr, { startDateIso: e.target.value })}
+                        className="bg-surface-secondary/70 border border-border/70 rounded-lg px-2 py-1 text-[11px] font-mono text-text-primary"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => updateTrackConfig(tr, { approvalStatus: isApproved ? 'rascunho' : 'ativo' })}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        isApproved
+                          ? 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
+                          : 'bg-[#25282c] text-white dark:bg-[#c6ebdf] dark:text-[#183b30] border-transparent'
+                      }`}
+                    >
+                      {isApproved ? 'Pausar plano' : 'Aprovar plano'}
+                    </button>
+                  </div>
+                  {tr === 'ingles' && (
+                    <span className="text-[10.5px] text-text-muted">
+                      Início mínimo: 21/01/2027 (domingos livres)
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Período (Hoje / Semana / Mês) + resumo */}

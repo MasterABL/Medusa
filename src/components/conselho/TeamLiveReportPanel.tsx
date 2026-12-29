@@ -191,32 +191,60 @@ export function TeamLiveReportPanel({
         </button>
       </div>
 
-      {/* Mapa das Fases 00–07 */}
-      <div className="orbita-team-roadmap grid gap-2">
-        {ROADMAP_PHASES.map((phase) => {
-          const badge = STATUS_BADGE[phase.status];
+      {/* Linha do tempo das Fases 00–07 (pontinhos limpos; destaque no que falta) */}
+      <div className="flex flex-col gap-2.5">
+        <div className="relative flex items-center justify-between gap-1 overflow-x-auto pb-1 pt-1">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 right-3 top-[13px] h-[2px] bg-border/70"
+          />
+          {ROADMAP_PHASES.map((phase) => {
+            const isDone = phase.status === 'concluido';
+            const isActive = phase.status === 'em_andamento';
+            return (
+              <div
+                key={phase.code}
+                title={`Fase ${phase.code} · ${phase.name} (${STATUS_BADGE[phase.status].label})`}
+                className="relative z-10 flex flex-col items-center gap-1 min-w-[54px] shrink-0"
+              >
+                <span
+                  className={`h-4 w-4 rounded-full border-2 flex items-center justify-center transition-colors ${
+                    isDone
+                      ? 'bg-[#94DFC8] border-[#2E7D6A] text-[#10201B]'
+                      : isActive
+                        ? 'bg-[#9ACBF5] border-[#3B74A6] living-pulse'
+                        : 'bg-surface border-border'
+                  }`}
+                >
+                  {isDone && <span className="material-symbols-outlined text-[10px] font-bold">check</span>}
+                </span>
+                <span className="text-[10px] font-mono text-text-muted">{phase.code}</span>
+                <span className={`text-[10px] text-center leading-tight max-w-[68px] truncate ${isDone ? 'text-text-muted' : 'font-semibold text-text-primary'}`}>
+                  {phase.name}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Destaque apenas das fases pendentes/em andamento */}
+        {(() => {
+          const pendingPhases = ROADMAP_PHASES.filter((p) => p.status !== 'concluido');
+          if (pendingPhases.length === 0) return null;
           return (
-            <div
-              key={phase.code}
-              className="p-2.5 rounded-xl bg-surface-secondary/50 border border-border/60 flex flex-col gap-1 min-w-0"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[10.5px] font-mono font-semibold text-text-muted">
-                  Fase {phase.code}
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px] px-3 py-2 rounded-xl bg-surface-secondary/50 border border-border/60">
+              <span className="font-mono text-[10.5px] uppercase text-text-muted">Falta concluir:</span>
+              {pendingPhases.map((p) => (
+                <span
+                  key={p.code}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#9ACBF5]/20 border border-[#9ACBF5]/50 text-text-primary font-medium"
+                >
+                  <span>Fase {p.code} · {p.name}</span>
                 </span>
-                <span className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded-full border ${badge.cls}`}>
-                  {badge.label}
-                </span>
-              </div>
-              <div className="text-[12px] font-semibold text-text-primary">
-                {phase.name}
-              </div>
-              <div className="text-[10.5px] text-text-secondary">
-                {phase.owners}
-              </div>
+              ))}
             </div>
           );
-        })}
+        })()}
       </div>
 
       {!hasOverview ? (

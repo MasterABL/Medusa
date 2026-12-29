@@ -21,7 +21,8 @@ import {
 } from '@/lib/hoje/adaptiveFilter';
 import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 import { trackMedusaSignal, useDomainDwell } from '@/lib/learning/medusaLearner';
-import { formatYmShortPt } from '@/lib/dateBrt';
+import { formatYmShortPt, getTodayBrtIso } from '@/lib/dateBrt';
+import { analyzeOverdueTasks, type OverdueAnalysisResult } from '@/lib/google/overdueTasksCleaner';
 import { focusStatusLabel, knownPercent } from '@/lib/experienceStabilization';
 import {
   claimMedusaVoiceChannel,
@@ -554,6 +555,58 @@ export function HojeContainer() {
     openBriefingTasks();
   };
 
+  const [overdueAnalysis, setOverdueAnalysis] = useState<OverdueAnalysisResult | null>(null);
+  const [cleaningOverdue, setCleaningOverdue] = useState(false);
+  const [overdueCleanNotice, setOverdueCleanNotice] = useState<string | null>(null);
+
+  const handleAnalyzeOverdueTasks = () => {
+    const todayIso = getTodayBrtIso();
+    const res = analyzeOverdueTasks(
+      categorizedTasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        notes: t.notes,
+        dueDate: t.dueDay,
+        isOverdue: t.isOverdue,
+      })),
+      todayIso,
+    );
+    setOverdueAnalysis(res);
+    setOverdueCleanNotice(null);
+    playFeedback('navigation');
+  };
+
+  const handleConfirmCleanOverdue = async () => {
+    if (!overdueAnalysis || overdueAnalysis.toDelete.length === 0 || cleaningOverdue) return;
+    setCleaningOverdue(true);
+    setOverdueCleanNotice(null);
+    let deleted = 0;
+    let failed = 0;
+    for (const item of overdueAnalysis.toDelete) {
+      try {
+        const res = await fetch('/api/google/tasks/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', taskId: item.task.id }),
+        });
+        const j = await res.json().catch(() => null);
+        if (res.ok && j?.ok) deleted += 1;
+        else failed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setCleaningOverdue(false);
+    setOverdueAnalysis(null);
+    setOverdueCleanNotice(
+      failed === 0
+        ? `${deleted} tarefas expiradas excluídas do Google Tasks.`
+        : `${deleted} excluídas; ${failed} falharam no Google Tasks.`,
+    );
+    playFeedback(failed === 0 ? 'success' : 'error');
+    void loadCockpit(true);
+  };
+
   const renderTaskRow = (t: (typeof categorizedTasks)[number]) => {
     const meta = CATEGORY_META[t.category];
     const isEditing = editingTaskId === t.id;
@@ -858,23 +911,6 @@ export function HojeContainer() {
       {tab === 'visao' && (
         <div className="flex flex-col gap-3.5">
           <QuickCaptureBar onCapture={handleQuickCapture} />
-          {briefingFeedback && (
-            <DailyBriefingCard
-              briefing={briefing}
-              feedback={briefingFeedback}
-              nowMs={briefingNow.getTime()}
-              rainTripAlert={rainTripAlert}
-              openTrip={(location) => {
-                setMapInitialDest(location);
-                setMapStageOpen(true);
-              }}
-              openAgenda={() => setActiveRoute('agenda')}
-              openTasks={openBriefingTasks}
-              editTask={editBriefingTask}
-              openStudy={() => setActiveRoute('educacao')}
-              onFeedback={saveBriefingFeedback}
-            />
-          )}
           {mapStageOpen && (
             <MapaTrajetoHojeCard
               key={mapInitialDest}
@@ -1433,9 +1469,21 @@ export function HojeContainer() {
       {tab === 'tarefas' && (
         <div ref={tasksPanelRef} tabIndex={-1} aria-label="Todas as tarefas" className="scroll-mt-4 focus:outline-none p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h2 className="text-[15px] font-bold text-text-primary">
-              Google Tasks {data ? `(${filteredTasks.length} de ${categorizedTasks.length})` : '· Sem leitura'}
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-[15px] font-bold text-text-primary">
+                Google Tasks {data ? `(${filteredTasks.length} de ${categorizedTasks.length})` : '· Sem leitura'}
+              </h2>
+              {overdueCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAnalyzeOverdueTasks}
+                  className="btn-interactive px-2.5 py-1 rounded-xl bg-[#F2CFA0]/28 border border-[#C9964F]/55 text-[11.5px] font-semibold text-text-primary flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[14px]">auto_fix_high</span>
+                  <span>Analisar atrasadas ({overdueCount})</span>
+                </button>
+              )}
+            </div>
             <div className="flex items-center gap-1.5 flex-wrap">
               {(
                 [
@@ -1463,6 +1511,51 @@ export function HojeContainer() {
               ))}
             </div>
           </div>
+
+          {overdueCleanNotice && (
+            <p role="status" className="text-[12px] px-3 py-2 rounded-xl bg-[#94DFC8]/18 border border-[#5EB89C]/45 text-text-primary">
+              {overdueCleanNotice}
+            </p>
+          )}
+
+          {overdueAnalysis && (
+            <div className="p-3.5 rounded-2xl bg-surface-secondary/60 border border-border/70 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-[12.5px] font-semibold text-text-primary">
+                  {overdueAnalysis.toDelete.length} expiradas para excluir · {overdueAnalysis.toPreserve.length} preservadas (saúde, hábitos e finanças)
+                </div>
+                <div className="flex items-center gap-2">
+                  {overdueAnalysis.toDelete.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={cleaningOverdue}
+                      onClick={() => void handleConfirmCleanOverdue()}
+                      className="px-3 py-1 rounded-xl bg-[#F0A8B0]/35 border border-[#D67280]/60 text-[11.5px] font-semibold text-text-primary disabled:opacity-50"
+                    >
+                      {cleaningOverdue ? 'Excluindo...' : `Excluir ${overdueAnalysis.toDelete.length} no Google Tasks`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOverdueAnalysis(null)}
+                    className="px-2 py-1 rounded-lg text-[11.5px] text-text-muted hover:text-text-primary"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+              {overdueAnalysis.toDelete.length > 0 && (
+                <ul className="max-h-40 overflow-y-auto space-y-1 text-[11.5px]">
+                  {overdueAnalysis.toDelete.map((d) => (
+                    <li key={d.task.id} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-surface/80">
+                      <span className="truncate text-text-primary">{d.task.title}</span>
+                      <span className="text-[10.5px] font-mono text-text-muted shrink-0">{d.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-2 flex-wrap">
             <input
