@@ -8,11 +8,13 @@ import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { IaHubV2LivePanel } from '@/components/conselho/IaHubV2LivePanel';
 import { DailyBriefingCard } from './DailyBriefingCard';
+import { QuickCaptureBar } from './QuickCaptureBar';
+import type { QuickCapture } from '@/lib/hoje/quickCaptureParser';
 import { useAgenda } from '@/context/AgendaContext';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
 import { withoutAgendaExamples } from '@/lib/agendaExamples';
-import { buildDailyBriefing, getBriefingPeriod, type BriefingWeather } from '@/lib/hoje/dailyBriefing';
+import { buildDailyBriefing, getBriefingPeriod, getRainTripAlert, type BriefingWeather } from '@/lib/hoje/dailyBriefing';
 import {
   parseAdaptiveFeedback, recordSuggestionResponse,
   type AdaptiveFeedback, type BriefingSuggestion, type SuggestionResponse,
@@ -95,7 +97,7 @@ export function HojeContainer() {
   const [mapInitialDest, setMapInitialDest] = useState<string | undefined>(undefined);
 
   const {hidden, dismiss, restore, data, setData, loading, stale, loadCockpit, togglingFocus, toggleFocus: handleToggleFocusAll} = useCockpit();
-  const { items: agendaItems } = useAgenda();
+  const { items: agendaItems, openCaptureDraft } = useAgenda();
   const { ready: agendaReady } = usePersonalOS();
   const [briefingWeather, setBriefingWeather] = useState<BriefingWeather | null>(null);
   const [briefingFeedback, setBriefingFeedback] = useState<AdaptiveFeedback | null>(null);
@@ -109,6 +111,7 @@ export function HojeContainer() {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDue, setNewTaskDue] = useState('');
   const [creatingTask, setCreatingTask] = useState(false);
+  const creatingTaskRef = useRef(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const briefingEditTaskId = useRef<string | null>(null);
@@ -195,9 +198,9 @@ export function HojeContainer() {
   }, []);
 
   // Operações 2-vias reais no Google Tasks!
-  const handleCreateGoogleTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskTitle.trim() || creatingTask) return;
+  const createGoogleTask = async (title: string, dueDate: string | null) => {
+    if (!title || creatingTaskRef.current) return false;
+    creatingTaskRef.current = true;
     setCreatingTask(true);
     playFeedback('action');
     try {
@@ -206,8 +209,8 @@ export function HojeContainer() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'create',
-          title: newTaskTitle.trim(),
-          dueDate: newTaskDue || null,
+          title,
+          dueDate,
         }),
       });
       const json = (await res.json()) as { ok?: boolean; error?: string };
@@ -218,22 +221,47 @@ export function HojeContainer() {
           state: 'error',
           durationMs: 4000,
         });
-        return;
+        return false;
       }
-      setNewTaskTitle('');
-      setNewTaskDue('');
       playFeedback('success');
       trackMedusaSignal('click', 'hoje', 'google_task_create');
       triggerIslandNotification({
         title: 'Salvo no Google Tasks ',
-        desc: newTaskTitle.trim(),
+        desc: title,
         state: 'success',
         durationMs: 3000,
       });
-      await loadCockpit(true);
+      void loadCockpit(true);
+      return true;
+    } catch {
+      triggerIslandNotification({
+        title: 'Criação no Google Tasks sem confirmação',
+        desc: 'Confira suas tarefas antes de tentar novamente.',
+        state: 'error',
+        durationMs: 4000,
+      });
+      return false;
     } finally {
+      creatingTaskRef.current = false;
       setCreatingTask(false);
     }
+  };
+
+  const handleCreateGoogleTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newTaskTitle;
+    const due = newTaskDue;
+    if (await createGoogleTask(title.trim(), due || null)) {
+      setNewTaskTitle((current) => current === title ? '' : current);
+      setNewTaskDue((current) => current === due ? '' : current);
+    }
+  };
+
+  const handleQuickCapture = async (capture: Exclude<QuickCapture, { kind: 'idea' }>) => {
+    if (capture.kind === 'task') return createGoogleTask(capture.title, capture.dueDate);
+    openCaptureDraft(capture);
+    setActiveRoute('agenda');
+    return true;
   };
 
   const handleToggleGoogleTask = async (task: GoogleTaskItem) => {
@@ -491,6 +519,8 @@ export function HojeContainer() {
 
   const briefingNow = new Date();
   const briefingDate = getBriefingPeriod(briefingNow).date;
+  const rainTripAlert = getRainTripAlert(briefingNow, briefingWeather,
+    stale ? null : data?.now.todayIso, data?.agenda.todayEvents);
   const studyWindows = useMemo(() => {
     if (!agendaReady) return null;
     const day = new Date(`${briefingDate}T12:00:00`);
@@ -827,11 +857,17 @@ export function HojeContainer() {
       {/* ABA 1 — COCKPIT COMPLETO SEM ESPAÇOS VAZIOS */}
       {tab === 'visao' && (
         <div className="flex flex-col gap-3.5">
+          <QuickCaptureBar onCapture={handleQuickCapture} />
           {briefingFeedback && (
             <DailyBriefingCard
               briefing={briefing}
               feedback={briefingFeedback}
               nowMs={briefingNow.getTime()}
+              rainTripAlert={rainTripAlert}
+              openTrip={(location) => {
+                setMapInitialDest(location);
+                setMapStageOpen(true);
+              }}
               openAgenda={() => setActiveRoute('agenda')}
               openTasks={openBriefingTasks}
               editTask={editBriefingTask}
@@ -841,6 +877,7 @@ export function HojeContainer() {
           )}
           {mapStageOpen && (
             <MapaTrajetoHojeCard
+              key={mapInitialDest}
               prominent
               weatherTemp={weatherTemp}
               initialDestination={mapInitialDest}

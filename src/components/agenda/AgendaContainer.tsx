@@ -48,6 +48,7 @@ export function AgendaContainer() {
     selectedItemId,
     isDrawerOpen,
     editingItem,
+    captureDraft,
     isCategoryModalOpen,
     activeSlotTime,
     lastDeletedItems,
@@ -475,6 +476,7 @@ export function AgendaContainer() {
         }}
         onSave={handleSaveItem}
         initialItem={editingItem}
+        captureDraft={captureDraft}
         categories={categories}
         defaultDate={formatDateISO(currentDate)}
         defaultStartTime={activeSlotTime?.start || '10:00'}

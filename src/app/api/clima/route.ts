@@ -61,8 +61,10 @@ export async function GET(req: NextRequest) {
     const forecastDate = data?.daily?.time?.[0];
     const currentDate = data?.current?.time?.slice(0, 10);
     const weatherCode = data?.current?.weather_code;
+    const city = 'Jundiaí · SP';
     const briefingWeather: BriefingWeather | null = typeof forecastDate === 'string' ? {
       date: forecastDate,
+      city,
       temperatureC: currentDate === forecastDate && typeof data.current.temperature_2m === 'number' ? temp : null,
       condition: currentDate === forecastDate && typeof weatherCode === 'number' ? WEATHER_LABELS[weatherCode] : null,
       rainProbability: typeof data.daily.precipitation_probability_max?.[0] === 'number' ? rainProb : null,
@@ -71,7 +73,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       briefingWeather,
-      city: 'Jundiaí · SP',
+      city,
       temp,
       min,
       max,

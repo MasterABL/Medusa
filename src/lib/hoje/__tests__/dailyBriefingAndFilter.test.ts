@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDailyBriefing, getBriefingPeriod } from '../dailyBriefing';
+import { buildDailyBriefing, getBriefingPeriod, getRainTripAlert } from '../dailyBriefing';
 import {
   DISMISS_TTL_MS,
   filterSuggestions,
@@ -22,6 +22,40 @@ describe('turnos do briefing em Brasília', () => {
     ['2027-01-01T05:00:00Z', 'night', '2026-12-31', 'Resumo Noturno'],
   ])('classifica %s em %s', (timestamp, shift, date, title) => {
     expect(getBriefingPeriod(new Date(timestamp))).toMatchObject({ shift, date, title });
+  });
+});
+
+describe('alerta de chuva para o próximo deslocamento', () => {
+  const weather = { date: day, rainProbability: 40, city: 'Jundiaí · SP' };
+  const trip = { id: 'consulta', title: 'Consulta', timeLabel: '15:30', allDay: false, location: 'Rua das Flores, 25' };
+  const later = { ...trip, id: 'aula', timeLabel: '18:00' };
+  const otherEvents = [
+    { ...trip, id: 'passado', timeLabel: '11:00' },
+    { ...trip, id: 'dia-todo', allDay: true },
+    { ...trip, id: 'sem-horario', timeLabel: 'Hoje' },
+    { ...trip, id: 'sem-local', timeLabel: '12:30', location: null },
+    { ...trip, id: 'online', timeLabel: '13:30', location: 'https://meet.google.com/sala' },
+  ];
+
+  it('escolhe o primeiro local presencial com hora futura no limiar de 40%', () => {
+    expect(getRainTripAlert(at('12:00'), weather, day, [later, ...otherEvents, trip])).toEqual({
+      title: 'Consulta', timeLabel: '15:30', location: 'Rua das Flores, 25',
+      rainProbability: 40, city: 'Jundiaí · SP',
+    });
+  });
+
+  it('dispensa o alerta se faltam local e horário confirmados', () => {
+    expect(getRainTripAlert(at('12:00'), weather, day, otherEvents)).toBeNull();
+    expect(getRainTripAlert(at('12:00'), weather, day, null)).toBeNull();
+  });
+
+  it.each([39, null, Number.NaN, 101])('dispensa o alerta para probabilidade %s', (rainProbability) => {
+    expect(getRainTripAlert(at('12:00'), { ...weather, rainProbability }, day, [trip])).toBeNull();
+  });
+
+  it('dispensa fontes de dias diferentes', () => {
+    expect(getRainTripAlert(at('12:00'), { ...weather, date: '2026-12-28' }, day, [trip])).toBeNull();
+    expect(getRainTripAlert(at('12:00'), weather, '2026-12-28', [trip])).toBeNull();
   });
 });
 

@@ -66,6 +66,8 @@ interface AgendaContextType {
   setSelectedDomainFilter: (domain: AgendaDomain | 'all') => void;
   setSelectedItemId: (id: string | null) => void;
   setDrawerOpen: (open: boolean) => void;
+  captureDraft: AgendaCaptureDraft | null;
+  openCaptureDraft: (draft: AgendaCaptureDraft) => void;
   setEditingItem: (item: AgendaItem | null) => void;
   setCategoryModalOpen: (open: boolean) => void;
 
@@ -84,6 +86,12 @@ interface AgendaContextType {
   goToPrevDate: () => void;
   goToNextDate: () => void;
   openAddDrawerWithSlot: (startTime: string, endTime: string) => void;
+}
+
+export interface AgendaCaptureDraft {
+  title: string;
+  date: string | null;
+  startTime: string | null;
 }
 
 const AgendaContext = createContext<AgendaContextType | undefined>(undefined);
@@ -438,13 +446,25 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
   const [selectedDomainFilter, setSelectedDomainFilter] = useState<AgendaDomain | 'all'>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [isDrawerOpen, setDrawerOpen] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [captureDraft, setCaptureDraft] = useState<AgendaCaptureDraft | null>(null);
   const [editingItem, setEditingItem] = useState<AgendaItem | null>(null);
   const [isCategoryModalOpen, setCategoryModalOpen] = useState(false);
   const [activeSlotTime, setActiveSlotTime] = useState<{ start: string; end: string } | null>(null);
   const [lastDeletedItems, setLastDeletedItems] = useState<AgendaItem[] | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<AgendaItem[] | null>(null);
 
+
+  const setDrawerOpen = useCallback((open: boolean) => {
+    setCaptureDraft(null);
+    setIsDrawerOpen(open);
+  }, []);
+
+  const openCaptureDraft = useCallback((draft: AgendaCaptureDraft) => {
+    setEditingItem(null);
+    setCaptureDraft(draft);
+    setIsDrawerOpen(true);
+  }, []);
 
   // Lembretes: o motor v2 do Personal OS (PersonalOSProvider) lê estes itens e agenda
   // T-30/T-15/T-5/horário exato por importância, com dedup entre fontes. O orquestrador v1
@@ -499,7 +519,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     setActiveSlotTime({ start: startTime, end: endTime });
     setEditingItem(null);
     setDrawerOpen(true);
-  }, []);
+  }, [setDrawerOpen]);
 
   // Edição com escopo de eventos recorrentes ('this' | 'following' | 'series')
   const updateRecurringItem = useCallback(
@@ -982,6 +1002,8 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       selectedItemId,
       isDrawerOpen,
       editingItem,
+      captureDraft,
+      openCaptureDraft,
       isCategoryModalOpen,
       activeSlotTime,
       lastDeletedItems,
@@ -1020,6 +1042,8 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       selectedItemId,
       isDrawerOpen,
       editingItem,
+      captureDraft,
+      openCaptureDraft,
       isCategoryModalOpen,
       activeSlotTime,
       lastDeletedItems,
@@ -1034,6 +1058,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       goToPrevDate,
       goToNextDate,
       openAddDrawerWithSlot,
+      setDrawerOpen,
       createOrUpdateItem,
       updateRecurringItem,
       deleteItem,

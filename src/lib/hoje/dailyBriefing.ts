@@ -24,6 +24,7 @@ export interface BriefingWeather {
   temperatureC?: number | null;
   condition?: string | null;
   rainProbability?: number | null;
+  city?: string | null;
 }
 
 export interface StudyWindow {
@@ -51,6 +52,40 @@ export function getBriefingPeriod(now: Date) {
 }
 
 const CLOCK_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+interface TripEvent extends BriefingEvent {
+  location: string | null;
+}
+
+export interface RainTripAlert {
+  title: string;
+  timeLabel: string;
+  location: string;
+  rainProbability: number;
+  city: string | null;
+}
+
+export function getRainTripAlert(
+  now: Date,
+  weather?: BriefingWeather | null,
+  eventsDate?: string | null,
+  events?: readonly TripEvent[] | null,
+): RainTripAlert | null {
+  const { todayIso, hhmm } = getNowBrtParts(now);
+  const rain = weather?.rainProbability;
+  if (weather?.date !== todayIso || eventsDate !== todayIso || typeof rain !== 'number' || !(rain >= 40 && rain <= 100)) {
+    return null;
+  }
+  const candidates = events?.flatMap(({ allDay, title, timeLabel, location }) => {
+    const destination = location?.trim();
+    if (allDay || !CLOCK_TIME.test(timeLabel) || timeLabel < hhmm || !destination
+      || /https?:|www\.|\b(?:on[ -]?line|remot[oa]|virtual|videoconfer[eê]ncia|zoom|google meet|microsoft teams)\b/i.test(destination)) {
+      return [];
+    }
+    return [{ title, timeLabel, location: destination, rainProbability: rain, city: weather.city ?? null }];
+  });
+  return candidates?.sort((a, b) => a.timeLabel.localeCompare(b.timeLabel))[0] ?? null;
+}
 
 export function buildDailyBriefing(input: DailyBriefingInput) {
   const period = getBriefingPeriod(input.now);

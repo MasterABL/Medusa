@@ -1,6 +1,6 @@
 'use client';
 
-import type { DailyBriefing } from '@/lib/hoje/dailyBriefing';
+import type { DailyBriefing, RainTripAlert } from '@/lib/hoje/dailyBriefing';
 import {
   filterSuggestions,
   type AdaptiveFeedback,
@@ -12,6 +12,8 @@ interface DailyBriefingCardProps {
   briefing: DailyBriefing;
   feedback: AdaptiveFeedback;
   nowMs: number;
+  rainTripAlert: RainTripAlert | null;
+  openTrip: (location: string) => void;
   openAgenda: () => void;
   openTasks: () => void;
   editTask: (id: string) => void;
@@ -22,7 +24,7 @@ interface DailyBriefingCardProps {
 const BUTTON = 'min-h-9 rounded-lg px-2 text-xs font-semibold text-text-secondary hover:bg-surface-secondary focus-visible:outline focus-visible:outline-2';
 
 export function DailyBriefingCard({
-  briefing, feedback, nowMs, openAgenda, openTasks, editTask, openStudy, onFeedback,
+  briefing, feedback, nowMs, rainTripAlert, openTrip, openAgenda, openTasks, editTask, openStudy, onFeedback,
 }: DailyBriefingCardProps) {
   const { eventCount, remainingEventCount, firstEvent, pendingCount, firstPending, weather, studyWindow } = briefing;
   const night = briefing.shift === 'night';
@@ -74,6 +76,15 @@ export function DailyBriefingCard({
             : briefing.studyAvailable ? 'Sem bloco de estudo previsto' : 'Janela de estudo indisponível'}</dd>
         </div>
       </dl>
+      {rainTripAlert && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#9ACBF5]/25 px-3 py-2 text-sm text-text-primary">
+          <div className="min-w-0 break-words">
+            <p className="font-semibold">Chuva hoje: até {rainTripAlert.rainProbability}%{rainTripAlert.city && ' em ' + rainTripAlert.city}</p>
+            <p>Próximo deslocamento · {rainTripAlert.timeLabel} · {rainTripAlert.title} · {rainTripAlert.location}</p>
+          </div>
+          <button type="button" className={BUTTON} onClick={() => openTrip(rainTripAlert.location)}>Abrir trajeto</button>
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap gap-2">
         {filterSuggestions(suggestions, feedback, nowMs).map(({ key, label, open, edit }) => (
           <div key={key} role="group" aria-label={label} className="flex flex-wrap items-center rounded-xl bg-surface/70">
