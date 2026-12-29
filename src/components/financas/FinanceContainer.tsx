@@ -30,6 +30,7 @@ import { FinanceUploadPanel } from './FinanceUploadPanel';
 import { AndroidPurchaseReviewStrip } from './AndroidPurchaseReviewStrip';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 import { FinanceCategoryInsights } from './FinanceCategoryInsights';
+import './orbita-financas.css';
 
 const FINANCE_TABS: Array<{ id: FinanceTabId; label: string; icon: string }> = [
   { id: 'visao', label: 'Visão Geral', icon: 'space_dashboard' },
@@ -468,7 +469,7 @@ export function FinanceContainer() {
   return (
     <main
       id="financas-main"
-      className="w-full min-w-0 max-w-5xl mx-auto pb-24 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1 overflow-x-hidden"
+      className="orbita-financas w-full min-w-0 max-w-5xl mx-auto pb-24 px-4 sm:px-7 flex flex-col gap-5 pt-5 flex-1 overflow-x-hidden"
       aria-label="Finanças reais"
     >
       {/* CABEÇALHO LIMPO + SELETOR DE MÊS PASTEL */}

@@ -6,6 +6,7 @@ import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
 import { useFinance } from '@/context/FinanceContext';
 import { formatYmShortPt, getTodayBrtIso } from '@/lib/dateBrt';
 import { playFeedback } from '@/lib/audioFeedback';
+import './orbita-progresso.css';
 
 export function ProgressContainer() {
   const { profile, metaAguaMl, cloudSynced } = useMedusaLiveProfile();
@@ -142,7 +143,7 @@ export function ProgressContainer() {
   };
 
   return (
-    <main className="w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1">
+    <main className="orbita-progresso w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-text-primary">Progresso</h1>
         <button

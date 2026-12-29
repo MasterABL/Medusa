@@ -5,6 +5,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { getTodayBrtIso } from '@/lib/dateBrt';
 import { CopoAguaAnimado } from '@/components/conselho/CopoAguaAnimado';
 import { useMedusaLiveProfile } from '@/context/MedusaLiveProfileContext';
+import './orbita-corpo.css';
 
 interface DailyWellbeingLog {
   date: string;
@@ -178,7 +179,7 @@ export function BodyContainer() {
   return (
     <main
       id="corpo-main"
-      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1"
+      className="orbita-corpo w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
       aria-label="Corpo e Bem-estar"
     >
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-4">

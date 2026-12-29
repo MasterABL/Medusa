@@ -4,6 +4,7 @@ import React from 'react';
 import { useEmailWorkspace } from '@/lib/useEmailWorkspace';
 import { playFeedback } from '@/lib/audioFeedback';
 import { GmailLiveRadarPanel } from './GmailLiveRadarPanel';
+import './orbita-email.css';
 
 export function EmailContainer() {
   const {
@@ -19,7 +20,7 @@ export function EmailContainer() {
   return (
     <main
       id="email-main"
-      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
+      className="orbita-email w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-6 pt-6 flex-1 min-w-0"
     >
       {/* Cabeçalho único e limpo: sem importação manual na interface */}
       <header className="flex items-center justify-between gap-4 border-b border-border/60 pb-4 flex-wrap">

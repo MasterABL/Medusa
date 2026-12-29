@@ -1,0 +1,56 @@
+/* Espiritual Órbita — estética editorial contemplativa aprovada no Stitch.
+   Subguia Gratidão mantida removida da UI sem apagar registros persistidos. */
+.orbita-espiritual {
+  container: espiritual / inline-size;
+  --esp-warm: #f5f4f0;
+  --esp-ink-btn: #25282c;
+  --esp-ink-btn-text: #ffffff;
+}
+.dark .orbita-espiritual {
+  --esp-warm: var(--color-surface-secondary);
+  --esp-ink-btn: #c6ebdf;
+  --esp-ink-btn-text: #183b30;
+}
+.orbita-experience .motion-stage:has(.orbita-espiritual) {
+  background: #f8f7f4;
+}
+.dark .orbita-experience .motion-stage:has(.orbita-espiritual) {
+  background: var(--color-bg);
+}
+.orbita-espiritual > header h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(23px, 2.4vw, 31px);
+  letter-spacing: -0.035em;
+}
+.orbita-espiritual h2,
+.orbita-espiritual h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.orbita-espiritual > header > div:last-child {
+  background: var(--esp-warm);
+  border-color: var(--color-border-subtle);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.orbita-espiritual section,
+.orbita-espiritual article {
+  min-width: 0;
+}
+@container espiritual (max-width: 639px) {
+  .orbita-espiritual {
+    gap: 16px;
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-espiritual > section {
+    animation: orbita-esp-in 0.3s var(--motion-ease) both;
+  }
+}
+@keyframes orbita-esp-in {
+  from { opacity: 0.65; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}

@@ -43,6 +43,7 @@ import {
 import { EducationDashboard } from './EducationDashboard';
 import { playFeedback } from '@/lib/audioFeedback';
 import { isModuleInSelection } from '@/lib/experienceStabilization';
+import './orbita-education.css';
 
 const StudyLoadingState = dynamic(() => import('./StudyLoadingState').then((m) => m.StudyLoadingState), { ssr: false });
 const StudyReadyState = dynamic(() => import('./StudyReadyState').then((m) => m.StudyReadyState), { ssr: false });
@@ -660,7 +661,7 @@ export function EducationContainer() {
   return (
     <main
       id="education-experience-root"
-      className={`w-full flex-1 flex flex-col relative transition-all duration-300 ${
+      className={`orbita-education w-full flex-1 flex flex-col relative transition-all duration-300 ${
         showStudyStage
           ? 'px-2 sm:px-6 max-w-none pt-2'
           : 'px-4 sm:px-8 max-w-7xl mx-auto pt-4'

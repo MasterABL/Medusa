@@ -17,6 +17,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import type { RecallGrade } from '@/domains/spiritual/model/memory';
 import type { BibleReference } from '@/domains/spiritual/model/bible';
+import './orbita-espiritual.css';
 
 // Os textos bíblicos desta aba são conteúdo de exemplo (passagens fixas);
 // o que o usuário REGISTRA (gratidão, oração, revisão de memória) é salvo no Personal OS.
@@ -272,7 +273,7 @@ export function SpiritualContainer() {
 
   return (
     <main
-      className={`w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 transition-colors duration-700 study-stage-enter ${
+      className={`orbita-espiritual w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 transition-colors duration-700 study-stage-enter min-w-0 ${
         subView === 'oracao' ? 'bg-[#101513] text-[#FAFDF5] rounded-3xl p-6 sm:p-10 shadow-2xl' : ''
       }`}
       aria-label="Escritura Viva · Vida Espiritual"

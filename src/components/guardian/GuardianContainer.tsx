@@ -20,6 +20,7 @@ import { usePersonalOS } from '@/context/PersonalOSContext';
 import { useDemoMode } from '@/lib/dataMode';
 import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
 import { mapGuardianActionState } from '@/lib/experienceStabilization';
+import './orbita-guardian.css';
 
 type GuardianSubView = 'cadeia' | 'radar' | 'actions' | 'autonomia' | 'historico';
 
@@ -375,7 +376,7 @@ export function GuardianContainer() {
 
   return (
     <main
-      className="w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter"
+      className="orbita-guardian w-full pb-20 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 study-stage-enter min-w-0"
       aria-label="Guardian · Autonomia & Proteção Pessoal"
     >
       {/* 1. CABEÇALHO CONTEXTUAL + NAVEGAÇÃO INTERNA DO DOMÍNIO */}

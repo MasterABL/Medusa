@@ -1,0 +1,79 @@
+/* Corpo Órbita — composição editorial aprovada no Stitch.
+   Mantém dados reais (Relógio sem CLS, Hidratação, Check-in, Exames, Registros)
+   sem simular futuras subguias de Treino/Cuidados/Alimentação/Recuperação. */
+.orbita-corpo {
+  container: corpo / inline-size;
+  --corpo-warm: #f5f4f0;
+  --corpo-ink-btn: #25282c;
+  --corpo-ink-btn-text: #ffffff;
+}
+.dark .orbita-corpo {
+  --corpo-warm: var(--color-surface-secondary);
+  --corpo-ink-btn: #c6ebdf;
+  --corpo-ink-btn-text: #183b30;
+}
+.orbita-experience .motion-stage:has(.orbita-corpo) {
+  background: #f8f7f4;
+}
+.dark .orbita-experience .motion-stage:has(.orbita-corpo) {
+  background: var(--color-bg);
+}
+.orbita-corpo > header h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(23px, 2.4vw, 31px);
+  letter-spacing: -0.035em;
+}
+.orbita-corpo h2,
+.orbita-corpo h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.orbita-corpo > section,
+.orbita-corpo .orbita-body-detail > section {
+  background: var(--color-surface-elevated);
+  border-radius: 14px;
+  border-color: var(--color-border);
+  box-shadow: 0 1px 3px #25273a08;
+  min-width: 0;
+}
+.orbita-corpo #corpo-watch-card .orbita-body-metrics > div {
+  background: var(--corpo-warm);
+  border-color: var(--color-border-subtle);
+  border-radius: 11px;
+}
+.orbita-corpo .btn-interactive {
+  background: var(--corpo-warm);
+  border-color: var(--color-border-subtle);
+  border-radius: 9px;
+}
+.orbita-corpo .btn-interactive:hover {
+  border-color: #83b7aa;
+}
+@container corpo (max-width: 639px) {
+  .orbita-corpo {
+    gap: 14px;
+    padding-inline: 12px;
+  }
+  .orbita-corpo > section,
+  .orbita-corpo .orbita-body-detail > section {
+    padding: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-corpo > section,
+  .orbita-corpo .orbita-body-detail > section {
+    animation: orbita-corpo-in 0.28s var(--motion-ease) both;
+  }
+  .orbita-corpo .btn-interactive {
+    transition: transform 140ms ease, border-color 180ms ease, background-color 180ms ease;
+  }
+  .orbita-corpo .btn-interactive:active {
+    transform: scale(0.97);
+  }
+}
+@keyframes orbita-corpo-in {
+  from { opacity: 0.65; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}

@@ -1,0 +1,61 @@
+/* Progresso Órbita — composição editorial aprovada no Stitch,
+   preservando métricas reais, Metas 2027, Consistência 28 dias e Resumo integrado. */
+.orbita-progresso {
+  container: progresso / inline-size;
+  --prog-warm: #f5f4f0;
+  --prog-ink-btn: #25282c;
+  --prog-ink-btn-text: #ffffff;
+}
+.dark .orbita-progresso {
+  --prog-warm: var(--color-surface-secondary);
+  --prog-ink-btn: #c6ebdf;
+  --prog-ink-btn-text: #183b30;
+}
+.orbita-experience .motion-stage:has(.orbita-progresso) {
+  background: #f8f7f4;
+}
+.dark .orbita-experience .motion-stage:has(.orbita-progresso) {
+  background: var(--color-bg);
+}
+.orbita-progresso > header h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(23px, 2.4vw, 31px);
+  letter-spacing: -0.035em;
+}
+.orbita-progresso h2,
+.orbita-progresso h3 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.orbita-progresso > header > button {
+  background: var(--prog-ink-btn);
+  color: var(--prog-ink-btn-text);
+  border-radius: 10px;
+}
+.orbita-progresso .orbita-progress-kpis > div,
+.orbita-progresso .orbita-progress-detail > section,
+.orbita-progresso > section {
+  background: var(--color-surface-elevated);
+  border-radius: 14px;
+  border-color: var(--color-border);
+  box-shadow: 0 1px 3px #25273a08;
+  min-width: 0;
+}
+@container progresso (max-width: 639px) {
+  .orbita-progresso {
+    gap: 14px;
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbita-progresso .orbita-progress-kpis > div,
+  .orbita-progresso .orbita-progress-detail > section {
+    animation: orbita-prog-in 0.28s var(--motion-ease) both;
+  }
+}
+@keyframes orbita-prog-in {
+  from { opacity: 0.65; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
