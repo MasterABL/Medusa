@@ -41,8 +41,24 @@
 }
 .orbita-education #education-dashboard button[aria-pressed="true"] {
   background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
   border-color: color-mix(in srgb, #94dfc8 60%, var(--color-border));
   box-shadow: 0 1px 4px #25273a14;
+}
+.orbita-education #education-dashboard button[data-active-chip="ink"][aria-pressed="true"] {
+  background: var(--edu-ink-btn);
+  color: var(--edu-ink-btn-text);
+  border-color: transparent;
+}
+.orbita-education #education-dashboard button[data-active-chip="mint"][aria-pressed="true"] {
+  background: color-mix(in srgb, #94dfc8 28%, var(--color-surface-elevated));
+  color: #16483e;
+  border-color: color-mix(in srgb, #94dfc8 75%, var(--color-border));
+}
+.dark .orbita-education #education-dashboard button[data-active-chip="mint"][aria-pressed="true"] {
+  background: color-mix(in srgb, #94dfc8 22%, var(--color-surface-elevated));
+  color: #b7efe0;
+  border-color: color-mix(in srgb, #94dfc8 55%, var(--color-border));
 }
 .orbita-education #education-dashboard [id^="btn-tab-edu-"][aria-pressed="true"] {
   position: relative;

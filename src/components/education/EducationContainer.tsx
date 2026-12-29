@@ -211,18 +211,24 @@ export function EducationContainer() {
   );
 
   useEffect(() => {
+    if (sessionState === 'dashboard') {
+      setActiveStudyContext(null);
+      return;
+    }
     const keyPoints = (trackDef.summaryPoints ?? [])
       .slice(0, 4)
       .map((pt) => `${pt.title}: ${pt.text}`)
       .join(' | ');
     setActiveStudyContext({
       contextKey: activeTutorContextKey,
+      label: `${trackDef.lesson.discipline} · ${trackDef.lesson.topic}`,
+      trackLabel: trackDef.name,
       extraContext: `Trilha: ${trackDef.name} | Disciplina: ${trackDef.lesson.discipline} | Aula: ${trackDef.lesson.topic} | Objetivo: ${trackDef.lesson.sessionObjective || ''} | Pontos-chave do material real: ${keyPoints}. Responda estritamente dentro deste contexto de estudo.`,
     });
     return () => {
       setActiveStudyContext(null);
     };
-  }, [activeTutorContextKey, setActiveStudyContext, trackDef.lesson.discipline, trackDef.lesson.sessionObjective, trackDef.lesson.topic, trackDef.name, trackDef.summaryPoints]);
+  }, [activeTutorContextKey, sessionState, setActiveStudyContext, trackDef.lesson.discipline, trackDef.lesson.sessionObjective, trackDef.lesson.topic, trackDef.name, trackDef.summaryPoints]);
 
   // Alternância de Trilha sem reload de página — limpa imediatamente activeModuleId e retomadas da trilha anterior.
   const handleSelectTrack = useCallback(
@@ -320,6 +326,7 @@ export function EducationContainer() {
       facultyExtraDisciplines,
       interruptedSessionsByTrack,
       mode,
+      setFaculdadeDisciplineCode,
       setIslandState,
       setMode,
     ]
@@ -334,7 +341,13 @@ export function EducationContainer() {
 
   const handleResumeLastOpened = useCallback(() => {
     const trackLastOpened = lastOpenedLessonsByTrack[currentTrack];
-    if (!trackLastOpened || !isModuleInTrack(trackLastOpened.moduleId, currentTrack, facultyExtraDisciplines)) {
+    const isLegacyAggregated =
+      trackLastOpened?.moduleId === 'enem-mod-4' || trackLastOpened?.moduleId === 'enem-mod-5';
+    if (
+      !trackLastOpened ||
+      isLegacyAggregated ||
+      !isModuleInTrack(trackLastOpened.moduleId, currentTrack, facultyExtraDisciplines)
+    ) {
       handleStartStudy(false);
       return;
     }

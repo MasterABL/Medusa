@@ -39,6 +39,8 @@ interface OpenChatOptions {
 export interface StudyChatContext {
   contextKey: string;
   extraContext: string;
+  label?: string;
+  trackLabel?: string;
 }
 
 interface MedusaChatContextValue {
@@ -401,7 +403,13 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
       setHasUnread(false);
       setContextOpen(true);
       if (opts?.contextKey && opts?.extraContext) {
-        setActiveStudyContext({ contextKey: opts.contextKey, extraContext: opts.extraContext });
+        const current = activeStudyContextRef.current;
+        setActiveStudyContext({
+          contextKey: opts.contextKey,
+          extraContext: opts.extraContext,
+          label: current?.contextKey === opts.contextKey ? current.label : undefined,
+          trackLabel: current?.contextKey === opts.contextKey ? current.trackLabel : undefined,
+        });
       }
       if (opts?.prompt) {
         if (opts.autoSend) {

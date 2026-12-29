@@ -18,6 +18,7 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
     loading,
     draftInput,
     setDraftInput,
+    activeStudyContext,
     sendMessage,
     submitFeedback,
     clearHistory,
@@ -86,8 +87,12 @@ export function DockedAIChatPanel({ onBackToPanel, onClosePanel }: DockedAIChatP
           <MascotAvatar id="gemini" instanceId="docked-chat" size={34} speaking={isSpeaking} mood="idle" />
           <div className="min-w-0">
             <div className="text-[13px] font-semibold text-text-primary truncate">Medusa IA</div>
-            <div className="text-[10.5px] text-text-muted truncate">
-              {loading ? 'Respondendo...' : 'Memória ativa'}
+            <div className="text-[10.5px] text-text-muted truncate" title={activeStudyContext?.label || undefined}>
+              {loading
+                ? 'Respondendo...'
+                : activeStudyContext?.label
+                  ? `Tutor · ${activeStudyContext.label}`
+                  : 'Memória ativa'}
             </div>
           </div>
         </div>
