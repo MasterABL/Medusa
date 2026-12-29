@@ -691,12 +691,20 @@ async function ensureGmailLabelId(accessToken: string, labelName: string): Promi
   return created.id;
 }
 
+export type GmailActionOp =
+  | 'ler'
+  | 'arquivar'
+  | 'excluir'
+  | 'mover_pasta'
+  | 'marcar_lido'
+  | 'marcar_nao_lido';
+
 export async function performGmailAction(
   messageId: string,
-  op: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta',
+  op: GmailActionOp,
   ownerKey = FINANCE_OWNER_KEY,
   labelName?: string,
-): Promise<{ ok: boolean; body?: string; message?: string }> {
+): Promise<{ ok: boolean; body?: string; message?: string; isUnread?: boolean }> {
   const { accessToken } = await getValidGoogleAccessToken(ownerKey);
   const cleanId = messageId.replace(/^gmail:/, '');
 
@@ -709,6 +717,38 @@ export async function performGmailAction(
     const data = (await res.json()) as { snippet?: string; payload?: GmailPart };
     const text = extractPlainBodyFromPayload(data.payload) || data.snippet || '';
     return { ok: true, body: text.slice(0, 6000) };
+  }
+
+  if (op === 'marcar_lido' || op === 'marcar_nao_lido') {
+    const markUnread = op === 'marcar_nao_lido';
+    const res = await fetch(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(cleanId)}/modify`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(
+          markUnread ? { addLabelIds: ['UNREAD'] } : { removeLabelIds: ['UNREAD'] },
+        ),
+        cache: 'no-store',
+      },
+    );
+    if (!res.ok) throw new Error(`Gmail ${op} HTTP ${res.status}`);
+    await sbRest(
+      `google_synced_emails?owner_key=eq.${encodeURIComponent(ownerKey)}&message_id=eq.${encodeURIComponent(cleanId)}`,
+      {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: { is_unread: markUnread },
+      },
+    ).catch(() => null);
+    return {
+      ok: true,
+      isUnread: markUnread,
+      message: markUnread ? 'Marcado como não lido no Gmail.' : 'Marcado como lido no Gmail.',
+    };
   }
 
   if (op === 'mover_pasta') {
