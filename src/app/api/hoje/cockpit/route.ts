@@ -3,6 +3,7 @@ import { focusStatus } from '@/lib/android/focusStatus';
 import { nextConflict } from '@/lib/agendaConflicts';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDefaultFinanceReferenceMonth, getNowBrtParts, getTodayBrtIso } from '@/lib/dateBrt';
+import { getBriefingPeriod } from '@/lib/hoje/dailyBriefing';
 import { FINANCE_OWNER_KEY, loadFinanceBundle, sbRest } from '@/lib/finance/supabaseRest';
 import { computeRealEquation, diffDaysIso } from '@/lib/finance/engine';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
@@ -98,6 +99,7 @@ export async function GET(req: NextRequest) {
   const nowUtc = new Date();
   const brt = getNowBrtParts(nowUtc);
   const todayIso = brt.todayIso;
+  const briefingDate = getBriefingPeriod(nowUtc).date;
   const tomorrowIso = getTodayBrtIso(new Date(Date.UTC(brt.year, brt.month - 1, brt.day + 1, 12, 0, 0)));
   const currentMonth = getDefaultFinanceReferenceMonth(nowUtc);
   const brtHour = brt.hour;
@@ -117,11 +119,11 @@ export async function GET(req: NextRequest) {
   ] = await Promise.all([
     loadFinanceBundle().catch(() => null),
     sbRest<GoogleEventRow[]>(
-      `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${todayIso}&start_iso=lte.${tomorrowIso}T03:00:00Z&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=50`,
-    ).catch(() => []),
+      `google_synced_events?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.cancelled&start_iso=gte.${briefingDate}&start_iso=lte.${tomorrowIso}T03:00:00Z&order=start_iso.asc&select=id,title,start_iso,end_iso,location,all_day&limit=${briefingDate === todayIso ? 50 : 100}`,
+    ).catch(() => null),
     sbRest<GoogleTaskRow[]>(
       `google_synced_tasks?owner_key=eq.${encodeURIComponent(ownerKey)}&status=neq.completed&order=due_iso.asc.nullslast&select=id,title,notes,due_iso,status,tasklist_id&limit=60`,
-    ).catch(() => []),
+    ).catch(() => null),
     sbRest<HealthRow[]>(
       `android_health_snapshots?owner_key=eq.${encodeURIComponent(ownerKey)}&order=snapshot_date.desc&select=snapshot_date,steps_count,sleep_minutes,active_calories,avg_heart_rate,updated_at&limit=1`,
     ).catch(() => []),
@@ -177,13 +179,13 @@ export async function GET(req: NextRequest) {
     return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed) ? trimmed : `${trimmed}-03:00`;
   };
 
-  const cleanEvents = (Array.isArray(events) ? events : [])
+  const eventsForDay = (date: string) => (Array.isArray(events) ? events : [])
     .filter((ev) => {
       if (ev.all_day || !ev.start_iso?.includes('T')) {
-        return String(ev.start_iso || '').slice(0, 10) === todayIso;
+        return String(ev.start_iso || '').slice(0, 10) === date;
       }
-      const ts = Date.parse(normalizeIsoBrt(ev.start_iso));
-      return Number.isFinite(ts) && ts >= brtDayStartMs && ts <= brtDayEndMs;
+      const start = new Date(normalizeIsoBrt(ev.start_iso));
+      return Number.isFinite(start.getTime()) && getTodayBrtIso(start) === date;
     })
     .map((ev) => {
       let timeLabel = 'Hoje';
@@ -207,6 +209,7 @@ export async function GET(req: NextRequest) {
       if (a.allDay !== b.allDay) return a.allDay ? 1 : -1;
       return a.timeLabel.localeCompare(b.timeLabel);
     });
+  const cleanEvents = eventsForDay(todayIso);
   const nextTimed = cleanEvents.find((ev) => !ev.allDay && ev.timeLabel >= nowHHMM) || null;
   const nextAllDay = cleanEvents.find((ev) => ev.allDay) || null;
   const nextEvent = nextTimed || nextAllDay || null;
@@ -353,6 +356,9 @@ export async function GET(req: NextRequest) {
       },
       agenda: {
         nextEvent,
+        briefingDate,
+        briefingEvents: Array.isArray(events) ? (briefingDate === todayIso ? cleanEvents : eventsForDay(briefingDate)) : null,
+        tasksAvailable: Array.isArray(tasks),
         todayEvents: cleanEvents,
         openTasks: Array.isArray(tasks) ? tasks : [],
       },

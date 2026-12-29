@@ -15,6 +15,7 @@ import {
   AgendaItemKind,
 } from '@/types/agenda';
 import { calculateDurationMinutes } from './agendaHelpers';
+import type { AgendaCaptureDraft } from '@/context/AgendaContext';
 import { getTodayBrtIso } from '@/lib/dateBrt';
 import { MedusaTimePicker } from './MedusaTimePicker';
 import { PASTEL_PALETTE } from './palette';
@@ -24,6 +25,7 @@ interface EventFormDrawerProps {
   onClose: () => void;
   onSave: (itemData: Partial<AgendaItem>, scope?: 'this' | 'following' | 'series') => void;
   initialItem?: AgendaItem | null;
+  captureDraft?: AgendaCaptureDraft | null;
   categories: AgendaCategory[];
   defaultDate?: string;
   defaultStartTime?: string;
@@ -35,6 +37,7 @@ export function EventFormDrawer({
   onClose,
   onSave,
   initialItem,
+  captureDraft,
   categories,
   defaultDate,
   defaultStartTime = '10:00',
@@ -86,12 +89,12 @@ export function EventFormDrawer({
       setLocation(initialItem.location || '');
       setDescription(initialItem.description || '');
     } else {
-      setTitle('');
+      setTitle(captureDraft?.title ?? '');
       setKind('event');
       setDomain('personal');
-      setDate(defaultDate || getTodayBrtIso());
-      setStartTime(defaultStartTime);
-      setEndTime(defaultEndTime);
+      setDate(captureDraft ? captureDraft.date ?? '' : defaultDate || getTodayBrtIso());
+      setStartTime(captureDraft ? captureDraft.startTime ?? '' : defaultStartTime);
+      setEndTime(captureDraft ? '' : defaultEndTime);
       setAllDay(false);
       setIsFlexible(false);
       setRecurrenceFreq('weekly');
@@ -108,7 +111,7 @@ export function EventFormDrawer({
       }
     }
     setError(null);
-  }, [initialItem, isOpen, defaultDate, defaultStartTime, defaultEndTime, categories]);
+  }, [initialItem, captureDraft, isOpen, defaultDate, defaultStartTime, defaultEndTime, categories]);
 
   // Atualiza a categoria quando o domínio muda
   const handleDomainChange = (newDomain: AgendaDomain) => {
@@ -405,14 +408,29 @@ export function EventFormDrawer({
                 <span className="block text-[11px] font-mono uppercase tracking-wider text-text-secondary">
                   Horário e Duração
                 </span>
-                <MedusaTimePicker
-                  startTime={startTime}
-                  endTime={endTime}
-                  onChange={(s, e) => {
-                    setStartTime(s);
-                    setEndTime(e);
-                  }}
-                />
+                {captureDraft ? (
+                  <div className="flex flex-wrap gap-2">
+                    <label className="flex flex-col gap-1 text-xs text-text-secondary">
+                      Início
+                      <input type="time" required value={startTime} onChange={(e) => setStartTime(e.target.value)}
+                        className="rounded-xl border border-border/80 bg-surface-secondary px-3 py-2 text-text-primary" />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-text-secondary">
+                      Término
+                      <input type="time" required value={endTime} onChange={(e) => setEndTime(e.target.value)}
+                        className="rounded-xl border border-border/80 bg-surface-secondary px-3 py-2 text-text-primary" />
+                    </label>
+                  </div>
+                ) : (
+                  <MedusaTimePicker
+                    startTime={startTime}
+                    endTime={endTime}
+                    onChange={(s, e) => {
+                      setStartTime(s);
+                      setEndTime(e);
+                    }}
+                  />
+                )}
                 <div className="sr-only">
                   <input
                     id="form-start-time"
