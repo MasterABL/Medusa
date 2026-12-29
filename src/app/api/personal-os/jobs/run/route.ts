@@ -264,6 +264,16 @@ async function enqueueRealTimeEventsIfNeeded(): Promise<number> {
     );
   }
 
+  // 5) Detecção proativa de integração Google desconectada/expirada (1 alerta por dia)
+  if (gConn && (gConn.status === 'needs_reauth' || gConn.status === 'error')) {
+    await enqueueOne(
+      `live-google-reauth-${todayIso}`,
+      'Medusa · Integração Google precisa reconectar',
+      'Agenda e Gmail pausaram a sincronização. Abra as configurações para reconectar.',
+      '/#configuracoes',
+    );
+  }
+
   return queued;
 }
 
