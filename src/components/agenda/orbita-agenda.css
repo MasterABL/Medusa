@@ -5,7 +5,7 @@
 .dark .orbita-experience .motion-stage[data-domain="agenda"] { background: var(--color-bg); }
 .orbita-experience .motion-stage > .orbita-agenda { gap: 12px; }
 .orbita-agenda .orbita-agenda-header { padding-bottom: 8px; }
-.orbita-agenda-header h1 { font: 500 clamp(21px,2.1vw,30px)/1.16 Georgia,'Times New Roman',serif; letter-spacing: -.035em; }
+.orbita-agenda-header h1 { font: 700 clamp(21px,2.1vw,30px)/1.16 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -.035em; }
 .orbita-agenda-period > div, .orbita-agenda-controls > button, .orbita-agenda-modes { border-radius: 8px; box-shadow: none; background: var(--agenda-warm); }
 .orbita-agenda-controls > button { padding: 6px 9px; min-height: 32px; }
 .orbita-agenda-controls > .orbita-agenda-add { background: var(--agenda-button); color: var(--agenda-button-ink); }
@@ -63,9 +63,9 @@
 .orbita-agenda-rhythm strong { font-size: 13px; font-weight: 650; }
 .orbita-agenda-rhythm span { font-size: 10px; color: var(--color-text-secondary); }
 .orbita-agenda-detail-wrap #agenda-detail-panel { padding: 14px; border-radius: 12px; background: var(--color-surface-elevated); gap: 12px; box-shadow: none; position: relative; top: 0; max-height: none; overflow: visible; }
-.orbita-agenda-detail-wrap #agenda-detail-panel h3 { font-family: Georgia,'Times New Roman',serif; font-weight: 500; }
+.orbita-agenda-detail-wrap #agenda-detail-panel h3 { font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif; font-weight: 700; }
 .orbita-agenda #event-form-drawer form { background: var(--color-surface-elevated); }
-.orbita-agenda #event-form-drawer h2 { font-family: Georgia,'Times New Roman',serif; font-weight: 500; }
+.orbita-agenda #event-form-drawer h2 { font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif; font-weight: 700; }
 .orbita-agenda #event-form-drawer label { text-transform: none; font-family: inherit; letter-spacing: normal; }
 .orbita-agenda #event-form-drawer button[type="submit"] { background: var(--agenda-button); color: var(--agenda-button-ink); }
 @container agenda (max-width: 609px) {

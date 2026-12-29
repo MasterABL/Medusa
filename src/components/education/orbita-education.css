@@ -18,14 +18,14 @@
   gap: 16px;
 }
 .orbita-education h1 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 1.15;
 }
 .orbita-education h2 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .orbita-edu-nav, .orbita-edu-tracks {

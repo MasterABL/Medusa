@@ -365,7 +365,7 @@ form.orbita-tool-actions { align-items: end; }
 .dark .orbita-experience .motion-stage:has(.orbita-hoje) { background: var(--color-bg); }
 .orbita-experience .orbita-hoje { gap: 16px; padding-block-start: 18px; }
 .orbita-hoje :is(.orbita-metric,.orbita-hoje-workspace section) { background: var(--color-surface-elevated); border-radius: 14px; border-color: var(--color-border); box-shadow: 0 1px 3px #25273a06; }
-.orbita-hoje-header h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; font-size: clamp(25px,3vw,34px); color: var(--color-text-primary); }
+.orbita-hoje-header h1 { font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif; font-weight: 700; font-size: clamp(25px,3vw,34px); color: var(--color-text-primary); }
 .orbita-date { background: color-mix(in srgb,#9ACBF5 27%,var(--color-surface)); border-radius: 20px; padding: 3px 8px; color: var(--color-text-secondary); }
 .orbita-hoje-actions button { min-height: 35px; border-radius: 9px; }
 .orbita-hoje-actions #btn-hoje-focus-trigger:not([disabled]) { background: var(--hoje-action); color: var(--hoje-action-text); border-color: transparent; }
@@ -452,7 +452,7 @@ form.orbita-tool-actions { align-items: end; }
 }
 .orbita-briefing h2 {
   color: var(--orbita-ink);
-  font: 500 1.25rem/1.2 Georgia, 'Times New Roman', serif;
+  font: 700 1.25rem/1.2 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .orbita-hoje > div { min-width: 0; }
 .orbita-briefing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -558,7 +558,7 @@ form.orbita-tool-actions { align-items: end; }
   border-radius: var(--orbita-radius);
 }
 .orbita-team-report h3 {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 1.125rem;
 }
 .orbita-team-roadmap { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
