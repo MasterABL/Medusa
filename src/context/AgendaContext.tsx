@@ -225,9 +225,6 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           { id: 'w52-sab-eng', date: '2026-12-26', start: '11:00', end: '11:30', dur: 30, title: 'Descanso FDS · Inglês (A2 → B2 opcional)', domain: 'personal', color: 'mint', desc: 'Fim de semana reservado para descanso.' },
           // Domingo 27/12 (Descanso)
           { id: 'w52-dom-desc', date: '2026-12-27', start: '11:00', end: '11:30', dur: 30, title: 'Descanso · Preparar janela 10h–15h de segunda', domain: 'personal', color: 'mint', desc: 'Fim de semana de descanso; estudos fortes retomam segunda 10h–15h.' },
-          // Marcos financeiros & faculdade confirmados
-          { id: 'marco-picpay-30-12', date: '2026-12-30', start: '09:00', end: '09:30', dur: 30, title: 'Pagar PicPay (R$ 309) + Aluguel (R$ 150)', domain: 'finance', color: 'amber', desc: 'Dia de recebimento: quitar fatura PicPay e aluguel.' },
-          { id: 'marco-facul-10-01', date: '2027-01-10', start: '10:00', end: '10:30', dur: 30, title: 'Pagar Faculdade (R$ 270) e liberar ADM 3º sem', domain: 'education', color: 'violet', desc: 'Pagamento libera a grade oficial do 3º semestre de Administração na Cruzeiro do Sul.' },
         ];
 
         for (const p of weekPlan) {
@@ -296,8 +293,19 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem('medusa_exams_2026_12_seeded_v1', '1');
       }
 
-      if (additions.length > 0) {
-        setItems((prev) => deduplicateAgendaItems([...prev, ...additions]));
+      const LEGACY_HARDCODED_FINANCE_IDS = new Set(['marco-picpay-30-12', 'marco-facul-10-01']);
+      const shouldPurgeLegacyFinance = localStorage.getItem('medusa_agenda_purge_legacy_finance_v1') !== '1';
+      if (shouldPurgeLegacyFinance) {
+        localStorage.setItem('medusa_agenda_purge_legacy_finance_v1', '1');
+      }
+
+      if (additions.length > 0 || shouldPurgeLegacyFinance) {
+        setItems((prev) => {
+          const cleaned = shouldPurgeLegacyFinance
+            ? prev.filter((item) => !LEGACY_HARDCODED_FINANCE_IDS.has(item.id))
+            : prev;
+          return additions.length > 0 ? deduplicateAgendaItems([...cleaned, ...additions]) : cleaned;
+        });
       }
     } catch {}
   }, [storageReady]);
