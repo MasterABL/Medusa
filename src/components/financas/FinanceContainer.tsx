@@ -30,6 +30,7 @@ import { FinanceUploadPanel } from './FinanceUploadPanel';
 import { AndroidPurchaseReviewStrip } from './AndroidPurchaseReviewStrip';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
 import { DecisionSimulatorCard } from './DecisionSimulatorCard';
+import { MonthlyReportAndGoalsCard } from './MonthlyReportAndGoalsCard';
 import { FinanceCategoryInsights } from './FinanceCategoryInsights';
 import './orbita-financas.css';
 
@@ -2184,6 +2185,7 @@ export function FinanceContainer() {
                         transition={transition}
             className="flex flex-col gap-4"
           >
+            <MonthlyReportAndGoalsCard />
             <DecisionSimulatorCard />
 
             {/* ENTRADAS ADICIONAIS */}
