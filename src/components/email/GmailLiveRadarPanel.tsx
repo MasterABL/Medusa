@@ -25,6 +25,7 @@ interface ActionableEmail {
   snippet: string;
   date: string;
   url: string;
+  unread?: boolean;
 }
 
 const BUCKET_META: Record<
@@ -135,6 +136,7 @@ export function GmailLiveRadarPanel() {
             snippet?: string;
             received_at?: string;
             gmail_url?: string;
+            is_unread?: boolean;
           }) => ({
             id: String(row.message_id || ''),
             threadId: String(row.thread_id || row.message_id || ''),
@@ -145,6 +147,7 @@ export function GmailLiveRadarPanel() {
               ? new Date(row.received_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
               : '',
             url: String(row.gmail_url || `https://mail.google.com/mail/u/0/#inbox/${row.thread_id || ''}`),
+            unread: Boolean(row.is_unread),
           }),
         );
         setUseDirectGoogle(true);
@@ -252,7 +255,7 @@ export function GmailLiveRadarPanel() {
 
   const handleAction = async (
     em: ActionableEmail,
-    op: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta' | 'analisar_ia' | 'ignorar',
+    op: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta' | 'marcar_lido' | 'marcar_nao_lido' | 'analisar_ia' | 'ignorar',
     labelName?: string,
   ) => {
     if (op === 'ignorar') {
@@ -321,12 +324,19 @@ Trecho: ${em.snippet}`,
       if (r && r.ok) {
         if (op === 'ler' && r.body) {
           setExpandedBody((prev) => ({ ...prev, [em.id]: r.body }));
+        } else if (op === 'marcar_lido' || op === 'marcar_nao_lido') {
+          const nextUnread = op === 'marcar_nao_lido';
+          setEmails((prev) =>
+            prev.map((x) => (x.id === em.id ? { ...x, unread: nextUnread } : x)),
+          );
+          playFeedback('success');
+          setNotice(r.message || (nextUnread ? 'Marcado como não lido no Gmail.' : 'Marcado como lido no Gmail.'));
         } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta') {
           setEmails((prev) => prev.filter((x) => x.id !== em.id));
           playFeedback('success');
           setNotice(r.message || r.mensagem || 'Ação confirmada pelo Gmail.');
         }
-      } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta') {
+      } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta' || op === 'marcar_lido' || op === 'marcar_nao_lido') {
         setNotice(
           `Ação não concluída: o Gmail não confirmou (${op === 'mover_pasta' ? `mover para ${labelName}` : op}). Nada foi alterado na caixa.`
         );
@@ -344,14 +354,73 @@ Trecho: ${em.snippet}`,
     }
   };
 
-  const handleBulkClean = (bucket: 'arquivar' | 'excluir') => {
-    const ids = new Set(byBucket[bucket].map((x) => x.id));
-    if (ids.size === 0) return;
-    playFeedback('press');
-    setEmails((prev) => prev.filter((x) => !ids.has(x.id)));
-    setNotice(
-      `${ids.size === 1 ? '1 mensagem dispensada' : `${ids.size} mensagens dispensadas`} apenas desta tela. Nada foi arquivado ou excluído no Gmail.`
-    );
+  const [confirmBulkBucket, setConfirmBulkBucket] = useState<'arquivar' | 'excluir' | null>(null);
+
+  const handleBulkClean = async (bucket: 'arquivar' | 'excluir') => {
+    const targets = byBucket[bucket];
+    if (targets.length === 0) return;
+
+    if (!useDirectGoogle) {
+      const ids = new Set(targets.map((x) => x.id));
+      playFeedback('press');
+      setEmails((prev) => prev.filter((x) => !ids.has(x.id)));
+      setNotice(
+        `${ids.size === 1 ? '1 mensagem dispensada' : `${ids.size} mensagens dispensadas`} apenas desta tela (Gmail direto não conectado).`,
+      );
+      return;
+    }
+
+    if (confirmBulkBucket !== bucket) {
+      setConfirmBulkBucket(bucket);
+      setNotice(
+        `Confirme: clique novamente para ${bucket === 'excluir' ? 'mover para a lixeira' : 'arquivar'} ${targets.length} ${targets.length === 1 ? 'e-mail' : 'e-mails'} direto no Gmail.`,
+      );
+      return;
+    }
+
+    setConfirmBulkBucket(null);
+    setIslandState('processing');
+    try {
+      const res = await fetch('/api/google/gmail/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          op: bucket,
+          messageIds: targets.map((x) => x.id),
+          confirmed: true,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        succeeded?: string[];
+        failed?: Array<{ messageId: string; error: string }>;
+        error?: string;
+      } | null;
+
+      const succeededSet = new Set(data?.succeeded ?? []);
+      if (succeededSet.size > 0) {
+        setEmails((prev) => prev.filter((x) => !succeededSet.has(x.id)));
+      }
+      const failedCount = data?.failed?.length ?? 0;
+      if (data?.ok && failedCount === 0) {
+        playFeedback('success');
+        setNotice(
+          `${succeededSet.size} ${succeededSet.size === 1 ? 'mensagem atualizada' : 'mensagens atualizadas'} direto no Gmail.`,
+        );
+      } else {
+        playFeedback('error');
+        setNotice(
+          succeededSet.size > 0
+            ? `${succeededSet.size} concluídas no Gmail; ${failedCount} falharam.`
+            : data?.error || 'Não foi possível executar a ação em lote no Gmail.',
+        );
+      }
+    } catch {
+      playFeedback('error');
+      setNotice('Falha de rede ao executar ação em lote no Gmail.');
+    } finally {
+      setIslandState('idle');
+    }
   };
 
   return (
@@ -700,6 +769,16 @@ Trecho: ${em.snippet}`,
                   >
                     {busyId === em.id && busyOp === 'ler' ? 'Carregando prévia...' : 'Prévia'}
                   </button>
+                  {useDirectGoogle && (
+                    <button
+                      type="button"
+                      disabled={busyId === em.id}
+                      onClick={() => handleAction(em, em.unread ? 'marcar_lido' : 'marcar_nao_lido')}
+                      className="btn-interactive px-2.5 py-1 rounded-lg bg-surface border border-border/70 text-[11.5px] font-medium text-text-primary disabled:opacity-60"
+                    >
+                      {em.unread ? 'Marcar lido' : 'Marcar não lido'}
+                    </button>
+                  )}
                   <a
                     href={em.url}
                     target="_blank"
