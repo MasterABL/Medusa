@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { AgendaItem } from '@/types/agenda';
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
-import { formatPeriodLabel, parseTimeToMinutes } from './agendaHelpers';
+import { formatPeriodLabel, parseTimeToMinutes, detectTimeConflicts, calculateDurationMinutes } from './agendaHelpers';
 import { formatDateISO } from './agendaFixtures';
 import { getTodayBrtIso } from '@/lib/dateBrt';
 
@@ -135,11 +135,14 @@ export function AgendaContextSummary({
     });
 
   const doneCount = tasks.filter((t) => t.done).length;
+  const focusMinutes = dayItems.filter(it => it.kind === 'time_block' && it.startTime && it.endTime)
+    .reduce((sum, it) => sum + calculateDurationMinutes(it.startTime!, it.endTime!), 0);
+  const conflictCount = detectTimeConflicts(dayItems).length;
 
   return (
-    <div className="space-y-5">
+    <div className="orbita-agenda-context space-y-3">
       {/* Cabeçalho do dia */}
-      <div className="space-y-2 pb-4 border-b border-border/60">
+      <div className="orbita-agenda-summary-card space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[12px] font-semibold text-text-primary">Ritmo de Hoje</span>
           {!isToday && (
@@ -157,6 +160,11 @@ export function AgendaContextSummary({
           {formatPeriodLabel(currentDate, 'dia')}
         </div>
 
+        <div className="orbita-agenda-rhythm" aria-label="Resumo dos compromissos disponíveis">
+          <div><strong>{dayItems.length ? dayItems.length : '—'}</strong><span>Eventos</span></div>
+          <div><strong>{dayItems.length ? `${Math.floor(focusMinutes / 60)}h ${String(focusMinutes % 60).padStart(2,'0')}m` : '—'}</strong><span>Blocos</span></div>
+          <div><strong>{dayItems.length ? conflictCount : '—'}</strong><span>Conflitos</span></div>
+        </div>
         <div className="flex items-center gap-2 pt-1">
           <button
             type="button"
@@ -180,7 +188,7 @@ export function AgendaContextSummary({
       </div>
 
       {/* Checklist interativo do Ritmo de Hoje */}
-      <div className="space-y-2.5 pb-4 border-b border-border/60">
+      <div className="orbita-agenda-summary-card space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="text-[11.5px] font-semibold text-text-primary">Tarefas locais (não são eventos da Agenda)</span>
           <span className="text-[11px] font-mono text-text-muted tabular-nums">
@@ -251,8 +259,9 @@ export function AgendaContextSummary({
         </form>
       </div>
 
+      <div id="orbita-agenda-detail-target" />
       {/* Compromissos do dia selecionado (incluindo Google Agenda sincronizada) */}
-      <div className="space-y-2">
+      <div className="orbita-agenda-summary-card space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[11.5px] font-semibold text-text-primary">
             {isToday ? 'Compromissos da Agenda hoje' : 'Compromissos da Agenda no dia'}
@@ -261,7 +270,7 @@ export function AgendaContextSummary({
         </div>
 
         {dayItems.length === 0 ? (
-          <p className="text-[12px] text-text-muted">Nenhum compromisso agendado nesta data.</p>
+          <p className="text-[12px] text-text-muted">Nenhum compromisso nesta leitura.</p>
         ) : (
           <div className="space-y-1.5">
             {dayItems.slice(0, 6).map((ev) => (

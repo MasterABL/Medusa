@@ -88,8 +88,10 @@ export function EventBlock({
     }
   };
 
-  const isMicro = compact && Boolean(item.durationMinutes && item.durationMinutes <= 15);
-  const isShort = compact && Boolean(item.durationMinutes && item.durationMinutes <= 45);
+  const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  const duration = item.durationMinutes ?? (item.startTime && item.endTime ? minutes(item.endTime) - minutes(item.startTime) : 0);
+  const isMicro = compact && duration > 0 && duration <= 15;
+  const isShort = compact && duration > 0 && duration <= 45;
 
   return (
     <button
@@ -99,6 +101,8 @@ export function EventBlock({
       data-event-id={item.id}
       data-color-id={item.colorId}
       data-status={item.status}
+      data-micro={isMicro}
+      data-narrow={isNarrow}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={(e) => {
@@ -150,7 +154,7 @@ export function EventBlock({
             {item.startTime && !isNarrow && (
               <span className="font-mono text-[8.5px] tabular-nums opacity-80 shrink-0">{item.startTime}</span>
             )}
-            <span className="text-[9.5px] font-semibold truncate min-w-0 flex-1 leading-tight" style={{ color: colorStyle.text }}>
+            <span className="orbita-event-micro-title text-[9.5px] font-semibold truncate min-w-0 flex-1 leading-tight" style={{ color: colorStyle.text }}>
               {formatAdaptiveTitle(item.title, true, true, true)}
             </span>
             {conflict && (

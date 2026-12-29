@@ -217,7 +217,7 @@ export function DayView({
   };
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <div className="orbita-agenda-day flex flex-col gap-3 w-full">
       {/* Faixa Superior: All-Day & Deadlines */}
       {allDayAndDeadlines.length > 0 && (
         <div className="bg-surface rounded-2xl border border-border/70 p-3.5 sm:p-4 shadow-subtle flex flex-col gap-2">

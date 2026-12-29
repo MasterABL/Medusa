@@ -50,7 +50,7 @@ export function MonthView({
   const selectedDateStr = formatDateISO(currentDate);
 
   return (
-    <div className="bg-surface rounded-2xl border border-border/70 p-3 sm:p-5 shadow-calm flex flex-col gap-3">
+    <div className="orbita-month bg-surface border border-border/70 flex flex-col">
       {/* Cabeçalho dos Dias da Semana */}
       <div className="grid grid-cols-7 border-b border-border/70 pb-2 text-center">
         {daysHeader.map((d) => (
@@ -64,7 +64,7 @@ export function MonthView({
       </div>
 
       {/* Grid de Células do Mês */}
-      <div className="grid grid-cols-7 gap-1 sm:gap-2">
+      <div className="orbita-month-grid grid grid-cols-7">
         {monthCells.map((cell, idx) => {
           const cellDateStr = formatDateISO(cell.date);
           const isToday = cellDateStr === todayStr;
@@ -85,7 +85,8 @@ export function MonthView({
           return (
             <div
               key={idx}
-              className={`min-h-[88px] sm:min-h-[108px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all duration-160 ${
+              data-date={cellDateStr}
+              className={`orbita-month-cell min-w-0 min-h-[88px] sm:min-h-[108px] p-1.5 sm:p-2 rounded-xl border text-left flex flex-col justify-between transition-all duration-160 ${
                 isSelected
                   ? 'ring-2 ring-medusa-primary border-medusa-primary/60 bg-surface-elevated shadow-subtle'
                   : isCurrentMonth
@@ -129,7 +130,7 @@ export function MonthView({
               </div>
 
               {/* Lista Compacta de no máximo 2 Pílulas Pastéis com ponto semântico */}
-              <div className="flex flex-col gap-1 overflow-hidden my-1 flex-1 justify-center">
+              <div className="flex flex-col gap-1 min-w-0 overflow-hidden my-1 flex-1 justify-start">
                 {visibleItems.map((item) => {
                   const colorStyle = getPastelThemeStyle(item.colorId, theme);
 

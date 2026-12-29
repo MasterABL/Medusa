@@ -9,6 +9,10 @@
 'use client';
 
 import React, { useCallback, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useSystemReducedMotion } from '@/lib/useSystemReducedMotion';
+import { useMedusaChat } from '@/context/MedusaChatContext';
+import './orbita-agenda.css';
 import { AgendaItem } from '@/types/agenda';
 import { useAgenda } from '@/context/AgendaContext';
 import { useShell } from '@/context/ShellContext';
@@ -70,16 +74,23 @@ export function AgendaContainer() {
     openAddDrawerWithSlot,
   } = useAgenda();
 
-  const { triggerIslandNotification } = useShell();
-  const [daySubMode, setDaySubMode] = React.useState<'visao_do_dia' | 'grade'>('visao_do_dia');
-  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const { triggerIslandNotification, geometry, breakpoint } = useShell();
+  const { isChatOpen } = useMedusaChat();
+  const reduced = useSystemReducedMotion();
+  const [detailTarget, setDetailTarget] = React.useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setDetailTarget(breakpoint === 'desktop' && geometry.isContextVisible && !isChatOpen
+      ? document.querySelector<HTMLElement>('#context-panel #orbita-agenda-detail-target') : null);
+  }, [breakpoint, geometry.isContextVisible, isChatOpen]);
+  const [daySubMode, setDaySubMode] = React.useState<'visao_do_dia' | 'grade'>('grade');
+  const [filtersOpen, setFiltersOpen] = React.useState(true);
   const selectedFilterLabel = selectedDomainFilter === 'all' ? undefined : ({ education: 'Educação', body: 'Corpo', finance: 'Finanças', personal: 'Pessoal', work: 'Trabalho', external: 'Integrações', spiritual: 'Espiritual', guardian: 'Guardian' } as const)[selectedDomainFilter];
   const detailPanelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!selectedItemId || !detailPanelRef.current || window.matchMedia('(min-width: 1024px)').matches) return;
-    detailPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!selectedItemId || !detailPanelRef.current || (!detailTarget && breakpoint === 'desktop')) return;
+    detailPanelRef.current.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'nearest' });
     detailPanelRef.current.focus({ preventScroll: true });
-  }, [selectedItemId]);
+  }, [selectedItemId, detailTarget, breakpoint, reduced]);
 
   // Auto-dismiss do Toast de Desfazer após 6 segundos
   useEffect(() => {
@@ -283,7 +294,7 @@ export function AgendaContainer() {
   return (
     <main
       id="agenda-main"
-      className="w-full pb-20 px-3 sm:px-8 max-w-6xl mx-auto flex flex-col gap-6 pt-4 flex-1 animate-in fade-in duration-200"
+      className="orbita-agenda w-full pb-20 px-3 sm:px-5 max-w-[1440px] mx-auto flex flex-col gap-3 pt-4 flex-1"
     >
       {/* 1. Cabeçalho de Navegação, Modos e botão Filtros integrado (zero linha vazia) */}
       <AgendaHeader
@@ -312,8 +323,8 @@ export function AgendaContainer() {
       )}
 
       {/* 2. Área Principal de Visualização + Painel Lateral (Ritmo de Hoje na Semana e Mês) */}
-      <div className="flex flex-col lg:flex-row gap-6 items-start w-full">
-        <div key={viewMode} data-agenda-view={viewMode} className="motion-local-enter flex-1 w-full min-w-0 flex flex-col gap-4">
+      <div className="orbita-agenda-workspace flex flex-col gap-3 items-start w-full">
+        <div key={viewMode} data-agenda-view={viewMode} className="orbita-agenda-calendar motion-local-enter flex-1 w-full min-w-0 flex flex-col gap-3">
           {viewMode === 'dia' && (
             <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/70 rounded-2xl shadow-subtle w-fit">
               <button
@@ -418,8 +429,8 @@ export function AgendaContainer() {
         </div>
 
         {/* Painel de Detalhes do Item Selecionado (o Ritmo de Hoje fica apenas no ContextPanel direito) */}
-        {selectedItem && (
-          <div ref={detailPanelRef} tabIndex={-1} role="region" aria-label={`Detalhes de ${selectedItem.title}`} className="w-full lg:w-80 flex-shrink-0 scroll-mt-4 focus:outline-none">
+        {selectedItem && !detailTarget && (
+          <div ref={detailPanelRef} tabIndex={-1} role="region" aria-label={`Detalhes de ${selectedItem.title}`} className="orbita-agenda-detail-wrap w-full scroll-mt-4 focus:outline-none">
             <EventDetailPanel
               item={selectedItem}
               category={selectedCategory}
@@ -436,6 +447,24 @@ export function AgendaContainer() {
           </div>
         )}
       </div>
+
+        {selectedItem && detailTarget && createPortal(
+          <div ref={detailPanelRef} tabIndex={-1} role="region" aria-label={`Detalhes de ${selectedItem.title}`} className="orbita-agenda-detail-wrap w-full scroll-mt-4 focus:outline-none">
+            <EventDetailPanel
+              item={selectedItem}
+              category={selectedCategory}
+              conflict={selectedItemConflict}
+              onClose={() => setSelectedItemId(null)}
+              onEdit={handleOpenEdit}
+              onDelete={handleDeleteItem}
+              onDeleteRecurring={handleDeleteRecurringOccurrence}
+              onReschedule={handleReschedule}
+              onDuplicate={duplicateItem}
+              suggestions={conflictSuggestions}
+              onApplySuggestion={handleApplySuggestion}
+            />
+          </div>, detailTarget
+        )}
 
       {/* 4. Drawer de Criação e Edição */}
       <EventFormDrawer

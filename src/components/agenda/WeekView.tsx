@@ -29,6 +29,7 @@ import { EventBlock } from './EventBlock';
 import { FreeTimeSlot } from './FreeTimeSlot';
 import { getPastelThemeStyle } from './palette';
 import { playFeedback } from '@/lib/audioFeedback';
+import { NowIndicator } from './NowIndicator';
 
 interface WeekViewProps {
   currentDate: Date;
@@ -292,11 +293,11 @@ export function WeekView({
       onPointerMove={handleWeekSwipeMove}
       onPointerUp={(e) => finishWeekSwipe(e.clientX)}
       onPointerCancel={(e) => finishWeekSwipe(e.clientX)}
-      className="relative bg-surface rounded-2xl border border-border/70 shadow-calm p-3 sm:p-5 overflow-x-auto select-none cursor-grab active:cursor-grabbing"
+      className="orbita-week relative bg-surface rounded-2xl border border-border/70 shadow-calm select-none"
     >
       {/* ================= VISÃO MOBILE LIMPA (< md): 7 dias no topo + lista vertical sem esmagar colunas ================= */}
-      <div className="md:hidden flex flex-col gap-3">
-        <div className="grid grid-cols-7 gap-1 border-b border-border/60 pb-2.5">
+      <div className="orbita-week-mobile flex flex-col gap-3">
+        <div className="orbita-mobile-days grid grid-cols-7 gap-1 border-b border-border/60 pb-2.5">
           {weekDays.map((day) => {
             const dStr = formatDateISO(day);
             const isSel = dStr === mobileSelectedDate;
@@ -306,6 +307,8 @@ export function WeekView({
               <button
                 key={dStr}
                 type="button"
+                aria-pressed={isSel}
+                aria-label={`Ver dia ${WEEK_DAY_NAMES[day.getDay()].short}, ${day.getDate()}/${day.getMonth()+1}`}
                 onClick={() => {
                   playFeedback('navigation');
                   setMobileSelectedDate(dStr);
@@ -320,7 +323,7 @@ export function WeekView({
                 }`}
               >
                 <span className="text-[10px] font-mono uppercase">{WEEK_DAY_NAMES[day.getDay()].short}</span>
-                <span className="text-[13px] font-semibold tabular-nums">{day.getDate()}</span>
+                <span className="text-[12px] font-semibold tabular-nums">{String(day.getDate()).padStart(2,'0')}/{String(day.getMonth()+1).padStart(2,'0')}</span>
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     dayCount > 0 ? 'bg-[#94DFC8]' : 'bg-transparent'
@@ -344,20 +347,22 @@ export function WeekView({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectItem(item)}
+                  aria-pressed={item.id === selectedItemId}
+                  data-event-id={item.id}
+                  data-agenda-item="true"
                   style={{
                     backgroundColor: colorStyle.bg,
                     borderColor: colorStyle.border,
                     color: colorStyle.text,
+                    borderInlineStartColor: colorStyle.accent,
                   }}
-                  className="w-full text-left p-3 rounded-xl border flex items-center justify-between gap-3 shadow-subtle"
+                  className="orbita-mobile-event w-full text-left border flex items-center justify-between gap-3"
                 >
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-mono opacity-80">
-                      {item.allDay ? 'Dia todo' : `${item.startTime || '--:--'} – ${item.endTime || '--:--'}`}
-                    </div>
-                    <div className="text-[13px] font-semibold truncate">{item.title}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-semibold break-words">{item.title}</div>
+                    {item.status === 'completed' && <span className="text-[10px]">Concluído</span>}
                   </div>
-                  <span className="material-symbols-outlined text-[16px] opacity-70 shrink-0">chevron_right</span>
+                  <span className="text-[11px] tabular-nums shrink-0">{item.allDay || !item.startTime ? 'Dia todo' : `${item.startTime} – ${item.endTime || '—'}`}</span>
                 </button>
               );
             })}
@@ -366,7 +371,7 @@ export function WeekView({
       </div>
 
       {/* ================= VISÃO DESKTOP / TABLET (>= md): Grade semanal 7 colunas ================= */}
-      <div className="hidden md:block">
+      <div className="orbita-week-desktop">
       {Math.abs(swipeDx) > 20 && (
         <div className="pointer-events-none sticky top-2 left-1/2 -translate-x-1/2 z-30 w-fit mx-auto mb-1 px-3 py-1 rounded-full bg-surface-elevated border border-medusa-primary/60 shadow-calm text-[11.5px] font-semibold text-text-primary flex items-center gap-1.5">
           <span className="material-symbols-outlined text-[15px] text-medusa-primary">
@@ -378,11 +383,11 @@ export function WeekView({
         </div>
       )}
       <div
-        className="min-w-[760px] flex flex-col transition-transform duration-100"
+        className="orbita-week-grid min-w-0 flex flex-col transition-transform duration-100"
         style={swipeDx !== 0 ? { transform: `translateX(${Math.round(swipeDx * 0.28)}px)` } : undefined}
       >
         {/* Cabeçalho das 7 Colunas [SEG] [TER] [QUA] [QUI] [SEX] [SÁB] [DOM] */}
-        <div role="tablist" aria-label="Dias da semana" className="grid grid-cols-8 gap-1.5 border-b border-border/70 pb-3 mb-2">
+        <div role="tablist" aria-label="Dias da semana" className="orbita-week-head grid border-b border-border/70">
           {/* Espaçador da Coluna de Horas */}
           <div className="w-12 sm:w-14 text-[10px] font-mono text-text-muted uppercase text-right pr-2 self-center">
             Hora
@@ -400,7 +405,8 @@ export function WeekView({
                 key={dateStr}
                 type="button"
                 role="tab"
-                aria-label={`Ver dia ${dayName}`}
+                aria-label={`Ver dia ${dayName}, ${day.getDate()}/${day.getMonth()+1}`}
+                aria-selected={dateStr === formatDateISO(currentDate)}
                 onClick={() => {
                   if (suppressClickAfterSwipeRef.current) return;
                   if (onSelectDayDate) onSelectDayDate(day);
@@ -419,7 +425,7 @@ export function WeekView({
                     isToday ? 'bg-medusa-primary text-[#1C2420]' : 'text-text-primary'
                   }`}
                 >
-                  {day.getDate()}
+                  {String(day.getDate()).padStart(2,'0')}/{String(day.getMonth()+1).padStart(2,'0')}
                 </span>
                 {dayItems.length > 0 && (
                   <span className="text-[9px] font-mono text-text-muted/60 mt-0.5">
@@ -435,7 +441,7 @@ export function WeekView({
         {hasAnyAllDay && (
           <div
             id="week-allday-row"
-            className="grid grid-cols-8 gap-1.5 border-b border-border/60 pb-2 mb-2 bg-surface-secondary/30 rounded-xl p-1.5"
+            className="orbita-week-allday grid border-b border-border/60 bg-surface-secondary/30"
           >
             <div className="w-12 sm:w-14 text-[9px] font-mono text-text-muted uppercase text-right pr-2 self-start pt-1">
               Prazos
@@ -478,7 +484,7 @@ export function WeekView({
         {/* Grid Horário e Colunas de Eventos (padding inferior evita corte nas 22h!) */}
         <div className="relative flex min-h-[860px] pb-10">
           {/* Rótulos de Horário Verticais */}
-          <div className="w-12 sm:w-14 flex-shrink-0 flex flex-col justify-between py-1 select-none pointer-events-none pr-2">
+          <div className="orbita-week-times flex-shrink-0 flex flex-col justify-between py-1 select-none pointer-events-none pr-2">
             {hours.map((h) => (
               <div
                 key={h}
@@ -525,8 +531,10 @@ export function WeekView({
                 <div
                   key={dateStr}
                   id={`week-col-${WEEK_DAY_NAMES[day.getDay()].short.toLowerCase()}`}
-                  className={`relative h-full ${colIdx > 0 ? 'border-l border-border/40' : ''}`}
+                  data-today={isBrtToday(day)}
+                  className={`relative h-full min-w-0 ${colIdx > 0 ? 'border-l border-border/40' : ''}`}
                 >
+                  {isBrtToday(day) && <NowIndicator dayStartHour={START_HOUR} totalHours={TOTAL_HOURS} />}
                   {/* Slots Livres discretos na Semana */}
                   {freeSlots.map((slot) => {
                     const slotStart = parseTimeToMinutes(slot.start);

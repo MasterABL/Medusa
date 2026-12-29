@@ -117,7 +117,7 @@ export function ListView({
   }
 
   return (
-    <div className="space-y-6 relative">
+    <div className="orbita-agenda-list space-y-3 relative">
       {/* Barra de Ações em Lote (Fase 5 §Exclusão em massa) */}
       <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-surface border border-border/60 text-[12px]">
         <div className="flex items-center gap-2">
