@@ -510,7 +510,7 @@ export function SpiritualContainer() {
                         : 'bg-surface border-border/70 text-text-primary hover:border-medusa-primary'
                     }`}
                   >
-                    {isDone ? 'Estudo concluído ✓' : 'Concluir estudo'}
+                    {isDone ? 'Estudo concluído ' : 'Concluir estudo'}
                   </button>
                 </div>
               </section>
@@ -661,11 +661,8 @@ export function SpiritualContainer() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Constância &amp; Continuidade Bíblica
+                Planos ativos
               </span>
-              <p className="text-[13px] text-text-secondary">
-                Planos de leitura estruturados por livros temáticos e cronologia da fé.
-              </p>
             </div>
           </div>
 
@@ -739,11 +736,8 @@ export function SpiritualContainer() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Ocultação Progressiva de Palavras
+                Ocultação progressiva
               </span>
-              <p className="text-[13px] text-text-secondary">
-                Guarde a Palavra no coração ocultando partes do versículo e revelando ao clique.
-              </p>
             </div>
 
             {/* Seletor de Nível de Ocultação */}
@@ -930,7 +924,7 @@ export function SpiritualContainer() {
                         : 'bg-surface-secondary text-text-muted hover:text-[#FAFDF5]'
                     }`}
                   >
-                    {intent.isAnswered ? 'Atendida ✓' : 'Interceder'}
+                    {intent.isAnswered ? 'Atendida ' : 'Interceder'}
                   </button>
                 </div>
               ))}

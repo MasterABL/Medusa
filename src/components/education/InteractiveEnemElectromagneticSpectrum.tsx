@@ -259,7 +259,7 @@ export function InteractiveEnemElectromagneticSpectrum() {
                   : 'bg-medusa-alert/20 text-medusa-alert'
               }`}
             >
-              {enemFeedback === 'correct' ? '✓ Resposta Correta!' : 'Tente Novamente'}
+              {enemFeedback === 'correct' ? 'Resposta Correta!' : 'Tente Novamente'}
             </span>
           )}
         </div>

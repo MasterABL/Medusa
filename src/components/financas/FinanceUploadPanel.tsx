@@ -508,7 +508,7 @@ export function FinanceUploadPanel() {
             <div className="flex items-center gap-2.5">
               <span className="material-symbols-outlined text-[22px] text-[#2E7D6A] dark:text-[#94DFC8]">task_alt</span>
               <div>
-                <p className="text-[13px] font-semibold text-text-primary">Salvo com sucesso ✓</p>
+                <p className="text-[13px] font-semibold text-text-primary">Salvo com sucesso </p>
                 <p className="text-[11.5px] text-text-secondary">
                   Saldo e vencimentos atualizados.
                 </p>

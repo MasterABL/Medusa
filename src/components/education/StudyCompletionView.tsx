@@ -189,8 +189,7 @@ export function StudyCompletionView({
             </span>
             {scheduledInAgenda ? (
               <span className="text-[11px] text-[#1B502C] dark:text-medusa-support font-semibold">
-                Na Agenda ({paceConfig.agendaDurationMinutes || 25} min) ✓
-              </span>
+                Na Agenda ({paceConfig.agendaDurationMinutes || 25} min) </span>
             ) : (
               <button
                 type="button"

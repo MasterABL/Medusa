@@ -271,7 +271,7 @@ export function EducationDashboard({
     triggerIslandNotification({
       title: `Agendado para ${dd}/${mm} (${duration} min)`,
       desc: `${item.discipline} · sincronizado na Agenda`,
-      badge: 'Agenda ✓',
+      badge: 'Agenda ',
       state: 'success',
       durationMs: 3800,
     });

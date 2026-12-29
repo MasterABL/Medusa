@@ -418,7 +418,7 @@ export function computeMonthlyCashflowIntelligence(
     const monthsWithCut = Math.max(1, Math.ceil(missing / 250));
     goalOculosProjectionText =
       missing <= 0
-        ? 'Meta atingida ✓'
+        ? 'Meta atingida '
         : `Faltam ${formatBrlStr(missing)} · cerca de ${monthsWithCut} ${monthsWithCut === 1 ? 'mês' : 'meses'} economizando R$ 250/mês`;
   }
 

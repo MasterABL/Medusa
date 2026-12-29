@@ -210,7 +210,7 @@ function EraProducaoLab() {
       <div className="flex flex-wrap gap-2">
         {cur.facts.map((f) => (
           <span key={f} className="px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11.5px] text-white/85">
-            ✦ {f}
+            {f}
           </span>
         ))}
       </div>

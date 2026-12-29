@@ -255,7 +255,7 @@ export function EnemRealPracticePanel() {
                     onClick={() => void handleSaveErrorToFsrs()}
                     className="px-3 py-1.5 rounded-lg bg-surface-secondary border border-border/70 text-[11.5px] font-medium text-text-primary hover:border-[#94DFC8]"
                   >
-                    {savedToFsrs ? 'Salvo na Revisão inteligente ✓' : '+ Revisão inteligente'}
+                    {savedToFsrs ? 'Salvo na Revisão inteligente ' : '+ Revisão inteligente'}
                   </button>
                   <button
                     type="button"
@@ -354,8 +354,7 @@ export function EnemRealPracticePanel() {
             <div className="space-y-2">
               {issues.length === 0 ? (
                 <p className="text-[12.5px] font-medium text-[#2E7D6A] dark:text-[#94DFC8]">
-                  Nenhum desvio gramatical encontrado ✓
-                </p>
+                  Nenhum desvio gramatical encontrado </p>
               ) : (
                 issues.slice(0, 8).map((iss, idx) => (
                   <div

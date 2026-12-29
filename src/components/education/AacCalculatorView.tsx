@@ -278,7 +278,7 @@ export function AacCalculatorView() {
                           className="px-2 py-1 rounded-lg border border-border/70 bg-surface-secondary/70 hover:bg-surface text-[10px] font-mono text-text-secondary hover:text-text-primary flex items-center gap-1"
                         >
                           <span className="material-symbols-outlined text-[12px]">content_copy</span>
-                          <span>{copiedId === `pt-${course.id}` ? '✓ Copiado' : 'PT (CV)'}</span>
+                          <span>{copiedId === `pt-${course.id}` ? 'Copiado' : 'PT (CV)'}</span>
                         </button>
                       )}
                       {course.bulletEn && (
@@ -289,7 +289,7 @@ export function AacCalculatorView() {
                           className="px-2 py-1 rounded-lg border border-border/70 bg-surface-secondary/70 hover:bg-surface text-[10px] font-mono text-text-secondary hover:text-text-primary flex items-center gap-1"
                         >
                           <span className="material-symbols-outlined text-[12px]">content_copy</span>
-                          <span>{copiedId === `en-${course.id}` ? '✓ Copiado' : 'EN (LinkedIn)'}</span>
+                          <span>{copiedId === `en-${course.id}` ? 'Copiado' : 'EN (LinkedIn)'}</span>
                         </button>
                       )}
                     </div>
@@ -376,7 +376,7 @@ export function AacCalculatorView() {
                 className="w-full py-2 px-3 rounded-xl bg-medusa-primary/15 hover:bg-medusa-primary/25 text-[#18534B] dark:text-medusa-primary border border-medusa-primary/30 text-[11px] font-mono font-semibold flex items-center justify-center gap-1.5 transition-all shadow-subtle"
               >
                 <span className="material-symbols-outlined text-[14px]">content_copy</span>
-                <span>{copiedId === tmpl.id ? '✓ Copiado com Sucesso' : 'Copiar Texto Completo (Q1 + Q2)'}</span>
+                <span>{copiedId === tmpl.id ? 'Copiado com Sucesso' : 'Copiar Texto Completo (Q1 + Q2)'}</span>
               </button>
             </div>
           ))}

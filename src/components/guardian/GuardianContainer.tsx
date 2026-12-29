@@ -513,8 +513,8 @@ export function GuardianContainer() {
             </button>
           </div>
           {liveQueue.length === 0 && realActions.length === 0 ? (
-            <p className="text-[12.5px] text-text-muted leading-relaxed">
-              A fila real do Guardian está zerada. Nenhuma proposta fictícia de estorno ou simulação é exibida fora do modo demonstração.
+            <p className="text-[12.5px] text-text-muted">
+              Nenhuma proposta pendente.
             </p>
           ) : (
             <div className="flex flex-col gap-2">
@@ -734,11 +734,8 @@ export function GuardianContainer() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Monitoramento Ativo Transversal
+                Monitoramento Ativo
               </span>
-              <p className="text-[13px] text-text-secondary">
-                O Guardian monitora anomalias financeiras, conflitos temporais e integridade biológica.
-              </p>
             </div>
             <span className="text-[12px] font-mono text-text-muted">
               {radarItems.length} alertas monitorados
@@ -823,11 +820,8 @@ export function GuardianContainer() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Controle Operacional de Ações
+                Fila de Ações
               </span>
-              <p className="text-[13px] text-text-secondary">
-                Aprovações reais que aguardam sua confirmação e histórico recente de decisões.
-              </p>
             </div>
             <span className="text-[12px] font-mono text-text-muted whitespace-nowrap shrink-0">
               {liveQueue.filter((q) => q.status === 'pending').length +
@@ -862,7 +856,7 @@ export function GuardianContainer() {
                       <span className="text-[10.5px] font-mono text-text-muted">{item.createdAt}</span>
                       {item.status !== 'pending' && (
                         <span className="text-[10.5px] font-semibold text-text-secondary">
-                          {item.status === 'approved' ? '✓ Aprovada' : item.status === 'executed' ? 'Executada' : item.status === 'rejected' ? '× Recusada' : 'Indisponível'}
+                          {item.status === 'approved' ? 'Aprovada' : item.status === 'executed' ? 'Executada' : item.status === 'rejected' ? '× Recusada' : 'Indisponível'}
                         </span>
                       )}
                     </div>
@@ -1057,11 +1051,8 @@ export function GuardianContainer() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Níveis de Autonomia &amp; Governança
+                Níveis de Autonomia
               </span>
-              <p className="text-[13px] text-text-secondary">
-                O Medusa nunca eleva a autonomia de uma ação sem você. Você define os limites de cada domínio.
-              </p>
             </div>
           </div>
 
@@ -1169,11 +1160,8 @@ export function GuardianContainer() {
           <div className="flex items-center justify-between border-b border-border/50 pb-4">
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Trilha de Auditoria (Audit Log)
+                Trilha de Auditoria
               </span>
-              <p className="text-[13px] text-text-secondary">
-                Histórico imutável de todas as decisões tomadas pelo Guardian com justificativa e correlação.
-              </p>
             </div>
             <span className="text-[12px] font-mono text-text-muted">
               {displayedAudit.length} registros auditados

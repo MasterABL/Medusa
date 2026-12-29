@@ -167,8 +167,8 @@ export function InteractiveInventoryLab({ initialTab = 'sawtooth' }: { initialTa
               </text>
               <text x="580" y="20" textAnchor="end" fill={hasRupture ? '#FDA4AF' : '#A7F3D0'} fontSize="11" fontFamily="monospace" fontWeight="bold">
                 {hasRupture
-                  ? `⚠ RUPTURA! Faltaram ${Math.abs(stockAtArrival)} un no atraso`
-                  : `✓ Chegou com ${stockAtArrival} un de folga (sem ruptura)`}
+                  ? `RUPTURA! Faltaram ${Math.abs(stockAtArrival)} un no atraso`
+                  : `Chegou com ${stockAtArrival} un de folga (sem ruptura)`}
               </text>
             </svg>
           </div>

@@ -235,7 +235,7 @@ export function StudyModeView({
         triggerIslandNotification({
           title: 'Bloco de foco concluído!',
           desc: `${lesson.discipline} · ${lesson.topic}`,
-          badge: 'Foco ✓',
+          badge: 'Foco ',
           state: 'success',
           durationMs: 5500,
         });
@@ -750,8 +750,7 @@ export function StudyModeView({
                           title="Curadoria inteligente carregada do cache (zero gasto de cota YouTube)"
                           className="text-[10px] font-mono text-white/45 px-1.5 hidden xl:inline"
                         >
-                          cache ✓
-                        </span>
+                          cache </span>
                       )}
                     </div>
                     <button

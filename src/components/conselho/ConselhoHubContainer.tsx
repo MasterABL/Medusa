@@ -1161,7 +1161,7 @@ export function ConselhoHubContainer({
                   }}
                   className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold shrink-0"
                 >
-                  {nightSaved ? 'Dia marcado ✓' : 'Marcar fechamento'}
+                  {nightSaved ? 'Dia marcado ' : 'Marcar fechamento'}
                 </button>
               </div>
             </div>

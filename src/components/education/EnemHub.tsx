@@ -237,7 +237,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
     triggerIslandNotification({
       title: `${subj.subject} na Agenda (${dd}/${mm})`,
       desc: `${topicText.split('(')[0].trim()} · ${duration} min`,
-      badge: 'Agenda ✓',
+      badge: 'Agenda ',
       state: 'success',
       durationMs: 3600,
     });

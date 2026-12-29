@@ -191,7 +191,7 @@ export function HojeContainer() {
       playFeedback('success');
       trackMedusaSignal('click', 'hoje', 'google_task_create');
       triggerIslandNotification({
-        title: 'Salvo no Google Tasks ✓',
+        title: 'Salvo no Google Tasks ',
         desc: newTaskTitle.trim(),
         state: 'success',
         durationMs: 3000,
@@ -219,7 +219,7 @@ export function HojeContainer() {
             : prev,
         );
         triggerIslandNotification({
-          title: 'Concluída no Google Tasks ✓',
+          title: 'Concluída no Google Tasks ',
           desc: task.title,
           state: 'success',
           durationMs: 2500,
@@ -249,7 +249,7 @@ export function HojeContainer() {
         setEditingTaskId(null);
         playFeedback('success');
         triggerIslandNotification({
-          title: 'Alterada no Google Tasks ✓',
+          title: 'Alterada no Google Tasks ',
           desc: editTitle.trim(),
           state: 'success',
           durationMs: 2500,
@@ -1271,8 +1271,7 @@ export function HojeContainer() {
                                   onClick={() => void handlePhoneExpenseAction(exp.id, 'confirm')}
                                   className="px-2 py-0.5 rounded-lg bg-[#94DFC8] text-[#10201B] text-[10.5px] font-semibold disabled:opacity-50"
                                 >
-                                  Lançar ✓
-                                </button>
+                                  Lançar </button>
                                 <button
                                   type="button"
                                   disabled={isBusy}

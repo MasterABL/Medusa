@@ -42,7 +42,7 @@ interface LessonWrittenContentProps {
 /**
  * Aula Escrita Dinâmica & Interativa (Camada 1 + Camada 2):
  * - Barra viva de progresso de leitura no topo
- * - Pontos essenciais clicáveis ("Entendi ✓") com progresso de domínio
+ * - Pontos essenciais clicáveis ("Entendi ") com progresso de domínio
  * - Comparações em modo Active Recall (clique para revelar / testar memória)
  * - Fórmulas com termos clicáveis
  * - Micro-checkpoint relâmpago (1 pergunta real no meio da aula com feedback sonoro)
@@ -379,7 +379,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           )}
         </header>
 
-        {/* 2. Mapa Interativo dos Pontos Principais (Clique para marcar "Entendi ✓") */}
+        {/* 2. Mapa Interativo dos Pontos Principais (Clique para marcar "Entendi ") */}
         {trackDef.summaryPoints.length > 0 && (
           <section id="sec-pontos" className="scroll-mt-14 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
@@ -387,7 +387,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                 {recallMode ? 'Explique de memória e toque para conferir' : 'Pontos essenciais · Marque o que já domina'}
               </span>
               <span className="text-[10.5px] font-mono text-medusa-primary font-semibold">
-                {recallMode ? 'Prática sem nota' : `${masteredCount}/${totalPoints} ✓`}
+                {recallMode ? 'Prática sem nota' : `${masteredCount}/${totalPoints} `}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -566,7 +566,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                           </span>
                           {recallMode && (
                             <span className="text-[10px] font-mono text-text-muted">
-                              {isHidden ? 'Clique p/ revelar' : 'Revelado ✓'}
+                              {isHidden ? 'Clique p/ revelar' : 'Revelado '}
                             </span>
                           )}
                         </div>
@@ -597,7 +597,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                       : 'bg-amber-500/15 text-amber-400 border border-amber-500/35'
                   }`}
                 >
-                  {checkpointChoice === checkpointQuestion.correctOptionId ? 'Acertou de primeira! ✓' : 'Quase! Veja a explicação'}
+                  {checkpointChoice === checkpointQuestion.correctOptionId ? 'Acertou de primeira! ' : 'Quase! Veja a explicação'}
                 </span>
               )}
             </div>
@@ -668,7 +668,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                     }`}
                   >
                     <span className="text-[10px] font-mono uppercase font-bold text-medusa-primary">
-                      {flipped ? 'Resposta ✓' : `Pergunta #${idx + 1} · Virar`}
+                      {flipped ? 'Resposta ' : `Pergunta #${idx + 1} · Virar`}
                     </span>
                     <p className="text-[12.5px] text-text-primary leading-relaxed font-medium">
                       {flipped ? fc.back : fc.front}

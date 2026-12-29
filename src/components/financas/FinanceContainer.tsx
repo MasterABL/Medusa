@@ -1226,7 +1226,7 @@ export function FinanceContainer() {
                                   : 'text-[#2E7D6A] dark:text-[#94DFC8]'
                             }`}
                           >
-                            {isPaid ? 'Quitada ✓' : isUncovered ? 'Atenção' : 'Coberta'}
+                            {isPaid ? 'Quitada ' : isUncovered ? 'Atenção' : 'Coberta'}
                           </div>
                         </div>
                       </motion.button>
@@ -1701,7 +1701,7 @@ export function FinanceContainer() {
                     </div>
                     <h3 className="text-[14.5px] font-bold text-text-primary leading-snug">
                       {projection2027.totalDebtLoad <= 0
-                        ? 'Todas as dívidas zeradas ✓'
+                        ? 'Todas as dívidas zeradas '
                         : projection2027.estimatedZeroMonth
                           ? `Previsão com seu aporte: zera em ${formatYmLabel(projection2027.estimatedZeroMonth)}`
                           : 'Defina um aporte mensal'}

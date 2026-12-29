@@ -111,7 +111,7 @@ export function InteractiveOperationsLab() {
                 : 'bg-rose-500/15 text-rose-300 border-rose-500/40'
             }`}
           >
-            {meetsDemand ? 'Atende a demanda ✓' : `Déficit: −${dailyDemand - maxCapacity} un/dia`}
+            {meetsDemand ? 'Atende a demanda ' : `Déficit: −${dailyDemand - maxCapacity} un/dia`}
           </span>
         </div>
       </div>
@@ -213,7 +213,7 @@ export function InteractiveOperationsLab() {
                   {s.cycle.toFixed(1)} min/un
                 </text>
                 <text x={s.x} y="120" textAnchor="middle" fill={isBnk ? '#FB7185' : '#94A3B8'} fontSize="9.5" fontFamily="monospace">
-                  {isBnk ? '⚠ GARGALO' : overTakt ? 'Acima Takt' : 'Ritmo OK'}
+                  {isBnk ? 'GARGALO' : overTakt ? 'Acima Takt' : 'Ritmo OK'}
                 </text>
               </g>
             );

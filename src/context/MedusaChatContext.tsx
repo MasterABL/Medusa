@@ -448,7 +448,7 @@ export function MedusaChatProvider({ children }: { children: React.ReactNode }) 
         if (!res.ok || !data?.ok) {
           return { ok: false, message: data?.error || 'Não foi possível salvar agora.' };
         }
-        const msg = String(data.message || (rating === 'up' ? 'Salvo no treino ✓' : 'Feedback registrado ✓'));
+        const msg = String(data.message || (rating === 'up' ? 'Salvo no treino ' : 'Feedback registrado '));
         setMessages((prev) =>
           prev.map((m) =>
             m.id === messageId ? { ...m, feedbackRating: rating, feedbackMessage: msg } : m,

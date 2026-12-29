@@ -503,9 +503,6 @@ export function BodyContainer() {
           <h2 className="text-[14px] font-semibold text-text-primary">
             Treinos &amp; Atividade Física
           </h2>
-          <p className="text-[12.5px] text-text-secondary max-w-2xl">
-            Assim que o relógio registrar sua próxima caminhada, corrida ou treino, o resumo aparece automaticamente aqui.
-          </p>
         </div>
         <span className="shrink-0 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/60 text-[11.5px] text-text-muted">
           {watchHealth ? `Última leitura: ${watchHealth.snapshot_date.split('-').reverse().join('/')}` : 'Aguardando relógio'}
