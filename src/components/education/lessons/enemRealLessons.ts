@@ -1,8 +1,8 @@
 import type { RichModuleLesson } from '../admRealLessons';
 
 /**
- * Trilha Real ENEM — 6 Unidades de Alta Incidência Verificadas
- * Base estatística verificada: Raio X do ENEM (SAS Educação, edições 2009–2024)
+ * ENEM — 7 unidades; recorte de preparação, não a matriz completa
+ * Referência de escopo: Matriz de Referência do Enem (Inep). Os exercícios são autorais de estilo ENEM.
  * e Matriz de Referência Oficial do Inep / Cartilha do Participante.
  */
 export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
@@ -13,13 +13,13 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     topic: 'Ondulatória · Fenômenos, Equação v = λ·f e Aplicações no Cotidiano',
     estimatedDuration: '35 min',
     youtubeQuery: 'Ondulatória ENEM equação fundamental refração difração polarização aula',
-    sourceVerification: 'Fonte: Matriz de Referência ENEM (Inep/MEC) · Habilidades H1 e H17 · Física Ondulatória',
+    sourceVerification: 'Escopo: Matriz de Referência do Enem (Inep) · Física Ondulatória',
     sessionObjective:
       'Dominar a equação fundamental v = λ·f em meios homogêneos, identificar a invariância da frequência na refração e reconhecer difração, interferência e polarização no ENEM.',
     simpleAnalogy:
       'A frequência (f) é o ritmo da batida de quem toca o tambor (a fonte). Mudar do ar para a água muda a velocidade (v) e estica ou encolhe o passo da onda (λ), mas o ritmo da fonte (f) não muda.',
     examTip:
-      'Na refração de ondas (ar → água, por exemplo), a frequência f é SEMPRE determinada pela fonte e permanece constante. Se v muda, λ varia na mesma proporção (λ = v / f).',
+      'Em uma interface estacionária, a frequência da onda transmitida permanece igual à da incidente. Se v muda, λ varia na mesma proporção (λ = v / f).',
     summaryPoints: [
       {
         id: 'ond-s1',
@@ -34,7 +34,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         timestamp: 480,
         formattedTime: '08:00',
         title: 'Equação Fundamental: v = λ · f (e λ = v / f)',
-        text: 'Em um meio homogêneo não-dispersivo, a velocidade v depende do meio e a frequência f depende da fonte. Na refração, f permanece constante e λ se ajusta proporcionalmente a v.',
+        text: 'Em um meio homogêneo não-dispersivo, a velocidade v depende do meio e a frequência f depende da fonte. Na refração em interface estacionária, f permanece constante e λ se ajusta proporcionalmente a v.',
         icon: 'calculate',
       },
       {
@@ -48,7 +48,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     ],
     writtenLesson: {
       intro:
-        'Ondulatória é um dos tópicos de Física mais recorrentes no ENEM. Quase todas as questões se apoiam em dois pilares: o que define v, f e λ na relação v = λ·f e como identificar fenômenos ondulatórios em situações reais.',
+        'Nesta unidade, estude dois pilares da ondulatória: o que define v, f e λ na relação v = λ·f e como identificar fenômenos ondulatórios em situações reais.',
       blocks: [
         {
           id: 'ond-b1',
@@ -64,19 +64,51 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           title: 'Fenômenos Ondulatórios Clássicos do ENEM',
           body: 'Difração ocorre de forma acentuada quando a abertura tem ordem de grandeza próxima de λ (som contorna portas; luz visível tem λ ~ 500 nm e quase não difrata em portas). Polarização só existe em ondas transversais — ondas sonoras no ar são longitudinais e NÃO podem ser polarizadas.',
         },
+        {
+          "id": "ond-r1",
+          "type": "concept",
+          "title": "Ler uma onda antes de calcular",
+          "body": "Amplitude mede o afastamento máximo do equilíbrio; comprimento de onda é a distância entre pontos consecutivos em mesma fase; frequência é a quantidade de ciclos por segundo. Período T=1/f. Uma onda de 4 Hz tem período de 0,25 s. Não confunda o tempo entre duas cristas que passam por um ponto com a distância entre elas."
+        },
+        {
+          "id": "ond-r2",
+          "type": "example",
+          "title": "Exemplo resolvido — som passando de meio",
+          "body": "Uma fonte emite 500 Hz. No ar (340 m/s), λ=340/500=0,68 m. Na água (1500 m/s), λ=1500/500=3 m. A frequência é igual em ambos para uma interface parada. A velocidade muda, não a quantidade de ciclos por segundo."
+        },
+        {
+          "id": "ond-r3",
+          "type": "application",
+          "title": "Leia o gráfico e teste o simulador",
+          "body": "No gráfico espacial, meça crista a crista para obter λ. No gráfico temporal, meça o intervalo entre cristas para obter T. Altere a frequência no simulador de ondas: em meio não dispersivo de velocidade fixa, o comprimento de onda deve diminuir ao elevar f. Interferência construtiva ocorre quando oscilações em fase reforçam a amplitude; em oposição de fase, reduzem-na.",
+          "items": [
+            {
+              "label": "Frequência",
+              "text": "Ciclos por segundo: Hz."
+            },
+            {
+              "label": "Comprimento de onda",
+              "text": "Distância entre pontos em mesma fase: m."
+            },
+            {
+              "label": "Período",
+              "text": "Tempo de um ciclo: T=1/f."
+            }
+          ]
+        },
       ],
     },
     flashcards: [
-      { front: 'Na refração de uma onda do ar para a água, qual grandeza permanece constante?', back: 'A frequência (f), pois depende exclusivamente da fonte emissora.' },
+      { front: 'Na refração de uma onda do ar para a água, qual grandeza permanece constante?', back: 'A frequência (f), para interface estacionária e fonte estável.' },
       { front: 'Por que o som no ar não pode ser polarizado?', back: 'Porque o som no ar é uma onda longitudinal, e apenas ondas transversais sofrem polarização.' },
-      { front: 'Em um mesmo meio homogêneo, o que acontece com λ se a fonte dobra a frequência f?', back: 'λ cai pela metade, pois v depende do meio (permanece constante) e λ = v / f.' },
+      { front: 'Em um mesmo meio homogêneo não dispersivo, o que acontece com λ se a fonte dobra a frequência f?', back: 'λ cai pela metade, pois v depende do meio (permanece constante) e λ = v / f.' },
     ],
     exercises: [
       {
         id: 1,
         topic: 'Refração e Frequência',
         question:
-          '(ENEM Adaptado) Um pulso sonoro passa do ar (v ≈ 340 m/s) para a água (v ≈ 1.500 m/s). O que ocorre com sua frequência e com seu comprimento de onda na água?',
+          '(Questão autoral de prática) Um pulso sonoro passa do ar (v ≈ 340 m/s) para a água (v ≈ 1.500 m/s). O que ocorre com sua frequência e com seu comprimento de onda na água?',
         options: [
           { id: 'ond-q1a', letter: 'A', text: 'A frequência permanece constante e o comprimento de onda aumenta.' },
           { id: 'ond-q1b', letter: 'B', text: 'A frequência aumenta na mesma proporção da velocidade e λ permanece constante.' },
@@ -85,7 +117,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         ],
         correctOptionId: 'ond-q1a',
         explanation:
-          'Na refração, a frequência f é determinada pela fonte e permanece constante. Como v aumenta ao passar do ar para a água e λ = v / f, o comprimento de onda λ aumenta proporcionalmente.',
+          'Em uma interface estacionária, a frequência f permanece constante. Como v aumenta ao passar do ar para a água e λ = v / f, o comprimento de onda λ aumenta proporcionalmente.',
         confusionDiagnosis:
           'Achar que o aumento de velocidade na água altera a frequência da fonte sonora.',
       },
@@ -106,6 +138,66 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         confusionDiagnosis:
           'Confundir velocidade de propagação com capacidade de difração.',
       },
+      {
+        "id": 3,
+        "topic": "Período e comprimento de onda",
+        "question": "Uma onda em uma corda tem velocidade 12 m/s e frequência 3 Hz. Qual é seu comprimento de onda e período?",
+        "options": [
+          {
+            "id": "ond-q3a",
+            "letter": "A",
+            "text": "4 m e 1/3 s"
+          },
+          {
+            "id": "ond-q3b",
+            "letter": "B",
+            "text": "36 m e 3 s"
+          },
+          {
+            "id": "ond-q3c",
+            "letter": "C",
+            "text": "4 m e 3 s"
+          },
+          {
+            "id": "ond-q3d",
+            "letter": "D",
+            "text": "1/4 m e 1/3 s"
+          }
+        ],
+        "correctOptionId": "ond-q3a",
+        "explanation": "Use v=λ·f: λ=12/3=4 m. O período é o inverso da frequência: T=1/3 s, aproximadamente 0,33 s.",
+        "confusionDiagnosis": "Confundir período com frequência ou multiplicar velocidade pela frequência."
+      },
+      {
+        "id": 4,
+        "topic": "Interferência",
+        "question": "Duas ondas iguais chegam em oposição de fase ao mesmo ponto. O que acontece instantaneamente com a amplitude resultante?",
+        "options": [
+          {
+            "id": "ond-q4a",
+            "letter": "A",
+            "text": "Dobra"
+          },
+          {
+            "id": "ond-q4b",
+            "letter": "B",
+            "text": "É nula"
+          },
+          {
+            "id": "ond-q4c",
+            "letter": "C",
+            "text": "A frequência dobra"
+          },
+          {
+            "id": "ond-q4d",
+            "letter": "D",
+            "text": "A velocidade zera"
+          }
+        ],
+        "correctOptionId": "ond-q4b",
+        "explanation": "As perturbações se somam com sinais opostos; para amplitudes iguais, cancelam-se naquele ponto.",
+        "confusionDiagnosis": "Confundir superposição com alteração do meio."
+      },
     ],
   },
 
@@ -116,9 +208,9 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     topic: 'Proporcionalidade, Regra de Três, Escalas e Porcentagem',
     estimatedDuration: '35 min',
     youtubeQuery: 'Razão Proporção Escalas e Porcentagem ENEM matemática aula completa',
-    sourceVerification: 'Fonte: Raio X do ENEM (SAS Educação 2009–2024) · ~14,8% das questões de Matemática (#1 em incidência) · Matriz Inep C1/C4',
+    sourceVerification: 'Escopo: Matriz de Referência do Enem (Inep) · questões autorais para prática',
     sessionObjective:
-      'Dominar o tema #1 de Matemática no ENEM: grandezas direta e inversamente proporcionais, escalas cartográficas (linear, área e volume) e aumentos/descontos percentuais sucessivos.',
+      'Resolver problemas de grandezas direta e inversamente proporcionais, escalas cartográficas (linear, área e volume) e aumentos/descontos percentuais sucessivos.',
     simpleAnalogy:
       'Pense numa receita de bolo para 4 pessoas: para fazer para 8, você dobra cada ingrediente (diretamente proporcional). Já se 2 pedreiros levantam um muro em 6 dias, 4 pedreiros levam 3 dias — dobrou a equipe, caiu o tempo pela metade (inversamente proporcional).',
     examTip:
@@ -159,13 +251,13 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     ],
     writtenLesson: {
       intro:
-        'Segundo o levantamento Raio X do ENEM (SAS Educação, 2009–2024), Razão, Proporção, Escalas e Porcentagem formam o bloco #1 de Matemática (~14,8% das questões). São questões de alto valor na TRI (Teoria de Resposta ao Item): acertá-las garante coerência pedagógica e eleva sua nota mesmo em provas difíceis.',
+        'Razões, proporções, escalas e porcentagens fazem parte da matriz do Enem. Comece pela relação entre grandezas, explicite as unidades e só depois calcule. A TRI não atribui um valor fixo por acerto nem garante nota por um tema.',
       blocks: [
         {
           id: 'em1-b1',
           type: 'concept',
           title: '1. O coração da proporcionalidade no ENEM',
-          body: 'Em quase toda prova do ENEM, os enunciados contextualizam proporções com consumo de combustível, dosagem de remédios, receitas, divisão de lucros ou fluxo de torneiras. Antes de montar a conta, faça a pergunta de ouro: "Se eu DOBRAR esta grandeza, a minha resposta DOBRA ou CAI PELA METADE?". Só isso evita 90% dos erros de regra de três.',
+          body: 'Em quase toda prova do ENEM, os enunciados contextualizam proporções com consumo de combustível, dosagem de remédios, receitas, divisão de lucros ou fluxo de torneiras. Antes de montar a conta, faça a pergunta de ouro: "Se eu DOBRAR esta grandeza, a minha resposta DOBRA ou CAI PELA METADE?". Verifique se a razão ou o produto realmente se mantém constante; nem toda relação é proporcional.',
         },
         {
           id: 'em1-b2',
@@ -203,6 +295,38 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
             },
           ],
         },
+        {
+          "id": "em1-r1",
+          "type": "example",
+          "title": "Diagnóstico: a relação é proporcional?",
+          "body": "Uma tarifa de entrega é R$ 8 fixos mais R$ 2 por quilômetro. Para 2 km, custa R$ 12; para 4 km, R$ 16. Dobrar a distância não dobra o total, porque há parcela fixa. Compare y/x antes de usar regra de três."
+        },
+        {
+          "id": "em1-r2",
+          "type": "example",
+          "title": "Exemplo resolvido — produtividade e unidade",
+          "body": "Uma equipe de 5 pessoas confere 150 notas em 3 horas. Mantida a taxa de cada pessoa, são 150/(5×3)=10 notas por pessoa-hora. Com 4 pessoas por 2 horas, 4×2×10=80 notas. Escreva as unidades ao lado dos números para identificar a relação."
+        },
+        {
+          "id": "em1-r3",
+          "type": "application",
+          "title": "Aplicação no caderno",
+          "body": "Sem consultar a solução, calcule o preço final de um produto de R$ 240 com desconto de 15% e aumento de 10% sobre o preço reduzido. Solução para conferência: 240×0,85×1,10=R$ 224,40. Compare com 240: redução de 6,5%, não 5%.",
+          "items": [
+            {
+              "label": "Direta",
+              "text": "Razão constante y/x."
+            },
+            {
+              "label": "Inversa",
+              "text": "Produto constante x·y."
+            },
+            {
+              "label": "Taxa fixa",
+              "text": "Não é diretamente proporcional ao total."
+            }
+          ]
+        },
       ],
     },
     flashcards: [
@@ -216,7 +340,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 1,
         topic: 'Escala Cartográfica',
         question:
-          '(ENEM Adaptado) Em um mapa na escala 1:250.000, a distância em linha reta entre duas cidades mede 6 cm. Qual é a distância real aproximada entre essas cidades, em quilômetros?',
+          '(Questão autoral de prática) Em um mapa na escala 1:250.000, a distância em linha reta entre duas cidades mede 6 cm. Qual é a distância real aproximada entre essas cidades, em quilômetros?',
         options: [
           { id: 'em1-q1a', letter: 'A', text: '1,5 km' },
           { id: 'em1-q1b', letter: 'B', text: '15 km' },
@@ -233,7 +357,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 2,
         topic: 'Escala Volumétrica',
         question:
-          '(ENEM Adaptado) Uma maquete de reservatório foi construída na escala 1:20. Se o reservatório na maquete comporta 50 cm³ de água, qual é a capacidade real do reservatório?',
+          '(Questão autoral de prática) Uma maquete de reservatório foi construída na escala 1:20. Se o reservatório na maquete comporta 50 cm³ de água, qual é a capacidade real do reservatório?',
         options: [
           { id: 'em1-q2a', letter: 'A', text: '1.000 cm³ (1 litro)' },
           { id: 'em1-q2b', letter: 'B', text: '20.000 cm³ (20 litros)' },
@@ -280,6 +404,66 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         confusionDiagnosis:
           'Montar regra de três direta (15×10/6 = 25h), o que não faz sentido lógico: mais gente não pode demorar mais tempo.',
       },
+      {
+        "id": 5,
+        "topic": "Proporção e taxa fixa",
+        "question": "Uma corrida custa R$ 6 fixos mais R$ 3 por quilômetro. Quanto custam 4 km?",
+        "options": [
+          {
+            "id": "em1-q5a",
+            "letter": "A",
+            "text": "R$ 12"
+          },
+          {
+            "id": "em1-q5b",
+            "letter": "B",
+            "text": "R$ 24"
+          },
+          {
+            "id": "em1-q5c",
+            "letter": "C",
+            "text": "R$ 18"
+          },
+          {
+            "id": "em1-q5d",
+            "letter": "D",
+            "text": "R$ 9"
+          }
+        ],
+        "correctOptionId": "em1-q5c",
+        "explanation": "6+3×4=18. A taxa fixa impede proporcionalidade direta entre custo e distância.",
+        "confusionDiagnosis": "Ignorar a taxa fixa."
+      },
+      {
+        "id": 6,
+        "topic": "Produtividade",
+        "question": "Uma equipe de 3 pessoas confere 180 documentos em 4 horas, com produtividade uniforme. Quantos documentos 5 pessoas conferem em 2 horas?",
+        "options": [
+          {
+            "id": "em1-q6a",
+            "letter": "A",
+            "text": "90"
+          },
+          {
+            "id": "em1-q6b",
+            "letter": "B",
+            "text": "120"
+          },
+          {
+            "id": "em1-q6c",
+            "letter": "C",
+            "text": "300"
+          },
+          {
+            "id": "em1-q6d",
+            "letter": "D",
+            "text": "150"
+          }
+        ],
+        "correctOptionId": "em1-q6d",
+        "explanation": "180/(3×4)=15 por pessoa-hora; 15×5×2=150.",
+        "confusionDiagnosis": "Multiplicar só pela quantidade de pessoas, ignorando o tempo."
+      },
     ],
   },
 
@@ -290,7 +474,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     topic: 'Estatística (Média, Mediana, Moda), Gráficos e Probabilidade',
     estimatedDuration: '35 min',
     youtubeQuery: 'Estatística Média Mediana Moda e Probabilidade ENEM aula completa',
-    sourceVerification: 'Fonte: Raio X do ENEM (SAS Educação 2009–2024) · Estatística ~12,8% + Probabilidade ~5,5% · Matriz Inep C6/C7',
+    sourceVerification: 'Escopo: Matriz de Referência do Enem (Inep) · questões autorais para prática',
     sessionObjective:
       'Calcular média aritmética e ponderada, encontrar a mediana sem cair na pegadinha da lista desordenada, interpretar gráficos e resolver probabilidade básica e condicional no padrão ENEM.',
     simpleAnalogy:
@@ -319,7 +503,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         timestamp: 840,
         formattedTime: '14:00',
         title: 'Probabilidade: Favoráveis ÷ Possíveis + Complementar',
-        text: 'P(A) = casos favoráveis / espaço amostral. Regra de ouro: quando o enunciado pede "pelo menos um", quase sempre é 5x mais rápido calcular 1 − P(nenhum).',
+        text: 'Quando os resultados elementares têm a mesma chance, P(A) = casos favoráveis / total. Para "pelo menos um", o complemento 1 − P(nenhum) costuma simplificar o cálculo.',
         icon: 'casino',
       },
       {
@@ -333,20 +517,20 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     ],
     writtenLesson: {
       intro:
-        'Somando Estatística (~12,8%) e Probabilidade (~5,5%), este bloco representa quase 1 em cada 5 questões de Matemática do ENEM (SAS Educação, 2009–2024). São questões rápidas se você dominar ordem de dados, soma dos pesos e probabilidade complementar.',
+        'Estatística descreve dados; probabilidade expressa incerteza. Nesta unidade, pratique medidas de tendência central, leitura de gráficos e interpretação do espaço amostral.',
       blocks: [
         {
           id: 'em2-b1',
           type: 'concept',
           title: '1. Quando usar Média, Mediana ou Moda',
-          body: 'A Média usa todos os números, mas sofre forte puxão de valores muito altos ou baixos (outliers). A Mediana ignora extremos e representa o centro real da distribuição. A Moda aponta o item mais popular (ex.: qual tamanho de tênis a loja precisa repor primeiro).',
+          body: 'A Média usa todos os números, mas sofre forte puxão de valores muito altos ou baixos (outliers). A mediana depende da posição dos dados ordenados; é menos sensível a valores extremos, mas nem sempre representa melhor a distribuição. A Moda aponta o item mais popular (ex.: qual tamanho de tênis a loja precisa repor primeiro).',
         },
         {
           id: 'em2-b2',
           type: 'formula',
           title: 'Probabilidade e Evento Complementar',
-          formula: 'P(A) = n(A) / n(Ω)   ·   P(pelo menos 1) = 1 − P(nenhum)',
-          formulaLabel: 'Eventos independentes ("E"): multiplica · Mutuamente exclusivos ("OU"): soma',
+          formula: 'P(A) = n(A) / n(Ω) (equiprováveis) · P(A|B) = P(A∩B)/P(B) · P(A ∪ B)=P(A)+P(B)−P(A∩B)',
+          formulaLabel: 'P(A∩B)=P(A)·P(B) apenas quando independentes; se P(B)>0, use a probabilidade condicional.',
           body: 'No ENEM, a probabilidade condicional reduz o denominador (espaço amostral): se a pergunta diz "sabendo que o aluno sorteado é do turno da noite...", o denominador passa a ser APENAS o total de alunos da noite, não a escola inteira.',
         },
         {
@@ -354,6 +538,34 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           type: 'example',
           title: 'Exemplo rápido de Mediana com lista par',
           body: 'Vendas diárias na semana (fora de ordem): 12, 8, 20, 10, 15, 10. Passo 1 — Ordene: 8, 10, 10, 12, 15, 20. Passo 2 — São 6 valores (par), então pegue os dois do meio (3º e 4º = 10 e 12): Mediana = (10 + 12)/2 = 11. Moda = 10.',
+        },
+        {
+          "id": "em2-r1",
+          "type": "example",
+          "title": "Média simples, ponderada e dispersão",
+          "body": "Para 2, 4 e 9, a média é 5 e a mediana é 4. Se as quantidades forem 2 unidades a R$ 4 e 3 a R$ 10, o preço médio ponderado será (2×4+3×10)/5=7,60. Dois grupos podem ter mesma média e dispersões diferentes. Compare amplitude e distribuição."
+        },
+        {
+          "id": "em2-r2",
+          "type": "example",
+          "title": "Probabilidade sem reposição",
+          "body": "Uma caixa contém 3 peças boas e 2 com defeito. Sem reposição, a probabilidade de duas boas é (3/5)×(2/4)=3/10. O segundo denominador mudou porque uma peça saiu. Com reposição, seria (3/5)²=9/25."
+        },
+        {
+          "id": "em2-r3",
+          "type": "application",
+          "title": "Leitura crítica de gráficos",
+          "body": "Uma taxa passa de 10% para 15%. São 5 pontos percentuais, ou aumento relativo de 50%: (15−10)/10. Eixos cortados podem exagerar a impressão visual. Leia intervalo, denominador e unidade antes de comparar.",
+          "items": [
+            {
+              "label": "10% → 15%",
+              "text": "Aumento de 5 pontos percentuais."
+            },
+            {
+              "label": "Variação relativa",
+              "text": "(15−10)/10=50%."
+            }
+          ]
         },
       ],
     },
@@ -368,7 +580,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 1,
         topic: 'Mediana com Dados Desordenados',
         question:
-          '(ENEM Adaptado) As notas de um aluno em 6 simulados foram: 640, 720, 580, 700, 660 e 720. Qual é a mediana dessas notas?',
+          '(Questão autoral de prática) As notas de um aluno em 6 simulados foram: 640, 720, 580, 700, 660 e 720. Qual é a mediana dessas notas?',
         options: [
           { id: 'em2-q1a', letter: 'A', text: '640' },
           { id: 'em2-q1b', letter: 'B', text: '680' },
@@ -390,7 +602,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           { id: 'em2-q2a', letter: 'A', text: '6/40 (15%)' },
           { id: 'em2-q2b', letter: 'B', text: '6/24 (25%)' },
           { id: 'em2-q2c', letter: 'C', text: '6/10 (60%)' },
-          { id: 'em2-q2d', letter: 'D', text: '24/40 (60%)' },
+          { id: 'em2-q2d', letter: 'D', text: '4/10 (40%)' },
         ],
         correctOptionId: 'em2-q2c',
         explanation:
@@ -415,6 +627,66 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         confusionDiagnosis:
           'Fazer média simples (7+9)/2 = 8,0, esquecendo que a A2 tem peso maior (60%).',
       },
+      {
+        "id": 4,
+        "topic": "Probabilidade sem reposição",
+        "question": "Uma urna tem 4 bolas azuis e 2 vermelhas. Retiram-se duas, sem reposição. Qual a chance de as duas serem vermelhas?",
+        "options": [
+          {
+            "id": "em2-q4a",
+            "letter": "A",
+            "text": "1/9"
+          },
+          {
+            "id": "em2-q4b",
+            "letter": "B",
+            "text": "2/15"
+          },
+          {
+            "id": "em2-q4c",
+            "letter": "C",
+            "text": "1/15"
+          },
+          {
+            "id": "em2-q4d",
+            "letter": "D",
+            "text": "1/3"
+          }
+        ],
+        "correctOptionId": "em2-q4c",
+        "explanation": "(2/6)×(1/5)=2/30=1/15.",
+        "confusionDiagnosis": "Tratar retiradas sem reposição como independentes."
+      },
+      {
+        "id": 5,
+        "topic": "Pontos percentuais",
+        "question": "A aprovação passa de 40% para 50%. Qual o aumento relativo?",
+        "options": [
+          {
+            "id": "em2-q5a",
+            "letter": "A",
+            "text": "10%"
+          },
+          {
+            "id": "em2-q5b",
+            "letter": "B",
+            "text": "20%"
+          },
+          {
+            "id": "em2-q5c",
+            "letter": "C",
+            "text": "50%"
+          },
+          {
+            "id": "em2-q5d",
+            "letter": "D",
+            "text": "25%"
+          }
+        ],
+        "correctOptionId": "em2-q5d",
+        "explanation": "(50−40)/40=0,25. A diferença é 10 pontos percentuais.",
+        "confusionDiagnosis": "Confundir variação relativa com pontos percentuais."
+      },
     ],
   },
 
@@ -425,7 +697,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     topic: 'Competência Leitora, Funções da Linguagem e Variação Linguística',
     estimatedDuration: '30 min',
     youtubeQuery: 'Funções da Linguagem e Variação Linguística ENEM aula completa',
-    sourceVerification: 'Fonte: Raio X do ENEM (SAS Educação 2009–2024) · Competência Leitora (#1 geral em Linguagens) · Matriz Inep C1/C6/C8',
+    sourceVerification: 'Escopo: Matriz de Referência do Enem (Inep) · questões autorais para prática',
     sessionObjective:
       'Aumentar precisão e velocidade em Linguagens identificando os 6 tipos de função da linguagem (Jakobson), variação linguística (sem preconceito linguístico) e o método de leitura orientada pelo comando.',
     simpleAnalogy:
@@ -438,7 +710,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         timestamp: 90,
         formattedTime: '01:30',
         title: 'Estratégia ENEM: Comando → Fonte → Texto → Eliminação',
-        text: 'Ler o comando primeiro diz exatamente o que caçar no texto (intenção, público-alvo, recurso expressivo), economizando até 40 minutos no 1º dia de prova.',
+        text: 'Ler o comando primeiro diz exatamente o que caçar no texto (intenção, público-alvo, recurso expressivo), ajudando a localizar a evidência necessária.',
         icon: 'menu_book',
       },
       {
@@ -462,13 +734,13 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         timestamp: 1200,
         formattedTime: '20:00',
         title: 'Gêneros Textuais e Intertextualidade',
-        text: 'Todo gênero tem função social clara (crônica, charge, editorial, campanha pública). Intertextualidade pode ser explícita (citação/paródia) ou implícita (alusão).',
+        text: 'Gêneros textuais têm funções sociais que dependem do contexto (crônica, charge, editorial, campanha pública). Intertextualidade pode ser explícita (citação/paródia) ou implícita (alusão).',
         icon: 'article',
       },
     ],
     writtenLesson: {
       intro:
-        'Competência Leitora (interpretação, inferência e funções textuais) soma mais de 500 questões ao longo das edições do ENEM — sendo de longe o bloco de maior peso do 1º dia (SAS Educação, 2009–2024). Dominar Funções da Linguagem e Variação Linguística converte leitura longa em pontos seguros.',
+        'Nesta unidade, você vai aprender a justificar uma interpretação com marcas do próprio texto, distinguir funções da linguagem e reconhecer o registro adequado ao contexto. As funções podem coexistir; procure a finalidade predominante.',
       blocks: [
         {
           id: 'em3-b1',
@@ -485,7 +757,35 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           id: 'em3-b2',
           type: 'concept',
           title: 'Variação Linguística na Matriz do Inep (Competência 8)',
-          body: 'Para a linguística moderna — e para a banca do ENEM — não existe "falar errado" quando há comunicação efetiva entre falantes nativos: existe variedade padrão (exigida na redação, entrevistas e documentos formais) e variedades não padrão (regionais, coloquiais, digitais). Julgar alguém como "inferior" pelo sotaque ou fala regional é preconceito linguístico.',
+          body: 'As variedades linguísticas têm regras próprias e valor social. A escrita formal segue convenções específicas, mas inadequação a um registro não significa inferioridade do falante. Julgar alguém como "inferior" pelo sotaque ou fala regional é preconceito linguístico.',
+        },
+        {
+          "id": "em3-r1",
+          "type": "concept",
+          "title": "Método de interpretação em quatro passos",
+          "body": "Leia o comando, identifique gênero e interlocutor, localize trecho que sustenta sua hipótese, elimine alternativas que extrapolam ou contradizem o texto. Inferência exige indício; opinião pessoal não substitui evidência."
+        },
+        {
+          "id": "em3-r2",
+          "type": "example",
+          "title": "Exemplo autoral — sentido implícito",
+          "body": "Texto: “O ônibus chegou no horário. Pena que era o de ontem.” O contraste entre pontualidade e atraso absurdo cria ironia e critica a irregularidade do serviço. A frase literal inicial não indica elogio."
+        },
+        {
+          "id": "em3-r3",
+          "type": "application",
+          "title": "Adequação em contextos reais",
+          "body": "Compare “manda o XML quando der” (mensagem informal) e “Solicito o envio do XML para conferência” (comunicação profissional). Ambos comunicam a solicitação; muda o registro e a relação com o destinatário. Reescreva uma mensagem informal em registro formal sem mudar sua intenção.",
+          "items": [
+            {
+              "label": "Informal",
+              "text": "A linguagem pode ser adequada a uma conversa."
+            },
+            {
+              "label": "Formal",
+              "text": "A escrita profissional prioriza clareza e convenções do registro."
+            }
+          ]
         },
       ],
     },
@@ -546,6 +846,66 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         confusionDiagnosis:
           'Confundir com função referencial; dicionários e gramáticas são os exemplos clássicos de metalinguagem.',
       },
+      {
+        "id": 4,
+        "topic": "Ironia",
+        "question": "Leia: “Ótimo, mais uma reunião que poderia ter sido um e-mail.” Qual o efeito de sentido?",
+        "options": [
+          {
+            "id": "em3-q4a",
+            "letter": "A",
+            "text": "Elogio literal da reunião"
+          },
+          {
+            "id": "em3-q4b",
+            "letter": "B",
+            "text": "Crítica irônica à falta de necessidade"
+          },
+          {
+            "id": "em3-q4c",
+            "letter": "C",
+            "text": "Descrição neutra do horário"
+          },
+          {
+            "id": "em3-q4d",
+            "letter": "D",
+            "text": "Definição da palavra reunião"
+          }
+        ],
+        "correctOptionId": "em3-q4b",
+        "explanation": "O elogio aparente contrasta com a crítica à reunião desnecessária.",
+        "confusionDiagnosis": "Interpretar apenas a expressão “Ótimo”."
+      },
+      {
+        "id": 5,
+        "topic": "Inferência",
+        "question": "Um aviso na biblioteca diz “Silêncio: há gente lendo.” A justificativa produz qual efeito?",
+        "options": [
+          {
+            "id": "em3-q5a",
+            "letter": "A",
+            "text": "Explica por que se pede silêncio"
+          },
+          {
+            "id": "em3-q5b",
+            "letter": "B",
+            "text": "Define o significado de ler"
+          },
+          {
+            "id": "em3-q5c",
+            "letter": "C",
+            "text": "Narra um acontecimento passado"
+          },
+          {
+            "id": "em3-q5d",
+            "letter": "D",
+            "text": "Apresenta estatística"
+          }
+        ],
+        "correctOptionId": "em3-q5a",
+        "explanation": "A segunda parte explicita a razão da solicitação; o aviso busca orientar comportamento.",
+        "confusionDiagnosis": "Classificar o texto pela presença de um verbo isolado."
+      },
     ],
   },
 
@@ -556,13 +916,13 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     topic: 'Era Vargas, Urbanização Brasileira e Filosofia Política (Contratualismo)',
     estimatedDuration: '35 min',
     youtubeQuery: 'Era Vargas e Filosofia Contratualista Hobbes Locke Rousseau ENEM aula',
-    sourceVerification: 'Fonte: Raio X do ENEM (SAS Educação 2009–2024) · Top temas de História, Geografia e Filosofia Política · Matriz Inep C3/C5',
+    sourceVerification: 'Escopo: Matriz de Referência do Enem (Inep) · questões autorais para prática',
     sessionObjective:
-      'Conectar os três pilares de maior incidência em Humanas no ENEM: Era Vargas (1930–1945), urbanização acelerada no Brasil e o Contratualismo (Hobbes, Locke e Rousseau).',
+      'Interpretar três temas de Humanas: Era Vargas (1930–1945), urbanização acelerada no Brasil e o Contratualismo (Hobbes, Locke e Rousseau).',
     simpleAnalogy:
       'Os contratualistas explicam por que aceitamos leis e governo: para Hobbes, sem Estado vira guerra de todos contra todos; para Locke, o Estado existe para proteger vida, liberdade e propriedade; para Rousseau, o governo só é legítimo quando obedece à vontade geral do povo.',
     examTip:
-      'A Era Vargas aparece quase todo ano no ENEM ligando direitos trabalhistas (CLT, 1943) ao controle político/propaganda (DIP, censura no Estado Novo). Cuidado para não tratar a CLT como "presente sem luta" — ela respondeu a pressões operárias e serviu de projeto de conciliação/controle estatal.',
+      'Questões sobre a Era Vargas podem ligar direitos trabalhistas (CLT, 1943) ao controle político/propaganda (DIP, censura no Estado Novo). Cuidado para não tratar a CLT como "presente sem luta" — ela respondeu a pressões operárias e serviu de projeto de conciliação/controle estatal.',
     summaryPoints: [
       {
         id: 'em4-s1',
@@ -577,7 +937,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         timestamp: 480,
         formattedTime: '08:00',
         title: 'Urbanização Brasileira e Macrocefalia Urbana',
-        text: 'A partir de 1950, a industrialização no Sudeste e a mecanização no campo provocaram êxodo rural acelerado, gerando metrópoles inchadas, gentrificação e segregação socioespacial.',
+        text: 'A partir de 1950, a industrialização no Sudeste e a mecanização no campo provocaram êxodo rural acelerado, contribuindo para expansão urbana desigual, periferização e segregação socioespacial. Gentrificação é um processo distinto de valorização que pode deslocar moradores.',
         icon: 'location_city',
       },
       {
@@ -599,9 +959,9 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           title: 'Os 3 Contratualistas em 1 minuto',
           body: 'Todos partem do "estado de natureza" para justificar o "contrato social", mas chegam a modelos de Estado opostos:',
           items: [
-            { label: 'Thomas Hobbes (1588–1679)', text: '"O homem é o lobo do homem". Sem Estado forte (absolutismo), há insegurança permanente. O pacto entrega poder ao soberano em troca de paz.' },
+            { label: 'Thomas Hobbes (1588–1679)', text: 'Sem autoridade comum, o conflito é uma possibilidade constante. O pacto autoriza um soberano com poder amplo para assegurar a paz.' },
             { label: 'John Locke (1632–1704)', text: 'Pai do liberalismo político. O Estado existe para proteger vida, liberdade e propriedade; se virar tirania, o povo tem direito à revolta.' },
-            { label: 'Jean-Jacques Rousseau (1712–1778)', text: 'O ser humano nasce bom e a desigualdade nasce com a propriedade privada. A soberania pertence ao povo (vontade geral).' },
+            { label: 'Jean-Jacques Rousseau (1712–1778)', text: 'A desigualdade social é histórica; a propriedade é central em sua crítica. A soberania pertence ao povo: vontade geral busca o interesse comum, não a simples soma de vontades individuais.' },
           ],
         },
         {
@@ -609,6 +969,38 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           type: 'concept',
           title: 'Trabalhismo e Estado Novo (1937–1945)',
           body: 'Durante o Estado Novo, Getúlio Vargas combinou forte censura e propaganda (DIP — Departamento de Imprensa e Propaganda, Hora do Brasil) com avanço da industrialização de base (CSN em Volta Redonda, Vale do Rio Doce) e a consolidação da CLT (1943), criando sindicatos atrelados ao Ministério do Trabalho (peleguismo).',
+        },
+        {
+          "id": "em4-r1",
+          "type": "concept",
+          "title": "Linha do tempo — fatos e contexto",
+          "body": "1930: mudança de governo e centralização; 1932: Código Eleitoral e ampliação do voto feminino; 1934: Constituição; 1937: golpe e ditadura do Estado Novo; 1943: CLT; 1945: fim do Estado Novo; 1951–1954: segundo governo Vargas, por eleição. Direitos sociais e repressão política coexistiram; não confunda os dois períodos."
+        },
+        {
+          "id": "em4-r2",
+          "type": "example",
+          "title": "Urbanização não é sinônimo de industrialização",
+          "body": "Urbanização é o aumento da proporção de pessoas nas cidades. Industrialização é ampliação da produção industrial. Migração, emprego, mecanização rural e serviços interagem. Periferização descreve expansão e concentração de moradia em áreas afastadas; segregação é distribuição desigual de recursos e grupos pelo espaço urbano."
+        },
+        {
+          "id": "em4-r3",
+          "type": "application",
+          "title": "Aplicação — interprete conflitos de ideias",
+          "body": "Imagine duas propostas de organização política: A defende poder concentrado para reduzir a insegurança; B limita o governo para proteger direitos. A aproxima-se de Hobbes; B de Locke. Para Rousseau, pergunte se a lei expressa o interesse comum. Explique a diferença sem tratar os autores como slogans.",
+          "items": [
+            {
+              "label": "Hobbes",
+              "text": "Segurança mediante autoridade comum."
+            },
+            {
+              "label": "Locke",
+              "text": "Direitos naturais, governo limitado e resistência."
+            },
+            {
+              "label": "Rousseau",
+              "text": "Soberania popular e interesse comum."
+            }
+          ]
         },
       ],
     },
@@ -622,7 +1014,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 1,
         topic: 'Filosofia Política · Contratualismo',
         question:
-          '(ENEM Adaptado) Para qual pensador contratualista a autoridade do governo só é legítima enquanto protege os direitos naturais à vida, à liberdade e à propriedade, cabendo aos cidadãos o direito de resistência caso o governante aja com tirania?',
+          '(Questão autoral de prática) Para qual pensador contratualista a autoridade do governo só é legítima enquanto protege os direitos naturais à vida, à liberdade e à propriedade, cabendo aos cidadãos o direito de resistência caso o governante aja com tirania?',
         options: [
           { id: 'em4-q1a', letter: 'A', text: 'Thomas Hobbes' },
           { id: 'em4-q1b', letter: 'B', text: 'John Locke' },
@@ -652,6 +1044,66 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         confusionDiagnosis:
           'Achar que o Estado Novo era uma democracia sindical aberta — era uma ditadura que usava o trabalhismo como base de legitimação.',
       },
+      {
+        "id": 3,
+        "topic": "Geografia urbana",
+        "question": "Uma cidade cresce com moradias distantes dos empregos e transporte insuficiente. Qual consequência esse padrão tende a intensificar?",
+        "options": [
+          {
+            "id": "em4-q3a",
+            "letter": "A",
+            "text": "Redução automática de deslocamentos"
+          },
+          {
+            "id": "em4-q3b",
+            "letter": "B",
+            "text": "Distribuição igual dos serviços"
+          },
+          {
+            "id": "em4-q3c",
+            "letter": "C",
+            "text": "Segregação socioespacial"
+          },
+          {
+            "id": "em4-q3d",
+            "letter": "D",
+            "text": "Fim da urbanização"
+          }
+        ],
+        "correctOptionId": "em4-q3c",
+        "explanation": "A localização desigual dos serviços e das oportunidades amplia diferenças de acesso.",
+        "confusionDiagnosis": "Confundir crescimento físico com acesso universal."
+      },
+      {
+        "id": 4,
+        "topic": "Rousseau",
+        "question": "Na teoria de Rousseau, qual conceito relaciona a legitimidade da lei ao interesse comum dos cidadãos?",
+        "options": [
+          {
+            "id": "em4-q4a",
+            "letter": "A",
+            "text": "Vontade geral"
+          },
+          {
+            "id": "em4-q4b",
+            "letter": "B",
+            "text": "Propriedade como direito absoluto"
+          },
+          {
+            "id": "em4-q4c",
+            "letter": "C",
+            "text": "Monarquia hereditária"
+          },
+          {
+            "id": "em4-q4d",
+            "letter": "D",
+            "text": "Acordo comercial"
+          }
+        ],
+        "correctOptionId": "em4-q4a",
+        "explanation": "A vontade geral busca o interesse comum e sustenta a soberania popular.",
+        "confusionDiagnosis": "Confundir interesse geral com vontade individual ou majoritária em qualquer situação."
+      },
     ],
   },
 
@@ -662,9 +1114,9 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     topic: 'Ecologia, Funções Orgânicas e Eletrodinâmica (Top 3 Natureza)',
     estimatedDuration: '40 min',
     youtubeQuery: 'Ecologia Funções Orgânicas e Eletrodinâmica ENEM revisão completa',
-    sourceVerification: 'Fonte: Raio X do ENEM (SAS Educação 2009–2024) · #1 Biologia (Ecologia), #1 Química Orgânica e #1 Física (Eletrodinâmica)',
+    sourceVerification: 'Escopo: Matriz de Referência do Enem (Inep) · questões autorais para prática',
     sessionObjective:
-      'Dominar os três conteúdos líderes em Ciências da Natureza no ENEM: impactos ambientais/ecologia, identificação de funções orgânicas e cálculo de potência/consumo elétrico (kWh).',
+      'Compreender três conteúdos de Ciências da Natureza: impactos ambientais/ecologia, identificação de funções orgânicas e cálculo de potência/consumo elétrico (kWh).',
     simpleAnalogy:
       'Eutrofização é como jogar excesso de fertilizante num aquário: as algas explodem, tampam a luz, morrem, e as bactérias que as decompõem consomem todo o oxigênio da água — sufocando os peixes. Já na Eletrodinâmica, seu chuveiro de 5.500 W ligado por 1 hora consome 5,5 kWh na conta de luz.',
     examTip:
@@ -674,7 +1126,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 'em5-s1',
         timestamp: 90,
         formattedTime: '01:30',
-        title: 'Ecologia (#1 em Biologia): Eutrofização & Magnificação Trófica',
+        title: 'Ecologia: Eutrofização & Magnificação Trófica',
         text: 'Eutrofização = excesso de nutrientes (esgoto/fertilizantes) → boom de algas → queda de O₂. Magnificação trófica = poluentes não biodegradáveis — como o metal pesado mercúrio e o inseticida organoclorado DDT — se acumulam em maior concentração no topo da cadeia alimentar.',
         icon: 'eco',
       },
@@ -683,7 +1135,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         timestamp: 480,
         formattedTime: '08:00',
         title: 'Funções Orgânicas Essenciais',
-        text: 'Álcool (–OH em C saturado), Fenol (–OH no anel aromático), Ácido Carboxílico (–COOH), Éster (–COO–, aromas), Amina (–NH₂) e Amida (–CONH₂).',
+        text: 'Álcool (OH em carbono saturado), fenol (OH ligado diretamente ao anel aromático), ácido carboxílico (COOH), éster (C(=O)–O–C), amina (nitrogênio ligado a carbono sem carbonila adjacente) e amida (C(=O)–N). Aminas/amidas podem ter substituintes no nitrogênio.',
         icon: 'science',
       },
       {
@@ -697,7 +1149,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     ],
     writtenLesson: {
       intro:
-        'Em Ciências da Natureza (45 questões), Ecologia lidera Biologia, Química Orgânica lidera Química e Eletrodinâmica/Ondulatória lideram Física (Raio X do ENEM — SAS Educação 2009–2024).',
+        'Esta unidade apresenta três tópicos da matriz de Ciências da Natureza: ecologia, funções orgânicas e eletrodinâmica. Estude cada um separadamente e use os exemplos para conectar conceitos à vida cotidiana.',
       blocks: [
         {
           id: 'em5-b1',
@@ -711,7 +1163,45 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           id: 'em5-b2',
           type: 'concept',
           title: 'Magnificação Trófica vs. Fluxo de Energia',
-          body: 'Atenção à inversão de sentido: a ENERGIA diminui ao subir na cadeia alimentar (cerca de 10% passa ao próximo nível trófico). Já substâncias não biodegradáveis (mercúrio de garimpo, microplásticos, DDT) AUMENTAM de concentração do fitoplâncton até o predador de topo (peixes grandes, aves, humanos).',
+          body: 'Atenção à inversão de sentido: A energia disponível tende a diminuir nos níveis tróficos; 10% é uma aproximação didática, não uma constante. Biomagnificação é o aumento da concentração de determinados contaminantes persistentes (como metilmercúrio e DDT) ao longo da cadeia. Não ocorre com todo poluente.',
+        },
+        {
+          "id": "em5-r1",
+          "type": "concept",
+          "title": "Química — identificar funções orgânicas",
+          "body": "Procure o grupo funcional antes de contar carbonos. CH₃CH₂OH: álcool (OH em carbono saturado); C₆H₅OH: fenol; CH₃COOH: ácido carboxílico; CH₃COOCH₃: éster; CH₃CONH₂: amida; CH₃NH₂: amina. Ácido e éster têm dois oxigênios, mas o ácido possui OH na carboxila e o éster possui O ligado a outro carbono."
+        },
+        {
+          "id": "em5-r2",
+          "type": "example",
+          "title": "Ecologia — caminho do nitrogênio ao oxigênio",
+          "body": "Nutrientes em excesso favorecem crescimento de algas; a biomassa e matéria orgânica aumentam. Decomposição por microrganismos aeróbios consome oxigênio dissolvido. Hipóxia prejudica organismos aquáticos. Tratamento de esgoto e manejo de fertilizantes reduzem a entrada de nutrientes."
+        },
+        {
+          "id": "em5-r3",
+          "type": "example",
+          "title": "Física — energia elétrica resolvida",
+          "body": "Um aparelho de 1200 W fica ligado por 30 min/dia durante 10 dias. P=1,2 kW; t=0,5×10=5 h; E=1,2×5=6 kWh. A custo hipotético de R$ 0,80/kWh, resulta R$ 4,80 sem tarifas adicionais. P mede taxa de uso de energia; kWh mede energia, não potência."
+        },
+        {
+          "id": "em5-r4",
+          "type": "application",
+          "title": "Aplicação — circuito e segurança",
+          "body": "Dois resistores iguais em paralelo têm resistência equivalente R/2; em série, 2R. Para uma fonte ideal de tensão fixa, a corrente total é maior no paralelo. Use apenas o simulador ou circuitos didáticos de baixa tensão; não teste em tomada ou chuveiro real.",
+          "items": [
+            {
+              "label": "Série",
+              "text": "Mesma corrente; R_eq=R₁+R₂."
+            },
+            {
+              "label": "Paralelo",
+              "text": "Mesma tensão; 1/R_eq=1/R₁+1/R₂."
+            },
+            {
+              "label": "Energia",
+              "text": "E=P·t, kWh com kW e horas."
+            }
+          ]
         },
       ],
     },
@@ -725,7 +1215,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 1,
         topic: 'Consumo de Energia Elétrica (kWh)',
         question:
-          '(ENEM Adaptado) Um chuveiro de 4.800 W é usado por 15 minutos por dia durante 30 dias. Se o kWh custa R$ 0,80, qual será o gasto mensal aproximado apenas com esse chuveiro?',
+          '(Questão autoral de prática) Um chuveiro de 4.800 W é usado por 15 minutos por dia durante 30 dias. Se o kWh custa R$ 0,80, qual será o gasto mensal aproximado apenas com esse chuveiro?',
         options: [
           { id: 'em5-q1a', letter: 'A', text: 'R$ 28,80' },
           { id: 'em5-q1b', letter: 'B', text: 'R$ 36,00' },
@@ -755,6 +1245,96 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         confusionDiagnosis:
           'Achar que as algas envenenam os peixes por excesso de oxigênio.',
       },
+      {
+        "id": 3,
+        "topic": "Funções orgânicas",
+        "question": "A molécula CH₃–C(=O)–O–CH₃ pertence a qual função?",
+        "options": [
+          {
+            "id": "em5-q3a",
+            "letter": "A",
+            "text": "Álcool"
+          },
+          {
+            "id": "em5-q3b",
+            "letter": "B",
+            "text": "Éster"
+          },
+          {
+            "id": "em5-q3c",
+            "letter": "C",
+            "text": "Ácido carboxílico"
+          },
+          {
+            "id": "em5-q3d",
+            "letter": "D",
+            "text": "Amida"
+          }
+        ],
+        "correctOptionId": "em5-q3b",
+        "explanation": "A carbonila ligada a oxigênio que se liga a outro carbono caracteriza éster.",
+        "confusionDiagnosis": "Confundir éster com ácido, que teria OH ligado à carbonila."
+      },
+      {
+        "id": 4,
+        "topic": "Resistência equivalente",
+        "question": "Dois resistores de 12 Ω são conectados em paralelo. Qual a resistência equivalente?",
+        "options": [
+          {
+            "id": "em5-q4a",
+            "letter": "A",
+            "text": "24 Ω"
+          },
+          {
+            "id": "em5-q4b",
+            "letter": "B",
+            "text": "12 Ω"
+          },
+          {
+            "id": "em5-q4c",
+            "letter": "C",
+            "text": "6 Ω"
+          },
+          {
+            "id": "em5-q4d",
+            "letter": "D",
+            "text": "144 Ω"
+          }
+        ],
+        "correctOptionId": "em5-q4c",
+        "explanation": "1/R_eq=1/12+1/12=1/6; R_eq=6 Ω.",
+        "confusionDiagnosis": "Somar resistências em paralelo como se fossem série."
+      },
+      {
+        "id": 5,
+        "topic": "Biomagnificação",
+        "question": "Em uma cadeia contaminada por metilmercúrio, por que predadores de topo podem acumular concentrações maiores?",
+        "options": [
+          {
+            "id": "em5-q5a",
+            "letter": "A",
+            "text": "Consomem muitos organismos contaminados e o composto é eliminado lentamente"
+          },
+          {
+            "id": "em5-q5b",
+            "letter": "B",
+            "text": "Produzem mercúrio ao respirar"
+          },
+          {
+            "id": "em5-q5c",
+            "letter": "C",
+            "text": "Recebem toda energia do nível anterior"
+          },
+          {
+            "id": "em5-q5d",
+            "letter": "D",
+            "text": "Transformam oxigênio em metal"
+          }
+        ],
+        "correctOptionId": "em5-q5a",
+        "explanation": "O contaminante pode persistir nos tecidos e aumentar de concentração ao longo das relações alimentares.",
+        "confusionDiagnosis": "Confundir transferência de contaminante com fluxo de energia."
+      },
     ],
   },
 
@@ -765,20 +1345,20 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     topic: 'Redação Nota 900+ · As 5 Competências Oficiais do Inep',
     estimatedDuration: '35 min',
     youtubeQuery: 'Redação ENEM 5 competências proposta de intervenção nota 1000 aula',
-    sourceVerification: 'Fonte: Cartilha do Participante — Redação no ENEM (Inep/MEC)',
+    sourceVerification: 'Referência: Cartilha da redação Enem 2026 (Inep) · critérios oficiais, exemplos autorais',
     sessionObjective:
-      'Dominar exatamente os critérios oficiais da grade de correção do Inep (C1 a C5), estruturar 4 parágrafos equilibrados e gabaritar os 200 pontos da Competência 5 (Proposta de Intervenção).',
+      'Compreender os critérios do Inep, planejar uma tese com argumentos e elaborar intervenção relacionada ao problema e respeitosa dos direitos humanos. Quatro parágrafos são uma opção de organização.',
     simpleAnalogy:
-      'A redação do ENEM não é uma prova de "escrever bonito": é um checklist técnico de 5 caixas de 200 pontos cada. Se você entrega os 5 elementos da Proposta de Intervenção na conclusão e conecta todos os parágrafos, já garante 400 pontos sólidos (C4 + C5) antes mesmo de brilhar no repertório.',
+      'A redação do ENEM não é uma prova de "escrever bonito": é um checklist técnico de 5 caixas de 200 pontos cada. A presença de elementos de intervenção e conectivos não garante pontuação: é preciso avaliar a adequação, a coerência e o desenvolvimento do texto inteiro.',
     examTip:
-      'Regra oficial do Inep para 200 pontos na Competência 5: sua proposta de intervenção precisa conter OS 5 ELEMENTOS EXPLÍCITOS: 1) Agente (quem), 2) Ação (o quê), 3) Meio/Modo (por meio de quê), 4) Finalidade (para quê) e 5) Detalhamento de um deles!',
+      'Para planejar uma intervenção detalhada e articulada ao texto, confira cinco elementos: 1) Agente (quem), 2) Ação (o quê), 3) Meio/Modo (por meio de quê), 4) Finalidade (para quê) e 5) Detalhamento de um deles!',
     summaryPoints: [
       {
         id: 'em6-s1',
         timestamp: 60,
         formattedTime: '01:00',
         title: 'C1 e C2 (400 pts): Norma Culta + Tema & Repertório Produtivo',
-        text: 'C1 tolera no máximo 2 desvios leves de gramática para 200 pts. C2 exige abordagem completa do tema (todas as palavras-chave da frase!) + repertório legitimado, pertinente e produtivo.',
+        text: 'C1 avalia domínio da modalidade escrita formal; a pontuação depende do desempenho global, não de uma cota simples de erros. C2 exige abordagem completa do tema (todas as palavras-chave da frase!) + repertório legitimado, pertinente e produtivo.',
         icon: 'spellcheck',
       },
       {
@@ -793,8 +1373,8 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 'em6-s3',
         timestamp: 840,
         formattedTime: '14:00',
-        title: 'C4 (200 pts): Coesão com Conectivos Obrigatórios',
-        text: 'Para 200 pontos na C4, use operadores argumentativos no início de pelo menos 2 parágrafos (ex.: "Ademais,", "Portanto,") e evite repetir palavras próximas.',
+        title: 'C4 (200 pts): Coesão e Relações de Sentido',
+        text: 'Use operadores e retomadas que expressem relações coerentes (causa, contraste, conclusão e adição). Não há garantia de nota pelo número de conectivos.',
         icon: 'link',
       },
       {
@@ -808,7 +1388,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
     ],
     writtenLesson: {
       intro:
-        'A Redação sozinha vale até 1.000 pontos e tem peso decisivo em quase todos os cursos do Sisu e ProUni. Baseada na Cartilha Oficial do Participante (Inep/MEC), esta aula traduz as 5 competências em um roteiro replicável de 4 parágrafos (Introdução, D1, D2 e Conclusão).',
+        'A redação do Enem vale até 1.000 pontos e possui cinco competências. Pesos de processos seletivos variam conforme o edital. Baseada na Cartilha Oficial do Participante (Inep/MEC), esta aula traduz as 5 competências em um roteiro replicável de 4 parágrafos (Introdução, D1, D2 e Conclusão).',
       blocks: [
         {
           id: 'em6-b1',
@@ -824,14 +1404,46 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         {
           id: 'em6-b2',
           type: 'example',
-          title: 'Modelo de Conclusão gabaritando os 5 elementos da C5',
-          body: '"Portanto, o Ministério da Educação [AGENTE] — órgão responsável pela formulação de políticas pedagógicas nacionais [DETALHAMENTO] — deve implementar oficinas de educação financeira e digital [AÇÃO], por meio da atualização curricular e parcerias com escolas públicas [MEIO/MODO], a fim de preparar jovens para escolhas conscientes no mercado [FINALIDADE]." → 200/200 na C5.',
+          title: 'Exemplo de conclusão com cinco elementos da intervenção',
+          body: '"Portanto, o Ministério da Educação [AGENTE] — órgão responsável pela formulação de políticas pedagógicas nacionais [DETALHAMENTO] — deve implementar oficinas de educação financeira e digital [AÇÃO], por meio da atualização curricular e parcerias com escolas públicas [MEIO/MODO], a fim de preparar jovens para escolhas conscientes no mercado [FINALIDADE]." O exemplo identifica os elementos; a pontuação depende da adequação ao tema, do desenvolvimento e dos direitos humanos.',
+        },
+        {
+          "id": "em6-r1",
+          "type": "concept",
+          "title": "Planeje a tese antes de escrever",
+          "body": "Tema autoral: desafios para reduzir o desperdício de alimentos. Recorte: desperdício nas etapas de consumo e distribuição. Tese: planejamento doméstico insuficiente e falhas na destinação de excedentes agravam o problema. Cada argumento precisa responder ao tema, ter explicação e sustentar uma conclusão."
+        },
+        {
+          "id": "em6-r2",
+          "type": "example",
+          "title": "Argumento desenvolvido — exemplo autoral",
+          "body": "A compra sem planejamento pode aumentar sobras porque consumidores adquirem produtos além da necessidade. A ausência de conservação adequada acelera a perda de alimentos. Assim, ações de orientação e organização das compras podem atuar na origem do desperdício. A relação causa–mecanismo–consequência é mais útil que uma citação solta."
+        },
+        {
+          "id": "em6-r3",
+          "type": "application",
+          "title": "Treino progressivo — antes da redação completa",
+          "body": "Em 10 min, delimite tema e tese; em 15 min, desenvolva um argumento com justificativa concreta; em 10 min, esboce intervenção ligada à causa; nos últimos 5 min, releia concordância, repetição, coerência e direitos humanos. Compare o esboço à Cartilha do Inep; não atribua nota automática sem avaliação do texto inteiro.",
+          "items": [
+            {
+              "label": "Tese",
+              "text": "Ponto de vista que responde ao tema."
+            },
+            {
+              "label": "Argumento",
+              "text": "Justificativa conectada à tese."
+            },
+            {
+              "label": "Intervenção",
+              "text": "Ação articulada ao problema, respeitando direitos humanos."
+            }
+          ]
         },
       ],
     },
     flashcards: [
       { front: 'Quais são os 5 elementos obrigatórios da Competência 5 (Proposta de Intervenção)?', back: 'Agente, Ação, Meio/Modo, Finalidade (efeito) e Detalhamento.' },
-      { front: 'Na C4 (Coesão), o que garante nota 200 nos inícios de parágrafo?', back: 'Usar operadores argumentativos interparágrafos em pelo menos dois parágrafos (ex.: "Além disso,", "Portanto,"), além de boa coesão interna.' },
+      { front: 'O que favorece a coesão na C4?', back: 'Usar operadores e retomadas coerentes dentro e entre os parágrafos; nenhum número de conectivos garante nota.' },
       { front: 'O que torna um repertório "produtivo" na Competência 2?', back: 'Quando ele não é apenas citado de enfeite, mas explicitamente conectado à tese e ao problema discutido no parágrafo.' },
     ],
     exercises: [
@@ -839,7 +1451,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 1,
         topic: 'Competência 5 · Proposta de Intervenção',
         question:
-          'Leia a proposta: "O Governo Federal deve ampliar o acesso à internet gratuita em escolas rurais por meio de parcerias com operadoras, a fim de reduzir a desigualdade educacional." Qual dos 5 elementos obrigatórios da C5 está FALTANDO para fechar 200 pontos?',
+          'Leia a proposta: "O Governo Federal deve ampliar o acesso à internet gratuita em escolas rurais por meio de parcerias com operadoras, a fim de reduzir a desigualdade educacional." Qual elemento da intervenção ainda não está explicitado?',
         options: [
           { id: 'em6-q1a', letter: 'A', text: 'Agente' },
           { id: 'em6-q1b', letter: 'B', text: 'Meio/Modo' },
@@ -850,7 +1462,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         explanation:
           'Temos Agente (Governo Federal), Ação (ampliar acesso), Meio (por meio de parcerias) e Finalidade (a fim de reduzir desigualdade). Falta apenas um Detalhamento (ex.: explicar como serão essas parcerias ou qual órgão executa).',
         confusionDiagnosis:
-          'Achar que 4 elementos bastam para 200 pontos — sem o 5º elemento (Detalhamento), a C5 trava em 160 pontos.',
+          'Confundir finalidade com detalhamento de um dos elementos. O exemplo isolado não permite prever a nota da competência.',
       },
       {
         id: 2,
@@ -859,7 +1471,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           'Qual situação caracteriza um repertório "legitimado, pertinente e produtivo" segundo a Cartilha do Inep?',
         options: [
           { id: 'em6-q2a', letter: 'A', text: 'Copiar um dado estatístico diretamente dos textos motivadores.' },
-          { id: 'em6-q2b', letter: 'B', text: 'Citar a Constituição Federal de 1988 (art. 6º) e demonstrar, no parágrafo, como a omissão estatal impede esse direito no tema proposto.' },
+          { id: 'em6-q2b', letter: 'B', text: 'Relacionar um direito social previsto no art. 6º da Constituição ao problema discutido, explicando o vínculo com a tese.' },
           { id: 'em6-q2c', letter: 'C', text: 'Citar uma frase famosa sem relacioná-la com o restante do parágrafo.' },
           { id: 'em6-q2d', letter: 'D', text: 'Usar apenas experiências pessoais sem base sociocultural.' },
         ],
@@ -868,6 +1480,66 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           'A CF/88 é legitimada (área do Direito), pertinente ao tema e produtiva quando articulada diretamente à argumentação do parágrafo.',
         confusionDiagnosis:
           'Repertório "de bolso" jogado no texto sem conexão com a tese perde produtividade na C2/C3.',
+      },
+      {
+        "id": 3,
+        "topic": "Projeto de texto",
+        "question": "A tese afirma que desperdício decorre de má conservação e compras sem planejamento. Qual desenvolvimento está mais coerente?",
+        "options": [
+          {
+            "id": "em6-q3a",
+            "letter": "A",
+            "text": "Narrar uma viagem sem conexão"
+          },
+          {
+            "id": "em6-q3b",
+            "letter": "B",
+            "text": "Explicar conservação, compras e consequências"
+          },
+          {
+            "id": "em6-q3c",
+            "letter": "C",
+            "text": "Falar apenas de tecnologia sem relação"
+          },
+          {
+            "id": "em6-q3d",
+            "letter": "D",
+            "text": "Repetir a tese integralmente"
+          }
+        ],
+        "correctOptionId": "em6-q3b",
+        "explanation": "O argumento desenvolve as causas propostas e explica como se relacionam ao problema.",
+        "confusionDiagnosis": "Confundir repetição da tese com desenvolvimento."
+      },
+      {
+        "id": 4,
+        "topic": "Coesão",
+        "question": "Complete: “A família planejou as compras; ___, armazenou os alimentos de forma inadequada.” Qual conectivo expressa contraste?",
+        "options": [
+          {
+            "id": "em6-q4a",
+            "letter": "A",
+            "text": "Portanto"
+          },
+          {
+            "id": "em6-q4b",
+            "letter": "B",
+            "text": "Porque"
+          },
+          {
+            "id": "em6-q4c",
+            "letter": "C",
+            "text": "Contudo"
+          },
+          {
+            "id": "em6-q4d",
+            "letter": "D",
+            "text": "Além disso"
+          }
+        ],
+        "correctOptionId": "em6-q4c",
+        "explanation": "Contudo marca contraste entre o planejamento e a falha de conservação.",
+        "confusionDiagnosis": "Escolher conectivo sem verificar a relação de sentido."
       },
     ],
   },
