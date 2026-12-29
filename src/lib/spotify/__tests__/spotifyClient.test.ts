@@ -128,6 +128,7 @@ describe('Spotify contracts', () => {
   ])('returns $reason to the owner without claiming a connection', async ({ clientId, configured, reason }) => {
     vi.stubEnv('SPOTIFY_CLIENT_ID', clientId);
     vi.mocked(requireOwnerSession).mockResolvedValue({ ok: true });
+    if (configured) vi.mocked(sbRest).mockResolvedValueOnce([]);
 
     const response = await GET(new NextRequest('https://medusa.example/api/spotify/status'));
 
@@ -135,6 +136,34 @@ describe('Spotify contracts', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.json()).toEqual({ ok: true, configured, connected: false, reason });
+    expect(sbRest).toHaveBeenCalledTimes(configured ? 1 : 0);
+  });
+
+  it('reports the saved owner connection without selecting tokens or calling Spotify', async () => {
+    vi.stubEnv('SPOTIFY_CLIENT_ID', 'spotify-test');
+    const providerFetch = vi.fn();
+    vi.stubGlobal('fetch', providerFetch);
+    vi.mocked(sbRest).mockResolvedValueOnce([{ owner_key: 'abimael' }]);
+    vi.mocked(requireOwnerSession).mockResolvedValue({ ok: true });
+
+    const response = await GET(new NextRequest('https://medusa.example/api/spotify/status'));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, configured: true, connected: true, reason: null });
+    expect(sbRest).toHaveBeenCalledExactlyOnceWith('spotify_oauth_connections?owner_key=eq.abimael&select=owner_key&limit=1');
+    expect(providerFetch).not.toHaveBeenCalled();
+  });
+
+  it('returns a status error when the connection lookup fails', async () => {
+    vi.stubEnv('SPOTIFY_CLIENT_ID', 'spotify-test');
+    vi.mocked(sbRest).mockRejectedValueOnce(new Error('Supabase unavailable'));
+    vi.mocked(requireOwnerSession).mockResolvedValue({ ok: true });
+
+    const response = await GET(new NextRequest('https://medusa.example/api/spotify/status'));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ ok: false, reason: 'status_unavailable' });
   });
 });
 

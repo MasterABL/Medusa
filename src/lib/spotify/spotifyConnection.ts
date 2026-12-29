@@ -83,6 +83,14 @@ export async function connectSpotify(clientId: string, code: string, codeVerifie
   });
 }
 
+export async function hasSpotifyConnection(): Promise<boolean> {
+  const rows = await sbRest<Array<{ owner_key: string }>>(
+    `${OWNER_CONNECTION}&select=owner_key&limit=1`,
+  );
+  if (!Array.isArray(rows)) throw new Error('Invalid Spotify connection response.');
+  return rows.length > 0;
+}
+
 export async function getSpotifyAccessToken(clientId: string): Promise<string | null> {
   const rows = await sbRest<SpotifyConnection[]>(
     `${OWNER_CONNECTION}&select=access_token_enc,refresh_token_enc,token_expires_at&limit=1`,
