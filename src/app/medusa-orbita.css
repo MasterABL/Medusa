@@ -78,7 +78,7 @@
 .orbita-experience .motion-island[data-tone="focus"] .motion-island-anchor { border-radius: 50%; }
 @media (min-width: 768px) {
   .orbita-header-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, clamp(138px, 24vw - 75px, 246px)) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, clamp(160px, 26vw - 60px, 260px)) minmax(0, 1fr);
   }
   .orbita-experience .motion-island-desktop,
   .orbita-experience .motion-island-desktop .motion-island[data-expanded="true"] {

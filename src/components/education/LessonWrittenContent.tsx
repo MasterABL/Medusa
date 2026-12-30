@@ -63,12 +63,14 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const [activeFormulaToken, setActiveFormulaToken] = useState<string | null>(null);
   const [flippedFlashcards, setFlippedFlashcards] = useState<Record<number, boolean>>({});
 
-  // Áudio-Resumo da Aula sob demanda (ideal para descansar a vista)
+  // Áudio-Resumo da Aula sob demanda com prefetch + cache em memória (sem pausa lenta nem sobreposição)
   const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [ttsChunkInfo, setTtsChunkInfo] = useState<string>('');
+  const [activeGlossaryId, setActiveGlossaryId] = useState<string | null>(null);
   const ttsRunIdRef = useRef<number>(0);
   const ttsAbortCtrlRef = useRef<AbortController | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const ttsBlobCacheRef = useRef<Map<string, Blob>>(new Map());
 
   const stopAudioSummary = () => {
     ttsRunIdRef.current += 1;
@@ -127,22 +129,50 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       .map((s) => s.replace(/\s+/g, ' ').trim().slice(0, 285))
       .filter((s) => s.length > 10);
 
-    for (let i = 0; i < rawChunks.length; i++) {
-      if (isCancelled()) break;
-      setTtsChunkInfo(`${i + 1}/${rawChunks.length}`);
-      const controller = new AbortController();
-      ttsAbortCtrlRef.current = controller;
+    const fetchChunkBlob = async (text: string, signal: AbortSignal): Promise<Blob | null> => {
+      const cached = ttsBlobCacheRef.current.get(text);
+      if (cached) return cached;
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mascotId: 'gemini', text: rawChunks[i] }),
-          signal: controller.signal,
+          body: JSON.stringify({ mascotId: 'gemini', text }),
+          signal,
         });
-        if (isCancelled()) break;
-        if (!res.ok) throw new Error('TTS fallback');
+        if (!res.ok) return null;
         const blob = await res.blob();
-        if (isCancelled()) break;
+        if (blob.size > 150) {
+          ttsBlobCacheRef.current.set(text, blob);
+          return blob;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
+    // Prefetch do próximo bloco enquanto o atual toca para eliminar lentidão entre frases
+    let nextBlobPromise: Promise<Blob | null> | null =
+      rawChunks.length > 0
+        ? fetchChunkBlob(rawChunks[0], (ttsAbortCtrlRef.current = new AbortController()).signal)
+        : null;
+
+    for (let i = 0; i < rawChunks.length; i++) {
+      if (isCancelled()) break;
+      setTtsChunkInfo(`${i + 1}/${rawChunks.length}`);
+      const currentPromise = nextBlobPromise;
+      if (i + 1 < rawChunks.length) {
+        const nextCtrl = new AbortController();
+        ttsAbortCtrlRef.current = nextCtrl;
+        nextBlobPromise = fetchChunkBlob(rawChunks[i + 1], nextCtrl.signal);
+      } else {
+        nextBlobPromise = null;
+      }
+
+      const blob = currentPromise ? await currentPromise : null;
+      if (isCancelled()) break;
+
+      if (blob) {
         const url = URL.createObjectURL(blob);
         setTtsState('playing');
         await new Promise<void>((resolve) => {
@@ -157,20 +187,17 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           audio.onerror = done;
           audio.play().catch(done);
         });
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') break;
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window && !isCancelled()) {
-          window.speechSynthesis.cancel();
-          setTtsState('playing');
-          await new Promise<void>((resolve) => {
-            const utter = new SpeechSynthesisUtterance(rawChunks[i]);
-            utter.lang = 'pt-BR';
-            utter.rate = 1.05;
-            utter.onend = () => resolve();
-            utter.onerror = () => resolve();
-            window.speechSynthesis.speak(utter);
-          });
-        }
+      } else if (typeof window !== 'undefined' && 'speechSynthesis' in window && !isCancelled()) {
+        window.speechSynthesis.cancel();
+        setTtsState('playing');
+        await new Promise<void>((resolve) => {
+          const utter = new SpeechSynthesisUtterance(rawChunks[i]);
+          utter.lang = 'pt-BR';
+          utter.rate = 1.05;
+          utter.onend = () => resolve();
+          utter.onerror = () => resolve();
+          window.speechSynthesis.speak(utter);
+        });
       }
     }
     if (!isCancelled()) {
@@ -208,6 +235,26 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
     if (realModule?.flashcards?.length) return realModule.flashcards.slice(0, 3);
     return [];
   }, [realModule?.flashcards]);
+
+  const themeAtmosphereClass = useMemo(() => {
+    const key = `${activeModuleId || ''} ${trackDef.lesson.discipline} ${trackDef.lesson.topic}`.toLowerCase();
+    if (key.includes('ecologia') || key.includes('bio') || key.includes('água') || key.includes('lago')) {
+      return 'bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.22),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(154,203,245,0.2),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.09),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(154,203,245,0.08),transparent_70%)]';
+    }
+    if (key.includes('física') || key.includes('onda') || key.includes('eletro') || trackDef.id === 'ingles') {
+      return 'bg-[radial-gradient(680px_280px_at_15%_0%,rgba(154,203,245,0.22),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(198,183,245,0.16),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_15%_0%,rgba(154,203,245,0.09),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(198,183,245,0.08),transparent_70%)]';
+    }
+    if (key.includes('finan') || key.includes('dre') || key.includes('contab') || key.includes('demanda')) {
+      return 'bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.2),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(242,207,160,0.18),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.08),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(242,207,160,0.08),transparent_70%)]';
+    }
+    return 'bg-[radial-gradient(680px_280px_at_14%_0%,rgba(242,207,160,0.18),transparent_70%),radial-gradient(560px_260px_at_86%_6%,rgba(154,203,245,0.16),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_14%_0%,rgba(242,207,160,0.07),transparent_70%),radial-gradient(560px_260px_at_86%_6%,rgba(154,203,245,0.07),transparent_70%)]';
+  }, [activeModuleId, trackDef.lesson.discipline, trackDef.lesson.topic, trackDef.id]);
+
+  const glossaryTerms = useMemo(
+    () => trackDef.summaryPoints.slice(0, 5).map((p) => ({ id: p.id, term: p.title, explanation: p.text })),
+    [trackDef.summaryPoints],
+  );
+  const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
 
   if (!writtenLesson) {
     return (
@@ -256,7 +303,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const masteredCount = masteredPointIds.length;
 
   return (
-    <div ref={scrollRef} onScroll={handleScroll} id="lesson-written-content" className="flex-1 overflow-y-auto w-full relative">
+    <div ref={scrollRef} onScroll={handleScroll} id="lesson-written-content" className={`flex-1 overflow-y-auto w-full relative ${themeAtmosphereClass}`}>
       {/* Barra Viva de Progresso + Salto Rápido + Áudio-Resumo TTS */}
       <div className="sticky top-0 z-20 bg-surface/95 backdrop-blur-md border-b border-border/60 px-4 sm:px-8 py-2 flex items-center justify-between gap-2.5 flex-wrap">
         <div className="flex items-center gap-2.5 flex-1 min-w-[160px]">
@@ -360,6 +407,42 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
             {writtenLesson.intro}
           </p>
+
+          {glossaryTerms.length > 0 && (
+            <div className="pt-1 space-y-2">
+              <span className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted">
+                Termos-chave da aula (toque para explicar)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {glossaryTerms.map((g) => {
+                  const open = activeGlossaryId === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onMouseEnter={() => setActiveGlossaryId(g.id)}
+                      onClick={() => {
+                        playFeedback('press');
+                        setActiveGlossaryId((cur) => (cur === g.id ? null : g.id));
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-all ${
+                        open
+                          ? 'bg-[#94DFC8]/25 border-[#94DFC8] text-text-primary shadow-subtle'
+                          : 'bg-surface/80 border-border/60 text-text-secondary hover:text-text-primary hover:border-[#94DFC8]/60'
+                      }`}
+                    >
+                      {g.term}
+                    </button>
+                  );
+                })}
+              </div>
+              {activeGlossary && (
+                <div className="p-3.5 rounded-2xl bg-surface/90 backdrop-blur-md border border-[#94DFC8]/45 text-[13px] text-text-secondary leading-relaxed shadow-subtle">
+                  <strong className="text-text-primary">{activeGlossary.term}:</strong> {activeGlossary.explanation}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Analogia simples do dia a dia */}
           {realModule?.simpleAnalogy && (

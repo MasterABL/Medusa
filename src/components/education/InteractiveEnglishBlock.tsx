@@ -1,194 +1,258 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { playFeedback } from '@/lib/audioFeedback';
+import { speakLocalFirst } from '@/lib/voice/localTtsEngine';
+import {
+  claimMedusaVoiceChannel,
+  isMedusaVoiceChannelActive,
+  releaseMedusaVoiceChannel,
+} from '@/lib/voice/globalAudioCoordinator';
 
-interface StressWord {
-  id: number;
-  word: string;
-  syllables: string[];
-  stressedIndex: number;
-  impliedMeaning: string;
-  pitchHz: number;
+interface SentenceStep {
+  role: string;
+  chunk: string;
+  ptHint: string;
+  cumulative: string;
 }
 
-const SENTENCE_WORDS: StressWord[] = [
+interface ConversationalScenario {
+  id: string;
+  title: string;
+  context: string;
+  steps: SentenceStep[];
+  fullTranslation: string;
+}
+
+const CONVERSATIONAL_SCENARIOS: ConversationalScenario[] = [
   {
-    id: 1,
-    word: 'I',
-    syllables: ['I'],
-    stressedIndex: 0,
-    impliedMeaning: 'Alguém disse isso, mas não fui EU especificamente.',
-    pitchHz: 280,
+    id: 'work-status',
+    title: 'Reunião de trabalho',
+    context: 'Explicar que você já terminou e conferiu um relatório',
+    steps: [
+      { role: '1. Sujeito + Auxiliar', chunk: "I've already", ptHint: 'Eu já...', cumulative: "I've already" },
+      { role: '2. Ação principal', chunk: 'checked the report', ptHint: 'conferi o relatório', cumulative: "I've already checked the report" },
+      { role: '3. Detalhe natural', chunk: 'and sent it to the team.', ptHint: 'e enviei para a equipe.', cumulative: "I've already checked the report and sent it to the team." },
+    ],
+    fullTranslation: 'Eu já conferi o relatório e enviei para a equipe.',
   },
   {
-    id: 2,
-    word: "didn't",
-    syllables: ['did', "n't"],
-    stressedIndex: 0,
-    impliedMeaning: 'Eu nego enfaticamente ter dito qualquer coisa parecida.',
-    pitchHz: 310,
+    id: 'daily-polite',
+    title: 'Conversa do dia a dia',
+    context: 'Pedir para alguém falar um pouco mais devagar com naturalidade',
+    steps: [
+      { role: '1. Abertura educada', chunk: 'Could you', ptHint: 'Você poderia...', cumulative: 'Could you' },
+      { role: '2. Pedido direto', chunk: 'say that again', ptHint: 'dizer isso de novo', cumulative: 'Could you say that again' },
+      { role: '3. Fechamento leve', chunk: 'a little more slowly?', ptHint: 'um pouco mais devagar?', cumulative: 'Could you say that again a little more slowly?' },
+    ],
+    fullTranslation: 'Você poderia dizer isso de novo um pouco mais devagar?',
   },
   {
-    id: 3,
-    word: 'say',
-    syllables: ['say'],
-    stressedIndex: 0,
-    impliedMeaning: 'Posso ter insinuado ou pensado, mas não FALEI em voz alta.',
-    pitchHz: 295,
-  },
-  {
-    id: 4,
-    word: 'you',
-    syllables: ['you'],
-    stressedIndex: 0,
-    impliedMeaning: 'Eu disse que alguém fez isso, mas não VOCÊ.',
-    pitchHz: 330,
-  },
-  {
-    id: 5,
-    word: 'stole',
-    syllables: ['stole'],
-    stressedIndex: 0,
-    impliedMeaning: 'Você pegou emprestado ou perdeu, não que ROUBOU.',
-    pitchHz: 350,
-  },
-  {
-    id: 6,
-    word: 'the',
-    syllables: ['the'],
-    stressedIndex: 0,
-    impliedMeaning: 'Foi um dinheiro qualquer, não ESSE dinheiro específico.',
-    pitchHz: 260,
-  },
-  {
-    id: 7,
-    word: 'money',
-    syllables: ['mon', 'ey'],
-    stressedIndex: 0,
-    impliedMeaning: 'Você roubou outra coisa (documentos, chaves), mas não o DINHEIRO.',
-    pitchHz: 340,
+    id: 'stress-meaning',
+    title: 'Entonação muda o sentido',
+    context: 'Perceber como a ênfase na palavra altera a intenção da frase',
+    steps: [
+      { role: '1. Negação', chunk: "I didn't say", ptHint: 'Eu não disse...', cumulative: "I didn't say" },
+      { role: '2. Pessoa', chunk: 'you took', ptHint: 'que você pegou', cumulative: "I didn't say you took" },
+      { role: '3. Objeto', chunk: 'the keys.', ptHint: 'as chaves.', cumulative: "I didn't say you took the keys." },
+    ],
+    fullTranslation: 'Eu não disse que você pegou as chaves.',
   },
 ];
 
 export function InteractiveEnglishBlock() {
-  const [selectedWordId, setSelectedWordId] = useState<number>(5); // default: 'stole'
+  const [scenarioIdx, setScenarioIdx] = useState(0);
+  const [activeStepIdx, setActiveStepIdx] = useState(0);
+  const [slowMode, setSlowMode] = useState(false);
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const cacheRef = useRef<Map<string, string>>(new Map());
 
-  const activeWord = SENTENCE_WORDS.find((w) => w.id === selectedWordId) || SENTENCE_WORDS[4];
+  const scenario = CONVERSATIONAL_SCENARIOS[scenarioIdx] || CONVERSATIONAL_SCENARIOS[0];
+  const activeStep = scenario.steps[activeStepIdx] || scenario.steps[0];
 
-  const handleSelectWord = (word: StressWord) => {
-    setSelectedWordId(word.id);
-    playFeedback('action');
+  const stopAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setPlayingKey(null);
+  }, []);
 
-    // Reprodução acústica sintética de entonação (glide de tom f0) via Web Audio API pura
-    try {
-      if (typeof window !== 'undefined') {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          if (ctx.state === 'running') {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            const now = ctx.currentTime;
-            osc.frequency.setValueAtTime(word.pitchHz * 0.85, now);
-            osc.frequency.exponentialRampToValueAtTime(word.pitchHz * 1.25, now + 0.08);
-            osc.frequency.exponentialRampToValueAtTime(word.pitchHz * 0.75, now + 0.22);
-            gain.gain.setValueAtTime(0, now);
-            gain.gain.linearRampToValueAtTime(0.18, now + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.26);
+  useEffect(() => {
+    const cache = cacheRef.current;
+    return () => {
+      stopAudio();
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, [stopAudio]);
+
+  const speakNaturalEnglish = useCallback(
+    async (text: string, key: string) => {
+      const clean = text.trim();
+      if (!clean) return;
+      stopAudio();
+      const token = claimMedusaVoiceChannel(stopAudio);
+      setPlayingKey(key);
+      playFeedback('press');
+
+      const cacheKey = `${clean.toLowerCase()}|${slowMode ? 'slow' : 'norm'}`;
+      try {
+        let blobUrl = cacheRef.current.get(cacheKey);
+        if (!blobUrl) {
+          const res = await fetch(
+            `/api/educacao/english?speak=${encodeURIComponent(clean)}${slowMode ? '&slow=1' : ''}`,
+            { cache: 'force-cache' },
+          );
+          if (!isMedusaVoiceChannelActive(token)) return;
+          if (res.ok && (res.headers.get('content-type') || '').includes('audio')) {
+            const blob = await res.blob();
+            if (blob.size > 150) {
+              blobUrl = URL.createObjectURL(blob);
+              cacheRef.current.set(cacheKey, blobUrl);
+            }
           }
         }
+        if (blobUrl && isMedusaVoiceChannelActive(token)) {
+          const audio = new Audio(blobUrl);
+          audioRef.current = audio;
+          audio.onended = () => {
+            if (audioRef.current === audio) audioRef.current = null;
+            releaseMedusaVoiceChannel(token);
+            setPlayingKey(null);
+          };
+          audio.onerror = () => {
+            if (audioRef.current === audio) audioRef.current = null;
+            releaseMedusaVoiceChannel(token);
+            setPlayingKey(null);
+          };
+          await audio.play();
+          return;
+        }
+      } catch {
+        // fallback local EN-US
       }
-    } catch {
-      // Silencioso em caso de restrição do navegador
-    }
-  };
+
+      if (isMedusaVoiceChannelActive(token)) {
+        speakLocalFirst(clean, {
+          lang: 'en-US',
+          rate: slowMode ? 0.78 : 0.98,
+          onEnd: () => {
+            releaseMedusaVoiceChannel(token);
+            setPlayingKey(null);
+          },
+        });
+      }
+    },
+    [slowMode, stopAudio],
+  );
 
   return (
-    <div className="w-full flex flex-col gap-5 my-2">
-      <div className="w-full rounded-2xl bg-[#111915] dark:bg-[#0B100E] border border-[#D0EAA3]/30 p-5 sm:p-7 shadow-calm flex flex-col gap-6 text-white relative overflow-hidden">
-        <div
-          className="absolute -top-20 -right-20 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-20"
-          style={{ background: 'radial-gradient(circle, #D0EAA3 0%, transparent 70%)' }}
-        />
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4 relative z-10">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[#D0EAA3]/20 border border-[#D0EAA3]/40 text-[#D0EAA3] flex items-center justify-center flex-shrink-0">
-              <span className="material-symbols-outlined text-[18px]">graphic_eq</span>
-            </span>
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#D0EAA3] block font-semibold">
-                Laboratório de Ritmo & Entonação Oral
-              </span>
-              <h3 className="text-[16px] font-bold tracking-tight text-white">
-                Sentence Stress & Contornos de Entonação
-              </h3>
-            </div>
-          </div>
-
-          <span className="text-[11px] font-mono text-[#D0EAA3] bg-white/[0.06] border border-[#D0EAA3]/30 px-3 py-1 rounded-full self-start sm:self-auto">
-            Clique em cada palavra para ouvir a entonação
+    <div className="w-full rounded-2xl bg-[#101820] border border-[#9ACBF5]/30 p-5 sm:p-6 shadow-calm flex flex-col gap-5 text-white relative overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <span className="w-8 h-8 rounded-xl bg-[#9ACBF5]/20 border border-[#9ACBF5]/40 text-[#9ACBF5] flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[18px]">record_voice_over</span>
           </span>
-        </div>
-
-        {/* Construtor Interativo de Frase */}
-        <div className="flex flex-col gap-3">
-          <span className="text-[11px] font-mono uppercase text-white/60">
-            Frase Modelo: &quot;I didn&apos;t say you stole the money&quot;
-          </span>
-
-          <div className="flex flex-wrap items-center gap-2 p-4 rounded-xl bg-black/40 border border-white/10">
-            {SENTENCE_WORDS.map((w) => {
-              const isStressed = w.id === selectedWordId;
-              return (
-                <button
-                  key={w.id}
-                  type="button"
-                  id={`btn-stress-word-${w.id}`}
-                  onClick={() => handleSelectWord(w)}
-                  className={`btn-interactive px-3.5 py-2 rounded-xl text-[16px] sm:text-[18px] font-bold transition-all flex flex-col items-center gap-0.5 focus:outline-none ${
-                    isStressed
-                      ? 'bg-[#D0EAA3] text-[#142314] shadow-md scale-105 ring-2 ring-[#D0EAA3]/50'
-                      : 'bg-white/[0.05] text-white/80 hover:bg-white/[0.12] hover:text-white'
-                  }`}
-                >
-                  <span>{w.word}</span>
-                  <span
-                    className={`h-1 rounded-full transition-all ${
-                      isStressed ? 'w-full bg-[#142314]' : 'w-2 bg-white/20'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Diagnóstico Semântico da Mudança de Sentido */}
-        <div className="p-4 rounded-xl bg-white/[0.04] border border-[#D0EAA3]/25 flex flex-col gap-2.5">
-          <div className="flex items-center gap-2 text-[12px] font-mono text-[#D0EAA3]">
-            <span className="material-symbols-outlined text-[16px]">record_voice_over</span>
-            <span className="uppercase font-semibold tracking-wider">
-              Enfase em: &quot;{activeWord.word.toUpperCase()}&quot;
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#9ACBF5] block font-semibold">
+              Construção Conversacional · Ouça cada etapa
             </span>
+            <h3 className="text-[15.5px] font-bold text-white">{scenario.title}</h3>
           </div>
-
-          <div className="p-3 rounded-lg bg-black/30 border border-white/10 text-[13px] text-white/90 leading-relaxed">
-            <span className="text-[#FFF18C] font-semibold">Significado transmitido ao interlocutor: </span>
-            {activeWord.impliedMeaning}
-          </div>
-
-          <p className="text-[12px] text-white/70 leading-relaxed">
-            No inglês falado no dia a dia, a palavra que você fala com mais força muda completamente a intenção da frase —
-            do mesmo jeito que no português. Clique em outra palavra acima para sentir a diferença na hora.
-          </p>
         </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setSlowMode((v) => !v)}
+            className={`px-3 py-1 rounded-full text-[11px] font-mono border transition-colors ${
+              slowMode
+                ? 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#F2CFA0]'
+                : 'bg-white/[0.06] border-white/15 text-white/80 hover:text-white'
+            }`}
+          >
+            {slowMode ? 'Velocidade 0.75x' : 'Velocidade 1.0x'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const next = (scenarioIdx + 1) % CONVERSATIONAL_SCENARIOS.length;
+              setScenarioIdx(next);
+              setActiveStepIdx(0);
+              stopAudio();
+            }}
+            className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/[0.08] border border-white/15 hover:bg-white/[0.14] text-white"
+          >
+            Trocar situação →
+          </button>
+        </div>
+      </div>
+
+      <p className="text-[12.5px] text-white/75">{scenario.context}</p>
+
+      {/* Etapas clicáveis da frase com áudio natural individual */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {scenario.steps.map((step, idx) => {
+          const isActive = idx === activeStepIdx;
+          const isPlayingThis = playingKey === `step-${idx}`;
+          return (
+            <button
+              key={step.role}
+              type="button"
+              onClick={() => {
+                setActiveStepIdx(idx);
+                void speakNaturalEnglish(step.chunk, `step-${idx}`);
+              }}
+              className={`text-left p-3.5 rounded-xl border transition-all flex flex-col gap-1.5 ${
+                isActive
+                  ? 'bg-[#9ACBF5]/20 border-[#9ACBF5] ring-1 ring-[#9ACBF5]/40'
+                  : 'bg-white/[0.04] border-white/12 hover:bg-white/[0.08]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-[#9ACBF5]">
+                <span>{step.role}</span>
+                <span className="material-symbols-outlined text-[16px]">
+                  {isPlayingThis ? 'graphic_eq' : 'volume_up'}
+                </span>
+              </div>
+              <span className="text-[15px] font-bold text-white">{step.chunk}</span>
+              <span className="text-[11.5px] text-white/70">{step.ptHint}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Frase montada até a etapa atual + botão de ouvir frase completa */}
+      <div className="p-4 rounded-xl bg-black/30 border border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-1">
+          <span className="text-[10.5px] font-mono uppercase tracking-wider text-[#94DFC8]">
+            Frase montada até aqui
+          </span>
+          <p className="text-[16px] font-bold text-white">{activeStep.cumulative}</p>
+          <p className="text-[12px] text-white/70">{scenario.fullTranslation}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            void speakNaturalEnglish(
+              scenario.steps[scenario.steps.length - 1].cumulative,
+              'full-sentence',
+            )
+          }
+          className="px-4 py-2 rounded-full bg-[#94DFC8] text-[#14221E] text-[12px] font-bold flex items-center gap-1.5 shrink-0 self-start sm:self-center"
+        >
+          <span className="material-symbols-outlined text-[16px]">
+            {playingKey === 'full-sentence' ? 'graphic_eq' : 'play_circle'}
+          </span>
+          <span>Ouvir frase inteira</span>
+        </button>
       </div>
     </div>
   );

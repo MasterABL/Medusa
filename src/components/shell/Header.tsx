@@ -113,7 +113,6 @@ export function Header() {
           )}
 
           <nav aria-label="Trilha de navegação" className="flex items-center gap-1.5 text-[12px] font-medium text-text-secondary whitespace-nowrap overflow-hidden min-w-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary flex-shrink-0" aria-hidden="true" />
             <span className="text-text-primary font-semibold truncate">{formatRoute(activeRoute)}</span>
           </nav>
         </div>

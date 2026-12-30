@@ -335,11 +335,11 @@ export function EducationDashboard({
       className="orbita-education-dashboard w-full min-w-0 flex flex-col gap-5 max-w-[1360px] mx-auto pb-16"
     >
       {shortSleepMin !== null && (
-        <div className="px-4 py-3 rounded-2xl bg-[#C6B7F5]/20 border border-[#9C88DB]/45 flex items-center justify-between gap-3 flex-wrap">
+        <div className="px-4 py-3 rounded-2xl bg-[#9ACBF5]/15 border border-[#9ACBF5]/35 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="material-symbols-outlined text-[18px] text-[#7663B8] dark:text-[#C6B7F5]">bedtime</span>
+            <span className="material-symbols-outlined text-[18px] text-[#3B74A6] dark:text-[#9ACBF5]">bedtime</span>
             <p className="text-[12.5px] text-text-primary">
-              <strong>Noite curta ({Math.floor(shortSleepMin / 60)}h{String(shortSleepMin % 60).padStart(2, '0')}m)</strong> — hoje vale priorizar uma revisão leve de 15–20 min sem pressão.
+              <strong>Noite curta ({Math.floor(shortSleepMin / 60)}h{String(shortSleepMin % 60).padStart(2, '0')}m)</strong> — hoje vale priorizar uma revisão leve de 10–15 min.
             </p>
           </div>
           <button
@@ -396,7 +396,7 @@ export function EducationDashboard({
               aria-pressed={eduSection === 'frentes'}
             >
               <span className="material-symbols-outlined text-[15px]">bolt</span>
-              <span>Atualizações e férias</span>
+              <span>Atualizações</span>
             </button>
             <button
               type="button"
@@ -568,11 +568,19 @@ export function EducationDashboard({
                   <button
                     type="button"
                     id="btn-post-work-quick-mode"
-                    onClick={() => onStartStudy(false, recommendedModuleId, 'resumo')}
-                    title="Sem peso de vídeo: abre direto Aula Escrita + Simulador + Flashcards + Checkpoint (10 min)"
+                    onClick={() => {
+                      playFeedback('navigation');
+                      openReviewModal({
+                        id: recommendedModuleId || `${currentTrack}-quick-review`,
+                        title: isSessionCompleted ? lesson.nextTopic : heroHeading,
+                        subtitle: `${trackDef.name} · Revisão rápida (10 min)`,
+                        completedAt: 'Revisão de 10 min',
+                      });
+                    }}
+                    title="Abre direto a revisão focada de 10 min com flashcards e questões (uma por vez)"
                     className="btn-interactive bg-surface-secondary hover:bg-surface border border-border/70 hover:border-medusa-primary/50 text-text-primary px-3.5 py-2 rounded-full text-[11.5px] font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <span className="material-symbols-outlined text-[15px] text-amber-400">bedtime</span>
+                    <span className="material-symbols-outlined text-[15px] text-[#9E6F32] dark:text-[#F2CFA0]">bolt</span>
                     <span>Revisão de 10 min</span>
                   </button>
                   <button

@@ -45,7 +45,7 @@ const ShellContext = createContext<ShellContextValue | undefined>(undefined);
 
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light');
-  const [mode, setModeState] = useState<ShellMode>('amplo');
+  const [mode, setModeState] = useState<ShellMode>('compacto');
   const [desktopOpen, setContextOpenState] = useState<boolean>(true);
   const [isDrawerOpen, setDrawerOpenState] = useState<boolean>(false);
   const [isCommandOpen, setCommandOpenState] = useState<boolean>(false);
