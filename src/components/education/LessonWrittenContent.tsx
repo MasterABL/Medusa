@@ -309,7 +309,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   return (
     <div ref={scrollRef} onScroll={handleScroll} id="lesson-written-content" className={`flex-1 overflow-y-auto w-full relative ${themeAtmosphereClass}`}>
       {/* Barra Viva de Progresso + Salto Rápido + Áudio-Resumo TTS */}
-      <div className="sticky top-0 z-20 bg-surface/95 backdrop-blur-md border-b border-border/60 px-4 sm:px-8 py-2 flex items-center justify-between gap-2.5 flex-wrap">
+      <div className="bg-surface/95 border-b border-border/60 px-4 sm:px-8 py-2 flex items-center justify-between gap-2.5 flex-wrap">
         <div className="flex items-center gap-2.5 flex-1 min-w-[160px]">
           <span className="text-[10.5px] font-mono font-bold text-medusa-primary tabular-nums shrink-0">
             {readProgress}%
