@@ -282,6 +282,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const disciplineCode = realModule?.disciplineCode || 'ADM-PROD';
   const renderFaculdadeLab = () => {
     if (!isFaculdade) return null;
+    if (activeModuleId === 'fac-mod-1' || realModule?.moduleId === 'fac-mod-1') return <FactoryVisualLesson />;
     if (disciplineCode === 'ADM-DEMANDA' || activeModuleId?.startsWith('dem-')) {
       return <AdmDemandaUnitLab moduleId={activeModuleId} />;
     }
@@ -413,8 +414,6 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               {realModule.sessionObjective}
             </div>
           )}
-
-          {(activeModuleId === 'fac-mod-1' || realModule?.moduleId === 'fac-mod-1') && <FactoryVisualLesson />}
 
           <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
             {writtenLesson.intro}
