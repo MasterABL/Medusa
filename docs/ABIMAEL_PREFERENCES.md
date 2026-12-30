@@ -48,9 +48,10 @@
 - **2026-12 · Não colocar Acessibilidade no APK do Medusa:** bloqueia acesso ao Nubank.
 - **2026-12 · Não sugerir podcast/áudio de estudo no ônibus:** no ônibus o Abimael só escuta música.
 - **2026-12 · Não chamar 5+ agentes por protocolo em ajuste pequeno:** respeitar níveis 0/1/2 de cota e nunca editar o mesmo arquivo com 2 agentes ao mesmo tempo.
+- **2026-12 · Não usar fonte serifada/fina (`Georgia` / `Times New Roman`):** o Abimael rejeitou explicitamente; manter sempre a fonte original gordinha **`Epilogue`** (com títulos em `font-weight: 700`) em todas as guias.
 
 ## Bloco 4 — Direção Órbita (2026-12-28)
-- **Identidade:** Órbita, precisa, tecnológica e funcional, mantendo a paleta pastel. Sem emojis decorativos ou estética genérica de IA.
+- **Identidade:** Órbita, precisa, tecnológica e funcional, mantendo a paleta pastel — com **sensação suave, leve e etérea ("como um sonho / nuvens")**, superfícies translúcidas macias, cantos bem arredondados, letras proporcionais (nunca gigantes) e fonte **`Epilogue`**. Sem emojis decorativos ou estética genérica de IA.
 - **Layout:** preservar as funções existentes; reduzir áreas vazias e empilhamento desnecessário, sem rolagem horizontal da página.
 - **E-mail:** manter prioridades e limpeza em lote; mensagens compactas com resumo curto e ações ao expandir. Ocultar Importar/Anexar e o cartão independente de Notas Fiscais; preservar classificação, encaminhamento e registros.
 - **Espiritual:** retirar subguia Gratidão, sem apagar registros anteriores.

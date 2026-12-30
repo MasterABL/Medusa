@@ -91,8 +91,8 @@ interface ConflitosLimpezaState {
 const ZAPIA_VACATION_CONFLICTS = [
   {
     id: 'conf-trabalho',
-    title: 'Trabalho (08:00–15:30) durante férias',
-    detail: '24/12, 28/12 a 31/12 e 04/01 · férias confirmadas 24/12–04/01',
+    title: 'Trabalho (08:00–15:30) durante férias (até 03/01)',
+    detail: '24/12 e 28/12 a 31/12 · férias confirmadas até 03/01 (retorno ao trabalho em 04/01)',
     severity: 'alta' as const,
   },
   {
@@ -281,7 +281,7 @@ const DEFAULT_TIMELINE: TimelineTask[] = [
   { id: 't1', time: '06:20', title: 'Acordar e se arrumar (30–40 min) · saída 07:05', tag: 'Rotina', done: false, autoByTime: true },
   { id: 't2', time: '08:00', title: 'Expediente TOPPAN (saída às 14:00)', tag: 'Trabalho', done: false, autoByTime: true },
   { id: 't3', time: '14:50', title: 'Chegada do ônibus + cancelar Smart Fit presencialmente (21/12)', tag: 'Pendência', done: false, autoByTime: false },
-  { id: 't4', time: '16:30', title: 'Separar matérias prioritárias no NotebookLM (férias 24/12–04/01)', tag: 'Férias', done: false, autoByTime: false },
+  { id: 't4', time: '16:30', title: 'Separar matérias prioritárias no NotebookLM (férias até 03/01)', tag: 'Férias', done: false, autoByTime: false },
   { id: 't5', time: '21:30', title: 'Momento calmo com Deus e fechar o dia', tag: 'Hábito', done: false, autoByTime: false },
 ];
 

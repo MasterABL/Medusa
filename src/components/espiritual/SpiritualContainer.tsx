@@ -6,7 +6,6 @@ import {
   SCRIPTURE_PASSAGES,
   READING_PLANS,
   MEMORY_CARDS,
-  PRAYER_INTENTIONS,
   ScripturePassage,
   ScriptureVerse,
   MemoryVerseCard,
@@ -17,6 +16,10 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import type { RecallGrade } from '@/domains/spiritual/model/memory';
 import type { BibleReference } from '@/domains/spiritual/model/bible';
+import { motion, useReducedMotion } from 'framer-motion';
+import { useLocalWorkspace } from '@/lib/personalOs/useLocalWorkspace';
+import { EMPTY_STUDY_CONTINUITY, readingNoteKey, savePassageNote, type ReadingPlace } from '@/lib/espiritual/studyContinuity';
+import { PrayerRequests } from './PrayerRequests';
 import './orbita-espiritual.css';
 
 // Os textos bíblicos desta aba são conteúdo de exemplo (passagens fixas);
@@ -119,7 +122,6 @@ export function SpiritualContainer() {
   // Estados da Escritura Viva (Home)
   const [selectedPassageId, setSelectedPassageId] = useState<string>('romanos-8');
   const [focusedVerseNumber, setFocusedVerseNumber] = useState<number | null>(31);
-  const [userNotes, setUserNotes] = useState<Record<number, string>>({});
   const [editingNoteVerse, setEditingNoteVerse] = useState<number | null>(null);
   const [noteDraft, setNoteDraft] = useState<string>('');
 
@@ -136,7 +138,9 @@ export function SpiritualContainer() {
   const [breathSeconds, setBreathSeconds] = useState<number>(4);
   const [silenceSeconds, setSilenceSeconds] = useState<number>(0);
   const [isMeditating, setIsMeditating] = useState<boolean>(false);
-  const [intentions, setIntentions] = useState(PRAYER_INTENTIONS);
+  const continuity = useLocalWorkspace('espiritual:continuity:v1', EMPTY_STUDY_CONTINUITY);
+  const writable = continuity.ready && !continuity.saving;
+  const reduced = useReducedMotion();
 
   const { os } = usePersonalOS();
 
@@ -149,13 +153,6 @@ export function SpiritualContainer() {
   const activeMemoryCard: MemoryVerseCard = useMemo(() => {
     return MEMORY_CARDS.find((m) => m.id === selectedMemoryCardId) || MEMORY_CARDS[0];
   }, [selectedMemoryCardId]);
-
-  // Se trocar de passagem, redefine o foco para o primeiro versículo
-  useEffect(() => {
-    if (passage.verses[0]) {
-      setFocusedVerseNumber(passage.verses[0].number);
-    }
-  }, [passage]);
 
   // Ciclo da Respiração Contemplativa de 4 Tempos (Inspira 4s -> Retém 4s -> Expira 4s -> Retém 4s)
   useEffect(() => {
@@ -184,25 +181,33 @@ export function SpiritualContainer() {
     return passage.verses.find((v) => v.number === focusedVerseNumber);
   }, [passage, focusedVerseNumber]);
 
-  // Salvar anotação reflexiva
-  const handleSaveNote = useCallback(
-    (verseNum: number) => {
-      if (!noteDraft.trim()) return;
-      setUserNotes((prev) => ({ ...prev, [verseNum]: noteDraft }));
+  const focusedPlace = focusedVerse ? { passageId: passage.id, verse: focusedVerse.number } : null;
+  const focusedNote = focusedPlace ? continuity.value.notes[readingNoteKey(focusedPlace)] : undefined;
+  const savedPlace = continuity.value.place;
+  const savedPassage = savedPlace && SCRIPTURE_PASSAGES.find((item) => item.id === savedPlace.passageId &&
+    item.verses.some((verse) => verse.number === savedPlace.verse));
+  const isMarked = savedPlace?.passageId === passage.id && savedPlace?.verse === focusedVerse?.number;
+
+  function choosePlace(place: ReadingPlace) {
+    setSelectedPassageId(place.passageId);
+    setFocusedVerseNumber(place.verse);
+    setEditingNoteVerse(null);
+  }
+
+  function resumeReading() {
+    if (savedPlace && savedPassage) choosePlace(savedPlace);
+    setSubView('escritura');
+    playFeedback('press');
+  }
+
+  async function handleSaveNote() {
+    if (!focusedPlace) return;
+    if (await continuity.update((current) => savePassageNote(current, focusedPlace, noteDraft))) {
       setEditingNoteVerse(null);
       setNoteDraft('');
       playFeedback('success');
-      triggerIslandNotification({
-        title: 'Reflexão Registrada',
-        tag: 'ESCRITURA VIVA',
-        description: `Nota salva nesta sessão para o versículo ${verseNum}.`,
-        badge: 'PRIVADO',
-        state: 'active',
-        durationMs: 3000,
-      });
-    },
-    [noteDraft, triggerIslandNotification]
-  );
+    }
+  }
 
   // Marcar leitura de plano como concluída
   const handleTogglePlanToday = useCallback(
@@ -273,9 +278,7 @@ export function SpiritualContainer() {
 
   return (
     <main
-      className={`orbita-espiritual w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 transition-colors duration-700 study-stage-enter min-w-0 ${
-        subView === 'oracao' ? 'bg-[#101513] text-[#FAFDF5] rounded-3xl p-6 sm:p-10 shadow-2xl' : ''
-      }`}
+      className="orbita-espiritual w-full pb-24 px-4 sm:px-8 max-w-[1360px] mx-auto flex flex-col gap-8 pt-6 flex-1 min-w-0 text-text-primary"
       aria-label="Escritura Viva · Vida Espiritual"
     >
       {/* Cabeçalho limpo + subnav que adapta sem cortar em 720px/390px */}
@@ -312,8 +315,7 @@ export function SpiritualContainer() {
           <button
             type="button"
             onClick={() => {
-              setSubView('escritura');
-              playFeedback('press');
+              if (subView !== 'escritura') resumeReading();
             }}
             className={`px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all flex items-center gap-1.5 whitespace-nowrap ${
               subView === 'escritura'
@@ -376,6 +378,14 @@ export function SpiritualContainer() {
 
         </div>
       </header>
+      {continuity.error && <p role="alert">Armazenamento local indisponível para anotações e pedidos.</p>}
+      {subView === 'estudo_diario' && savedPassage && savedPlace && (
+        <motion.div className="orbita-tool-card orbita-tool-actions justify-between"
+          initial={reduced ? false : { opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : 0.2 }}>
+          <span>{savedPassage.book} {savedPassage.chapter}:{savedPlace.verse}</span>
+          <button type="button" onClick={resumeReading}>Retomar leitura</button>
+        </motion.div>
+      )}
 
       {/* ========================================================= */}
       {/* SUBVIEW 0: ESTUDO DIÁRIO (15 MIN) · APOCALIPSE & VERSÍCULO */}
@@ -525,15 +535,16 @@ export function SpiritualContainer() {
       {subView === 'escritura' && (
         <div className="flex flex-col gap-8 animate-in fade-in duration-300">
           {/* Seletor de Livros & Passagens */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-2 pb-1">
             {SCRIPTURE_PASSAGES.map((p) => {
               const isSelected = p.id === selectedPassageId;
               return (
                 <button
                   key={p.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => {
-                    setSelectedPassageId(p.id);
+                    choosePlace({ passageId: p.id, verse: p.verses[0].number });
                     playFeedback('press');
                   }}
                   className={`px-3.5 py-1.5 rounded-xl text-[12px] font-mono transition-all border shadow-subtle ${
@@ -542,7 +553,7 @@ export function SpiritualContainer() {
                       : 'bg-surface border-border/70 text-text-muted hover:text-text-primary'
                   }`}
                 >
-                  {p.book} {p.chapter} ({p.reference.split(' ')[1]})
+                  {p.reference}
                 </button>
               );
             })}
@@ -551,7 +562,7 @@ export function SpiritualContainer() {
           {/* Texto Bíblico Formatado com Versículos Numerados */}
           <section
             aria-label="Texto da Escritura"
-            className="p-6 sm:p-10 rounded-3xl bg-surface border border-border/70 shadow-calm flex flex-col gap-6"
+            className="orbita-tool-card orbita-scripture"
           >
             <div className="border-b border-border/40 pb-4">
               <span className="text-[10px] font-mono uppercase tracking-widest text-text-muted block">
@@ -567,46 +578,41 @@ export function SpiritualContainer() {
                 const isFocused = v.number === focusedVerseNumber;
 
                 return (
-                  <div
+                  <motion.button
+                    type="button"
                     key={v.number}
+                    aria-pressed={isFocused}
                     onClick={() => {
-                      setFocusedVerseNumber(v.number);
+                      choosePlace({ passageId: passage.id, verse: v.number });
                       playFeedback('press');
                     }}
-                    className={`p-3 rounded-2xl transition-all duration-300 cursor-pointer flex items-baseline gap-3 ${
-                      isFocused
-                        ? 'bg-surface-elevated border border-[#71DBD2]/50 shadow-calm ring-1 ring-[#71DBD2]/30 pl-4'
-                        : 'hover:bg-surface-secondary/40'
-                    }`}
+                    whileTap={reduced ? undefined : { scale: 0.99 }}
+                    className="orbita-scripture-verse"
                   >
-                    <span className="text-xs font-mono font-bold text-[#71DBD2] flex-shrink-0 select-none">
+                    <span className="text-xs font-mono font-bold shrink-0">
                       {v.number}
                     </span>
-                    <p className={`flex-1 ${isFocused ? 'font-medium' : 'text-text-secondary'}`}>
-                      {v.text}
-                    </p>
-                  </div>
+                    <span>{v.text}</span>
+                  </motion.button>
                 );
               })}
             </div>
 
             {/* Painel de Foco e Reflexão do Versículo Selecionado */}
-            {focusedVerse && (
-              <div className="mt-4 p-5 rounded-2xl bg-surface-secondary/40 border border-border/60 flex flex-col gap-3 font-sans animate-in fade-in duration-200">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase font-bold text-text-muted">
-                    Reflexão · Versículo {focusedVerse.number}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
+            {focusedVerse && focusedPlace && (
+              <div className="orbita-tool-group font-sans">
+                <div className="orbita-tool-actions justify-between">
+                  <h2>Anotação · Versículo {focusedVerse.number}</h2>
+                  <div className="orbita-tool-actions">
+                    <button type="button" disabled={!writable || isMarked}
+                      onClick={() => void continuity.update((current) => ({ ...current, place: focusedPlace }))}>
+                      {isMarked ? 'Leitura marcada' : 'Marcar leitura'}
+                    </button>
+                    <button type="button" disabled={!writable} onClick={() => {
                       setEditingNoteVerse(focusedVerse.number);
-                      setNoteDraft(userNotes[focusedVerse.number] || '');
-                    }}
-                    className="text-[11px] font-mono text-[#71DBD2] hover:underline"
-                  >
-                    {userNotes[focusedVerse.number] ? 'Editar reflexão' : 'Adicionar reflexão'}
-                  </button>
+                      setNoteDraft(focusedNote ?? '');
+                    }}>{focusedNote ? 'Editar anotação' : 'Anotar'}</button>
+                  </div>
                 </div>
 
                 <p className="text-[13px] text-text-secondary leading-relaxed">
@@ -617,9 +623,10 @@ export function SpiritualContainer() {
                 {editingNoteVerse === focusedVerse.number ? (
                   <div className="space-y-2 pt-2 border-t border-border/40">
                     <textarea
+                      aria-label="Anotação do versículo"
+                      maxLength={2000}
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
-                      placeholder="Escreva sua oração ou aplicação prática pessoal deste versículo..."
                       rows={3}
                       className="w-full p-3 rounded-xl bg-surface border border-border/70 text-[12px] text-text-primary focus:outline-none focus:border-[#71DBD2]"
                     />
@@ -633,17 +640,18 @@ export function SpiritualContainer() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleSaveNote(focusedVerse.number)}
+                        disabled={!writable || (!focusedNote && !noteDraft.trim())}
+                        onClick={() => void handleSaveNote()}
                         className="px-4 py-1.5 rounded-xl bg-[#71DBD2] hover:bg-[#71DBD2]/90 text-[#1C2420] text-[12px] font-bold shadow-subtle"
                       >
-                        Salvar Anotação
+                        {focusedNote && !noteDraft.trim() ? 'Remover anotação' : 'Salvar anotação'}
                       </button>
                     </div>
                   </div>
                 ) : (
-                  userNotes[focusedVerse.number] && (
-                    <div className="p-3 rounded-xl bg-surface border border-border/50 text-[12px] text-text-primary italic">
-                      &quot;{userNotes[focusedVerse.number]}&quot;
+                  focusedNote && (
+                    <div className="p-3 rounded-xl bg-surface border border-border/50 text-sm text-text-primary whitespace-pre-wrap break-words">
+                      {focusedNote}
                     </div>
                   )
                 )}
@@ -841,15 +849,16 @@ export function SpiritualContainer() {
       {/* ========================================================= */}
       {subView === 'oracao' && (
         <div className="flex flex-col items-center justify-center gap-8 py-6 text-center motion-local-enter">
+          <PrayerRequests requests={continuity.value.prayers} writable={writable} update={continuity.update} />
           {/* Versículo Âncora */}
           <div className="space-y-1 max-w-xl">
-            <span className="text-[11px] font-mono uppercase tracking-widest text-[#ADE4B5] font-semibold">
+            <span className="text-[11px] font-mono uppercase tracking-widest text-text-secondary font-semibold">
               Versículo Âncora do Silêncio
             </span>
-            <p className="text-xl sm:text-2xl font-serif italic text-[#FAFDF5]">
+            <p className="text-xl sm:text-2xl font-serif italic text-text-primary">
               &quot;Aquietai-vos e sabei que eu sou Deus.&quot;
             </p>
-            <span className="text-xs font-mono opacity-60">Salmo 46:10</span>
+            <span className="text-xs font-mono text-text-secondary">Salmo 46:10</span>
           </div>
 
           {/* CÍRCULO VIVO DE RESPIRAÇÃO GUIADA (4 TEMPOS REAIS) */}
@@ -863,7 +872,7 @@ export function SpiritualContainer() {
 
             {/* Núcleo Central de Respiração */}
             <div className="relative z-10 flex flex-col items-center justify-center space-y-1">
-              <span className="text-sm font-mono font-bold tracking-widest uppercase text-[#ADE4B5]">
+              <span className="text-sm font-mono font-bold tracking-widest uppercase text-text-secondary">
                 {breathPhase === 'inspira'
                   ? 'INSPIRA'
                   : breathPhase === 'retém1'
@@ -872,10 +881,10 @@ export function SpiritualContainer() {
                   ? 'EXPIRA'
                   : 'RETÉM'}
               </span>
-              <span className="text-3xl font-extrabold font-mono text-[#FAFDF5] tabular-nums">
+              <span className="text-3xl font-extrabold font-mono text-text-primary tabular-nums">
                 {breathSeconds}s
               </span>
-              <span className="text-[10px] font-mono opacity-60">
+              <span className="text-[10px] font-mono text-text-secondary">
                 Silêncio: {Math.floor(silenceSeconds / 60)}m {silenceSeconds % 60}s
               </span>
             </div>
@@ -885,51 +894,11 @@ export function SpiritualContainer() {
             type="button"
             onClick={handleFinishPrayer}
             disabled={silenceSeconds < 10}
-            className="px-4 py-2 rounded-xl border border-[#ADE4B5]/40 text-[#ADE4B5] text-xs font-mono font-semibold disabled:opacity-40"
+            className="orbita-tool-button"
           >
             Concluir e registrar oração
           </button>
 
-          {/* Intenções de Oração do Dia */}
-          <div className="w-full max-w-xl text-left bg-[#18201D] border border-border/40 p-5 rounded-2xl space-y-3">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-[#ADE4B5] font-bold block">
-              Intenções Perante Deus
-            </span>
-
-            <div className="space-y-2">
-              {intentions.map((intent) => (
-                <div
-                  key={intent.id}
-                  className="p-3 rounded-xl bg-[#111614] border border-border/30 flex items-center justify-between text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <span className="text-[9px] font-mono uppercase text-[#ADE4B5]">
-                      {intent.category}
-                    </span>
-                    <p className="text-[#FAFDF5]">{intent.text}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIntentions((prev) =>
-                        prev.map((i) =>
-                          i.id === intent.id ? { ...i, isAnswered: !i.isAnswered } : i
-                        )
-                      );
-                      playFeedback('success');
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-mono transition-colors ${
-                      intent.isAnswered
-                        ? 'bg-[#ADE4B5] text-[#1C2420] font-bold'
-                        : 'bg-surface-secondary text-text-muted hover:text-[#FAFDF5]'
-                    }`}
-                  >
-                    {intent.isAnswered ? 'Atendida ' : 'Interceder'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       )}
 

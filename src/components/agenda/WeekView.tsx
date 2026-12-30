@@ -336,7 +336,7 @@ export function WeekView({
 
         {mobileDayItems.length === 0 ? (
           <div className="py-8 text-center text-[12.5px] text-text-muted rounded-xl bg-surface-secondary/35 border border-border/50">
-            Nenhum compromisso neste dia. Toque em outro dia acima ou adicione um novo.
+            Nenhum compromisso neste dia.
           </div>
         ) : (
           <div className="flex flex-col gap-2">

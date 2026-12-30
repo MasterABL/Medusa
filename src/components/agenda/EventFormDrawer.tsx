@@ -15,6 +15,7 @@ import {
   AgendaItemKind,
 } from '@/types/agenda';
 import { calculateDurationMinutes } from './agendaHelpers';
+import type { AgendaCaptureDraft } from '@/context/AgendaContext';
 import { getTodayBrtIso } from '@/lib/dateBrt';
 import { MedusaTimePicker } from './MedusaTimePicker';
 import { PASTEL_PALETTE } from './palette';
@@ -24,6 +25,7 @@ interface EventFormDrawerProps {
   onClose: () => void;
   onSave: (itemData: Partial<AgendaItem>, scope?: 'this' | 'following' | 'series') => void;
   initialItem?: AgendaItem | null;
+  captureDraft?: AgendaCaptureDraft | null;
   categories: AgendaCategory[];
   defaultDate?: string;
   defaultStartTime?: string;
@@ -35,6 +37,7 @@ export function EventFormDrawer({
   onClose,
   onSave,
   initialItem,
+  captureDraft,
   categories,
   defaultDate,
   defaultStartTime = '10:00',
@@ -86,12 +89,12 @@ export function EventFormDrawer({
       setLocation(initialItem.location || '');
       setDescription(initialItem.description || '');
     } else {
-      setTitle('');
+      setTitle(captureDraft?.title ?? '');
       setKind('event');
       setDomain('personal');
-      setDate(defaultDate || getTodayBrtIso());
-      setStartTime(defaultStartTime);
-      setEndTime(defaultEndTime);
+      setDate(captureDraft ? captureDraft.date ?? '' : defaultDate || getTodayBrtIso());
+      setStartTime(captureDraft ? captureDraft.startTime ?? '' : defaultStartTime);
+      setEndTime(captureDraft ? '' : defaultEndTime);
       setAllDay(false);
       setIsFlexible(false);
       setRecurrenceFreq('weekly');
@@ -108,7 +111,7 @@ export function EventFormDrawer({
       }
     }
     setError(null);
-  }, [initialItem, isOpen, defaultDate, defaultStartTime, defaultEndTime, categories]);
+  }, [initialItem, captureDraft, isOpen, defaultDate, defaultStartTime, defaultEndTime, categories]);
 
   // Atualiza a categoria quando o domínio muda
   const handleDomainChange = (newDomain: AgendaDomain) => {
@@ -215,21 +218,18 @@ export function EventFormDrawer({
       aria-modal="true"
       aria-labelledby="event-form-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px] transition-opacity duration-300 animate-in fade-in"
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-surface h-full shadow-2xl flex flex-col justify-between overflow-y-auto border-l border-border/80 animate-in slide-in-from-right duration-400 ease-out"
+        className="orbita-event-sheet w-full max-w-lg bg-surface h-full border-l border-border/80"
       >
-        <form onSubmit={handleSubmit} className="flex flex-col h-full justify-between">
+        <form onSubmit={handleSubmit} className="flex flex-col h-full">
           {/* Topo do Drawer */}
-          <div className="p-6 border-b border-border/70 flex items-center justify-between">
+          <div className="p-4 sm:p-5 shrink-0 border-b border-border/70 flex items-center justify-between">
             <div className="space-y-0.5">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-text-muted">
-                {initialItem ? 'Editar Registro' : 'Novo Item Temporal'}
-              </span>
               <h2 id="event-form-title" className="text-xl font-bold text-text-primary tracking-tight">
-                {initialItem ? 'Editar Compromisso' : 'Adicionar à Agenda'}
+                {initialItem ? 'Editar compromisso' : 'Novo compromisso'}
               </h2>
             </div>
 
@@ -245,7 +245,7 @@ export function EventFormDrawer({
           </div>
 
           {/* Corpo do Formulário */}
-          <div className="p-6 space-y-5 overflow-y-auto flex-1">
+          <div className="orbita-event-fields min-h-0 min-w-0 p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
             {error && (
               <div
                 role="alert"
@@ -275,7 +275,7 @@ export function EventFormDrawer({
             {/* Tipo Conceitual */}
             <div className="space-y-1.5">
               <span className="block text-[11px] font-mono uppercase tracking-wider text-text-secondary">
-                Natureza Temporal (Tipo)
+                Tipo
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
@@ -346,7 +346,7 @@ export function EventFormDrawer({
             {/* Seletor Explícito de Cor Pastel (24 cores) */}
             <div className="space-y-2">
               <label className="block text-[11px] font-mono uppercase tracking-wider text-text-secondary">
-                Cor Visual (Paleta Pastel Medusa)
+                Cor
               </label>
               <div
                 id="event-color-swatches"
@@ -405,14 +405,29 @@ export function EventFormDrawer({
                 <span className="block text-[11px] font-mono uppercase tracking-wider text-text-secondary">
                   Horário e Duração
                 </span>
-                <MedusaTimePicker
-                  startTime={startTime}
-                  endTime={endTime}
-                  onChange={(s, e) => {
-                    setStartTime(s);
-                    setEndTime(e);
-                  }}
-                />
+                {captureDraft ? (
+                  <div className="flex flex-wrap gap-2">
+                    <label className="flex flex-col gap-1 text-xs text-text-secondary">
+                      Início
+                      <input type="time" required value={startTime} onChange={(e) => setStartTime(e.target.value)}
+                        className="rounded-xl border border-border/80 bg-surface-secondary px-3 py-2 text-text-primary" />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs text-text-secondary">
+                      Término
+                      <input type="time" required value={endTime} onChange={(e) => setEndTime(e.target.value)}
+                        className="rounded-xl border border-border/80 bg-surface-secondary px-3 py-2 text-text-primary" />
+                    </label>
+                  </div>
+                ) : (
+                  <MedusaTimePicker
+                    startTime={startTime}
+                    endTime={endTime}
+                    onChange={(s, e) => {
+                      setStartTime(s);
+                      setEndTime(e);
+                    }}
+                  />
+                )}
                 <div className="sr-only">
                   <input
                     id="form-start-time"

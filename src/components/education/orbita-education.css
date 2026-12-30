@@ -2,40 +2,41 @@
    o isolamento de trilhas, aula escrita interativa, tutor e modos de estudo (#54). */
 .orbita-education {
   container: education / inline-size;
-  --edu-warm: #f5f4f0;
+  --edu-warm: var(--orbita-warm-surface);
   --edu-ink-btn: #25282c;
   --edu-ink-btn-text: #ffffff;
-  --edu-accent: #7664b5;
 }
 .dark .orbita-education {
   --edu-warm: var(--color-surface-secondary);
   --edu-ink-btn: #c6ebdf;
   --edu-ink-btn-text: #183b30;
-  --edu-accent: #c6b7f5;
 }
 .orbita-experience .motion-stage:has(.orbita-education) {
-  background: #f8f7f4;
-}
-.dark .orbita-experience .motion-stage:has(.orbita-education) {
-  background: var(--color-bg);
+  background: var(--orbita-warm-surface);
 }
 .orbita-education #education-dashboard {
   gap: 16px;
 }
 .orbita-education h1 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 1.15;
 }
 .orbita-education h2 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
-.orbita-education #education-dashboard > section:first-of-type > div:first-child > div {
+.orbita-edu-nav, .orbita-edu-tracks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  max-inline-size: 100%;
+  border: 1px solid var(--color-border-subtle);
   background: var(--edu-warm);
-  border-color: var(--color-border-subtle);
   border-radius: 12px;
   box-shadow: none;
 }
@@ -70,7 +71,7 @@
   bottom: 2px;
   height: 2px;
   border-radius: 2px;
-  background: #2e7d6a;
+  background: var(--orbita-focus);
 }
 .orbita-education :is(section, article) {
   min-width: 0;
@@ -91,28 +92,68 @@
   width: 100%;
   min-width: 0;
 }
+.orbita-edu-track-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-end: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.orbita-edu-track-heading h1 {
+  font-size: clamp(1.625rem, 1.15rem + 1.8cqi, 2.25rem);
+  overflow-wrap: anywhere;
+}
+
+.orbita-edu-next, .orbita-edu-state {
+  padding: clamp(12px, 2.5cqi, 24px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--orbita-radius, 14px);
+  background: var(--color-surface-elevated);
+  overflow-wrap: anywhere;
+}
+
+.orbita-edu-next {
+  border-inline-start: 3px solid var(--orbita-focus);
+}
+
+.orbita-edu-state {
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.orbita-edu-state-icon {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--orbita-ink);
+  background: var(--orbita-accent-surface);
+  border-radius: 12px;
+}
+
+.orbita-education .orbita-edu-nav button,
+.orbita-education .orbita-edu-tracks button {
+  min-height: 36px;
+}
+
 @container education (max-width: 639px) {
-  .orbita-education #education-dashboard {
-    gap: 12px;
-  }
-  .orbita-education #education-dashboard [id^="btn-tab-edu-"] {
-    padding-inline: 10px;
-    font-size: 11.5px;
-    min-height: 34px;
+  .orbita-education #education-dashboard { gap: 12px; }
+  .orbita-education :is(.orbita-edu-nav, .orbita-edu-tracks) button {
+    padding-inline: 9px;
+    min-height: 40px;
   }
 }
+
 @media (prefers-reduced-motion: no-preference) {
-  .orbita-education #education-dashboard > section {
-    animation: orbita-edu-enter 0.28s var(--motion-ease) both;
+  .orbita-education :is(.study-stage-enter, .study-summary-enter) {
+    animation: orbita-reveal var(--motion-contextual) var(--motion-ease) backwards;
   }
-  .orbita-education #education-dashboard button {
-    transition: background-color 180ms ease, border-color 180ms ease, transform 140ms ease;
+
+  .orbita-education :is(.orbita-edu-nav, .orbita-edu-tracks) button {
+    transition: background-color var(--motion-essential) var(--motion-ease),
+      border-color var(--motion-essential) var(--motion-ease);
   }
-  .orbita-education #education-dashboard button:active {
-    transform: scale(0.98);
-  }
-}
-@keyframes orbita-edu-enter {
-  from { opacity: 0.65; transform: translateY(5px); }
-  to { opacity: 1; transform: none; }
 }

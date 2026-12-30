@@ -35,8 +35,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as {
-      action?: 'create' | 'approve' | 'reject' | 'execute_atomic';
+      action?: 'create' | 'approve' | 'reject' | 'execute_atomic' | 'revert';
       id?: string;
+      expectedStatus?: 'approved';
       idempotencyKey?: string;
       domain?: string;
       actionType?: string;
@@ -130,6 +131,52 @@ export async function POST(req: NextRequest) {
         );
       }
       return NextResponse.json({ ok: true, executed: claimed[0], auditRecord: gate.auditRecord }, { headers: NO_STORE });
+    }
+
+    if (body.action === 'revert' && body.id) {
+      const existing = await sbRest<Array<{ id: string; status?: string; domain?: string; action_type?: string; title?: string }>>(
+        `/rest/v1/guardian_approvals?id=eq.${encodeURIComponent(body.id)}&owner_key=eq.${FINANCE_OWNER_KEY}&limit=1`,
+      );
+      if (!existing[0]) {
+        return NextResponse.json({ ok: false, error: 'Aprovação não encontrada.' }, { status: 404, headers: NO_STORE });
+      }
+      if (existing[0].status !== 'approved' && existing[0].status !== 'executed') {
+        return NextResponse.json(
+          { ok: false, error: 'Apenas ações aprovadas ou executadas podem ser desfeitas.' },
+          { status: 409, headers: NO_STORE },
+        );
+      }
+      const category = inferGuardianCategory(existing[0].domain, existing[0].action_type);
+      const gate = evaluateAutonomyGate({
+        actionCategory: category,
+        description: `Desfazer: ${existing[0].title || body.id}`,
+        actorAgent: 'owner_session',
+        basis: `Solicitação humana de reversão da aprovação ${body.id}`,
+      });
+      if (!gate.auditRecord.reversible) {
+        return NextResponse.json(
+          { ok: false, error: 'Esta ação não é reversível automaticamente.', auditRecord: gate.auditRecord },
+          { status: 409, headers: NO_STORE },
+        );
+      }
+      if (body.expectedStatus && existing[0].status !== body.expectedStatus) {
+        return NextResponse.json({ ok: false, error: 'A aprovação mudou de estado.' }, { status: 409, headers: NO_STORE });
+      }
+      const reverted = await sbRest<unknown[]>(
+        `/rest/v1/guardian_approvals?id=eq.${encodeURIComponent(body.id)}&owner_key=eq.${FINANCE_OWNER_KEY}&status=eq.${existing[0].status}`,
+        {
+          method: 'PATCH',
+          prefer: 'return=representation',
+          body: { status: 'reverted', decided_at: new Date().toISOString() },
+        },
+      );
+      if (!reverted[0]) {
+        return NextResponse.json({ ok: false, error: 'A aprovação mudou de estado.' }, { status: 409, headers: NO_STORE });
+      }
+      return NextResponse.json(
+        { ok: true, reverted: reverted[0], auditRecord: gate.auditRecord },
+        { headers: NO_STORE },
+      );
     }
 
     return NextResponse.json({ ok: false, error: 'Ação inválida.' }, { status: 400, headers: NO_STORE });

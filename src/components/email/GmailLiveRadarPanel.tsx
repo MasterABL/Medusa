@@ -25,6 +25,7 @@ interface ActionableEmail {
   snippet: string;
   date: string;
   url: string;
+  unread?: boolean;
 }
 
 const BUCKET_META: Record<
@@ -42,7 +43,7 @@ const BUCKET_META: Record<
     label: 'Urgente',
     subtitle: 'Saúde, TOPPAN, prazos críticos',
     icon: 'priority_high',
-    badgeClass: 'bg-[#F0A8B0]/20 border-[#F0A8B0]/50 text-[#B95C68] dark:text-[#F0A8B0]',
+    badgeClass: 'bg-[#F0A8B0]/20 border-[#F0A8B0]/50 text-[#8B3445] dark:text-[#FFD2D8]',
     cardBorder: 'border-[#F0A8B0]/45 hover:border-[#F0A8B0]/75',
     order: 0,
   },
@@ -50,7 +51,7 @@ const BUCKET_META: Record<
     label: 'Precisa de ação',
     subtitle: 'Faturas, respostas e decisões',
     icon: 'task_alt',
-    badgeClass: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#2E7D6A] dark:text-[#94DFC8]',
+    badgeClass: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#245C50] dark:text-[#B5F1DC]',
     cardBorder: 'border-[#94DFC8]/45 hover:border-[#94DFC8]/75',
     order: 1,
   },
@@ -58,7 +59,7 @@ const BUCKET_META: Record<
     label: 'Notas Fiscais',
     subtitle: 'Pasta Financeiro/Notas Fiscais',
     icon: 'receipt_long',
-    badgeClass: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#3B74A6] dark:text-[#9ACBF5]',
+    badgeClass: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#285879] dark:text-[#D1E9FF]',
     cardBorder: 'border-[#9ACBF5]/45 hover:border-[#9ACBF5]/75',
     order: 2,
   },
@@ -66,7 +67,7 @@ const BUCKET_META: Record<
     label: 'Candidatas a arquivar',
     subtitle: 'Separadas por assunto',
     icon: 'folder_copy',
-    badgeClass: 'bg-[#C6B7F5]/20 border-[#C6B7F5]/45 text-[#6E5EB0] dark:text-[#C6B7F5]',
+    badgeClass: 'bg-[#C6B7F5]/20 border-[#C6B7F5]/45 text-[#584293] dark:text-[#E2D9FF]',
     cardBorder: 'border-[#C6B7F5]/40 hover:border-[#C6B7F5]/70',
     order: 3,
   },
@@ -135,6 +136,7 @@ export function GmailLiveRadarPanel() {
             snippet?: string;
             received_at?: string;
             gmail_url?: string;
+            is_unread?: boolean;
           }) => ({
             id: String(row.message_id || ''),
             threadId: String(row.thread_id || row.message_id || ''),
@@ -145,6 +147,7 @@ export function GmailLiveRadarPanel() {
               ? new Date(row.received_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
               : '',
             url: String(row.gmail_url || `https://mail.google.com/mail/u/0/#inbox/${row.thread_id || ''}`),
+            unread: Boolean(row.is_unread),
           }),
         );
         setUseDirectGoogle(true);
@@ -252,7 +255,7 @@ export function GmailLiveRadarPanel() {
 
   const handleAction = async (
     em: ActionableEmail,
-    op: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta' | 'analisar_ia' | 'ignorar',
+    op: 'ler' | 'arquivar' | 'excluir' | 'mover_pasta' | 'marcar_lido' | 'marcar_nao_lido' | 'analisar_ia' | 'ignorar',
     labelName?: string,
   ) => {
     if (op === 'ignorar') {
@@ -321,12 +324,19 @@ Trecho: ${em.snippet}`,
       if (r && r.ok) {
         if (op === 'ler' && r.body) {
           setExpandedBody((prev) => ({ ...prev, [em.id]: r.body }));
+        } else if (op === 'marcar_lido' || op === 'marcar_nao_lido') {
+          const nextUnread = op === 'marcar_nao_lido';
+          setEmails((prev) =>
+            prev.map((x) => (x.id === em.id ? { ...x, unread: nextUnread } : x)),
+          );
+          playFeedback('success');
+          setNotice(r.message || (nextUnread ? 'Marcado como não lido no Gmail.' : 'Marcado como lido no Gmail.'));
         } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta') {
           setEmails((prev) => prev.filter((x) => x.id !== em.id));
           playFeedback('success');
           setNotice(r.message || r.mensagem || 'Ação confirmada pelo Gmail.');
         }
-      } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta') {
+      } else if (op === 'arquivar' || op === 'excluir' || op === 'mover_pasta' || op === 'marcar_lido' || op === 'marcar_nao_lido') {
         setNotice(
           `Ação não concluída: o Gmail não confirmou (${op === 'mover_pasta' ? `mover para ${labelName}` : op}). Nada foi alterado na caixa.`
         );
@@ -344,23 +354,82 @@ Trecho: ${em.snippet}`,
     }
   };
 
-  const handleBulkClean = (bucket: 'arquivar' | 'excluir') => {
-    const ids = new Set(byBucket[bucket].map((x) => x.id));
-    if (ids.size === 0) return;
-    playFeedback('press');
-    setEmails((prev) => prev.filter((x) => !ids.has(x.id)));
-    setNotice(
-      `${ids.size === 1 ? '1 mensagem dispensada' : `${ids.size} mensagens dispensadas`} apenas desta tela. Nada foi arquivado ou excluído no Gmail.`
-    );
+  const [confirmBulkBucket, setConfirmBulkBucket] = useState<'arquivar' | 'excluir' | null>(null);
+
+  const handleBulkClean = async (bucket: 'arquivar' | 'excluir') => {
+    const targets = byBucket[bucket];
+    if (targets.length === 0) return;
+
+    if (!useDirectGoogle) {
+      const ids = new Set(targets.map((x) => x.id));
+      playFeedback('press');
+      setEmails((prev) => prev.filter((x) => !ids.has(x.id)));
+      setNotice(
+        `${ids.size === 1 ? '1 mensagem dispensada' : `${ids.size} mensagens dispensadas`} apenas desta tela (Gmail direto não conectado).`,
+      );
+      return;
+    }
+
+    if (confirmBulkBucket !== bucket) {
+      setConfirmBulkBucket(bucket);
+      setNotice(
+        `Confirme: clique novamente para ${bucket === 'excluir' ? 'mover para a lixeira' : 'arquivar'} ${targets.length} ${targets.length === 1 ? 'e-mail' : 'e-mails'} direto no Gmail.`,
+      );
+      return;
+    }
+
+    setConfirmBulkBucket(null);
+    setIslandState('processing');
+    try {
+      const res = await fetch('/api/google/gmail/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          op: bucket,
+          messageIds: targets.map((x) => x.id),
+          confirmed: true,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        succeeded?: string[];
+        failed?: Array<{ messageId: string; error: string }>;
+        error?: string;
+      } | null;
+
+      const succeededSet = new Set(data?.succeeded ?? []);
+      if (succeededSet.size > 0) {
+        setEmails((prev) => prev.filter((x) => !succeededSet.has(x.id)));
+      }
+      const failedCount = data?.failed?.length ?? 0;
+      if (data?.ok && failedCount === 0) {
+        playFeedback('success');
+        setNotice(
+          `${succeededSet.size} ${succeededSet.size === 1 ? 'mensagem atualizada' : 'mensagens atualizadas'} direto no Gmail.`,
+        );
+      } else {
+        playFeedback('error');
+        setNotice(
+          succeededSet.size > 0
+            ? `${succeededSet.size} concluídas no Gmail; ${failedCount} falharam.`
+            : data?.error || 'Não foi possível executar a ação em lote no Gmail.',
+        );
+      }
+    } catch {
+      playFeedback('error');
+      setNotice('Falha de rede ao executar ação em lote no Gmail.');
+    } finally {
+      setIslandState('idle');
+    }
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="orbita-mail-radar flex min-w-0 flex-col gap-3">
       {/* 1. CABEÇALHO DO DASHBOARD DE PRIORIDADES */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-[15px] font-semibold text-text-primary">
-            Prioridades do e-mail
+            Prioridades
           </h2>
           <p className="text-[12px] text-text-muted">
             {updatedAt
@@ -373,30 +442,30 @@ Trecho: ${em.snippet}`,
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeView !== 'dashboard' && (
             <button
               type="button"
               onClick={() => setActiveView('dashboard')}
               className="px-3 py-1.5 rounded-xl bg-surface border border-border/70 text-[12px] font-medium text-text-primary hover:bg-surface-elevated transition-colors duration-75"
             >
-              Voltar ao Dashboard
+              Voltar às prioridades
             </button>
           )}
           <button
             type="button"
             disabled={loading}
             onClick={() => loadEmails(true)}
-            className="btn-interactive px-3.5 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[12px] font-semibold flex items-center gap-1.5"
+            className="btn-interactive orbita-email-primary px-3.5 py-1.5 text-xs font-semibold flex items-center gap-1.5"
           >
             <span className="material-symbols-outlined text-[15px]">refresh</span>
-            <span>{loading ? 'Classificando...' : 'Atualizar'}</span>
+            <span>{loading ? 'Atualizando…' : 'Atualizar'}</span>
           </button>
         </div>
       </div>
 
       {/* 2. QUATRO CARTÕES DE PRIORIDADE; notas fiscais continuam na fila */}
-      <div className="orbita-email-priorities grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="orbita-email-priorities grid grid-cols-2 gap-2">
         {(['urgente', 'acao', 'arquivar', 'excluir'] as PriorityBucket[]).map((b) => {
           const meta = BUCKET_META[b];
           const count = byBucket[b].length;
@@ -438,87 +507,18 @@ Trecho: ${em.snippet}`,
         })}
       </div>
 
-      {/* 3. FAIXA RÁPIDA DE LIMPEZA EM LOTE (ARQUIVAR / EXCLUIR) QUANDO NO DASHBOARD */}
-      {activeView === 'dashboard' && (byBucket.arquivar.length > 0 || byBucket.excluir.length > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {byBucket.arquivar.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-surface border border-border/70 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[12.5px] font-semibold text-text-primary">
-                  {byBucket.arquivar.length === 1
-                    ? '1 sugestão para arquivar'
-                    : `${byBucket.arquivar.length} sugestões para arquivar`}
-                </div>
-                <div className="text-[11px] text-text-muted truncate">
-                  {byBucket.arquivar[0]?.subject}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setActiveView('arquivar')}
-                  className="px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/60 text-[11px] font-medium text-text-primary"
-                >
-                  Ver
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleBulkClean('arquivar')}
-                  className="px-2.5 py-1 rounded-lg bg-medusa-support/25 border border-medusa-support/50 text-[11px] font-semibold text-text-primary"
-                >
-                  Dispensar lote
-                </button>
-              </div>
-            </div>
-          )}
-
-          {byBucket.excluir.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-surface border border-border/70 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[12.5px] font-semibold text-text-primary">
-                  {byBucket.excluir.length === 1
-                    ? '1 sugestão para excluir'
-                    : `${byBucket.excluir.length} sugestões para excluir`}
-                </div>
-                <div className="text-[11px] text-text-muted truncate">
-                  {byBucket.excluir[0]?.subject}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setActiveView('excluir')}
-                  className="px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/60 text-[11px] font-medium text-text-primary"
-                >
-                  Ver
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleBulkClean('excluir')}
-                  className="px-2.5 py-1 rounded-lg bg-medusa-alert/15 border border-medusa-alert/40 text-[11px] font-semibold text-medusa-alert"
-                >
-                  Dispensar lote
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {notice && (
-        <div className="summary-item-rise px-3.5 py-2 rounded-xl bg-medusa-primary/15 border border-medusa-primary/35 text-[12px] text-text-primary">
+        <div role="status" className="px-3.5 py-2 rounded-xl bg-medusa-primary/15 border border-medusa-primary/35 text-[12px] text-text-primary">
           {notice}
         </div>
       )}
 
       {/* 4. FILA PRIORITÁRIA (OU FILA DA CATEGORIA SELECIONADA) */}
-      <div className="bg-surface rounded-2xl p-5 border border-border/70 shadow-calm flex flex-col gap-3.5">
+      <div className="orbita-email-queue bg-surface rounded-2xl p-3 border border-border/70 flex min-w-0 flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className="text-[13.5px] font-semibold text-text-primary">
             {syncStatus !== 'connected' ? 'Mensagens' : activeView === 'dashboard'
-              ? byBucket.notas_fiscais.length > 0
-                ? `Prioridade agora · Urgente, Ação & Notas Fiscais (${displayedList.length})`
-                : `Prioridade agora · Urgente & Ação (${displayedList.length})`
+              ? `Mensagens prioritárias (${displayedList.length})`
               : activeView === 'all'
               ? `Todos os e-mails (${displayedList.length})`
               : `${BUCKET_META[activeView].label} (${displayedList.length})`}
@@ -565,11 +565,11 @@ Trecho: ${em.snippet}`,
         )}
 
         {loading ? (
-          <div role="status" aria-busy="true" className="min-h-[120px] grid place-items-center p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">Carregando prévias de e-mail…</div>
+          <div role="status" className="orbita-email-state">Carregando mensagens…</div>
         ) : displayedList.length === 0 ? (
-          <div className="p-7 text-center rounded-xl bg-surface-secondary/45 border border-border/50 text-[12.5px] text-text-muted">
+          <div className="orbita-email-state">
             {syncStatus !== 'connected' ? 'Não foi possível consultar as mensagens.' : activeView === 'dashboard'
-              ? 'Nenhum e-mail urgente, pedindo ação ou nota fiscal pendente agora. Os demais estão separados nos cartões acima.'
+              ? 'Nenhuma mensagem prioritária.'
               : 'Nenhuma mensagem nesta categoria.'}
           </div>
         ) : (
@@ -577,12 +577,12 @@ Trecho: ${em.snippet}`,
             {displayedList.slice(0, visibleCount).map(({ em, bucket, triage }) => {
               const isSecCode = triage.isSecurityCode;
               return (
-              <details key={em.id} className="orbita-email-row">
+              <details key={em.id} className="orbita-email-row" data-unread={em.unread || undefined}>
                 <summary className="orbita-email-summary">
                   <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 text-[11px] text-text-muted min-w-0 flex-wrap">
-                      <span className="truncate font-semibold text-text-secondary">
+                      <span className="min-w-0 break-all font-semibold text-text-secondary">
                         {em.from.replace(/<.*>/, '').trim()}
                       </span>
                       <span>·</span>
@@ -611,7 +611,7 @@ Trecho: ${em.snippet}`,
                   <span className="orbita-email-chevron material-symbols-outlined" aria-hidden="true">expand_more</span>
                 </summary>
                 <div className="orbita-email-detail">
-                  <p className="text-[11px] font-medium text-[#2A7A73] dark:text-medusa-primary">
+                  <p className="text-[11px] font-medium text-[#225F56] dark:text-[#B5F1DC]">
                     {triage.reason}
                   </p>
 
@@ -700,6 +700,16 @@ Trecho: ${em.snippet}`,
                   >
                     {busyId === em.id && busyOp === 'ler' ? 'Carregando prévia...' : 'Prévia'}
                   </button>
+                  {useDirectGoogle && (
+                    <button
+                      type="button"
+                      disabled={busyId === em.id}
+                      onClick={() => handleAction(em, em.unread ? 'marcar_lido' : 'marcar_nao_lido')}
+                      className={`btn-interactive orbita-email-read px-2.5 py-1 rounded-lg border text-[11.5px] font-medium disabled:opacity-60 ${em.unread ? 'orbita-email-primary' : 'border-border text-text-primary'}`}
+                    >
+                      {em.unread ? 'Marcar lido' : 'Marcar não lido'}
+                    </button>
+                  )}
                   <a
                     href={em.url}
                     target="_blank"
@@ -755,7 +765,7 @@ Trecho: ${em.snippet}`,
                     type="button"
                     disabled={busyId === em.id}
                     onClick={() => handleAction(em, 'excluir')}
-                    className="btn-interactive ml-auto px-2.5 py-1 rounded-lg bg-medusa-alert/15 border border-medusa-alert/35 text-[11.5px] font-medium text-medusa-alert"
+                    className="btn-interactive ml-auto px-2.5 py-1 rounded-lg bg-medusa-alert/15 border border-medusa-alert/35 text-[11.5px] font-medium text-[#8B3445] dark:text-[#FFD2D8]"
                   >
                     {confirmDeleteId === em.id ? 'Confirmar exclusão' : 'Excluir'}
                   </button>
@@ -776,6 +786,74 @@ Trecho: ${em.snippet}`,
           </div>
         )}
       </div>
+      {!loading && syncStatus === 'connected' && activeView === 'dashboard' && (byBucket.arquivar.length > 0 || byBucket.excluir.length > 0) && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,310px),1fr))] gap-2">
+          {byBucket.arquivar.length > 0 && (
+            <div className="orbita-email-batch p-2.5 rounded-xl border border-border/70 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-semibold text-text-primary">
+                  {byBucket.arquivar.length === 1
+                    ? '1 sugestão para arquivar'
+                    : `${byBucket.arquivar.length} sugestões para arquivar`}
+                </div>
+                <div className="text-[11px] text-text-muted truncate">
+                  {byBucket.arquivar[0]?.subject}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('arquivar')}
+                  className="px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/60 text-[11px] font-medium text-text-primary"
+                >
+                  Ver
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBulkClean('arquivar')}
+                  data-confirming={confirmBulkBucket === 'arquivar'}
+                  className="orbita-email-batch-action px-2.5 py-1 rounded-lg border text-[11px] font-semibold"
+                >
+                  {confirmBulkBucket === 'arquivar' ? 'Confirmar lote' : useDirectGoogle ? 'Arquivar lote' : 'Dispensar lote'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {byBucket.excluir.length > 0 && (
+            <div className="orbita-email-batch p-2.5 rounded-xl border border-border/70 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-semibold text-text-primary">
+                  {byBucket.excluir.length === 1
+                    ? '1 sugestão para excluir'
+                    : `${byBucket.excluir.length} sugestões para excluir`}
+                </div>
+                <div className="text-[11px] text-text-muted truncate">
+                  {byBucket.excluir[0]?.subject}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('excluir')}
+                  className="px-2.5 py-1 rounded-lg bg-surface-secondary border border-border/60 text-[11px] font-medium text-text-primary"
+                >
+                  Ver
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBulkClean('excluir')}
+                  data-confirming={confirmBulkBucket === 'excluir'}
+                  className="orbita-email-batch-action px-2.5 py-1 rounded-lg border text-[11px] font-semibold"
+                >
+                  {confirmBulkBucket === 'excluir' ? 'Confirmar lote' : useDirectGoogle ? 'Excluir lote' : 'Dispensar lote'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
     </div>
   );
 }

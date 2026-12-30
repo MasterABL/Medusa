@@ -66,6 +66,8 @@ interface AgendaContextType {
   setSelectedDomainFilter: (domain: AgendaDomain | 'all') => void;
   setSelectedItemId: (id: string | null) => void;
   setDrawerOpen: (open: boolean) => void;
+  captureDraft: AgendaCaptureDraft | null;
+  openCaptureDraft: (draft: AgendaCaptureDraft) => void;
   setEditingItem: (item: AgendaItem | null) => void;
   setCategoryModalOpen: (open: boolean) => void;
 
@@ -84,6 +86,12 @@ interface AgendaContextType {
   goToPrevDate: () => void;
   goToNextDate: () => void;
   openAddDrawerWithSlot: (startTime: string, endTime: string) => void;
+}
+
+export interface AgendaCaptureDraft {
+  title: string;
+  date: string | null;
+  startTime: string | null;
 }
 
 const AgendaContext = createContext<AgendaContextType | undefined>(undefined);
@@ -438,13 +446,25 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
 
   const [selectedDomainFilter, setSelectedDomainFilter] = useState<AgendaDomain | 'all'>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [isDrawerOpen, setDrawerOpen] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [captureDraft, setCaptureDraft] = useState<AgendaCaptureDraft | null>(null);
   const [editingItem, setEditingItem] = useState<AgendaItem | null>(null);
   const [isCategoryModalOpen, setCategoryModalOpen] = useState(false);
   const [activeSlotTime, setActiveSlotTime] = useState<{ start: string; end: string } | null>(null);
   const [lastDeletedItems, setLastDeletedItems] = useState<AgendaItem[] | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<AgendaItem[] | null>(null);
 
+
+  const setDrawerOpen = useCallback((open: boolean) => {
+    setCaptureDraft(null);
+    setIsDrawerOpen(open);
+  }, []);
+
+  const openCaptureDraft = useCallback((draft: AgendaCaptureDraft) => {
+    setEditingItem(null);
+    setCaptureDraft(draft);
+    setIsDrawerOpen(true);
+  }, []);
 
   // Lembretes: o motor v2 do Personal OS (PersonalOSProvider) lê estes itens e agenda
   // T-30/T-15/T-5/horário exato por importância, com dedup entre fontes. O orquestrador v1
@@ -465,7 +485,17 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     setUndoSnapshot(null);
   }, []);
 
+  const extractGoogleEventId = useCallback((item: AgendaItem | undefined | null): string | undefined => {
+    if (!item) return undefined;
+    if (item.id.startsWith('gcal-')) return item.id.replace(/^gcal-/, '').trim() || undefined;
+    if (item.source?.sourceId?.startsWith('gcal:')) {
+      return item.source.sourceId.replace(/^gcal:/, '').trim() || undefined;
+    }
+    return undefined;
+  }, []);
+
   const undoLastDelete = useCallback(() => {
+    const toRestore = lastDeletedItems ?? [];
     if (undoSnapshot) {
       setItems(undoSnapshot);
       try {
@@ -474,13 +504,54 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       setUndoSnapshot(null);
       setLastDeletedItems(null);
       playFeedback('action');
+    } else if (toRestore.length > 0) {
+      setItems((prev) => [...toRestore, ...prev]);
+      setLastDeletedItems(null);
+      playFeedback('action');
+    } else {
       return;
     }
-    if (!lastDeletedItems || lastDeletedItems.length === 0) return;
-    setItems((prev) => [...lastDeletedItems, ...prev]);
-    setLastDeletedItems(null);
-    playFeedback('action');
-  }, [undoSnapshot, lastDeletedItems]);
+
+    // Recria no Google Calendar os eventos que haviam sido excluídos (Undo bidirecional)
+    for (const restored of toRestore) {
+      if (!extractGoogleEventId(restored)) continue;
+      void fetch('/api/google/calendar/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          op: 'create',
+          title: restored.title,
+          description: restored.description,
+          date: restored.date,
+          startTime: restored.startTime,
+          endTime: restored.endTime,
+          allDay: restored.allDay,
+          location: restored.location,
+        }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { ok?: boolean; googleEventId?: string } | null) => {
+          if (data?.ok && data.googleEventId) {
+            setItems((prev) =>
+              prev.map((it) =>
+                it.id === restored.id
+                  ? {
+                      ...it,
+                      source: {
+                        ...it.source,
+                        sourceType: it.source?.sourceType || 'manual',
+                        sourceId: `gcal:${data.googleEventId}`,
+                        sourceLabel: 'Medusa ↔ Google Calendar',
+                      },
+                    }
+                  : it,
+              ),
+            );
+          }
+        })
+        .catch(() => null);
+    }
+  }, [extractGoogleEventId, undoSnapshot, lastDeletedItems]);
 
   // Navegação
   const goToToday = useCallback(() => {
@@ -499,7 +570,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     setActiveSlotTime({ start: startTime, end: endTime });
     setEditingItem(null);
     setDrawerOpen(true);
-  }, []);
+  }, [setDrawerOpen]);
 
   // Edição com escopo de eventos recorrentes ('this' | 'following' | 'series')
   const updateRecurringItem = useCallback(
@@ -792,7 +863,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     [items, selectedItemId]
   );
 
-  // Exclusão em Lote
+  // Exclusão em Lote (bidirecional com Google Calendar)
   const deleteMultipleItems = useCallback(
     (itemIds: string[]) => {
       const baseIds = new Set(itemIds.map((id) => (id.includes('-virt-') ? id.split('-virt-')[0] : id)));
@@ -800,6 +871,16 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       if (deleted.length > 0) {
         setUndoSnapshot(items);
         setLastDeletedItems(deleted);
+        const gcalIds = deleted
+          .map((it) => extractGoogleEventId(it))
+          .filter((id): id is string => Boolean(id));
+        if (gcalIds.length > 0) {
+          void fetch('/api/google/calendar/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ op: 'batch_delete', googleEventIds: gcalIds }),
+          }).catch(() => null);
+        }
       }
       setItems((prev) => prev.filter((it) => !baseIds.has(it.id)));
       playFeedback('delete');
@@ -807,7 +888,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
         setSelectedItemId(null);
       }
     },
-    [items, selectedItemId]
+    [extractGoogleEventId, items, selectedItemId]
   );
 
   // Duplicação de Evento
@@ -830,11 +911,12 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
-  // Reagendamento direto / Drag & Drop
+  // Reagendamento direto / Drag & Drop (bidirecional com Google Calendar)
   const rescheduleItem = useCallback(
     (itemId: string, newDate: string, newStartTime: string, newEndTime: string) => {
       const nowISO = new Date().toISOString();
       const baseId = itemId.includes('-virt-') ? itemId.split('-virt-')[0] : itemId;
+      const existing = items.find((it) => it.id === baseId);
       setItems((prev) =>
         prev.map((it) => {
           if (it.id === baseId) {
@@ -849,9 +931,27 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
           return it;
         })
       );
+      const gcalId = extractGoogleEventId(existing);
+      if (existing && gcalId) {
+        void fetch('/api/google/calendar/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            op: 'update',
+            googleEventId: gcalId,
+            title: existing.title,
+            description: existing.description,
+            date: newDate,
+            startTime: newStartTime,
+            endTime: newEndTime,
+            allDay: existing.allDay,
+            location: existing.location,
+          }),
+        }).catch(() => null);
+      }
       playFeedback('ready');
     },
-    []
+    [extractGoogleEventId, items]
   );
 
   // Reconciliação dos blocos de estudo do Cronograma (ZERO duplicações)
@@ -898,6 +998,14 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       if (scope === 'series') {
         const target = items.find((it) => it.id === baseId);
         setLastDeletedItems([target || item]);
+        const gcalId = extractGoogleEventId(target || item);
+        if (gcalId) {
+          void fetch('/api/google/calendar/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ op: 'delete', googleEventId: gcalId }),
+          }).catch(() => null);
+        }
         setItems((prev) => prev.filter((it) => it.id !== baseId));
         playFeedback('delete');
         setSelectedItemId(null);
@@ -982,6 +1090,8 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       selectedItemId,
       isDrawerOpen,
       editingItem,
+      captureDraft,
+      openCaptureDraft,
       isCategoryModalOpen,
       activeSlotTime,
       lastDeletedItems,
@@ -1020,6 +1130,8 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       selectedItemId,
       isDrawerOpen,
       editingItem,
+      captureDraft,
+      openCaptureDraft,
       isCategoryModalOpen,
       activeSlotTime,
       lastDeletedItems,
@@ -1034,6 +1146,7 @@ export function AgendaProvider({ children }: { children: React.ReactNode }) {
       goToPrevDate,
       goToNextDate,
       openAddDrawerWithSlot,
+      setDrawerOpen,
       createOrUpdateItem,
       updateRecurringItem,
       deleteItem,

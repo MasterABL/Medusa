@@ -19,6 +19,7 @@ import { playFeedback } from '@/lib/audioFeedback';
 import { usePersonalOS } from '@/context/PersonalOSContext';
 import { useDemoMode } from '@/lib/dataMode';
 import { ProvenanceBadge } from '@/components/ui/ProvenanceBadge';
+import { inferGuardianCategory, isGuardianCategoryReversible } from '@/lib/guardian/autonomyContract';
 import { mapGuardianActionState } from '@/lib/experienceStabilization';
 import './orbita-guardian.css';
 
@@ -48,7 +49,8 @@ export function GuardianContainer() {
     domain: string;
     title: string;
     detail: string;
-    status: 'pending' | 'approved' | 'rejected' | 'executed' | 'unavailable';
+    status: 'pending' | 'approved' | 'rejected' | 'executed' | 'reverted' | 'unavailable';
+    reversible: boolean;
     createdAt: string;
     riskNote?: string;
   }
@@ -72,6 +74,7 @@ export function GuardianContainer() {
         approvals?: Array<{
           id: string;
           domain?: string;
+          action_type?: string;
           title?: string;
           payload?: Record<string, unknown>;
           status?: string;
@@ -89,13 +92,14 @@ export function GuardianContainer() {
               dt && !Number.isNaN(dt.getTime())
                 ? dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
                 : 'Recente';
-            const st = row.status === 'approved' || row.status === 'rejected' || row.status === 'executed' || row.status === 'pending' ? row.status : 'unavailable';
+            const st = row.status === 'approved' || row.status === 'rejected' || row.status === 'executed' || row.status === 'reverted' || row.status === 'pending' ? row.status : 'unavailable';
             return {
               id: row.id,
               domain: row.domain || 'Geral',
               title: row.title || 'Ação pendente',
               detail,
               status: st,
+              reversible: Boolean(row.action_type && isGuardianCategoryReversible(inferGuardianCategory(row.domain, row.action_type))),
               createdAt,
             };
           }),
@@ -112,7 +116,7 @@ export function GuardianContainer() {
     void loadRealGuardianQueue();
   }, [loadRealGuardianQueue]);
 
-  const handleResolveLiveProposal = async (id: string, decision: 'approve' | 'reject') => {
+  const handleResolveLiveProposal = async (id: string, decision: 'approve' | 'reject' | 'revert') => {
     if (lock.current || loadingLiveQueue || queueError) return;
     lock.current = true;
     setDeciding(true);
@@ -120,15 +124,16 @@ export function GuardianContainer() {
       const res = await fetch('/api/guardian/approvals', {
         method: 'POST', signal: AbortSignal.timeout(12000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: decision, id }),
+        body: JSON.stringify({ action: decision, id, ...(decision === 'revert' && { expectedStatus: 'approved' }) }),
       });
       if (res.status === 409) {
         setQueueError('Esta decisão mudou em outra sessão. Atualize a fila.');
         return;
       }
       const result = await res.json();
-      const status = decision === 'approve' ? 'approved' : 'rejected';
-      if (!res.ok || !result?.ok || result.approval?.id !== id || result.approval.status !== status) throw new Error();
+      const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'reverted';
+      const updated = decision === 'revert' ? result.reverted : result.approval;
+      if (!res.ok || !result?.ok || updated?.id !== id || updated.status !== status) throw new Error();
       setLiveQueue(prev => prev.map(q => q.id === id ? {...q,status} : q));
       playFeedback(decision === 'approve' ? 'success' : 'press');
     } catch {
@@ -208,17 +213,18 @@ export function GuardianContainer() {
     [realViews]
   );
   const displayedActions: GuardianActionItem[] = useMemo(
-    () => [...realActions, ...(demo ? actionsList.map((a) => ({ ...a, isExample: true })) : [])],
+    () => [...realActions.filter((action) => demo || !action.isExample), ...(demo ? actionsList.map((a) => ({ ...a, isExample: true })) : [])],
     [realActions, actionsList, demo]
   );
   const realAudit: GuardianAuditLogEntry[] = useMemo(() => {
-    const intents = new Map(realViews.map((a) => [a.id, a.intent]));
+    const actionById = new Map(realViews.map((action) => [action.id, action]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return os.auditTrail(200).map((e) => ({
       id: e.id,
       timestamp: `${e.createdAt.slice(8, 10)}/${e.createdAt.slice(5, 7)} ${e.createdAt.slice(11, 19)}`,
       domain: (DOMAIN_UI[e.domain]?.label ?? e.domain) as string,
-      actionTitle: intents.get(e.actionId) ?? e.actionType,
+      actionTitle: actionById.get(e.actionId)?.intent ?? e.actionType,
+      isExample: actionById.get(e.actionId)?.example,
       autonomyApplied: e.autonomyLevel,
       policyUsed: `${e.domain}/${e.actionType}`,
       verdict: e.statusAtLog === 'REJECTED' ? 'RECUSADO_USUARIO' : e.statusAtLog === 'SUCCESS' && e.autonomyLevel === 'L1' ? 'EXECUTADO_AUTONOMO' : e.statusAtLog === 'AUTHORIZED' && e.autonomyLevel !== 'L1' ? 'APROVADO_USUARIO' : 'BLOQUEADO_SEGURANCA',
@@ -229,7 +235,7 @@ export function GuardianContainer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [os, version, realViews]);
   const displayedAudit: GuardianAuditLogEntry[] = useMemo(
-    () => [...realAudit, ...(demo ? GUARDIAN_AUDIT_LOGS.map((l) => ({ ...l, isExample: true })) : [])],
+    () => [...realAudit.filter((entry) => demo || !entry.isExample), ...(demo ? GUARDIAN_AUDIT_LOGS.map((l) => ({ ...l, isExample: true })) : [])],
     [realAudit, demo]
   );
 
@@ -360,11 +366,11 @@ export function GuardianContainer() {
     () => liveQueue.filter((q) => q.status === 'pending').length,
     [liveQueue]
   );
-  const localRealPendingCount = useMemo(
-    () => realActions.filter((a) => a.status === 'pending').length,
-    [realActions]
+  const localPendingCount = useMemo(
+    () => displayedActions.filter((a) => a.status === 'pending').length,
+    [displayedActions]
   );
-  const pendingActionsCount = livePendingCount + localRealPendingCount;
+  const pendingActionsCount = livePendingCount + localPendingCount;
   const effectiveRadarItems = useMemo(
     () => (demo ? radarItems : []),
     [demo, radarItems]
@@ -397,6 +403,7 @@ export function GuardianContainer() {
         <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface border border-border/70 shadow-subtle flex-wrap">
           <button
             type="button"
+            aria-pressed={subView === 'actions'}
             onClick={() => {
               setSubView('actions');
               playFeedback('press');
@@ -418,6 +425,7 @@ export function GuardianContainer() {
 
           <button
             type="button"
+            aria-pressed={subView === 'radar'}
             onClick={() => {
               setSubView('radar');
               playFeedback('press');
@@ -437,6 +445,7 @@ export function GuardianContainer() {
 
           <button
             type="button"
+            aria-pressed={subView === 'cadeia'}
             onClick={() => {
               setSubView('cadeia');
               playFeedback('press');
@@ -453,6 +462,7 @@ export function GuardianContainer() {
 
           <button
             type="button"
+            aria-pressed={subView === 'autonomia'}
             onClick={() => {
               setSubView('autonomia');
               playFeedback('press');
@@ -469,6 +479,7 @@ export function GuardianContainer() {
 
           <button
             type="button"
+            aria-pressed={subView === 'historico'}
             onClick={() => {
               setSubView('historico');
               playFeedback('press');
@@ -494,16 +505,7 @@ export function GuardianContainer() {
           className="p-6 sm:p-8 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col gap-4"
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Fluxo Causal Real
-              </span>
-              <h2 className="text-[16px] font-bold text-text-primary mt-0.5">
-                {pendingActionsCount > 0
-                  ? `${pendingActionsCount} proposta(s) real(is) aguardando sua decisão`
-                  : 'Nenhuma proposta real em andamento'}
-              </h2>
-            </div>
+            <h2 className="text-base font-semibold text-text-primary">Propostas em andamento</h2>
             <button
               type="button"
               onClick={() => setSubView('actions')}
@@ -512,13 +514,13 @@ export function GuardianContainer() {
               Ver fila de Ações
             </button>
           </div>
-          {liveQueue.length === 0 && realActions.length === 0 ? (
-            <p className="text-[12.5px] text-text-muted">
-              Nenhuma proposta pendente.
+          {loadingLiveQueue || queueError || pendingActionsCount === 0 ? (
+            <p role="status" className="text-xs text-text-secondary">
+              {loadingLiveQueue ? 'Carregando propostas…' : queueError || 'Nenhuma proposta pendente.'}
             </p>
           ) : (
             <div className="flex flex-col gap-2">
-              {liveQueue.slice(0, 5).map((item) => (
+              {liveQueue.filter((item) => item.status === 'pending').slice(0, 5).map((item) => (
                 <div key={item.id} className="p-3 rounded-xl bg-surface-secondary/50 border border-border/60 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[12.5px] font-semibold text-text-primary truncate">{item.title}</div>
@@ -797,9 +799,27 @@ export function GuardianContainer() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setSubView('actions');
+                    onClick={async () => {
                       playFeedback('press');
+                      try {
+                        await fetch('/api/guardian/approvals', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            action: 'create',
+                            idempotencyKey: `radar:${item.id}`,
+                            domain: item.domainLabel,
+                            actionType: 'radar_proposal',
+                            title: item.headline,
+                            payload: {
+                              description: item.description,
+                              proposal: item.interventionProposal,
+                            },
+                          }),
+                        });
+                        await loadRealGuardianQueue();
+                      } catch {}
+                      setSubView('actions');
                     }}
                     className="px-2.5 py-1 rounded-lg bg-surface border border-border/60 hover:border-[#71DBD2] text-text-primary font-mono text-[10px] transition-colors flex-shrink-0"
                   >
@@ -816,25 +836,19 @@ export function GuardianContainer() {
       {/* SUBVIEW 3: CENTRO DE AÇÕES (ACTION CENTER)                */}
       {/* ========================================================= */}
       {subView === 'actions' && (
-        <div className="flex flex-col gap-6 animate-in fade-in duration-200">
+        <div className="orbita-stage-reveal flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/50 pb-4">
             <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted block">
-                Fila de Ações
-              </span>
+              <h2 className="text-base text-text-primary">Fila de ações</h2>
             </div>
-            <span className="text-[12px] font-mono text-text-muted whitespace-nowrap shrink-0">
-              {liveQueue.filter((q) => q.status === 'pending').length +
-                displayedActions.filter((a) => a.status === 'pending').length}{' '}
-              aguardando decisão
-            </span>
+            {!loadingLiveQueue && !queueError && <span className="text-xs text-text-secondary">{pendingActionsCount} aguardando decisão</span>}
           </div>
 
           <div className="flex flex-col gap-3.5">
-            {queueError && <div role="alert">{queueError} <button className="underline" onClick={() => void loadRealGuardianQueue()}>Atualizar fila</button></div>}
+            {queueError && <div role="alert" className="orbita-guardian-state flex flex-wrap items-center justify-between gap-2" data-orbita-tone="urgent">{queueError} <button type="button" className="underline" onClick={() => void loadRealGuardianQueue()}>Atualizar fila</button></div>}
             {loadingLiveQueue && liveQueue.length === 0 && (
-              <div className="p-4 rounded-2xl bg-surface border border-border/60 text-[12px] text-text-muted">
-                Verificando fila de aprovações...
+              <div role="status" className="orbita-guardian-state">
+                Carregando fila de aprovações…
               </div>
             )}
             {/* Fila Real do Medusa persistida no Supabase (/api/guardian/approvals) */}
@@ -844,26 +858,26 @@ export function GuardianContainer() {
                 className={`p-4 rounded-2xl border flex flex-col gap-2.5 ${
                   item.status === 'pending'
                     ? 'bg-surface-elevated border-medusa-primary/50 shadow-calm'
-                    : 'bg-surface border-border/60 opacity-75'
+                    : 'bg-surface border-border/60'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-medusa-primary/15 text-[#2A7A73] dark:text-medusa-primary font-semibold">
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-medusa-primary/15 text-[var(--orbita-positive-ink)] font-semibold">
                         {item.domain}
                       </span>
                       <span className="text-[10.5px] font-mono text-text-muted">{item.createdAt}</span>
                       {item.status !== 'pending' && (
                         <span className="text-[10.5px] font-semibold text-text-secondary">
-                          {item.status === 'approved' ? 'Aprovada' : item.status === 'executed' ? 'Executada' : item.status === 'rejected' ? '× Recusada' : 'Indisponível'}
+                          {item.status === 'approved' ? 'Aprovada' : item.status === 'executed' ? 'Executada' : item.status === 'rejected' ? 'Rejeitada' : item.status === 'reverted' ? 'Aprovação desfeita' : 'Indisponível'}
                         </span>
                       )}
                     </div>
                     <h4 className="text-[13.5px] font-semibold text-text-primary">{item.title}</h4>
                     <p className="text-[12px] text-text-secondary">{item.detail}</p>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <div className="orbita-guardian-actions flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
                       disabled={riskLoadingId === item.id}
@@ -878,7 +892,7 @@ export function GuardianContainer() {
                           type="button"
                           disabled={deciding || loadingLiveQueue || !!queueError}
                           onClick={() => void handleResolveLiveProposal(item.id, 'approve')}
-                          className="px-3 py-1.5 rounded-xl bg-medusa-primary text-[#1C2420] text-[11.5px] font-semibold"
+                          className="orbita-guardian-approve px-3 py-1.5 rounded-xl text-xs font-semibold"
                         >
                           Aprovar
                         </button>
@@ -886,15 +900,20 @@ export function GuardianContainer() {
                           type="button"
                           disabled={deciding || loadingLiveQueue || !!queueError}
                           onClick={() => void handleResolveLiveProposal(item.id, 'reject')}
-                          className="px-2.5 py-1.5 rounded-xl bg-medusa-alert/15 border border-medusa-alert/35 text-medusa-alert text-[11.5px] font-medium"
+                          className="orbita-guardian-reject px-3 py-1.5 rounded-xl border text-xs font-semibold"
                         >
-                          Recusar
+                          Rejeitar
                         </button>
                       </>
-                    ) : (
-                      <span className="px-2.5 py-1.5 rounded-xl bg-surface border border-border/60 text-[11px] text-text-muted">
-                        {item.status === 'unavailable' ? 'Consulte o histórico' : 'Decisão registrada'}
-                      </span>
+                    ) : item.status === 'approved' && item.reversible && (
+                      <button
+                        type="button"
+                        disabled={deciding || loadingLiveQueue || !!queueError}
+                        onClick={() => void handleResolveLiveProposal(item.id, 'revert')}
+                        className="px-3 py-1.5 rounded-xl border border-border text-xs font-medium"
+                      >
+                        Desfazer aprovação
+                      </button>
                     )}
                   </div>
                 </div>
@@ -907,32 +926,11 @@ export function GuardianContainer() {
             ))}
 
             {!queueError && !loadingLiveQueue && displayedActions.length === 0 && liveQueue.length === 0 && (
-              <div className="p-8 rounded-2xl bg-surface border border-border/60 text-center text-[13px] text-text-secondary">
-                Nenhuma ação proposta ainda. Contestações, planos e recomendações aceitas aparecem aqui para sua decisão.
+              <div role="status" className="orbita-guardian-state">
+                Nenhuma proposta na fila.
               </div>
             )}
 
-            {/* Proteções ativas do Medusa (elimina vazio inferior com transparência útil) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-              <div className="p-4 rounded-2xl bg-surface border border-[#94DFC8]/40 space-y-1">
-                <div className="text-[12px] font-semibold text-text-primary">Blindagem do banco</div>
-                <p className="text-[11.5px] text-text-secondary leading-relaxed">
-                  Todas as 57 tabelas protegidas na nuvem e aprovações em portão exclusivo da sua conta.
-                </p>
-              </div>
-              <div className="p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 space-y-1">
-                <div className="text-[12px] font-semibold text-text-primary">E-mail e compras blindados</div>
-                <p className="text-[11.5px] text-text-secondary leading-relaxed">
-                  Códigos de segurança ocultados automaticamente; compras bancárias filtradas contra duplicidade e estorno.
-                </p>
-              </div>
-              <div className="p-4 rounded-2xl bg-surface border border-[#C6B7F5]/40 space-y-1">
-                <div className="text-[12px] font-semibold text-text-primary">Regra TOPPAN ativa</div>
-                <p className="text-[11.5px] text-text-secondary leading-relaxed">
-                  O celular nunca ativa Não Perturbe enquanto você estiver no turno da TOPPAN.
-                </p>
-              </div>
-            </div>
             {displayedActions.map((action) => {
               const isPending = action.status === 'pending';
               const isApproved = action.status === 'approved' || action.status === 'executed';
@@ -1002,15 +1000,15 @@ export function GuardianContainer() {
                   </div>
 
                   {/* Ações interativas */}
-                  <div className="flex items-center gap-2 self-end sm:self-auto flex-shrink-0">
+                  <div className="orbita-guardian-actions flex flex-wrap items-center gap-2">
                     {isPending ? (
                       <>
                         <button
                           type="button"
                           onClick={() => handleRejectAction(action.id)}
-                          className="px-3 py-1.5 rounded-xl border border-border/70 hover:border-[#C45B5B] text-[12px] font-mono text-text-secondary hover:text-[#C45B5B] transition-colors"
+                          className="orbita-guardian-reject px-3 py-1.5 rounded-xl border text-xs font-semibold"
                         >
-                          Recusar
+                          Rejeitar
                         </button>
                         <button
                           type="button"
@@ -1021,7 +1019,7 @@ export function GuardianContainer() {
                           <span>Aprovar</span>
                         </button>
                       </>
-                    ) : action.reversible && !isUndone ? (
+                    ) : action.reversible && isApproved && !isUndone ? (
                       <button
                         type="button"
                         onClick={() => handleUndoAction(action.id)}
@@ -1059,42 +1057,42 @@ export function GuardianContainer() {
           {/* Cards Explicativos dos Níveis */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             <div className="p-4 rounded-2xl bg-[#ADE4B5]/25 border border-[#ADE4B5]/60 flex flex-col gap-1.5">
-              <span className="text-[11px] font-mono font-bold text-[#1C2420] uppercase">
-                L1 · Autonomia Fluida
+              <span className="text-[11px] font-mono font-bold text-text-primary uppercase">
+                L1 · Observação
               </span>
-              <h4 className="text-[14px] font-bold text-text-primary">Faz Sozinho</h4>
+              <h4 className="text-[14px] font-bold text-text-primary">Observa e sugere</h4>
               <p className="text-[12px] text-text-secondary leading-relaxed">
-                Ações de baixo risco e impacto imediato: criar lembretes, registrar histórico e sugerir planejamentos.
+                Analisa informações e propõe próximos passos.
               </p>
             </div>
 
             <div className="p-4 rounded-2xl bg-[#FFF18C]/25 border border-[#FFF18C]/60 flex flex-col gap-1.5">
-              <span className="text-[11px] font-mono font-bold text-amber-900 uppercase">
-                L2 · Confirmação Humana
+              <span className="text-[11px] font-mono font-bold text-text-primary uppercase">
+                L2 · Organização interna
               </span>
-              <h4 className="text-[14px] font-bold text-text-primary">Pede Confirmação</h4>
+              <h4 className="text-[14px] font-bold text-text-primary">Requer autorização</h4>
               <p className="text-[12px] text-text-secondary leading-relaxed">
-                Ações de médio impacto: contestar duplicidades financeiras, reagendar consultas e enviar comunicações.
+                Ações seguras e reversíveis com pré-autorização ou confirmação humana.
               </p>
             </div>
 
             <div className="p-4 rounded-2xl bg-[#C45B5B]/15 border border-[#C45B5B]/40 flex flex-col gap-1.5">
-              <span className="text-[11px] font-mono font-bold text-[#C45B5B] uppercase">
-                L3 · Bloqueio de Soberania
+              <span className="text-[11px] font-mono font-bold text-text-primary uppercase">
+                L3 · Ações sensíveis
               </span>
-              <h4 className="text-[14px] font-bold text-text-primary">Bloqueia por Padrão</h4>
+              <h4 className="text-[14px] font-bold text-text-primary">Requer aprovação explícita</h4>
               <p className="text-[12px] text-text-secondary leading-relaxed">
-                Ações irreversíveis ou dados íntimos: diários espirituais, exclusão de histórico e transferências financeiras.
+                Inclui pagamentos, envios externos, exclusões e ações de saúde.
               </p>
             </div>
           </div>
 
-          {/* Tabela Interativa de Políticas por Domínio */}
-          <div className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col gap-4">
+          {demo && <div className="p-5 rounded-2xl bg-surface border border-border/70 shadow-calm flex flex-col gap-4">
             <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-              Políticas de Confiança por Domínio (Clique no Nível para Alternar)
+              Políticas de confiança por domínio
             </span>
 
+            <ProvenanceBadge kind="fixture" />
             <div className="space-y-3">
               {trustPolicies.map((policy) => (
                 <div
@@ -1148,7 +1146,7 @@ export function GuardianContainer() {
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
         </div>
       )}
 

@@ -1,56 +1,92 @@
-/* Corpo Órbita — composição editorial aprovada no Stitch.
-   Mantém dados reais (Relógio sem CLS, Hidratação, Check-in, Exames, Registros)
-   sem simular futuras subguias de Treino/Cuidados/Alimentação/Recuperação. */
+/* Corpo Órbita — atmosfera nuvem / sonho pastel. */
 .orbita-corpo {
   container: corpo / inline-size;
-  --corpo-warm: #f5f4f0;
+  --corpo-cloud-surface: rgba(255, 255, 255, 0.86);
+  --corpo-cloud-tint: rgba(244, 248, 255, 0.88);
+  --corpo-cloud-border: rgba(154, 203, 245, 0.34);
+  --corpo-cloud-shadow: 0 10px 30px -18px rgba(118, 138, 186, 0.28), 0 2px 8px -4px rgba(148, 223, 200, 0.16);
   --corpo-ink-btn: #25282c;
   --corpo-ink-btn-text: #ffffff;
+  font-size: 13px;
 }
+
 .dark .orbita-corpo {
-  --corpo-warm: var(--color-surface-secondary);
+  --corpo-cloud-surface: rgba(26, 30, 42, 0.84);
+  --corpo-cloud-tint: rgba(34, 40, 56, 0.82);
+  --corpo-cloud-border: rgba(198, 183, 245, 0.22);
+  --corpo-cloud-shadow: 0 12px 32px -18px rgba(8, 10, 18, 0.65);
   --corpo-ink-btn: #c6ebdf;
   --corpo-ink-btn-text: #183b30;
 }
+
 .orbita-experience .motion-stage:has(.orbita-corpo) {
-  background: #f8f7f4;
+  background:
+    radial-gradient(640px 320px at 14% 4%, rgba(154, 203, 245, 0.24), transparent 68%),
+    radial-gradient(560px 300px at 88% 8%, rgba(198, 183, 245, 0.22), transparent 66%),
+    radial-gradient(520px 280px at 52% 96%, rgba(148, 223, 200, 0.18), transparent 70%),
+    #f9fbff;
 }
+
 .dark .orbita-experience .motion-stage:has(.orbita-corpo) {
-  background: var(--color-bg);
+  background:
+    radial-gradient(640px 320px at 14% 4%, rgba(154, 203, 245, 0.11), transparent 68%),
+    radial-gradient(560px 300px at 88% 8%, rgba(198, 183, 245, 0.11), transparent 66%),
+    radial-gradient(520px 280px at 52% 96%, rgba(148, 223, 200, 0.08), transparent 70%),
+    var(--color-bg);
 }
+
 .orbita-corpo > header h1 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
-  font-size: clamp(23px, 2.4vw, 31px);
-  letter-spacing: -0.035em;
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
+  font-size: clamp(20px, 2vw, 25px);
+  line-height: 1.22;
+  letter-spacing: -0.025em;
 }
-.orbita-corpo h2,
+
+.orbita-corpo h2 {
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
+  font-size: 15px !important;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
 .orbita-corpo h3 {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 700;
+  font-size: 12.5px !important;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
 }
+
 .orbita-corpo > section,
 .orbita-corpo .orbita-body-detail > section {
-  background: var(--color-surface-elevated);
-  border-radius: 14px;
-  border-color: var(--color-border);
-  box-shadow: 0 1px 3px #25273a08;
+  background: var(--corpo-cloud-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 20px;
+  border-color: var(--corpo-cloud-border);
+  box-shadow: var(--corpo-cloud-shadow);
   min-width: 0;
 }
+
 .orbita-corpo #corpo-watch-card .orbita-body-metrics > div {
-  background: var(--corpo-warm);
-  border-color: var(--color-border-subtle);
-  border-radius: 11px;
+  background: var(--corpo-cloud-tint);
+  border-color: var(--corpo-cloud-border);
+  border-radius: 16px;
 }
+
 .orbita-corpo .btn-interactive {
-  background: var(--corpo-warm);
-  border-color: var(--color-border-subtle);
-  border-radius: 9px;
+  background: var(--corpo-cloud-tint);
+  border-color: var(--corpo-cloud-border);
+  border-radius: 999px;
 }
+
 .orbita-corpo .btn-interactive:hover {
-  border-color: #83b7aa;
+  border-color: rgba(148, 223, 200, 0.75);
+  background: var(--corpo-cloud-surface);
 }
+
 @container corpo (max-width: 639px) {
   .orbita-corpo {
     gap: 14px;
@@ -59,21 +95,23 @@
   .orbita-corpo > section,
   .orbita-corpo .orbita-body-detail > section {
     padding: 14px;
+    border-radius: 18px;
   }
 }
+
 @media (prefers-reduced-motion: no-preference) {
-  .orbita-corpo > section,
-  .orbita-corpo .orbita-body-detail > section {
-    animation: orbita-corpo-in 0.28s var(--motion-ease) both;
+  .orbita-corpo > section {
+    animation: orbita-corpo-in 0.3s var(--motion-ease) both;
   }
   .orbita-corpo .btn-interactive {
-    transition: transform 140ms ease, border-color 180ms ease, background-color 180ms ease;
+    transition: transform 150ms ease, border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
   }
   .orbita-corpo .btn-interactive:active {
     transform: scale(0.97);
   }
 }
+
 @keyframes orbita-corpo-in {
-  from { opacity: 0.65; transform: translateY(5px); }
+  from { opacity: 0.7; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }

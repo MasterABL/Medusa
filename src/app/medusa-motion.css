@@ -129,9 +129,12 @@
   justify-content: center;
   align-items: flex-start;
 }
-.motion-island-desktop > .motion-island { pointer-events: auto; }
-.motion-island-desktop .motion-island[data-expanded="true"] {
+.motion-island-desktop > .motion-island {
   position: absolute;
+  top: 0;
+  pointer-events: auto;
+}
+.motion-island-desktop .motion-island[data-expanded="true"] {
   width: min(350px, 80vw);
   max-width: none;
 }
@@ -143,11 +146,14 @@
   justify-content: center;
   align-items: flex-start;
 }
-.motion-island-mobile .motion-island { min-height: 44px; }
-.motion-island-mobile .motion-island-trigger { min-block-size: 42px; }
-.motion-island-mobile .motion-island[data-expanded="true"] {
+.motion-island-mobile .motion-island {
   position: absolute;
   top: 0;
+  min-height: 44px;
+}
+.motion-island-mobile .motion-island-trigger { min-block-size: 42px; }
+.motion-island-mobile .motion-island[data-expanded="true"] {
+  width: min(350px, 100%);
 }
 .motion-island-detail {
   display: grid;

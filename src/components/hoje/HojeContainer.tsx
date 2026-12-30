@@ -7,15 +7,30 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShell } from '@/context/ShellContext';
 import { playFeedback } from '@/lib/audioFeedback';
 import { IaHubV2LivePanel } from '@/components/conselho/IaHubV2LivePanel';
+import { DailyBriefingCard } from './DailyBriefingCard';
+import { QuickCaptureBar } from './QuickCaptureBar';
+import type { QuickCapture } from '@/lib/hoje/quickCaptureParser';
+import { useAgenda } from '@/context/AgendaContext';
+import { usePersonalOS } from '@/context/PersonalOSContext';
+import { expandRecurringItems } from '@/components/agenda/agendaHelpers';
+import { withoutAgendaExamples } from '@/lib/agendaExamples';
+import { buildDailyBriefing, getBriefingPeriod, getRainTripAlert, type BriefingWeather } from '@/lib/hoje/dailyBriefing';
+import {
+  parseAdaptiveFeedback, recordSuggestionResponse,
+  type AdaptiveFeedback, type BriefingSuggestion, type SuggestionResponse,
+} from '@/lib/hoje/adaptiveFilter';
 import { MapaTrajetoHojeCard } from './MapaTrajetoHojeCard';
 import { trackMedusaSignal, useDomainDwell } from '@/lib/learning/medusaLearner';
-import { formatYmShortPt } from '@/lib/dateBrt';
+import { formatYmShortPt, getTodayBrtIso } from '@/lib/dateBrt';
+import { analyzeOverdueTasks, type OverdueAnalysisResult } from '@/lib/google/overdueTasksCleaner';
 import { focusStatusLabel, knownPercent } from '@/lib/experienceStabilization';
 import {
   claimMedusaVoiceChannel,
   isMedusaVoiceChannelActive,
   releaseMedusaVoiceChannel,
 } from '@/lib/voice/globalAudioCoordinator';
+
+const BRIEFING_FEEDBACK_KEY = 'medusa:hoje:briefing-feedback:v1';
 
 type HojeTab = 'visao' | 'conselho' | 'tarefas';
 type TaskCategory = 'todas' | 'atrasadas' | 'estudo' | 'trabalho' | 'saude' | 'financas' | 'pessoal';
@@ -76,13 +91,17 @@ export function HojeContainer() {
   const tasksPanelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (tab !== 'tarefas' || !tasksPanelRef.current) return;
-    tasksPanelRef.current.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    tasksPanelRef.current.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
     tasksPanelRef.current.focus({ preventScroll: true });
   }, [tab, reduced]);
   const [mapStageOpen, setMapStageOpen] = useState(false);
   const [mapInitialDest, setMapInitialDest] = useState<string | undefined>(undefined);
 
   const {hidden, dismiss, restore, data, setData, loading, stale, loadCockpit, togglingFocus, toggleFocus: handleToggleFocusAll} = useCockpit();
+  const { items: agendaItems, openCaptureDraft } = useAgenda();
+  const { ready: agendaReady } = usePersonalOS();
+  const [briefingWeather, setBriefingWeather] = useState<BriefingWeather | null>(null);
+  const [briefingFeedback, setBriefingFeedback] = useState<AdaptiveFeedback | null>(null);
   const [weatherTemp, setWeatherTemp] = useState<number | null>(null);
   const [weatherLabel, setWeatherLabel] = useState<string | null>(null);
   const [hideMoney, setHideMoney] = useState(false);
@@ -93,8 +112,10 @@ export function HojeContainer() {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDue, setNewTaskDue] = useState('');
   const [creatingTask, setCreatingTask] = useState(false);
+  const creatingTaskRef = useRef(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const briefingEditTaskId = useRef<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editDue, setEditDue] = useState('');
 
@@ -147,9 +168,26 @@ export function HojeContainer() {
   }, []);
 
   useEffect(() => {
+    try {
+      setBriefingFeedback(parseAdaptiveFeedback(localStorage.getItem(BRIEFING_FEEDBACK_KEY)));
+    } catch {
+      setBriefingFeedback({});
+    }
+  }, []);
+
+  const saveBriefingFeedback = (key: BriefingSuggestion, response: SuggestionResponse) => {
+    const next = recordSuggestionResponse(briefingFeedback ?? {}, key, response, Date.now());
+    setBriefingFeedback(next);
+    try {
+      localStorage.setItem(BRIEFING_FEEDBACK_KEY, JSON.stringify(next));
+    } catch { /* Preferences can still be used in memory. */ }
+  };
+
+  useEffect(() => {
     fetch('/api/clima')
       .then((r) => r.json())
-      .then((c: { temp?: number; tempC?: number; description?: string; condition?: string }) => {
+      .then((c: { temp?: number; tempC?: number; description?: string; condition?: string; briefingWeather?: BriefingWeather | null }) => {
+        setBriefingWeather(c.briefingWeather ?? null);
         const t = c.temp ?? c.tempC;
         const desc = c.description || c.condition || '';
         if (typeof t === 'number') {
@@ -161,9 +199,9 @@ export function HojeContainer() {
   }, []);
 
   // Operações 2-vias reais no Google Tasks!
-  const handleCreateGoogleTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskTitle.trim() || creatingTask) return;
+  const createGoogleTask = async (title: string, dueDate: string | null) => {
+    if (!title || creatingTaskRef.current) return false;
+    creatingTaskRef.current = true;
     setCreatingTask(true);
     playFeedback('action');
     try {
@@ -172,8 +210,8 @@ export function HojeContainer() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'create',
-          title: newTaskTitle.trim(),
-          dueDate: newTaskDue || null,
+          title,
+          dueDate,
         }),
       });
       const json = (await res.json()) as { ok?: boolean; error?: string };
@@ -184,22 +222,47 @@ export function HojeContainer() {
           state: 'error',
           durationMs: 4000,
         });
-        return;
+        return false;
       }
-      setNewTaskTitle('');
-      setNewTaskDue('');
       playFeedback('success');
       trackMedusaSignal('click', 'hoje', 'google_task_create');
       triggerIslandNotification({
         title: 'Salvo no Google Tasks ',
-        desc: newTaskTitle.trim(),
+        desc: title,
         state: 'success',
         durationMs: 3000,
       });
-      await loadCockpit(true);
+      void loadCockpit(true);
+      return true;
+    } catch {
+      triggerIslandNotification({
+        title: 'Criação no Google Tasks sem confirmação',
+        desc: 'Confira suas tarefas antes de tentar novamente.',
+        state: 'error',
+        durationMs: 4000,
+      });
+      return false;
     } finally {
+      creatingTaskRef.current = false;
       setCreatingTask(false);
     }
+  };
+
+  const handleCreateGoogleTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newTaskTitle;
+    const due = newTaskDue;
+    if (await createGoogleTask(title.trim(), due || null)) {
+      setNewTaskTitle((current) => current === title ? '' : current);
+      setNewTaskDue((current) => current === due ? '' : current);
+    }
+  };
+
+  const handleQuickCapture = async (capture: Exclude<QuickCapture, { kind: 'idea' }>) => {
+    if (capture.kind === 'task') return createGoogleTask(capture.title, capture.dueDate);
+    openCaptureDraft(capture);
+    setActiveRoute('agenda');
+    return true;
   };
 
   const handleToggleGoogleTask = async (task: GoogleTaskItem) => {
@@ -247,6 +310,10 @@ export function HojeContainer() {
       });
       if (res.ok) {
         setEditingTaskId(null);
+        if (briefingEditTaskId.current === taskId) {
+          briefingEditTaskId.current = null;
+          saveBriefingFeedback('pending', 'edit');
+        }
         playFeedback('success');
         triggerIslandNotification({
           title: 'Alterada no Google Tasks ',
@@ -451,6 +518,95 @@ export function HojeContainer() {
   const {rule,choose,failed} = useDisplayRule();
   const visibleInsights = visibleSuggestions(data?.insights || [], hidden, rule);
 
+  const briefingNow = new Date();
+  const briefingDate = getBriefingPeriod(briefingNow).date;
+  const rainTripAlert = getRainTripAlert(briefingNow, briefingWeather,
+    stale ? null : data?.now.todayIso, data?.agenda.todayEvents);
+  const studyWindows = useMemo(() => {
+    if (!agendaReady) return null;
+    const day = new Date(`${briefingDate}T12:00:00`);
+    return withoutAgendaExamples(expandRecurringItems(agendaItems, day, day), false)
+      .flatMap((item) => item.date === briefingDate && item.domain === 'education'
+        && item.status !== 'cancelled' && !item.allDay && item.startTime && item.endTime
+        ? [{ startTime: item.startTime, endTime: item.endTime }] : []);
+  }, [agendaItems, agendaReady, briefingDate]);
+  const briefing = buildDailyBriefing({
+    now: briefingNow,
+    events: data?.agenda.briefingDate === briefingDate ? data.agenda.briefingEvents : null,
+    pending: data?.agenda.tasksAvailable ? data.agenda.openTasks.map((task) => ({
+      id: task.id, title: task.title, dueDate: task.due_iso?.slice(0, 10),
+    })) : null,
+    weather: briefingWeather,
+    studyWindows,
+  });
+
+  const openBriefingTasks = () => {
+    setTaskCat('todas');
+    setTab('tarefas');
+  };
+
+  const editBriefingTask = (id: string) => {
+    const task = categorizedTasks.find((item) => item.id === id);
+    if (!task) return;
+    briefingEditTaskId.current = task.id;
+    setEditingTaskId(task.id);
+    setEditTitle(task.title);
+    setEditDue(task.dueDay || '');
+    openBriefingTasks();
+  };
+
+  const [overdueAnalysis, setOverdueAnalysis] = useState<OverdueAnalysisResult | null>(null);
+  const [cleaningOverdue, setCleaningOverdue] = useState(false);
+  const [overdueCleanNotice, setOverdueCleanNotice] = useState<string | null>(null);
+
+  const handleAnalyzeOverdueTasks = () => {
+    const todayIso = getTodayBrtIso();
+    const res = analyzeOverdueTasks(
+      categorizedTasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        notes: t.notes,
+        dueDate: t.dueDay,
+        isOverdue: t.isOverdue,
+      })),
+      todayIso,
+    );
+    setOverdueAnalysis(res);
+    setOverdueCleanNotice(null);
+    playFeedback('navigation');
+  };
+
+  const handleConfirmCleanOverdue = async () => {
+    if (!overdueAnalysis || overdueAnalysis.toDelete.length === 0 || cleaningOverdue) return;
+    setCleaningOverdue(true);
+    setOverdueCleanNotice(null);
+    let deleted = 0;
+    let failed = 0;
+    for (const item of overdueAnalysis.toDelete) {
+      try {
+        const res = await fetch('/api/google/tasks/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', taskId: item.task.id }),
+        });
+        const j = await res.json().catch(() => null);
+        if (res.ok && j?.ok) deleted += 1;
+        else failed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setCleaningOverdue(false);
+    setOverdueAnalysis(null);
+    setOverdueCleanNotice(
+      failed === 0
+        ? `${deleted} tarefas expiradas excluídas do Google Tasks.`
+        : `${deleted} excluídas; ${failed} falharam no Google Tasks.`,
+    );
+    playFeedback(failed === 0 ? 'success' : 'error');
+    void loadCockpit(true);
+  };
+
   const renderTaskRow = (t: (typeof categorizedTasks)[number]) => {
     const meta = CATEGORY_META[t.category];
     const isEditing = editingTaskId === t.id;
@@ -484,7 +640,10 @@ export function HojeContainer() {
           </button>
           <button
             type="button"
-            onClick={() => setEditingTaskId(null)}
+            onClick={() => {
+              briefingEditTaskId.current = null;
+              setEditingTaskId(null);
+            }}
             className="px-2 py-1 text-[11.5px] text-text-muted hover:text-text-primary"
           >
             Cancelar
@@ -537,6 +696,7 @@ export function HojeContainer() {
             type="button"
             disabled={isBusy}
             onClick={() => {
+              briefingEditTaskId.current = null;
               setEditingTaskId(t.id);
               setEditTitle(t.title);
               setEditDue(t.dueDay || '');
@@ -750,8 +910,10 @@ export function HojeContainer() {
       {/* ABA 1 — COCKPIT COMPLETO SEM ESPAÇOS VAZIOS */}
       {tab === 'visao' && (
         <div className="flex flex-col gap-3.5">
+          <QuickCaptureBar onCapture={handleQuickCapture} />
           {mapStageOpen && (
             <MapaTrajetoHojeCard
+              key={mapInitialDest}
               prominent
               weatherTemp={weatherTemp}
               initialDestination={mapInitialDest}
@@ -771,7 +933,6 @@ export function HojeContainer() {
             </details>}
             {failed && <span role="status">Não foi possível salvar a preferência.</span>}
           </div>}
-          {/* Alertas urgentes com contraste pastel real + pulso bem leve + ação direta */}
           {visibleInsights.length > 0 && (
             <div className="orbita-alerts grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(100%,268px),1fr))]">
               {visibleInsights.map((ins) => {
@@ -803,9 +964,8 @@ export function HojeContainer() {
                     key={ins.id}
                     layout={reduced ? false : 'position'}
                     transition={motionSpring.precise}
-                    className={`orbita-alert px-3.5 py-2.5 rounded-2xl border ${palette} ${
-                      isUrgent ? 'medusa-gentle-urgent' : ''
-                    } flex items-start justify-between gap-2`}
+                    data-attention={isUrgent ? 'urgent' : undefined}
+                    className={`orbita-alert px-3.5 py-2.5 rounded-2xl border ${palette} flex justify-between gap-2`}
                   >
                     <div className="orbita-alert-text min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-1.5">
@@ -1168,7 +1328,6 @@ export function HojeContainer() {
                 <section className="orbita-route-card p-4 rounded-2xl bg-surface border border-[#9ACBF5]/40 shadow-subtle flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[13.5px] font-bold text-text-primary">Ir para algum lugar?</h2>
-                    <span className="text-[11px] text-[#3B74A6] dark:text-[#9ACBF5]">Escolher trajeto</span>
                   </div>
                   <form
                     onSubmit={(e) => {
@@ -1310,9 +1469,21 @@ export function HojeContainer() {
       {tab === 'tarefas' && (
         <div ref={tasksPanelRef} tabIndex={-1} aria-label="Todas as tarefas" className="scroll-mt-4 focus:outline-none p-4 rounded-2xl bg-surface border border-border/70 shadow-subtle flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h2 className="text-[15px] font-bold text-text-primary">
-              Google Tasks {data ? `(${filteredTasks.length} de ${categorizedTasks.length})` : '· Sem leitura'}
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-[15px] font-bold text-text-primary">
+                Google Tasks {data ? `(${filteredTasks.length} de ${categorizedTasks.length})` : '· Sem leitura'}
+              </h2>
+              {overdueCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAnalyzeOverdueTasks}
+                  className="btn-interactive px-2.5 py-1 rounded-xl bg-[#F2CFA0]/28 border border-[#C9964F]/55 text-[11.5px] font-semibold text-text-primary flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[14px]">auto_fix_high</span>
+                  <span>Analisar atrasadas ({overdueCount})</span>
+                </button>
+              )}
+            </div>
             <div className="flex items-center gap-1.5 flex-wrap">
               {(
                 [
@@ -1340,6 +1511,51 @@ export function HojeContainer() {
               ))}
             </div>
           </div>
+
+          {overdueCleanNotice && (
+            <p role="status" className="text-[12px] px-3 py-2 rounded-xl bg-[#94DFC8]/18 border border-[#5EB89C]/45 text-text-primary">
+              {overdueCleanNotice}
+            </p>
+          )}
+
+          {overdueAnalysis && (
+            <div className="p-3.5 rounded-2xl bg-surface-secondary/60 border border-border/70 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-[12.5px] font-semibold text-text-primary">
+                  {overdueAnalysis.toDelete.length} expiradas para excluir · {overdueAnalysis.toPreserve.length} preservadas (saúde, hábitos e finanças)
+                </div>
+                <div className="flex items-center gap-2">
+                  {overdueAnalysis.toDelete.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={cleaningOverdue}
+                      onClick={() => void handleConfirmCleanOverdue()}
+                      className="px-3 py-1 rounded-xl bg-[#F0A8B0]/35 border border-[#D67280]/60 text-[11.5px] font-semibold text-text-primary disabled:opacity-50"
+                    >
+                      {cleaningOverdue ? 'Excluindo...' : `Excluir ${overdueAnalysis.toDelete.length} no Google Tasks`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOverdueAnalysis(null)}
+                    className="px-2 py-1 rounded-lg text-[11.5px] text-text-muted hover:text-text-primary"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+              {overdueAnalysis.toDelete.length > 0 && (
+                <ul className="max-h-40 overflow-y-auto space-y-1 text-[11.5px]">
+                  {overdueAnalysis.toDelete.map((d) => (
+                    <li key={d.task.id} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-surface/80">
+                      <span className="truncate text-text-primary">{d.task.title}</span>
+                      <span className="text-[10.5px] font-mono text-text-muted shrink-0">{d.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <form onSubmit={handleCreateGoogleTask} className="flex items-center gap-2 flex-wrap">
             <input

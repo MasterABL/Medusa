@@ -11,24 +11,11 @@ export function StudyErrorState({ onRetry, onReturnToDashboard }: StudyErrorStat
   return (
     <div
       id="study-error-state"
-      className="study-stage-enter w-full max-w-xl mx-auto my-14 bg-surface p-8 sm:p-10 rounded-2xl border border-medusa-tertiary/40 shadow-calm flex flex-col items-center text-center gap-6"
+      className="orbita-edu-state orbita-reveal w-full max-w-xl mx-auto my-8 flex flex-col items-center gap-4"
     >
-      <div className="flex items-center justify-center w-14 h-14 rounded-full bg-medusa-tertiary/20 border border-medusa-tertiary/50 island-error-shake">
-        <span className="material-symbols-outlined text-[#3D4C1D] dark:text-[#D0EAA3] text-[28px]">
-          error_outline
-        </span>
-      </div>
-
-      <div className="space-y-2">
-        <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-[#3D4C1D] dark:text-[#D0EAA3] bg-[#D0EAA3]/20 px-3 py-1 rounded-full border border-[#D0EAA3]/35">
-          Erro de sincronização
-        </span>
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
-          Não foi possível preparar a aula agora
-        </h2>
-        <p className="text-[13px] text-text-secondary max-w-md">
-          Houve uma interrupção na preparação do ambiente de estudo. Seus dados e seu progresso continuam preservados com segurança.
-        </p>
+      <div role="alert" className="flex flex-col items-center gap-3">
+        <span className="orbita-edu-state-icon material-symbols-outlined" aria-hidden="true">error_outline</span>
+        <h2 className="text-xl text-text-primary">Não foi possível preparar a aula</h2>
       </div>
 
       <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto pt-2">
