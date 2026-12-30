@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   FIN_U1_EVENTS,
   applyFinU1Events,
@@ -11,33 +12,47 @@ import {
 const fmtBRL = (v: number) =>
   `${v < 0 ? '−' : ''}R$ ${Math.abs(v).toLocaleString('pt-BR')}`;
 
+const fmtK = (v: number) => `${v < 0 ? '−' : ''}${(Math.abs(v) / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k`;
+
 /* ============================================================================
- * FIN U1 (fin-mod-1): Usuários + Partidas Dobradas + Competência vs. Caixa
+ * FIN U1 (fin-mod-1): Mapa de Usuários + Balança Animada + Timeline Competência×Caixa
  * ============================================================================ */
 const ACCOUNTING_USERS = [
   {
     id: 'investidor',
     label: 'Investidor / Sócio',
+    short: 'Sócio',
     focus: 'Retorno, dividendos e valorização',
     reads: 'Olha a DRE (lucro líquido) e o Patrimônio Líquido no Balanço para decidir se aporta ou mantém capital.',
+    x: 90,
+    y: 44,
   },
   {
     id: 'banco',
     label: 'Banco / Credor',
+    short: 'Banco',
     focus: 'Liquidez e capacidade de pagamento',
     reads: 'Analisa Caixa, Ativo Circulante vs. Passivo e geração de caixa para avaliar risco de empréstimo.',
+    x: 510,
+    y: 44,
   },
   {
     id: 'governo',
     label: 'Governo (Fisco)',
+    short: 'Fisco',
     focus: 'Base tributária e valor adicionado',
     reads: 'Confere faturamento (ICMS/PIS/COFINS), LAIR (IRPJ/CSLL) e a riqueza gerada na DVA.',
+    x: 90,
+    y: 136,
   },
   {
     id: 'empregado',
     label: 'Empregado / Sindicato',
+    short: 'Equipe',
     focus: 'Estabilidade e continuidade',
     reads: 'Acompanha a saúde financeira para saber se a empresa sustenta salários, PLR e empregos.',
+    x: 510,
+    y: 136,
   },
 ] as const;
 
@@ -55,6 +70,11 @@ export function FinU1PartidasLab() {
   const activeEvent = FIN_U1_EVENTS.find((e) => e.id === activeEventId) ?? FIN_U1_EVENTS[0];
   const userInfo = ACCOUNTING_USERS.find((u) => u.id === activeUser) ?? ACCOUNTING_USERS[0];
 
+  const maxScale = Math.max(state.ativo, state.passivo + state.pl, 10000);
+  const leftHeight = Math.max(12, Math.round((Math.max(0, state.ativo) / maxScale) * 76));
+  const passivoHeight = Math.max(0, Math.round((Math.max(0, state.passivo) / maxScale) * 76));
+  const plHeight = Math.max(12, Math.round((Math.max(0, state.pl) / maxScale) * 76));
+
   return (
     <section
       aria-label="Laboratório interativo de Partidas Dobradas e Regime de Competência"
@@ -63,65 +83,150 @@ export function FinU1PartidasLab() {
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/50 pb-3">
         <div>
           <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-            Unidade I · Fundamentos, Partidas Dobradas &amp; Competência
+            Unidade I · Usuários, Partidas Dobradas &amp; Competência × Caixa
           </span>
           <h3 className="mt-0.5 text-lg font-bold text-text-primary">
-            Origem (Crédito) → Aplicação (Débito) e Competência × Caixa
+            Veja o dinheiro em movimento: Balança Patrimonial + Linha do Tempo
           </h3>
         </div>
         <span
           data-testid="fin-u1-balance-badge"
           className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
         >
-          {state.balanced ? 'Balanço fechado: Ativo = Passivo + PL ✓' : 'Desequilibrado'}
+          {state.balanced ? 'Balança nivelada: Ativo = Passivo + PL ✓' : 'Desequilibrada'}
         </span>
       </div>
 
-      {/* Cena fotográfica realista da Controladoria (Cycles + AgX) */}
-      <figure className="overflow-hidden rounded-2xl border border-border/60 bg-[#141a18]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/lessons/fin-u1-controladoria.webp"
-          alt="Mesa real da controladoria com livro-razão aberto em Débito e Crédito, fatura de energia de dezembro vencendo em janeiro e caneta de latão."
-          className="block h-auto w-full"
-          loading="lazy"
-        />
-        <figcaption className="px-3.5 py-2 text-[11px] text-white/80">
-          Controladoria na prática: o Livro-Razão registra cada evento em Débito (Aplicação) e Crédito (Origem) no mesmo valor — e a fatura de energia de dezembro entra na DRE de dezembro mesmo vencendo em 10/01.
-        </figcaption>
-      </figure>
-
-      {/* 1. Usuários da Informação Contábil */}
-      <div className="rounded-2xl bg-surface-secondary/50 p-3.5">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Usuários da informação contábil">
-          {ACCOUNTING_USERS.map((u) => (
-            <button
-              key={u.id}
-              type="button"
-              aria-pressed={activeUser === u.id}
-              onClick={() => setActiveUser(u.id)}
-              className={
-                'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ' +
-                (activeUser === u.id
-                  ? 'bg-[#143f37] text-white'
-                  : 'border border-border/60 bg-surface text-text-secondary hover:text-text-primary')
-              }
-            >
-              {u.label}
-            </button>
-          ))}
+      {/* VISUAL 1: Mapa Editorial dos Usuários (SVG estilo Figma/infográfico) */}
+      <div className="rounded-2xl border border-border/50 bg-surface-secondary/40 p-3.5 space-y-3">
+        <div className="text-xs font-semibold text-text-primary">
+          1. Quem lê a contabilidade da empresa? (clique em um usuário)
         </div>
-        <p aria-live="polite" className="mt-2.5 text-xs leading-relaxed text-text-secondary">
+        <svg viewBox="0 0 600 180" className="w-full max-h-[175px]" role="img" aria-label="Mapa visual dos usuários da informação contábil">
+          {ACCOUNTING_USERS.map((u) => {
+            const isAct = u.id === activeUser;
+            return (
+              <g key={u.id} onClick={() => setActiveUser(u.id)} className="cursor-pointer">
+                <line
+                  x1={300}
+                  y1={90}
+                  x2={u.x}
+                  y2={u.y}
+                  stroke={isAct ? '#278d77' : 'currentColor'}
+                  strokeOpacity={isAct ? 0.95 : 0.18}
+                  strokeWidth={isAct ? 3 : 1.5}
+                  strokeDasharray={isAct ? 'none' : '4 4'}
+                />
+                <rect
+                  x={u.x - 74}
+                  y={u.y - 22}
+                  width={148}
+                  height={44}
+                  rx={14}
+                  fill={isAct ? '#143f37' : 'var(--bg-surface, #ffffff)'}
+                  stroke={isAct ? '#94dfc8' : 'currentColor'}
+                  strokeOpacity={isAct ? 1 : 0.22}
+                  strokeWidth={isAct ? 2 : 1}
+                />
+                <text
+                  x={u.x}
+                  y={u.y + 4}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fontWeight="700"
+                  fill={isAct ? '#ffffff' : 'currentColor'}
+                >
+                  {u.label}
+                </text>
+              </g>
+            );
+          })}
+          {/* Empresa no centro */}
+          <rect x={236} y={62} width={128} height={56} rx={16} fill="#278d77" />
+          <text x={300} y={86} textAnchor="middle" fontSize="12" fontWeight="800" fill="#ffffff">
+            EMPRESA
+          </text>
+          <text x={300} y={103} textAnchor="middle" fontSize="10" fill="#d7f7ee">
+            Balanço · DRE · DFC
+          </text>
+        </svg>
+        <p aria-live="polite" className="text-xs leading-relaxed text-text-secondary">
           <strong className="text-text-primary">{userInfo.focus}:</strong> {userInfo.reads}
         </p>
       </div>
 
-      {/* 2. Lançamentos reais da Unidade I */}
-      <div>
-        <p className="text-xs font-medium text-text-secondary">
-          Ative ou desative eventos reais da empresa e observe o reflexo imediato nas Partidas Dobradas e nos dois regimes:
-        </p>
-        <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+      {/* VISUAL 2: Balança Animada da Equação Patrimonial + Eventos Reais */}
+      <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr] items-start">
+        <div className="rounded-2xl border border-border/50 bg-surface-secondary/40 p-4 space-y-2">
+          <div className="text-xs font-semibold text-text-primary">
+            2. Balança Viva das Partidas Dobradas (Ativo = Passivo + PL)
+          </div>
+          <svg viewBox="0 0 420 205" className="w-full" role="img" aria-label="Balança equilibrada entre Ativo à esquerda e Passivo mais Patrimônio Líquido à direita">
+            {/* Base e pilar da balança */}
+            <rect x="168" y="180" width="84" height="12" rx="6" fill="#278d77" fillOpacity="0.25" />
+            <rect x="206" y="112" width="8" height="70" rx="4" fill="#278d77" fillOpacity="0.45" />
+            <circle cx="210" cy="112" r="8" fill="#143f37" />
+            {/* Travessa horizontal sempre equilibrada */}
+            <line x1="65" y1="112" x2="355" y2="112" stroke="#143f37" strokeWidth="4" strokeLinecap="round" />
+
+            {/* Prato esquerdo: ATIVO (Aplicações / Débito) */}
+            <rect x="52" y="112" width="116" height="8" rx="4" fill="#278d77" />
+            <motion.rect
+              x="68"
+              width="84"
+              rx="8"
+              fill="#278d77"
+              initial={false}
+              animate={{ y: 112 - leftHeight, height: leftHeight }}
+              transition={{ type: 'spring', stiffness: 180, damping: 22 }}
+            />
+            <text x="110" y="140" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">
+              ATIVO (Aplicação)
+            </text>
+            <text x="110" y="156" textAnchor="middle" fontSize="12" fontWeight="800" fill="#278d77">
+              {fmtBRL(state.ativo)}
+            </text>
+
+            {/* Prato direito: PASSIVO + PL (Origens / Crédito) */}
+            <rect x="252" y="112" width="116" height="8" rx="4" fill="#d28546" />
+            {/* Bloco PL (base) */}
+            <motion.rect
+              x="268"
+              width="84"
+              rx="8"
+              fill="#1f6f5f"
+              initial={false}
+              animate={{ y: 112 - plHeight, height: plHeight }}
+              transition={{ type: 'spring', stiffness: 180, damping: 22 }}
+            />
+            {/* Bloco Passivo (empilhado sobre o PL) */}
+            {passivoHeight > 0 && (
+              <motion.rect
+                x="268"
+                width="84"
+                rx="6"
+                fill="#d28546"
+                initial={false}
+                animate={{ y: 112 - plHeight - passivoHeight - 2, height: passivoHeight }}
+                transition={{ type: 'spring', stiffness: 180, damping: 22 }}
+              />
+            )}
+            <text x="310" y="140" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">
+              PASSIVO + PL (Origem)
+            </text>
+            <text x="310" y="156" textAnchor="middle" fontSize="12" fontWeight="800" fill="#d28546">
+              {fmtBRL(state.passivo + state.pl)}
+            </text>
+          </svg>
+          <p className="text-[11px] leading-relaxed text-text-secondary">
+            <strong className="text-text-primary">Último evento ({activeEvent.title}):</strong> {activeEvent.explanation}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-text-secondary">
+            Ligue/desligue eventos reais para ver a balança e a linha do tempo reagirem:
+          </p>
           {FIN_U1_EVENTS.map((ev) => {
             const active = selectedIds.includes(ev.id);
             return (
@@ -131,7 +236,7 @@ export function FinU1PartidasLab() {
                 aria-pressed={active}
                 onClick={() => toggleEvent(ev.id)}
                 className={
-                  'flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition-colors ' +
+                  'flex w-full flex-col items-start gap-1 rounded-2xl border p-3 text-left transition-colors ' +
                   (active
                     ? 'border-[#143f37] bg-surface-secondary/80'
                     : 'border-border/60 bg-surface hover:bg-surface-secondary/40')
@@ -142,9 +247,7 @@ export function FinU1PartidasLab() {
                   <span
                     className={
                       'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ' +
-                      (active
-                        ? 'bg-[#143f37] text-white'
-                        : 'bg-surface-secondary text-text-muted')
+                      (active ? 'bg-[#143f37] text-white' : 'bg-surface-secondary text-text-muted')
                     }
                   >
                     {active ? 'Lançado' : 'Fora'}
@@ -159,56 +262,45 @@ export function FinU1PartidasLab() {
         </div>
       </div>
 
-      {/* 3. Diagrama visual de Partidas Dobradas do evento selecionado */}
-      <div className="grid gap-3 rounded-2xl border border-border/60 bg-surface-secondary/40 p-4 sm:grid-cols-[1fr_auto_1fr] items-center">
-        <div className="rounded-xl border border-border/60 bg-surface p-3">
-          <div className="text-[10px] font-mono uppercase text-text-muted">Origem (Crédito)</div>
-          <div className="mt-0.5 text-sm font-bold text-text-primary">{activeEvent.creditAccount}</div>
-          <div className="mt-1 text-xs font-mono text-text-secondary">
-            Grupo: {activeEvent.creditType} · {fmtBRL(activeEvent.amount)}
-          </div>
+      {/* VISUAL 3: Linha do Tempo Dupla Competência (DRE) × Caixa (Banco) */}
+      <div className="rounded-2xl border border-border/50 bg-surface-secondary/40 p-4 space-y-3">
+        <div className="text-xs font-semibold text-text-primary">
+          3. Linha do Tempo: Regime de Competência (DRE) × Regime de Caixa (Banco)
         </div>
-        <div className="text-center font-mono text-xs font-bold text-text-muted">──▶ mesmo valor ──▶</div>
-        <div className="rounded-xl border border-border/60 bg-surface p-3">
-          <div className="text-[10px] font-mono uppercase text-text-muted">Aplicação (Débito)</div>
-          <div className="mt-0.5 text-sm font-bold text-text-primary">{activeEvent.debitAccount}</div>
-          <div className="mt-1 text-xs font-mono text-text-secondary">
-            Grupo: {activeEvent.debitType} · {fmtBRL(activeEvent.amount)}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-border/60 bg-surface p-3.5">
+            <div className="flex items-center justify-between text-[11px] font-mono text-text-muted">
+              <span>DEZEMBRO · Fato Gerador</span>
+              <span className="rounded-full bg-[#278d77]/15 px-2 py-0.5 text-[#143f37] dark:text-[#94dfc8] font-bold">
+                Competência (DRE)
+              </span>
+            </div>
+            <div
+              data-testid="fin-u1-dre-dec"
+              className="mt-1.5 text-xl font-bold font-mono tabular-nums text-text-primary"
+            >
+              {fmtBRL(state.dreDec)}
+            </div>
+            <div className="mt-1 text-[11px] text-text-secondary">
+              Caixa real em Dezembro: <strong data-testid="fin-u1-cash-dec">{fmtBRL(state.cashDec)}</strong>
+            </div>
           </div>
-        </div>
-        <p className="sm:col-span-3 text-xs leading-relaxed text-text-secondary">
-          <strong className="text-text-primary">Por que cai na prova:</strong> {activeEvent.explanation}
-        </p>
-      </div>
-
-      {/* 4. Placar Patrimonial + Competência vs. Caixa */}
-      <div className="grid gap-2.5 sm:grid-cols-3">
-        <div className="rounded-2xl bg-surface-secondary/60 p-3.5">
-          <div className="text-[11px] text-text-muted">Equação Patrimonial</div>
-          <div className="mt-1 text-xs font-mono text-text-primary">
-            Ativo: <strong>{fmtBRL(state.ativo)}</strong>
-          </div>
-          <div className="text-xs font-mono text-text-secondary">
-            Passivo {fmtBRL(state.passivo)} + PL {fmtBRL(state.pl)}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-surface-secondary/60 p-3.5">
-          <div className="text-[11px] text-text-muted">DRE Dezembro (Competência)</div>
-          <div
-            data-testid="fin-u1-dre-dec"
-            className="mt-1 text-lg font-bold font-mono tabular-nums text-text-primary"
-          >
-            {fmtBRL(state.dreDec)}
-          </div>
-          <div className="text-[11px] text-text-muted">Reconhece no fato gerador</div>
-        </div>
-        <div className="rounded-2xl bg-surface-secondary/60 p-3.5">
-          <div className="text-[11px] text-text-muted">Fluxo de Caixa (Dinheiro)</div>
-          <div className="mt-1 text-xs font-mono text-text-primary">
-            Dezembro: <strong data-testid="fin-u1-cash-dec">{fmtBRL(state.cashDec)}</strong>
-          </div>
-          <div className="text-xs font-mono text-text-secondary">
-            Janeiro: <strong data-testid="fin-u1-cash-jan">{fmtBRL(state.cashJan)}</strong>
+          <div className="rounded-xl border border-border/60 bg-surface p-3.5">
+            <div className="flex items-center justify-between text-[11px] font-mono text-text-muted">
+              <span>JANEIRO · Liquidação Bancária</span>
+              <span className="rounded-full bg-[#d28546]/15 px-2 py-0.5 text-[#9a531d] dark:text-[#f2cfa0] font-bold">
+                Fluxo de Caixa
+              </span>
+            </div>
+            <div
+              data-testid="fin-u1-cash-jan"
+              className="mt-1.5 text-xl font-bold font-mono tabular-nums text-text-primary"
+            >
+              {fmtBRL(state.cashJan)}
+            </div>
+            <div className="mt-1 text-[11px] text-text-secondary">
+              Boletos vencendo em 10/01 e vendas a prazo caem no banco só aqui — não na DRE de janeiro!
+            </div>
           </div>
         </div>
       </div>
@@ -217,7 +309,7 @@ export function FinU1PartidasLab() {
 }
 
 /* ============================================================================
- * FIN U2 (fin-mod-2): Classificação de Bens (Uso Real) + Cascata da DRE
+ * FIN U2 (fin-mod-2): Gráfico de Cascata Flutuante (Waterfall SVG) da DRE + Balanço
  * ============================================================================ */
 const ASSET_CLASSIFICATION_CASES = [
   {
@@ -248,28 +340,34 @@ export function FinU2BalancoDreLab() {
   const [despFin, setDespFin] = useState(2000);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
+  const ded = Math.min(deducoes, receitaBruta);
   const dre = calculateDreCascade({
     receitaBruta,
-    deducoes: Math.min(deducoes, receitaBruta),
+    deducoes: ded,
     cpv,
     despOperacionais: despOp,
     despFinanceiras: despFin,
     irCsllRate: 0.3,
   });
 
-  const maxBar = Math.max(receitaBruta, 1);
-  const rows = [
-    { label: 'Receita Bruta', value: receitaBruta, tone: 'bg-[#278d77]', note: 'Faturamento total' },
-    { label: '(−) Deduções / ICMS, PIS, COFINS', value: -Math.min(deducoes, receitaBruta), tone: 'bg-[#d28546]', note: 'Impostos sobre vendas (topo)' },
-    { label: '= Receita Líquida', value: dre.receitaLiquida, tone: 'bg-[#278d77]', note: 'Base das margens' },
-    { label: '(−) CPV / CMV', value: -cpv, tone: 'bg-[#c96a5b]', note: 'Custo do produto vendido' },
-    { label: '= Lucro Bruto', value: dre.lucroBruto, tone: 'bg-[#1f6f5f]', note: `Margem Bruta ${dre.margemBrutaPct}%` },
-    { label: '(−) Despesas Operacionais', value: -despOp, tone: 'bg-[#c96a5b]', note: 'Administração e vendas' },
-    { label: '= EBIT (Lucro Operacional)', value: dre.ebit, tone: 'bg-[#2a6f97]', note: 'Antes de juros e IR' },
-    { label: '(−) Despesas Financeiras', value: -despFin, tone: 'bg-[#d28546]', note: 'Juros de dívidas' },
-    { label: '(−) IRPJ / CSLL (30% LAIR)', value: -dre.irCsll, tone: 'bg-[#b35a68]', note: 'Tributos sobre o lucro (base)' },
-    { label: '= Lucro Líquido', value: dre.lucroLiquido, tone: dre.lucroLiquido >= 0 ? 'bg-[#143f37]' : 'bg-rose-700', note: `Margem Líquida ${dre.margemLiquidaPct}%` },
+  // Colunas do Gráfico Waterfall (Ponte Flutuante da DRE)
+  const wfSteps = [
+    { label: 'Rec. Bruta', start: 0, end: receitaBruta, color: '#278d77', total: true },
+    { label: '−Impostos', start: receitaBruta, end: dre.receitaLiquida, color: '#d28546', total: false },
+    { label: 'Rec. Líq.', start: 0, end: dre.receitaLiquida, color: '#2a6f97', total: true },
+    { label: '−CPV', start: dre.receitaLiquida, end: dre.lucroBruto, color: '#c96a5b', total: false },
+    { label: 'L. Bruto', start: 0, end: dre.lucroBruto, color: '#1f6f5f', total: true },
+    { label: '−Desp.Op', start: dre.lucroBruto, end: dre.ebit, color: '#c96a5b', total: false },
+    { label: '−Juros', start: dre.ebit, end: dre.lair, color: '#d28546', total: false },
+    { label: '−IR/CSLL', start: dre.lair, end: dre.lucroLiquido, color: '#b35a68', total: false },
+    { label: 'L. Líquido', start: 0, end: dre.lucroLiquido, color: dre.lucroLiquido >= 0 ? '#143f37' : '#be123c', total: true },
   ];
+
+  const maxY = Math.max(receitaBruta, 1);
+  const minY = Math.min(0, dre.lucroBruto, dre.ebit, dre.lair, dre.lucroLiquido);
+  const spanY = Math.max(maxY - minY, 1);
+  const toY = (val: number) => 24 + ((maxY - val) / spanY) * 140;
+  const zeroY = toY(0);
 
   return (
     <section
@@ -279,10 +377,10 @@ export function FinU2BalancoDreLab() {
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/50 pb-3">
         <div>
           <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-            Unidade II · Balanço (Uso do Bem) &amp; Cascata Oficial da DRE
+            Unidade II · Waterfall da DRE &amp; Uso Real do Bem no Balanço
           </span>
           <h3 className="mt-0.5 text-lg font-bold text-text-primary">
-            Do Faturamento ao Lucro Líquido + Estoque vs. Imobilizado vs. Intangível
+            Cascata Visual (Waterfall) do Faturamento ao Lucro Líquido
           </h3>
         </div>
         <button
@@ -300,35 +398,47 @@ export function FinU2BalancoDreLab() {
         </button>
       </div>
 
-      {/* 1. Cascata visual da DRE com barras proporcionais */}
-      <div className="space-y-2 rounded-2xl bg-surface-secondary/50 p-4">
-        {rows.map((r) => {
-          const widthPct = Math.min(100, Math.max(4, Math.round((Math.abs(r.value) / maxBar) * 100)));
-          return (
-            <div key={r.label} className="grid grid-cols-1 gap-1 sm:grid-cols-[210px_1fr_115px] sm:items-center">
-              <div className="text-xs font-medium text-text-primary">{r.label}</div>
-              <div className="flex items-center gap-2">
-                <div className="h-3 flex-1 overflow-hidden rounded-full bg-surface">
-                  <div className={`h-full rounded-full transition-all ${r.tone}`} style={{ width: `${widthPct}%` }} />
-                </div>
-                <span className="hidden text-[10px] text-text-muted md:inline">{r.note}</span>
-              </div>
-              <div className="text-right font-mono text-xs font-bold tabular-nums text-text-primary">
-                {fmtBRL(r.value)}
-              </div>
-            </div>
-          );
-        })}
+      {/* VISUAL 1: Waterfall Chart SVG animado */}
+      <div className="rounded-2xl border border-border/50 bg-surface-secondary/40 p-3 sm:p-4 overflow-x-auto">
+        <svg viewBox="0 0 720 205" className="w-full min-w-[560px]" role="img" aria-label="Gráfico cascata Waterfall da DRE">
+          <line x1="20" y1={zeroY} x2="700" y2={zeroY} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
+          {wfSteps.map((s, idx) => {
+            const x = 28 + idx * 75;
+            const y1 = toY(Math.max(s.start, s.end));
+            const y2 = toY(Math.min(s.start, s.end));
+            const h = Math.max(4, y2 - y1);
+            const deltaVal = s.total ? s.end : s.end - s.start;
+            return (
+              <g key={s.label}>
+                <motion.rect
+                  x={x}
+                  width={48}
+                  rx={6}
+                  fill={s.color}
+                  initial={false}
+                  animate={{ y: y1, height: h }}
+                  transition={{ type: 'spring', stiffness: 200, damping: 24 }}
+                />
+                <text x={x + 24} y={Math.max(14, y1 - 6)} textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor">
+                  {fmtK(deltaVal)}
+                </text>
+                <text x={x + 24} y="192" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.78">
+                  {s.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
       </div>
 
-      {/* 2. Controles da DRE */}
+      {/* Sliders */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
         <label className="rounded-xl border border-border/60 bg-surface-secondary/30 p-3">
           <div className="flex justify-between font-medium"><span>Receita Bruta</span><span className="font-mono">{fmtBRL(receitaBruta)}</span></div>
           <input type="range" min={50000} max={200000} step={5000} value={receitaBruta} onChange={(e) => setReceitaBruta(Number(e.target.value))} className="mt-2 w-full accent-[#278d77]" />
         </label>
         <label className="rounded-xl border border-border/60 bg-surface-secondary/30 p-3">
-          <div className="flex justify-between font-medium"><span>Impostos s/ Vendas</span><span className="font-mono">{fmtBRL(deducoes)}</span></div>
+          <div className="flex justify-between font-medium"><span>Impostos s/ Vendas (topo)</span><span className="font-mono">{fmtBRL(deducoes)}</span></div>
           <input type="range" min={0} max={50000} step={2000} value={deducoes} onChange={(e) => setDeducoes(Number(e.target.value))} className="mt-2 w-full accent-[#d28546]" />
         </label>
         <label className="rounded-xl border border-border/60 bg-surface-secondary/30 p-3">
@@ -354,10 +464,10 @@ export function FinU2BalancoDreLab() {
         </div>
       </div>
 
-      {/* 3. Classificador pelo uso real do bem no Balanço */}
+      {/* VISUAL 2: Classificador pelo uso real do bem no Balanço */}
       <div className="border-t border-border/50 pt-4 space-y-2.5">
         <h4 className="text-sm font-bold text-text-primary">
-          Teste rápido do Balanço: o mesmo bem muda de conta conforme o uso
+          2. Balanço Patrimonial: o mesmo bem muda de conta conforme o uso
         </h4>
         <div className="grid gap-2.5 sm:grid-cols-3">
           {ASSET_CLASSIFICATION_CASES.map((c) => {
@@ -405,7 +515,7 @@ export function FinU2BalancoDreLab() {
 }
 
 /* ============================================================================
- * FIN U3 (fin-mod-3): DRA + DFC (3 Gavetas CPC 03 + Método Direto vs. Indireto)
+ * FIN U3 (fin-mod-3): Bridge Chart (Ponte Lucro -> Caixa) + 3 Gavetas DFC + DRA
  * ============================================================================ */
 const DFC_CLASSIFY_ITEMS = [
   { id: 'maquina', label: 'Compra de nova máquina industrial', correct: 'investimento', why: 'Ativo imobilizado → Atividade de Investimento.' },
@@ -435,10 +545,25 @@ export function FinU3DraDfcLab() {
     outrosResultadosAbrangentes: ora,
   });
 
-  // Valores ilustrativos equivalentes no Método Direto fechando exatamente no mesmo Caixa Operacional
-  const recebimentoClientesDireto = res.caixaOperacional + 42000;
-  const pagamentoFornecedoresDireto = -26000;
-  const pagamentoSalariosTributosDireto = -16000;
+  // Ponte Flutuante (Cash Flow Bridge) Lucro Líquido -> Caixa Operacional
+  const s1 = lucroLiquido;
+  const s2 = s1 + depreciacao;
+  const s3 = s2 - deltaClientes;
+  const s4 = s3 + deltaFornecedores;
+
+  const bridgeSteps = [
+    { label: 'Lucro (DRE)', start: 0, end: s1, color: '#2a6f97', delta: s1 },
+    { label: '+Deprec.', start: s1, end: s2, color: '#278d77', delta: depreciacao },
+    { label: '−Clientes ↑', start: s2, end: s3, color: '#d28546', delta: -deltaClientes },
+    { label: '+Fornec. ↑', start: s3, end: s4, color: '#278d77', delta: deltaFornecedores },
+    { label: '= Caixa Op.', start: 0, end: s4, color: '#143f37', delta: s4 },
+  ];
+
+  const maxB = Math.max(s1, s2, s3, s4, 40000);
+  const minB = Math.min(0, s3, s4);
+  const spanB = Math.max(maxB - minB, 1);
+  const toBY = (v: number) => 24 + ((maxB - v) / spanB) * 125;
+  const zeroBY = toBY(0);
 
   return (
     <section
@@ -448,10 +573,10 @@ export function FinU3DraDfcLab() {
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/50 pb-3">
         <div>
           <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-            Unidade III · DRA &amp; DFC (CPC 03)
+            Unidade III · Ponte Lucro → Caixa (DFC CPC 03) &amp; DRA
           </span>
           <h3 className="mt-0.5 text-lg font-bold text-text-primary">
-            Por que Lucro na DRE não é igual a Dinheiro no Caixa?
+            Cash Flow Bridge: por que Lucro na DRE ≠ Dinheiro no Banco
           </h3>
         </div>
         <div className="flex gap-1.5" role="group" aria-label="Método da DFC">
@@ -474,58 +599,91 @@ export function FinU3DraDfcLab() {
         </div>
       </div>
 
-      {/* 1. Comparação visual Direto vs Indireto (chegam ao mesmo Caixa Operacional!) */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl bg-surface-secondary/50 p-4 space-y-2 text-xs">
-          <div className="font-bold text-text-primary">
+      {/* VISUAL 1: Ponte Flutuante (Bridge Chart SVG) + 3 Gavetas da DFC / DRA */}
+      <div className="grid gap-3 lg:grid-cols-[1.25fr_1fr]">
+        <div className="rounded-2xl border border-border/50 bg-surface-secondary/40 p-3.5">
+          <div className="text-xs font-semibold text-text-primary mb-2">
             {method === 'indireto'
-              ? 'Conciliação: Lucro Líquido → Caixa Operacional (Indireto)'
-              : 'Entradas e Saídas Brutas no Caixa (Direto)'}
+              ? 'Ponte Visual (Método Indireto): ajustando o Lucro até o Caixa Operacional'
+              : 'Método Direto: entradas e saídas brutas fecham no mesmo Caixa Operacional'}
           </div>
           {method === 'indireto' ? (
-            <div className="space-y-1.5 font-mono">
-              <div className="flex justify-between"><span>Lucro Líquido (DRE)</span><span>{fmtBRL(lucroLiquido)}</span></div>
-              <div className="flex justify-between text-emerald-700 dark:text-emerald-300"><span>(+) Depreciação (não saiu do banco)</span><span>+{fmtBRL(depreciacao)}</span></div>
-              <div className="flex justify-between text-amber-700 dark:text-amber-300"><span>(−) Aumento de Clientes a Receber</span><span>{fmtBRL(-deltaClientes)}</span></div>
-              <div className="flex justify-between text-emerald-700 dark:text-emerald-300"><span>(+) Aumento de Fornecedores a Pagar</span><span>+{fmtBRL(deltaFornecedores)}</span></div>
-            </div>
+            <svg viewBox="0 0 460 185" className="w-full" role="img" aria-label="Gráfico ponte Lucro para Caixa Operacional">
+              <line x1="16" y1={zeroBY} x2="444" y2={zeroBY} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
+              {bridgeSteps.map((st, idx) => {
+                const x = 24 + idx * 86;
+                const y1 = toBY(Math.max(st.start, st.end));
+                const y2 = toBY(Math.min(st.start, st.end));
+                const h = Math.max(4, y2 - y1);
+                return (
+                  <g key={st.label}>
+                    <motion.rect
+                      x={x}
+                      width={56}
+                      rx={7}
+                      fill={st.color}
+                      initial={false}
+                      animate={{ y: y1, height: h }}
+                      transition={{ type: 'spring', stiffness: 190, damping: 22 }}
+                    />
+                    <text x={x + 28} y={Math.max(14, y1 - 6)} textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor">
+                      {fmtK(st.delta)}
+                    </text>
+                    <text x={x + 28} y="172" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.8">
+                      {st.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
           ) : (
-            <div className="space-y-1.5 font-mono">
-              <div className="flex justify-between text-emerald-700 dark:text-emerald-300"><span>(+) Recebimento de clientes</span><span>{fmtBRL(recebimentoClientesDireto)}</span></div>
-              <div className="flex justify-between text-amber-700 dark:text-amber-300"><span>(−) Pagamento a fornecedores</span><span>{fmtBRL(pagamentoFornecedoresDireto)}</span></div>
-              <div className="flex justify-between text-amber-700 dark:text-amber-300"><span>(−) Salários e tributos pagos</span><span>{fmtBRL(pagamentoSalariosTributosDireto)}</span></div>
+            <div className="space-y-2 py-3 font-mono text-xs">
+              <div className="flex justify-between rounded-lg bg-emerald-500/10 px-3 py-2 text-emerald-700 dark:text-emerald-300">
+                <span>(+) Recebimento de clientes</span>
+                <strong>{fmtBRL(res.caixaOperacional + 42000)}</strong>
+              </div>
+              <div className="flex justify-between rounded-lg bg-amber-500/10 px-3 py-2 text-amber-700 dark:text-amber-300">
+                <span>(−) Pagamento a fornecedores</span>
+                <strong>{fmtBRL(-26000)}</strong>
+              </div>
+              <div className="flex justify-between rounded-lg bg-amber-500/10 px-3 py-2 text-amber-700 dark:text-amber-300">
+                <span>(−) Salários e tributos pagos</span>
+                <strong>{fmtBRL(-16000)}</strong>
+              </div>
             </div>
           )}
-          <div className="flex justify-between border-t border-border/60 pt-2 font-mono text-sm font-bold text-text-primary">
+          <div className="flex justify-between border-t border-border/50 pt-2 font-mono text-xs font-bold text-text-primary">
             <span>= Caixa Operacional</span>
             <span data-testid="fin-u3-op-cash">{fmtBRL(res.caixaOperacional)}</span>
           </div>
         </div>
 
-        {/* As 3 Gavetas da DFC + DRA */}
-        <div className="rounded-2xl bg-surface-secondary/50 p-4 space-y-2 text-xs">
-          <div className="font-bold text-text-primary">3 Gavetas da DFC + Ponte para a DRA</div>
-          <div className="space-y-1.5 font-mono">
-            <div className="flex justify-between"><span>1. Operacional (giro diário)</span><strong>{fmtBRL(res.caixaOperacional)}</strong></div>
-            <div className="flex justify-between"><span>2. Investimento (compra máquina)</span><strong>{fmtBRL(res.caixaInvestimento)}</strong></div>
-            <div className="flex justify-between"><span>3. Financiamento (empréstimo)</span><strong>{fmtBRL(res.caixaFinanciamento)}</strong></div>
-            <div className="flex justify-between border-t border-border/60 pt-1.5 text-sm font-bold text-text-primary">
-              <span>Variação Líquida de Caixa</span>
-              <span>{fmtBRL(res.variacaoTotalCaixa)}</span>
+        {/* 3 Gavetas da DFC + DRA */}
+        <div className="rounded-2xl border border-border/50 bg-surface-secondary/40 p-4 flex flex-col justify-between gap-3 text-xs">
+          <div className="space-y-2">
+            <div className="font-bold text-text-primary">3 Gavetas da DFC (CPC 03)</div>
+            <div className="space-y-1.5 font-mono">
+              <div className="flex justify-between rounded-lg bg-surface px-3 py-2"><span>1. Operacional</span><strong>{fmtBRL(res.caixaOperacional)}</strong></div>
+              <div className="flex justify-between rounded-lg bg-surface px-3 py-2"><span>2. Investimento</span><strong>{fmtBRL(res.caixaInvestimento)}</strong></div>
+              <div className="flex justify-between rounded-lg bg-surface px-3 py-2"><span>3. Financiamento</span><strong>{fmtBRL(res.caixaFinanciamento)}</strong></div>
+              <div className="flex justify-between border-t border-border/60 pt-2 text-sm font-bold text-text-primary">
+                <span>Variação de Caixa</span>
+                <span>{fmtBRL(res.variacaoTotalCaixa)}</span>
+              </div>
             </div>
           </div>
-          <div className="mt-2 rounded-xl border border-border/60 bg-surface p-2.5">
+          <div className="rounded-xl border border-border/60 bg-surface p-3">
             <div className="text-[11px] font-semibold text-text-primary">
-              DRA (Lucro {fmtBRL(lucroLiquido)} + ORA {fmtBRL(ora)} = <strong data-testid="fin-u3-dra-total">{fmtBRL(res.resultadoAbrangenteTotal)}</strong>)
+              DRA: Lucro {fmtBRL(lucroLiquido)} + ORA {fmtBRL(ora)} = <strong data-testid="fin-u3-dra-total">{fmtBRL(res.resultadoAbrangenteTotal)}</strong>
             </div>
             <p className="mt-0.5 text-[11px] text-text-muted">
-              ORA são ganhos/perdas ainda não realizados que vão direto ao PL sem passar pela DRE nem pelo caixa.
+              ORA são ganhos/perdas não realizados que vão direto ao PL sem passar pela DRE nem pelo caixa.
             </p>
           </div>
         </div>
       </div>
 
-      {/* 2. Sliders do Método Indireto */}
+      {/* Sliders do Método Indireto */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
         <label className="rounded-xl border border-border/60 bg-surface-secondary/30 p-2.5">
           <div className="flex justify-between"><span>Lucro Líquido</span><span className="font-mono font-bold">{fmtBRL(lucroLiquido)}</span></div>
@@ -545,9 +703,9 @@ export function FinU3DraDfcLab() {
         </label>
       </div>
 
-      {/* 3. Classificador rápido de gavetas */}
+      {/* VISUAL 2: Classificador rápido */}
       <div className="border-t border-border/50 pt-4 space-y-2">
-        <h4 className="text-sm font-bold text-text-primary">Onde entra cada evento? (3 gavetas da DFC + DRA)</h4>
+        <h4 className="text-sm font-bold text-text-primary">2. Onde entra cada evento? (3 gavetas da DFC + DRA)</h4>
         <div className="grid gap-2 sm:grid-cols-2">
           {DFC_CLASSIFY_ITEMS.map((item) => {
             const p = picks[item.id];
@@ -591,7 +749,6 @@ export function FinU3DraDfcLab() {
         </div>
       </div>
 
-      {/* Controles extras discretos para Investimento/Financiamento/ORA */}
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
         <button type="button" onClick={() => setCompraImob((v) => (v === 12000 ? 0 : 12000))} className="rounded-full border border-border px-2.5 py-1">
           Máquina (Invest.): {fmtBRL(-compraImob)}
