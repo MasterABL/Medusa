@@ -31,6 +31,8 @@ const InteractiveTransversaisLab = dynamic(() => import('./InteractiveTransversa
 const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr: false, loading: LabSkeleton });
 const EnemProportionalityExamples = dynamic(() => import('./EnemProportionalityExamples'), { ssr: false, loading: LabSkeleton });
 const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
+const EnemStatisticsLab = dynamic(() => import('./EnemStatisticsLab'), { ssr: false, loading: LabSkeleton });
+const EnemMedianExample = dynamic(() => import('./EnemStatisticsLab').then(m => m.EnemMedianExample), { ssr: false, loading: LabSkeleton });
 const InteractiveWaveBlock = dynamic(() => import('./InteractiveWaveBlock').then((m) => m.InteractiveWaveBlock), { ssr: false, loading: LabSkeleton });
 const InteractiveEnemElectromagneticSpectrum = dynamic(() => import('./InteractiveEnemElectromagneticSpectrum').then((m) => m.InteractiveEnemElectromagneticSpectrum), { ssr: false, loading: LabSkeleton });
 const InteractiveEnglishBlock = dynamic(() => import('./InteractiveEnglishBlock').then((m) => m.InteractiveEnglishBlock), { ssr: false, loading: LabSkeleton });
@@ -543,6 +545,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {experiment && <Explore key={experiment} initial={experiment} locked />}
             {enemLabs.includes('ecology') && <EcologyVisualLesson />}
             {enemLabs.includes('proportionality') && <EnemProportionalityLab />}
+            {enemLabs.includes('statistics') && <EnemStatisticsLab />}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
             {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
             {isIngles && (
@@ -628,6 +631,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3' && <EnemProportionalityExamples kind="percent" />}
               {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3b' && <EnemProportionalityExamples kind="map" />}
               {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3c' && <EnemProportionalityExamples kind="work" />}
+              {activeModuleId === 'enem-mod-2' && !recallMode && block.id === 'em2-b3' && <EnemMedianExample />}
 
               {block.items && block.items.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
