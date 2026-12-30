@@ -2,7 +2,7 @@ export function describeSample(values:readonly number[]){
  const ordered=[...values].sort((a,b)=>a-b);const n=ordered.length;if(!n)throw Error('Amostra vazia');
  const mean=ordered.reduce((a,b)=>a+b,0)/n,mid=Math.floor(n/2),median=n%2?ordered[mid]:(ordered[mid-1]+ordered[mid])/2;
  const freq=new Map<number,number>();for(const v of ordered)freq.set(v,(freq.get(v)||0)+1);
- const max=Math.max(...freq.values());const modes=max>1?[...freq].filter(([,f])=>f===max).map(([v])=>v):[];
+ const max=Math.max(...Array.from(freq.values()));const modes=max>1?Array.from(freq.entries()).filter(([,f])=>f===max).map(([v])=>v):[];
  return {ordered,mean,median,modes};
 }
 export function weightedMean(scores:readonly number[],weights:readonly number[]){

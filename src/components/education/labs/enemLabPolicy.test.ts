@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { enemLessonLabs } from './enemLabPolicy';
 describe('ENEM — laboratórios isolados por aula',()=>{
  it('proporcionalidade is isolated',()=>expect(enemLessonLabs('enem-mod-1')).toEqual(['proportionality']));
+ it('language is isolated',()=>expect(enemLessonLabs('enem-mod-3')).toEqual(['language']));
  it('statistics is isolated',()=>expect(enemLessonLabs('enem-mod-2')).toEqual(['statistics']));
  it('ecologia never renders a physics lab',()=>expect(enemLessonLabs('enem-v2-ecologia')).toEqual(['ecology']));
  it('Ondulatória only shows its matching wave and electromagnetic experiments',()=>expect(enemLessonLabs('enem-mod-ondulatoria')).toEqual(['waves','spectrum']));
