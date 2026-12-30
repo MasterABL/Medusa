@@ -208,3 +208,160 @@ export function evaluatePsicWorkModel(input: PsicSimulationInput) {
   const hawthorneObserved = input.lightPct <= 25 && input.socialAttention === 'alta';
   return { productivityIndex, wellbeingIndex, hawthorneObserved };
 }
+
+// ---------- FIN U4 (fin-mod-4): DVA (Parte I = Parte II) + DMPL ----------
+export interface DvaInputs {
+  receitas: number;
+  insumosTerceiros: number;
+  depreciacao: number;
+  receitasFinanceiras: number;
+  pessoal: number;
+  governo: number;
+  jurosAlugueis: number;
+}
+
+export function calculateDva(input: DvaInputs) {
+  const vaBruto = Math.max(0, input.receitas - input.insumosTerceiros);
+  const vaLiquido = Math.max(0, vaBruto - input.depreciacao);
+  const vaDistribuir = vaLiquido + Math.max(0, input.receitasFinanceiras);
+  const capitalProprio = Math.max(0, vaDistribuir - input.pessoal - input.governo - input.jurosAlugueis);
+  const totalDistribuido = input.pessoal + input.governo + input.jurosAlugueis + capitalProprio;
+  const pct = (v: number) => (vaDistribuir > 0 ? Number(((v / vaDistribuir) * 100).toFixed(1)) : 0);
+  return {
+    vaBruto,
+    vaLiquido,
+    vaDistribuir,
+    capitalProprio,
+    totalDistribuido,
+    reconciled: totalDistribuido === vaDistribuir,
+    shares: {
+      pessoalPct: pct(input.pessoal),
+      governoPct: pct(input.governo),
+      terceirosPct: pct(input.jurosAlugueis),
+      sociosPct: pct(capitalProprio),
+    },
+  };
+}
+
+export interface DmplEvent {
+  id: string;
+  label: string;
+  capitalDelta: number;
+  reservasDelta: number;
+  lucrosAcumDelta: number;
+  explanation: string;
+}
+
+export const FIN_U4_DMPL_EVENTS: readonly DmplEvent[] = [
+  {
+    id: 'aumento-capital',
+    label: 'Aumento de capital pelos sócios (+R$ 40k)',
+    capitalDelta: 40000,
+    reservasDelta: 0,
+    lucrosAcumDelta: 0,
+    explanation: 'Entrada de novos recursos dos sócios aumenta o Capital Social e o PL total.',
+  },
+  {
+    id: 'lucro-exercicio',
+    label: 'Lucro líquido do exercício (+R$ 60k)',
+    capitalDelta: 0,
+    reservasDelta: 0,
+    lucrosAcumDelta: 60000,
+    explanation: 'O lucro apurado na DRE entra em Lucros Acumulados antes da destinação.',
+  },
+  {
+    id: 'reserva-lucros',
+    label: 'Constituição de Reserva Legal/Expansão (R$ 20k)',
+    capitalDelta: 0,
+    reservasDelta: 20000,
+    lucrosAcumDelta: -20000,
+    explanation: 'Transferência interna no PL: sai de Lucros Acumulados e vai para Reservas (PL total não muda!).',
+  },
+  {
+    id: 'dividendos',
+    label: 'Distribuição de dividendos aos sócios (−R$ 25k)',
+    capitalDelta: 0,
+    reservasDelta: 0,
+    lucrosAcumDelta: -25000,
+    explanation: 'Dividendos reduzem o Patrimônio Líquido pois saem da empresa para os acionistas.',
+  },
+] as const;
+
+export function calculateDmpl(selectedIds: readonly string[]) {
+  const initial = { capital: 100000, reservas: 20000, lucrosAcum: 15000 };
+  const initialTotal = initial.capital + initial.reservas + initial.lucrosAcum;
+  const chosen = FIN_U4_DMPL_EVENTS.filter((e) => selectedIds.includes(e.id));
+  const capital = initial.capital + chosen.reduce((a, e) => a + e.capitalDelta, 0);
+  const reservas = initial.reservas + chosen.reduce((a, e) => a + e.reservasDelta, 0);
+  const lucrosAcum = initial.lucrosAcum + chosen.reduce((a, e) => a + e.lucrosAcumDelta, 0);
+  const finalTotal = capital + reservas + lucrosAcum;
+  return {
+    initial,
+    initialTotal,
+    final: { capital, reservas, lucrosAcum },
+    finalTotal,
+    netVariation: finalTotal - initialTotal,
+  };
+}
+
+// ---------- FIN U5 (fin-mod-5): DOAR (Origens - Aplicações = ΔCCL) ----------
+export interface DoarEvent {
+  id: string;
+  label: string;
+  kind: 'origem' | 'aplicacao';
+  amount: number;
+  explanation: string;
+}
+
+export const FIN_U5_DOAR_EVENTS: readonly DoarEvent[] = [
+  {
+    id: 'lucro-op',
+    label: 'Lucro ajustado das operações (+R$ 45k)',
+    kind: 'origem',
+    amount: 45000,
+    explanation: 'Origem: geração operacional traz folga financeira de curto prazo (aumenta CCL).',
+  },
+  {
+    id: 'emprestimo-lp',
+    label: 'Captação de empréstimo de longo prazo (+R$ 50k)',
+    kind: 'origem',
+    amount: 50000,
+    explanation: 'Origem: entra caixa hoje (AC sobe) com dívida só no longo prazo (PC não sobe) -> aumenta CCL.',
+  },
+  {
+    id: 'compra-imob',
+    label: 'Compra à vista de máquina industrial (−R$ 40k)',
+    kind: 'aplicacao',
+    amount: 40000,
+    explanation: 'Aplicação: consome caixa de curto prazo para imobilizado de longo prazo -> reduz CCL.',
+  },
+  {
+    id: 'div-doar',
+    label: 'Distribuição de dividendos (−R$ 20k)',
+    kind: 'aplicacao',
+    amount: 20000,
+    explanation: 'Aplicação: destinação de recursos fora da empresa reduz a folga de curto prazo (CCL).',
+  },
+] as const;
+
+export function calculateDoarCcl(initialAc: number, initialPc: number, selectedIds: readonly string[]) {
+  const initialCcl = initialAc - initialPc;
+  const chosen = FIN_U5_DOAR_EVENTS.filter((e) => selectedIds.includes(e.id));
+  const origens = chosen.filter((e) => e.kind === 'origem').reduce((a, e) => a + e.amount, 0);
+  const aplicacoes = chosen.filter((e) => e.kind === 'aplicacao').reduce((a, e) => a + e.amount, 0);
+  const deltaCcl = origens - aplicacoes;
+  const finalCcl = initialCcl + deltaCcl;
+  const finalAc = Math.max(0, initialAc + deltaCcl);
+  const liquidezCorrente = initialPc > 0 ? Number((finalAc / initialPc).toFixed(2)) : 0;
+  return {
+    initialCcl,
+    origens,
+    aplicacoes,
+    deltaCcl,
+    finalCcl,
+    finalAc,
+    finalPc: initialPc,
+    liquidezCorrente,
+    reconciled: finalCcl - initialCcl === origens - aplicacoes,
+  };
+}

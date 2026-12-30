@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   applyFinU1Events,
   calculateDfcAndDra,
+  calculateDmpl,
+  calculateDoarCcl,
   calculateDreCascade,
+  calculateDva,
   evaluatePsicWorkModel,
 } from './faculdadeHojeModel';
 
@@ -84,5 +87,41 @@ describe('faculdadeHojeModel (FIN U1-U3 + PSIC U1)', () => {
     expect(hawthorne.hawthorneObserved).toBe(true);
     expect(hawthorne.productivityIndex).toBeGreaterThan(mecanicista.productivityIndex);
     expect(hawthorne.wellbeingIndex).toBeGreaterThan(mecanicista.wellbeingIndex);
+  });
+
+  it('FIN U4: concilia 100% DVA (Parte I = Parte II) e calcula mutações da DMPL (reserva permutativa no PL)', () => {
+    const dva = calculateDva({
+      receitas: 200000,
+      insumosTerceiros: 80000,
+      depreciacao: 10000,
+      receitasFinanceiras: 10000,
+      pessoal: 42000,
+      governo: 36000,
+      jurosAlugueis: 18000,
+    });
+    expect(dva.vaBruto).toBe(120000);
+    expect(dva.vaLiquido).toBe(110000);
+    expect(dva.vaDistribuir).toBe(120000);
+    expect(dva.capitalProprio).toBe(24000);
+    expect(dva.reconciled).toBe(true);
+
+    const dmpl = calculateDmpl(['aumento-capital', 'lucro-exercicio', 'reserva-lucros', 'dividendos']);
+    expect(dmpl.initialTotal).toBe(135000);
+    expect(dmpl.final.capital).toBe(140000);
+    expect(dmpl.final.reservas).toBe(40000);
+    expect(dmpl.final.lucrosAcum).toBe(30000);
+    expect(dmpl.finalTotal).toBe(210000);
+    expect(dmpl.netVariation).toBe(75000);
+  });
+
+  it('FIN U5: concilia DOAR (Origens − Aplicações = ΔCCL) e liquidez corrente', () => {
+    const doar = calculateDoarCcl(90000, 100000, ['lucro-op', 'emprestimo-lp', 'compra-imob', 'div-doar']);
+    expect(doar.initialCcl).toBe(-10000);
+    expect(doar.origens).toBe(95000);
+    expect(doar.aplicacoes).toBe(60000);
+    expect(doar.deltaCcl).toBe(35000);
+    expect(doar.finalCcl).toBe(25000);
+    expect(doar.reconciled).toBe(true);
+    expect(doar.liquidezCorrente).toBe(1.25);
   });
 });

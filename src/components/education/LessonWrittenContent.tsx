@@ -449,7 +449,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         </div>
       </div>
 
-      <article className="py-6 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col gap-7">
+      <article className="py-5 px-3 sm:px-6 w-full max-w-[1480px] mx-auto flex flex-col gap-7 [&>*:not(#sec-simulador)]:w-full [&>*:not(#sec-simulador)]:max-w-4xl [&>*:not(#sec-simulador)]:mx-auto">
         {/* 1. Cabeçalho Editorial da Aula */}
         <header className="stagger-item flex flex-col gap-3.5 border-b border-border/60 pb-5">
           <div className="flex items-center gap-2 flex-wrap">
