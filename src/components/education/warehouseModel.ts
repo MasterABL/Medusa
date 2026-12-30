@@ -52,7 +52,7 @@ export const WAREHOUSE_STAGES: readonly WarehouseStageDef[] = [
     shortLabel: 'Recebimento',
     focusZone: 'doca',
     progressTarget: 0,
-    summary: 'O lote chega à Doca, passa pela conferência no totem e recebe etiqueta de código de barras antes de entrar no saldo.',
+    summary: 'A porta da doca abre, o caminhão encosta de ré e o palete é descarregado pela rampa para conferência no totem verde.',
     causeEffect: 'Erro na conferência de entrada vira divergência de inventário na prateleira.',
   },
   {
@@ -61,9 +61,9 @@ export const WAREHOUSE_STAGES: readonly WarehouseStageDef[] = [
     label: '2. Armazenamento',
     shortLabel: 'Armazenamento',
     focusZone: 'zonaA',
-    progressTarget: 0.34,
-    summary: 'A empilhadeira percorre o corredor demarcado com o palete preso aos garfos e posiciona o item Classe A no endereço definido.',
-    causeEffect: 'Endereçamento claro reduz procura física e acelera o inventário rotativo.',
+    progressTarget: 0.36,
+    summary: 'A empilhadeira pega o palete conferido na doca, percorre o corredor amarelo e ergue os garfos para guardar na Zona A.',
+    causeEffect: 'Endereçamento claro perto da doca reduz deslocamento e acelera o inventário rotativo.',
   },
   {
     id: 'separacao',
@@ -71,9 +71,9 @@ export const WAREHOUSE_STAGES: readonly WarehouseStageDef[] = [
     label: '3. Separação (Picking)',
     shortLabel: 'Separação',
     focusZone: 'zonaA',
-    progressTarget: 0.68,
-    summary: 'Na retirada para pedido, o operador confere a quantidade física no ponto de separação — ideal para contagem cíclica rápida.',
-    causeEffect: 'Contar itens críticos no momento de menor saldo economiza tempo e evita furo de estoque.',
+    progressTarget: 0.64,
+    summary: 'O carrinho de picking percorre Zona A e Zona B coletando só as caixas do pedido e leva para a bancada de conferência com scanner.',
+    causeEffect: 'Separar por pedido e conferir na bancada evita enviar item errado e detecta furo de estoque na hora.',
   },
   {
     id: 'expedicao',
@@ -81,8 +81,8 @@ export const WAREHOUSE_STAGES: readonly WarehouseStageDef[] = [
     label: '4. Expedição',
     shortLabel: 'Expedição',
     focusZone: 'doca',
-    progressTarget: 1,
-    summary: 'O palete separado retorna à Doca de Expedição com baixa registrada no sistema no mesmo instante da saída física.',
+    progressTarget: 0.94,
+    summary: 'A porta da doca abre de novo, a empilhadeira leva o pedido separado até o caminhão e o sistema dá baixa na hora da saída.',
     causeEffect: 'Baixa sincronizada mantém a acuracidade do estoque acima da meta (95%–98%).',
   },
 ] as const;
@@ -247,6 +247,88 @@ export function evaluateForkliftPose(rawProgress: number): ForkliftPose {
   const x = lerp(-1.85, -3.2, t);
   const forkLiftZ = lerp(0.16, 0.0, smoothstep(clamp01((p - 0.78) / 0.22)));
   return { x, forkLiftZ, stage: p < 0.86 ? 'separacao' : 'expedicao' };
+}
+
+export interface WarehouseChoreography {
+  stage: WarehouseStageId;
+  /** 0 = porta fechada, 1 = porta totalmente aberta (subindo no Recebimento e na Expedição) */
+  doorOpen: number;
+  /** 0 = caminhão afastado, 1 = caminhão encostado na doca */
+  truckDocked: number;
+  /** 0..1: descarga do palete de dentro do caminhão até o piso da doca */
+  incomingPalletProgress: number;
+  /** Totem verde piscando na conferência de entrada */
+  totemActive: boolean;
+  /** Posição X do carrinho de picking no corredor frontal (Zona A -> Zona B -> Bancada de Picking) */
+  pickingCartX: number;
+  /** Quantas caixas do pedido (0..3) já foram coletadas no carrinho de picking */
+  pickedBoxCount: number;
+  /** Scanner verde da bancada de separação ativo */
+  pickingScannerActive: boolean;
+  /** 0..1: carregamento do pedido final para dentro do caminhão na Expedição */
+  dispatchLoadProgress: number;
+}
+
+export function evaluateWarehouseChoreography(rawProgress: number): WarehouseChoreography {
+  const p = clamp01(rawProgress);
+  const { stage } = evaluateForkliftPose(p);
+
+  // Porta da doca já abre no Recebimento (0..0.22) e abre novamente na Expedição (0.76..1.00)
+  let doorOpen = 0;
+  if (p < 0.22) {
+    doorOpen = 1 - smoothstep(clamp01((p - 0.16) / 0.06));
+  } else if (p > 0.76) {
+    doorOpen = smoothstep(clamp01((p - 0.76) / 0.06));
+  }
+
+  // Caminhão encostado na doca durante o Recebimento e novamente na Expedição
+  let truckDocked = 0;
+  if (p < 0.24) {
+    truckDocked = 1 - smoothstep(clamp01((p - 0.18) / 0.06));
+  } else if (p > 0.75) {
+    truckDocked = smoothstep(clamp01((p - 0.75) / 0.07));
+  }
+
+  const incomingPalletProgress = p < 0.24 ? smoothstep(clamp01((p + 0.02) / 0.16)) : 1;
+  const totemActive = p <= 0.22;
+
+  // Etapa 3 (Separação / Picking: 0.48 -> 0.78): carrinho sai da bancada (x=0.35), vai à Zona A (-1.45), Zona B (1.85) e volta à bancada (0.35)
+  let pickingCartX = 0.35;
+  let pickedBoxCount = 0;
+  let pickingScannerActive = false;
+
+  if (p >= 0.48 && p < 0.6) {
+    const t = smoothstep((p - 0.48) / 0.12);
+    pickingCartX = lerp(0.35, -1.45, t);
+    pickedBoxCount = t > 0.65 ? 1 : 0;
+  } else if (p >= 0.6 && p < 0.72) {
+    const t = smoothstep((p - 0.6) / 0.12);
+    pickingCartX = lerp(-1.45, 1.85, t);
+    pickedBoxCount = t > 0.65 ? 3 : 2;
+  } else if (p >= 0.72 && p < 0.82) {
+    const t = smoothstep((p - 0.72) / 0.1);
+    pickingCartX = lerp(1.85, 0.35, t);
+    pickedBoxCount = 3;
+    pickingScannerActive = t > 0.6;
+  } else if (p >= 0.82) {
+    pickingCartX = 0.35;
+    pickedBoxCount = p < 0.92 ? 3 : 0;
+    pickingScannerActive = p < 0.88;
+  }
+
+  const dispatchLoadProgress = p >= 0.82 ? smoothstep(clamp01((p - 0.82) / 0.15)) : 0;
+
+  return {
+    stage,
+    doorOpen,
+    truckDocked,
+    incomingPalletProgress,
+    totemActive,
+    pickingCartX,
+    pickedBoxCount,
+    pickingScannerActive,
+    dispatchLoadProgress,
+  };
 }
 
 export function getStageFromProgress(progress: number): WarehouseStageDef {

@@ -4,6 +4,7 @@ import {
   WAREHOUSE_STAGES,
   calculateInventoryAccuracy,
   evaluateForkliftPose,
+  evaluateWarehouseChoreography,
   getNextStageProgress,
 } from './warehouseModel';
 
@@ -51,5 +52,24 @@ describe('warehouseModel (Piloto 3D Depósito Curva ABC — dem-mod-5)', () => {
     const done = calculateInventoryAccuracy(INVENTORY_AUDIT_SKUS, ['sku-a1', 'sku-b1']);
     expect(done.accuracyPct).toBe(100);
     expect(done.pendingDivergences).toBe(0);
+  });
+
+  it('coreografa porta aberta + caminhão no Recebimento/Expedição e coleta no Carrinho de Picking na Separação', () => {
+    const rec = evaluateWarehouseChoreography(0.05);
+    expect(rec.doorOpen).toBeGreaterThan(0.8);
+    expect(rec.truckDocked).toBeGreaterThan(0.8);
+    expect(rec.totemActive).toBe(true);
+
+    const arm = evaluateWarehouseChoreography(0.36);
+    expect(arm.doorOpen).toBe(0);
+    expect(arm.truckDocked).toBe(0);
+
+    const pick = evaluateWarehouseChoreography(0.7);
+    expect(pick.pickedBoxCount).toBe(3);
+
+    const exp = evaluateWarehouseChoreography(0.95);
+    expect(exp.doorOpen).toBeGreaterThan(0.8);
+    expect(exp.truckDocked).toBeGreaterThan(0.8);
+    expect(exp.dispatchLoadProgress).toBeGreaterThan(0.8);
   });
 });

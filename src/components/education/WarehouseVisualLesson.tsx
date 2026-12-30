@@ -112,6 +112,7 @@ export default function WarehouseVisualLesson() {
   }
 
   const activeStage = getStageFromProgress(progress);
+  const nextStageDef = WAREHOUSE_STAGES[(activeStage.index + 1) % WAREHOUSE_STAGES.length];
   const zoneInfo = WAREHOUSE_ZONES[focus];
   const accuracy = calculateInventoryAccuracy(INVENTORY_AUDIT_SKUS, adjustedIds);
   const selectedSku =
@@ -125,139 +126,155 @@ export default function WarehouseVisualLesson() {
       aria-label="Experimento 3D de Depósito Curva ABC e Inventário Rotativo"
       className="w-full overflow-hidden rounded-3xl border border-border/60 bg-surface"
     >
-      {/* 1. Etapas guiadas do fluxo no depósito */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 p-3 sm:px-5 sm:py-3.5">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Etapas do fluxo no depósito">
-          {WAREHOUSE_STAGES.map((stage) => {
-            const active = activeStage.id === stage.id;
-            return (
-              <button
-                key={stage.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setRunning(false);
-                  setProgress(stage.progressTarget);
-                  focusZone(stage.focusZone);
-                }}
-                className={
-                  'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors sm:text-sm ' +
-                  (active
-                    ? 'bg-[#143f37] text-white'
-                    : 'bg-surface-secondary text-text-secondary hover:text-text-primary')
-                }
-              >
-                {stage.label}
-              </button>
-            );
-          })}
+      {/* Palco 3D à esquerda + Painel de Controles à direita no desktop (sem rolagem!), responsivo no celular */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] lg:items-stretch border-b border-border/50">
+        {/* Coluna Esquerda: Etapas + Cena 3D */}
+        <div className="flex min-w-0 flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 p-3 sm:px-5 sm:py-3">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Etapas do fluxo no depósito">
+              {WAREHOUSE_STAGES.map((stage) => {
+                const active = activeStage.id === stage.id;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setRunning(false);
+                      setProgress(stage.progressTarget);
+                      focusZone(stage.focusZone);
+                    }}
+                    className={
+                      'rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ' +
+                      (active
+                        ? 'bg-[#143f37] text-white'
+                        : 'bg-surface-secondary text-text-secondary hover:text-text-primary')
+                    }
+                  >
+                    {stage.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-xs font-mono text-text-muted tabular-nums">
+              Fluxo: {Math.round(progress * 100)}%
+            </span>
+          </div>
+
+          <WarehouseLiveViewer
+            focus={focus}
+            focusVersion={focusVersion}
+            progress={progress}
+            highlightedZone={focus !== 'overview' ? focus : activeStage.focusZone}
+            onSelectZone={focusZone}
+          />
         </div>
-        <span className="text-xs font-mono text-text-muted tabular-nums">
-          Fluxo: {Math.round(progress * 100)}%
-        </span>
+
+        {/* Coluna Direita: Controles + Explicação da Etapa (sem rolar no desktop) */}
+        <aside className="flex min-w-0 flex-col justify-between gap-4 border-t border-border/50 lg:border-l lg:border-t-0 p-4 sm:p-5 bg-surface-secondary/25">
+          <div className="space-y-4">
+            {/* Reprodução + Avançar etapa explícito */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
+                Controle da simulação
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={reducedMotion}
+                  aria-pressed={running}
+                  onClick={() => {
+                    if (progress >= 1) setProgress(0);
+                    setRunning((v) => !v);
+                  }}
+                  className="rounded-full bg-[#143f37] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:text-sm"
+                >
+                  {running ? 'Pausar' : progress >= 1 ? 'Rodar novamente' : 'Rodar fluxo'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAdvanceStage}
+                  className="rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:bg-surface-secondary transition-colors sm:text-sm"
+                >
+                  Próxima: {nextStageDef.shortLabel} →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSpeed((v) => (v === 1 ? 2 : 1))}
+                  className="rounded-full border border-border bg-surface px-2.5 py-2 text-xs font-mono"
+                >
+                  {speed}×
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReplay}
+                  className="rounded-full border border-border bg-surface px-3 py-2 text-xs font-medium"
+                >
+                  Reiniciar
+                </button>
+              </div>
+            </div>
+
+            {reducedMotion && (
+              <p className="rounded-xl bg-surface-secondary px-3 py-2 text-xs text-text-secondary">
+                Movimento automático desativado pela preferência do sistema. Use &quot;Avançar etapa&quot; para percorrer cada fase sem animação contínua.
+              </p>
+            )}
+
+            {/* Foco da câmera por zona */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
+                Aproximar câmera na zona
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Foco da câmera por zona">
+                {ZONE_BUTTONS.map((btn) => (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    aria-pressed={focus === btn.id}
+                    onClick={() => focusZone(btn.id)}
+                    className={
+                      'rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors ' +
+                      (focus === btn.id
+                        ? 'border-[#143f37] bg-[#143f37] text-white'
+                        : 'bg-surface text-text-primary hover:bg-surface-secondary')
+                    }
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-text-muted">
+                Arraste para girar · role para aproximar · clique direto nas zonas do 3D.
+              </p>
+            </div>
+
+            {/* Explicação sincronizada da etapa e zona ativa */}
+            <div aria-live="polite" className="border-t border-border/50 pt-3.5 space-y-2.5">
+              <div>
+                <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
+                  Etapa ativa · {activeStage.label}
+                </span>
+                <p className="mt-1 text-sm leading-relaxed text-text-primary">{activeStage.summary}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-text-secondary">
+                  <strong className="text-text-primary">Causa e efeito:</strong> {activeStage.causeEffect}
+                </p>
+              </div>
+              <div className="border-t border-border/40 pt-2.5">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
+                  {zoneInfo.badge}
+                </span>
+                <h3 className="mt-0.5 text-sm font-bold text-text-primary">{zoneInfo.title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                  <strong className="text-text-primary">Conceito ABC:</strong> {zoneInfo.abcRule}
+                </p>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
 
-      {/* 2. Cena 3D interativa (Three.js + GLB local sem Draco + Raycaster) */}
-      <WarehouseLiveViewer
-        focus={focus}
-        focusVersion={focusVersion}
-        progress={progress}
-        highlightedZone={focus !== 'overview' ? focus : activeStage.focusZone}
-        onSelectZone={focusZone}
-      />
-
       <div className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
-        {/* 3. Controles de câmera (zoom por zona) + reprodução */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Foco da câmera por zona">
-            {ZONE_BUTTONS.map((btn) => (
-              <button
-                key={btn.id}
-                type="button"
-                aria-pressed={focus === btn.id}
-                onClick={() => focusZone(btn.id)}
-                className={
-                  'rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm ' +
-                  (focus === btn.id
-                    ? 'border-[#143f37] bg-[#143f37] text-white'
-                    : 'bg-surface text-text-primary hover:bg-surface-secondary')
-                }
-              >
-                {btn.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={reducedMotion}
-              aria-pressed={running}
-              onClick={() => {
-                if (progress >= 1) setProgress(0);
-                setRunning((v) => !v);
-              }}
-              className="rounded-full bg-[#143f37] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:text-sm"
-            >
-              {running ? 'Pausar' : progress >= 1 ? 'Rodar novamente' : 'Rodar fluxo'}
-            </button>
-            <button
-              type="button"
-              onClick={handleAdvanceStage}
-              className="rounded-full border border-border px-3 py-2 text-xs font-medium sm:text-sm"
-            >
-              Avançar etapa
-            </button>
-            <button
-              type="button"
-              onClick={() => setSpeed((v) => (v === 1 ? 2 : 1))}
-              className="rounded-full border border-border px-2.5 py-2 text-xs font-mono"
-            >
-              {speed}×
-            </button>
-            <button
-              type="button"
-              onClick={handleReplay}
-              className="rounded-full border border-border px-3 py-2 text-xs font-medium sm:text-sm"
-            >
-              Reiniciar
-            </button>
-          </div>
-        </div>
-
-        <p className="text-xs text-text-muted">
-          Arraste para girar · role para aproximar · clique direto na Doca, Zona A, B, C ou Empilhadeira no 3D para focar.
-        </p>
-
-        {reducedMotion && (
-          <p className="rounded-xl bg-surface-secondary px-3 py-2 text-xs text-text-secondary">
-            Movimento automático desativado pela preferência do sistema. Use &quot;Avançar etapa&quot; para percorrer cada fase sem animação contínua.
-          </p>
-        )}
-
-        {/* 4. Explicação contextual (etapa atual + zona focada + precisão conceitual ABC) */}
-        <div aria-live="polite" className="grid gap-3 rounded-2xl bg-surface-secondary/60 p-4 sm:grid-cols-2">
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-              {zoneInfo.badge}
-            </span>
-            <h3 className="mt-0.5 text-base font-bold text-text-primary">{zoneInfo.title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-text-secondary">{zoneInfo.detail}</p>
-            <p className="mt-2 text-xs leading-relaxed text-text-secondary">
-              <strong className="text-text-primary">Conceito ABC:</strong> {zoneInfo.abcRule}
-            </p>
-          </div>
-          <div className="border-t border-border/50 pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-text-muted">
-              Etapa sincronizada · {activeStage.shortLabel}
-            </span>
-            <p className="mt-1 text-sm leading-relaxed text-text-primary">{activeStage.summary}</p>
-            <p className="mt-2 text-xs leading-relaxed text-text-secondary">
-              <strong className="text-text-primary">Causa e efeito:</strong> {activeStage.causeEffect}
-            </p>
-            <p className="mt-2 text-[11px] text-text-muted">{zoneInfo.hypothesisNote}</p>
-          </div>
-        </div>
 
         {/* 5. Auditoria prática de Inventário Rotativo & Acuracidade (estado único) */}
         <div className="border-t border-border/60 pt-4">

@@ -439,8 +439,8 @@ export function StudyModeView({
         isAulaFocusMode ? 'max-w-none px-0 sm:px-2' : 'max-w-7xl mx-auto'
       }`}
     >
-      {/* Topo Sticky da Sessão — linha única alinhada sem quebra estranha */}
-      <div className="sticky-study-header px-4 py-3 mb-0.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-subtle rounded-2xl border border-border/60 bg-surface/85 backdrop-blur-md">
+      {/* Topo estático da Sessão — não bloqueia gráficos ou 3D ao rolar */}
+      <div className="px-4 py-3 mb-0.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-subtle rounded-2xl border border-border/60 bg-surface/90">
         <div className="space-y-0.5 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${accent.solidBg} living-pulse`} />
