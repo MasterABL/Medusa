@@ -31,17 +31,17 @@ async function readGzippedGlb(url: string, signal: AbortSignal): Promise<ArrayBu
   return data;
 }
 
-/** Câmera imersiva DENTRO do galpão logístico (espaço Y-up Three.js / glTF) */
+/** Câmera cinematográfica em escala humana DENTRO do galpão logístico (espaço Y-up Three.js / glTF) */
 const CAMERA_PRESETS: Record<
   WarehouseZoneId,
   { target: [number, number, number]; pos: [number, number, number] }
 > = {
-  overview: { target: [-0.15, 1.55, -1.4], pos: [0.6, 2.65, 9.2] },
-  doca: { target: [-5.85, 1.4, -0.8], pos: [-4.2, 2.5, 5.4] },
-  zonaA: { target: [-1.6, 1.7, -1.55], pos: [-0.8, 2.4, 4.9] },
-  zonaB: { target: [1.9, 1.7, -1.55], pos: [2.6, 2.4, 4.9] },
-  zonaC: { target: [5.4, 1.7, -1.55], pos: [4.8, 2.4, 4.9] },
-  empilhadeira: { target: [-2.15, 0.95, 0.68], pos: [-0.9, 2.1, 4.6] },
+  overview: { target: [-0.2, 1.45, -1.5], pos: [0.45, 2.25, 8.6] },
+  doca: { target: [-5.7, 1.35, -0.7], pos: [-3.9, 2.15, 4.9] },
+  zonaA: { target: [-1.6, 1.55, -1.55], pos: [-0.75, 2.15, 4.4] },
+  zonaB: { target: [1.9, 1.55, -1.55], pos: [2.5, 2.15, 4.4] },
+  zonaC: { target: [5.35, 1.55, -1.55], pos: [4.65, 2.15, 4.4] },
+  empilhadeira: { target: [-2.15, 0.95, 0.68], pos: [-0.85, 1.9, 4.2] },
 };
 
 function resolveZoneFromObject(obj: THREE.Object3D | null): WarehouseZoneId | null {
@@ -88,7 +88,7 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 0.86;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -106,53 +106,65 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     surface.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#1d2428');
-    scene.fog = new THREE.Fog('#1d2428', 22, 48);
+    scene.background = new THREE.Color('#1f282e');
+    scene.fog = new THREE.FogExp2('#1f282e', 0.022);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
     const environment = pmrem.fromScene(room, 0.04);
     scene.environment = environment.texture;
-    scene.environmentIntensity = 0.68;
+    scene.environmentIntensity = 0.5;
     room.dispose();
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80);
     const initPreset = CAMERA_PRESETS.overview;
     camera.position.set(...initPreset.pos);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.09;
-    controls.minDistance = 2.4;
-    controls.maxDistance = 16;
+    controls.minDistance = 2.2;
+    controls.maxDistance = 15;
     controls.maxPolarAngle = Math.PI / 2.02;
     controls.enablePan = true;
     controls.target.set(...initPreset.target);
     controls.update();
 
-    const keyLight = new THREE.DirectionalLight('#fff0d8', 2.25);
-    keyLight.position.set(-6, 13, 9);
+    // Iluminação arquitetônica realista de galpão com contraste cinematográfico (sem estourar brancos)
+    const hemiLight = new THREE.HemisphereLight('#c8e2ff', '#3a3027', 0.34);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight('#ffebd0', 1.85);
+    keyLight.position.set(-7.5, 11.5, 8.5);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(2048, 2048);
     Object.assign(keyLight.shadow.camera, {
-      left: -11,
-      right: 11,
-      top: 8,
-      bottom: -8,
+      left: -12,
+      right: 12,
+      top: 9,
+      bottom: -9,
       near: 1,
       far: 42,
     });
-    keyLight.shadow.normalBias = 0.035;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.025;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#a8d9ff', 0.9);
-    fillLight.position.set(7, 8, 7);
+    const fillLight = new THREE.DirectionalLight('#9ecbff', 0.45);
+    fillLight.position.set(8, 7.5, 7);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight('#c9ebff', 0.55);
-    rimLight.position.set(2, 9, -10);
+    const rimLight = new THREE.DirectionalLight('#c9e4ff', 0.42);
+    rimLight.position.set(1.5, 8.5, -10);
     scene.add(rimLight);
+
+    // 3 Pools suaves de luz High-Bay sobre Zonas A, B e C (realçando volume e sombra de contato)
+    for (const bx of [-2.2, 1.8, 5.4]) {
+      const bayLight = new THREE.PointLight('#ffebc4', 4.2, 12, 2);
+      bayLight.position.set(bx, 5.1, -0.8);
+      scene.add(bayLight);
+    }
 
     let forkliftRoot: THREE.Object3D | null = null;
     let forkliftForks: THREE.Object3D | null = null;
@@ -241,11 +253,33 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
           (gltf) => {
             if (!alive) return;
             const root = gltf.scene;
+            const maxAniso = renderer.capabilities.getMaxAnisotropy();
             root.traverse((node) => {
               if ((node as THREE.Mesh).isMesh) {
                 const mesh = node as THREE.Mesh;
                 mesh.castShadow = true;
                 mesh.receiveShadow = true;
+                const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                for (const m of mats) {
+                  if (m && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+                    const std = m as THREE.MeshStandardMaterial;
+                    if (std.map) std.map.anisotropy = maxAniso;
+                    if (std.normalMap) std.normalMap.anisotropy = maxAniso;
+                    if (std.roughnessMap) std.roughnessMap.anisotropy = maxAniso;
+                    std.envMapIntensity = 0.9;
+                    // Calibração física: concreto/madeira foscos sem brilho plástico; metal industrial nítido
+                    if (std.metalness < 0.25) {
+                      std.roughness = Math.max(std.roughness, 0.72);
+                    } else if (std.metalness > 0.5) {
+                      std.roughness = Math.min(std.roughness, 0.42);
+                    }
+                    if (/HighBay|Lamp|Luz|Bulb/i.test(mesh.name || std.name || '')) {
+                      std.emissive = new THREE.Color('#ffebc2');
+                      std.emissiveIntensity = 1.5;
+                    }
+                    std.needsUpdate = true;
+                  }
+                }
               }
             });
             pickableRoot = root;
