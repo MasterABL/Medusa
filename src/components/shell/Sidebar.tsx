@@ -59,7 +59,7 @@ export function Sidebar() {
     { route: 'agenda', label: 'Agenda', icon: 'calendar', badge: badges.remainingToday > 0 ? String(badges.remainingToday) : null, dot: false },
     { route: 'email', label: 'E-mail', icon: 'mail', badge: badges.emailUnread > 0 ? String(badges.emailUnread) : null, dot: false },
     { route: 'educacao', label: 'Educação', icon: 'school', badge: null, dot: false },
-    { route: 'corpo', label: 'Corpo', icon: 'motion_mode', badge: null, dot: false },
+    { route: 'corpo', label: 'Saúde', icon: 'motion_mode', badge: null, dot: false },
     { route: 'financas', label: 'Finanças', icon: 'layers', badge: null, dot: false },
     { route: 'guardian', label: 'Guardian', icon: 'shield', badge: badges.pendingApprovals > 0 ? String(badges.pendingApprovals) : null, badgePill: true, dot: false },
     { route: 'espiritual', label: 'Espiritual', icon: 'self_improvement', badge: null, dot: false },

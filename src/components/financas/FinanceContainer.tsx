@@ -29,7 +29,6 @@ import { AnimatedMoney, formatBrl } from './AnimatedMoney';
 import { FinanceUploadPanel } from './FinanceUploadPanel';
 import { AndroidPurchaseReviewStrip } from './AndroidPurchaseReviewStrip';
 import { FinanceRealDecisionsPanel } from './FinanceRealDecisionsPanel';
-import { DecisionSimulatorCard } from './DecisionSimulatorCard';
 import { MonthlyReportAndGoalsCard } from './MonthlyReportAndGoalsCard';
 import { FinanceCategoryInsights } from './FinanceCategoryInsights';
 import './orbita-financas.css';
@@ -213,7 +212,7 @@ export function FinanceContainer() {
       const lower = raw.toLowerCase();
       if (lower.includes('salário') || lower.includes('salario')) return 'Salário';
       if (lower.includes('prêmio') || lower.includes('premio')) return 'Prêmio';
-      if (lower.includes('virada') || lower.includes('saldo inicial')) return 'Virada';
+      if (lower.includes('virada') || lower.includes('sobra') || lower.includes('saldo inicial')) return 'Sobra';
       if (lower.startsWith('fatura ')) return raw.slice(7).trim();
       return raw;
     };
@@ -610,7 +609,7 @@ export function FinanceContainer() {
               }`}
             >
               <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                <span>Virada {formatYmLabel(equation.balanceAnchorMonth)}</span>
+                <span>Sobra {formatYmLabel(equation.balanceAnchorMonth)}</span>
                 <span className={equation.balanceAppliedThisMonth ? 'text-[var(--orbita-positive-ink)]' : 'text-text-muted'}>
                   {equation.balanceAppliedThisMonth ? 'Ativa' : 'Pausada'}
                 </span>
@@ -627,7 +626,7 @@ export function FinanceContainer() {
           ) : (
             <div className="p-3 rounded-xl border-l-2 border bg-surface/55 dark:bg-[#101419] border-border/60 dark:border-white/[0.06] border-l-[#9ACBF5]/60 text-left flex flex-col justify-between">
               <div className="flex items-center justify-between gap-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                <span className="truncate">Virada</span>
+                <span className="truncate">Sobra</span>
                 <span className="text-[#3B74A6] dark:text-[#9ACBF5] shrink-0">
                   Só em {formatYmLabel(equation.balanceAnchorMonth)}
                 </span>
@@ -776,7 +775,7 @@ export function FinanceContainer() {
             >
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                  <span>Virada / Em conta (R$)</span>
+                  <span>Sobra / Em conta (R$)</span>
                   <input
                     type="text"
                     value={balanceDraft}
@@ -785,7 +784,7 @@ export function FinanceContainer() {
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-text-muted">
-                  <span>Mês da virada</span>
+                  <span>Mês da sobra</span>
                   <input
                     type="month"
                     value={balanceAnchorDraft}
@@ -2206,159 +2205,6 @@ export function FinanceContainer() {
             className="flex flex-col gap-4"
           >
             <MonthlyReportAndGoalsCard />
-            <DecisionSimulatorCard />
-
-            {/* ENTRADAS ADICIONAIS */}
-            <section id="financas-extras" aria-label="Entradas adicionais" className={`${bentoCardClass} p-5 border-[#94DFC8]/30 space-y-3`}>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="text-[14.5px] font-semibold text-text-primary flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-[var(--orbita-positive-ink)]">add_circle</span>
-                  Entradas adicionais · {formatYmLabel(selectedMonth)}
-                </h2>
-                <span className="text-[12.5px] font-mono font-bold text-[var(--orbita-positive-ink)]">
-                  {formatBrl(equation.entradasExtras, true)}
-                </span>
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const val = parseInputNum(extraAmount);
-                  if (!extraName.trim() || val <= 0) return;
-                  const chosenDate = extraDate || defaultDateForMonth(selectedMonth);
-                  const ok = await createEntity('extra_income', {
-                    name: extraName.trim(),
-                    amount: val,
-                    received_date: chosenDate,
-                    reference_month: selectedMonth,
-                  });
-                  if (ok) {
-                    setExtraName('');
-                    setExtraAmount('');
-                  }
-                }}
-                className="flex items-center gap-2 flex-wrap"
-              >
-                <input
-                  type="text"
-                  value={extraName}
-                  onChange={(e) => setExtraName(e.target.value)}
-                  placeholder="Ex.: Freela, Reembolso, Venda"
-                  className="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] text-text-primary"
-                />
-                <input
-                  type="text"
-                  value={extraAmount}
-                  onChange={(e) => setExtraAmount(e.target.value)}
-                  placeholder="R$"
-                  className="w-24 px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[12px] font-mono text-text-primary"
-                />
-                <input
-                  type="date"
-                  value={extraDate}
-                  onChange={(e) => setExtraDate(e.target.value)}
-                  aria-label="Data da entrada adicional"
-                  className="px-2.5 py-1.5 rounded-xl bg-surface-secondary border border-border/70 text-[11.5px] font-mono text-text-primary"
-                />
-                <motion.button
-                  type="submit"
-                  whileTap={tapScale}
-                  disabled={saving}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold"
-                >
-                  + Adicionar entrada
-                </motion.button>
-              </form>
-
-              {monthExtras.length === 0 ? (
-                <p className="text-[12px] text-text-muted py-1">
-                  Nenhuma entrada extra lançada em {formatYmLabel(selectedMonth)}.
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {monthExtras.map((item) => (
-                    <div key={item.id} className="p-2.5 rounded-xl bg-surface-secondary/45 dark:bg-[#141A21] border border-border/50 text-[12px]">
-                      {editingExtraId === item.id ? (
-                        <form
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            const ok = await updateEntity('extra_income', item.id, {
-                              name: editExtraDraft.name,
-                              amount: parseInputNum(editExtraDraft.amount),
-                              received_date: editExtraDraft.received_date,
-                            });
-                            if (ok) setEditingExtraId(null);
-                          }}
-                          className="flex items-center gap-1.5 flex-wrap"
-                        >
-                          <input
-                            type="text"
-                            value={editExtraDraft.name}
-                            onChange={(e) => setEditExtraDraft((d) => ({ ...d, name: e.target.value }))}
-                            className="flex-1 min-w-[100px] px-2 py-1 rounded-lg bg-surface border border-border/70 text-[12px] text-text-primary"
-                          />
-                          <input
-                            type="text"
-                            value={editExtraDraft.amount}
-                            onChange={(e) => setEditExtraDraft((d) => ({ ...d, amount: e.target.value }))}
-                            className="w-20 px-2 py-1 rounded-lg bg-surface border border-border/70 text-[12px] font-mono text-text-primary"
-                          />
-                          <input
-                            type="date"
-                            value={editExtraDraft.received_date}
-                            onChange={(e) => setEditExtraDraft((d) => ({ ...d, received_date: e.target.value }))}
-                            className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] font-mono text-text-primary"
-                          />
-                          <button type="submit" className="px-2.5 py-1 rounded-lg bg-[#94DFC8] text-[#14221E] text-[11px] font-semibold">
-                            OK
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingExtraId(null)}
-                            className="px-2 py-1 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary"
-                          >
-                            ×
-                          </button>
-                        </form>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0 flex items-center gap-2">
-                            <span className="text-[10.5px] font-mono text-text-muted shrink-0">
-                              {item.received_date.slice(8, 10)}/{item.received_date.slice(5, 7)}
-                            </span>
-                            <span className="truncate text-text-primary font-medium">{item.name}</span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="font-mono font-semibold text-[var(--orbita-positive-ink)]">
-                              {formatBrl(item.amount, true)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => openEditExtra(item)}
-                              className="text-[11px] text-text-muted hover:text-text-primary"
-                            >
-                              Editar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (window.confirm(`Excluir entrada "${item.name}"?`)) {
-                                  void deleteEntity('extra_income', item.id);
-                                }
-                              }}
-                              className="text-text-muted hover:text-[var(--orbita-urgent-ink)] font-semibold"
-                              aria-label={`Excluir ${item.name}`}
-                            >
-                              ×
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
 
             {/* FIXOS & VARIÁVEIS LADO A LADO */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

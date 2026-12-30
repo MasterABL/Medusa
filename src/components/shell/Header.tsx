@@ -74,7 +74,7 @@ export function Header() {
       case 'educacao':
         return 'Educação';
       case 'corpo':
-        return 'Corpo';
+        return 'Saúde';
       case 'financas':
         return 'Finanças';
       case 'guardian':
