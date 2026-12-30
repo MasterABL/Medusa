@@ -31,17 +31,17 @@ async function readGzippedGlb(url: string, signal: AbortSignal): Promise<ArrayBu
   return data;
 }
 
-/** Alvos e posições de câmera no espaço Y-up do Three.js (glTF) */
+/** Câmera imersiva DENTRO do galpão logístico (espaço Y-up Three.js / glTF) */
 const CAMERA_PRESETS: Record<
   WarehouseZoneId,
   { target: [number, number, number]; pos: [number, number, number] }
 > = {
-  overview: { target: [-0.2, 1.35, -0.4], pos: [2.4, 9.8, 17.5] },
-  doca: { target: [-5.85, 1.2, -0.55], pos: [-4.2, 4.9, 7.6] },
-  zonaA: { target: [-1.6, 1.65, -1.4], pos: [-0.8, 4.8, 7.0] },
-  zonaB: { target: [1.9, 1.65, -1.4], pos: [2.7, 4.8, 7.0] },
-  zonaC: { target: [5.4, 1.65, -1.4], pos: [6.0, 4.8, 7.0] },
-  empilhadeira: { target: [-2.15, 0.95, 0.68], pos: [-1.2, 3.6, 6.2] },
+  overview: { target: [-0.15, 1.55, -1.4], pos: [0.6, 2.65, 9.2] },
+  doca: { target: [-5.85, 1.4, -0.8], pos: [-4.2, 2.5, 5.4] },
+  zonaA: { target: [-1.6, 1.7, -1.55], pos: [-0.8, 2.4, 4.9] },
+  zonaB: { target: [1.9, 1.7, -1.55], pos: [2.6, 2.4, 4.9] },
+  zonaC: { target: [5.4, 1.7, -1.55], pos: [4.8, 2.4, 4.9] },
+  empilhadeira: { target: [-2.15, 0.95, 0.68], pos: [-0.9, 2.1, 4.6] },
 };
 
 function resolveZoneFromObject(obj: THREE.Object3D | null): WarehouseZoneId | null {
@@ -88,9 +88,9 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.92;
+    renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const canvas = renderer.domElement;
     canvas.style.display = 'block';
@@ -106,8 +106,8 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     surface.appendChild(canvas);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#344b53');
-    scene.fog = new THREE.Fog('#344b53', 42, 92);
+    scene.background = new THREE.Color('#1d2428');
+    scene.fog = new THREE.Fog('#1d2428', 22, 48);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
@@ -117,16 +117,16 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     room.dispose();
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
     const initPreset = CAMERA_PRESETS.overview;
     camera.position.set(...initPreset.pos);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.09;
-    controls.minDistance = 3.2;
-    controls.maxDistance = 42;
-    controls.maxPolarAngle = Math.PI / 2.06;
+    controls.minDistance = 2.4;
+    controls.maxDistance = 16;
+    controls.maxPolarAngle = Math.PI / 2.02;
     controls.enablePan = true;
     controls.target.set(...initPreset.target);
     controls.update();
