@@ -14,6 +14,7 @@ import {
 } from '@/lib/voice/globalAudioCoordinator';
 import { playFeedback } from '@/lib/audioFeedback';
 
+const FactoryVisualLesson = dynamic(() => import('./FactoryVisualLesson'), { ssr: false });
 const Explore = dynamic(() => import('./labs/Explore'));
 const LabSkeleton = () => (
   <div className="w-full h-56 rounded-3xl bg-surface-secondary/50 border border-border/60 animate-pulse flex items-center justify-center text-[12px] font-mono text-text-muted">
@@ -256,64 +257,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   );
   const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
 
-  const lesson3dVisual = useMemo(() => {
-    const key = `${activeModuleId || ''} ${trackDef.lesson.discipline} ${trackDef.lesson.topic}`.toLowerCase();
-    if (key.includes('ecologia') || key.includes('bio') || key.includes('cadeia') || key.includes('eutrofiza')) {
-      return {
-        src: '/lessons/enem-ecologia-3d.png',
-        alt: 'Pirâmide 3D de energia trófica: Produtores (100%), Herbívoros (~10%) e Predadores (~1%)',
-        eyebrow: 'Modelo 3D · Fluxo de Energia na Cadeia Alimentar',
-        caption: 'Cada degrau mantém cerca de 10% da energia do nível anterior — enquanto poluentes persistentes se concentram no topo.',
-        legend: [
-          { label: 'Base menta · Produtores (100%)', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
-          { label: 'Meio céu · Herbívoros (~10%)', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
-          { label: 'Topo pêssego · Predadores (~1%)', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
-        ],
-      };
-    }
-    if (key.includes('finan') || key.includes('dre') || key.includes('contab') || key.includes('balan')) {
-      return {
-        src: '/lessons/faculdade-dre-3d.png',
-        alt: 'Cascata 3D da DRE: Receita Bruta, Custos, Despesas Operacionais e Lucro Líquido',
-        eyebrow: 'Modelo 3D · Cascata da Demonstração do Resultado (DRE)',
-        caption: 'Visualize como a Receita passa pelas deduções de Custos e Despesas até formar o Lucro Líquido real do período.',
-        legend: [
-          { label: 'Menta · Receita', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
-          { label: 'Pêssego · Custos', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
-          { label: 'Blush · Despesas', tone: 'bg-[#F0A8B0]/20 border-[#F0A8B0]/50 text-[#8E2B37] dark:text-[#F0A8B0]' },
-          { label: 'Céu · Lucro Líquido', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
-        ],
-      };
-    }
-    if (key.includes('produ') || key.includes('gargalo') || key.includes('toc') || key.includes('opera')) {
-      return {
-        src: '/lessons/faculdade-producao-gargalo-3d.png',
-        alt: 'Modelo 3D de Gargalo de Produção (Teoria das Restrições): fila se formando antes da estação restritiva',
-        eyebrow: 'Modelo 3D · Gargalo e Fluxo de Produção (TOC)',
-        caption: 'O ritmo de toda a fábrica é ditado pela estação mais estreita (gargalo): aumentar a entrada sem aliviar o gargalo só gera fila.',
-        legend: [
-          { label: 'Menta · Entrada', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
-          { label: 'Pêssego · Fila acumulada', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
-          { label: 'Blush · Gargalo (Restrição)', tone: 'bg-[#F0A8B0]/20 border-[#F0A8B0]/50 text-[#8E2B37] dark:text-[#F0A8B0]' },
-          { label: 'Céu · Ritmo real de saída', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
-        ],
-      };
-    }
-    if (key.includes('demanda') || key.includes('estoq') || key.includes('abc') || key.includes('lote')) {
-      return {
-        src: '/lessons/faculdade-demanda-abc-3d.png',
-        alt: 'Modelo 3D da Curva ABC de Estoques: Classe A (alto valor, poucos itens), Classe B e Classe C',
-        eyebrow: 'Modelo 3D · Curva ABC de Gestão de Estoques',
-        caption: 'Poucos itens (Classe A) concentram ~80% do valor do estoque e exigem controle rigoroso; muitos itens (Classe C) somam apenas ~5%.',
-        legend: [
-          { label: 'Menta · Classe A (~80% valor)', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
-          { label: 'Céu · Classe B (~15% valor)', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
-          { label: 'Pêssego · Classe C (~5% valor)', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
-        ],
-      };
-    }
-    return null;
-  }, [activeModuleId, trackDef.lesson.discipline, trackDef.lesson.topic]);
+  // Legacy discipline-wide abstract renders intentionally hidden pending lesson-specific replacements.
 
   if (!writtenLesson) {
     return (
@@ -470,32 +414,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             </div>
           )}
 
-          {lesson3dVisual && (
-            <figure className="rounded-2xl overflow-hidden border border-border/65 bg-surface/90 shadow-subtle">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={lesson3dVisual.src}
-                alt={lesson3dVisual.alt}
-                className="w-full h-44 sm:h-56 object-cover block"
-              />
-              <figcaption className="p-3.5 sm:p-4 space-y-2 border-t border-border/50">
-                <div className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted font-semibold">
-                  {lesson3dVisual.eyebrow}
-                </div>
-                <p className="text-[12.5px] text-text-secondary leading-relaxed">{lesson3dVisual.caption}</p>
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {lesson3dVisual.legend.map((item) => (
-                    <span
-                      key={item.label}
-                      className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium ${item.tone}`}
-                    >
-                      {item.label}
-                    </span>
-                  ))}
-                </div>
-              </figcaption>
-            </figure>
-          )}
+          {(activeModuleId === 'fac-mod-1' || realModule?.moduleId === 'fac-mod-1') && <FactoryVisualLesson />}
 
           <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
             {writtenLesson.intro}
