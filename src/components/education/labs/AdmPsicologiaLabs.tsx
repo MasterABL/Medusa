@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { playFeedback } from '@/lib/audioFeedback';
 import { LabStageFrame } from './LabStageFrame';
 import { InteractivePsychologyLab } from '../InteractivePsychologyLab';
+import { PsicU1EvolucaoLab } from './PsicU1EvolucaoLab';
 
 /* ============================================================================
  * UNIDADE I (psic-mod-1): Experimento de Hawthorne Interativo (Elton Mayo)
@@ -298,7 +299,7 @@ function CulturaIcebergLab() {
 export function AdmPsicologiaUnitLab({ moduleId }: { moduleId?: string | null }) {
   switch (moduleId) {
     case 'psic-mod-1':
-      return <HawthorneLab />;
+      return <PsicU1EvolucaoLab />;
     case 'psic-mod-2':
       return <CicloMotivacionalLab />;
     case 'psic-mod-3':
@@ -310,6 +311,6 @@ export function AdmPsicologiaUnitLab({ moduleId }: { moduleId?: string | null })
     case 'psic-mod-6':
       return <CulturaIcebergLab />;
     default:
-      return <HawthorneLab />;
+      return <PsicU1EvolucaoLab />;
   }
 }

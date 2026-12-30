@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { playFeedback } from '@/lib/audioFeedback';
 import { LabStageFrame } from './LabStageFrame';
-import { InteractiveFinanceLab } from '../InteractiveFinanceLab';
+import { FinU1PartidasLab, FinU2BalancoDreLab, FinU3DraDfcLab } from './FinancasHojeLabs';
 
 /* ============================================================================
  * UNIDADE IV (fin-mod-4): Gráfico Donut Animado da DVA (Distribuição de Riqueza)
@@ -246,11 +246,11 @@ function AuditoriaParecerLab() {
 export function AdmFinancasUnitLab({ moduleId }: { moduleId?: string | null }) {
   switch (moduleId) {
     case 'fin-mod-1':
-      return <InteractiveFinanceLab initialTab="balance" />;
+      return <FinU1PartidasLab />;
     case 'fin-mod-2':
-      return <InteractiveFinanceLab initialTab="dre" />;
+      return <FinU2BalancoDreLab />;
     case 'fin-mod-3':
-      return <InteractiveFinanceLab initialTab="dre" />;
+      return <FinU3DraDfcLab />;
     case 'fin-mod-4':
       return <DvaRiquezaLab />;
     case 'fin-mod-5':
@@ -258,6 +258,6 @@ export function AdmFinancasUnitLab({ moduleId }: { moduleId?: string | null }) {
     case 'fin-mod-6':
       return <AuditoriaParecerLab />;
     default:
-      return <InteractiveFinanceLab initialTab="balance" />;
+      return <FinU1PartidasLab />;
   }
 }

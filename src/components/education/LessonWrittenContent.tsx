@@ -257,6 +257,14 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
 
   const lesson3dVisual = useMemo(() => {
+    if (
+      activeModuleId === 'fin-mod-1' ||
+      activeModuleId === 'fin-mod-2' ||
+      activeModuleId === 'fin-mod-3' ||
+      activeModuleId === 'psic-mod-1'
+    ) {
+      return null;
+    }
     const key = `${activeModuleId || ''} ${trackDef.lesson.discipline} ${trackDef.lesson.topic}`.toLowerCase();
     if (key.includes('ecologia') || key.includes('bio') || key.includes('cadeia') || key.includes('eutrofiza')) {
       return {
