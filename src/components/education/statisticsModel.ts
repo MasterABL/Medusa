@@ -15,3 +15,17 @@ export function classProbability(day:number,night:number,dayOpt:number,nightOpt:
  if(day<0||night<0||dayOpt<0||nightOpt<0||dayOpt>day||nightOpt>night||den<=0)throw Error('Amostra inválida');
  return {num,den,p:num/den,complement:(den-num)/den};
 }
+
+export function distributeEvenly(values:readonly number[]){
+ const total=values.reduce((a,b)=>a+b,0);if(!values.length||values.some(v=>!Number.isInteger(v)||v<0))throw Error('Quantidades inválidas');
+ const low=Math.floor(total/values.length),extra=total%values.length;
+ return values.map((_,i)=>low+(i<extra?1:0));
+}
+export function amplitude(values:readonly number[]){if(!values.length)throw Error('Amostra vazia');return Math.max(...values)-Math.min(...values);}
+export function drawStudent(day:number,night:number,dayOpt:number,nightOpt:number,conditional:boolean,random:number){
+ classProbability(day,night,dayOpt,nightOpt,conditional);
+ const den=conditional?night:day+night,idx=Math.min(den-1,Math.max(0,Math.floor(random*den)));
+ const isNight=conditional||idx>=day;
+ const seat=isNight?(conditional?idx:idx-day):idx;
+ return {night:isNight,seat,participant:seat<(isNight?nightOpt:dayOpt)};
+}
