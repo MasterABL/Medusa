@@ -257,6 +257,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
 
   const lesson3dVisual = useMemo(() => {
+    if (activeModuleId === 'dem-mod-5') return null;
     const key = `${activeModuleId || ''} ${trackDef.lesson.discipline} ${trackDef.lesson.topic}`.toLowerCase();
     if (key.includes('ecologia') || key.includes('bio') || key.includes('cadeia') || key.includes('eutrofiza')) {
       return {

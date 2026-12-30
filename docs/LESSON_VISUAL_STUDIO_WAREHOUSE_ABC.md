@@ -6,7 +6,9 @@
 - **Objetivo pedagógico específico:** Demonstrar visualmente como a classificação **Curva ABC** organiza um depósito real para reduzir deslocamento nos itens de maior impacto financeiro e definir a frequência do **Inventário Rotativo** (contagem cíclica sem fechar a empresa).
 
 ## Dados e hipóteses didáticas (ilustrativos, sem dados pessoais)
-| Área no depósito | Faixa Curva ABC | Posição física | Frequência de Inventário Rotativo | Representação visual na cena 3D |
+- **Precisão conceitual obrigatória:** a **Curva ABC** classifica os itens pelo **valor de consumo no período** (`preço unitário × demanda`), e **não** automaticamente pelo giro físico. A proximidade da Zona A à Doca e a frequência diferenciada de contagem rotativa (semanal/mensal/trimestral) são **hipóteses didáticas** aplicadas quando alto valor coincide com saída frequente.
+
+| Área no depósito | Faixa Curva ABC (valor de consumo) | Posição física (hipótese) | Frequência de Inventário Rotativo (hipótese) | Representação visual na cena 3D |
 | --- | --- | --- | --- | --- |
 | **Doca · Expedição** | Entrada/saída de pedidos | Extrema esquerda (`x = -5.85`) | Conferência no embarque | Piso demarcado amarelo, porta seccional, bolardos, totem de inventário com status verde e palete conferido |
 | **01 Zona A · Alto Giro** | ~20% dos itens · ~80% do valor | Mais próxima da doca (`x = -1.60`) | **Semanal** (prioridade máxima) | Porta-paletes com longarinas laranja segurança, torre âmbar, caixas grandes de alto valor; slot inferior esquerdo recém-retirado pela empilhadeira |
@@ -16,9 +18,14 @@
 - **Fórmula ligada à aula (`dem-mod-5`):** `Acuracidade (%) = (Itens com saldo correto ÷ Total de itens contados) × 100`.
 - **Hipótese observável:** ao posicionar a **Zona A** colada à **Doca de Expedição**, a empilhadeira percorre a menor distância possível nos itens que respondem por 80% do valor movimentado — e a equipe consegue auditar semanalmente poucos SKUs críticos sem parar o depósito.
 
-## Assets e objetos nomeados no GLB (pronto para viewer 3D com zoom por estação)
-- **Render estático (WebP):** `public/lessons/medusa-deposito-abc.webp` (`1400×680`, ~60 KB, Cycles + AgX, 96 samples + OpenImageDenoise).
-- **Modelo 3D web (GLB com Draco):** `public/lessons/medusa-deposito-abc.glb` (~1,41 MB, 144 frames @ 24fps).
+## Assets e objetos nomeados no GLB (padrão 3D v2 integrado em `dem-mod-5`)
+- **Render estático / fallback sem WebGL (WebP):** `public/lessons/medusa-deposito-abc.webp` (`1400×680`, ~60 KB, Cycles + AgX, 96 samples + OpenImageDenoise).
+- **Modelo 3D web (GLB sem Draco + gzip estático):** `public/lessons/medusa-deposito-abc.glb.gz` (`212.586 bytes` ~207 KB; `2.063.276 bytes` descomprimido; `extensionsRequired: []`, `hasDraco: false`, 692 nós, 667 meshes, 2 animações — 100% compatível com `GLTFLoader` + `DecompressionStream('gzip')` sem CDN).
+- **Integração na aula (`dem-mod-5`):** `WarehouseVisualLesson.tsx` + `WarehouseLiveViewer.tsx` + `warehouseModel.ts` substituindo o antigo `CurvaAbcAcuracidadeLab` em `AdmDemandaLabs.tsx` (sem duplicação):
+  - Estado único (`progress` 0..1) governando `Recebimento → Armazenamento → Separação → Expedição` e a pose da empilhadeira/garfos sem teleporte nem colisão;
+  - Raycaster clicável direto na Doca, Zona A, Zona B, Zona C e Empilhadeira + botões de foco com zoom suave;
+  - Auditoria de Inventário Rotativo (4 SKUs reais) com foco 3D automático e cálculo de acuracidade em tempo real + questão final de verificação;
+  - `prefers-reduced-motion` respeitado e fallback automático para WebP sem WebGL.
 - **Script reproduzível:** `scripts/lesson-visuals/warehouse_abc.py` (compatível com Blender 4.3+ e 5.3+ em qualquer idioma).
 - **Arquivo `.blend` fonte:** preservado em pasta privada local (fora do repositório Git).
 

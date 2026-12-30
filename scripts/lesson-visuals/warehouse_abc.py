@@ -98,7 +98,7 @@ def cube(name, loc, dim, m, bevel=0.02, parent=None):
     if bevel:
         b = o.modifiers.new('Machined_Edges', 'BEVEL')
         b.width = bevel
-        b.segments = 2
+        b.segments = 1
         o.modifiers.new('Weighted_Normal', 'WEIGHTED_NORMAL')
     addmat(o, m)
     if parent:
@@ -488,27 +488,33 @@ S.camera = cam
 # Salva .blend fonte
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'medusa-deposito-abc.blend'))
 
-# Exporta GLB limpo (sem chão de estúdio, luzes, câmera ou fontes 3D)
+# Exporta GLB limpo SEM Draco (100% compativel com GLTFLoader local sem CDN; comprimido via gzip estatico)
 bpy.ops.object.select_all(action='DESELECT')
 for o in S.objects:
     if o.type in ('MESH', 'EMPTY') and o.name != 'Studio_Floor':
         o.select_set(True)
+glb_path = os.path.join(OUT, 'medusa-deposito-abc.glb')
 bpy.ops.export_scene.gltf(
-    filepath=os.path.join(OUT, 'medusa-deposito-abc.glb'),
+    filepath=glb_path,
     export_format='GLB',
     use_selection=True,
     export_animations=True,
     export_apply=True,
-    export_draco_mesh_compression_enable=True,
-    export_draco_mesh_compression_level=6,
+    export_draco_mesh_compression_enable=False,
 )
 
-# Render still heroico (frame 48) em WebP (1400x680)
-S.frame_set(48)
-S.render.image_settings.file_format = 'WEBP'
-S.render.image_settings.quality = 86
-S.render.filepath = os.path.join(OUT, 'medusa-deposito-abc.webp')
-bpy.ops.render.render(write_still=True)
+# Gera tambem .glb.gz estatico para transferencia web leve sem decoder externo
+import gzip
+with open(glb_path, 'rb') as f_in, gzip.open(glb_path + '.gz', 'wb', compresslevel=9) as f_out:
+    f_out.write(f_in.read())
+
+if MODE != 'glb':
+    # Render still heroico (frame 48) em WebP (1400x680)
+    S.frame_set(48)
+    S.render.image_settings.file_format = 'WEBP'
+    S.render.image_settings.quality = 86
+    S.render.filepath = os.path.join(OUT, 'medusa-deposito-abc.webp')
+    bpy.ops.render.render(write_still=True)
 
 if MODE == 'all':
     # Vídeo WebM ~6s (144 frames @ 24fps, 960x466 em Cycles 20 samples + denoise para ficar leve e fiel)
