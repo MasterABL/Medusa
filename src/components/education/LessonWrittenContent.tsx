@@ -404,6 +404,13 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             </div>
           )}
 
+          {realModule?.sessionObjective && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-surface/80 border border-border/60 text-[12.5px] text-text-secondary">
+              <strong className="text-text-primary">Objetivo desta aula: </strong>
+              {realModule.sessionObjective}
+            </div>
+          )}
+
           <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
             {writtenLesson.intro}
           </p>

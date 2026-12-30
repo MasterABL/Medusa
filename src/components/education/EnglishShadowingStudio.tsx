@@ -370,14 +370,17 @@ export function EnglishShadowingStudio() {
 
       {pronunciationCheck && (
         <div className="px-3.5 py-3 rounded-xl bg-[#94DFC8]/15 border border-[#94DFC8]/40 text-[12px] space-y-1">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="font-semibold text-text-primary">
-              O que o microfone entendeu: &ldquo;{pronunciationCheck.transcript}&rdquo;
+              Transcrição do navegador: &ldquo;{pronunciationCheck.transcript}&rdquo;
             </span>
             <span className="font-mono font-bold text-[#1B502C] dark:text-[#94DFC8]">
-              {pronunciationCheck.accuracyPct}% das palavras
+              {pronunciationCheck.matched.length}/{pronunciationCheck.matched.length + pronunciationCheck.missed.length} palavras reconhecidas
             </span>
           </div>
+          <p className="text-[11px] text-text-muted">
+            Conferência baseada apenas no reconhecimento de voz do navegador (não substitui avaliação fonética humana).
+          </p>
           {pronunciationCheck.missed.length > 0 && (
             <p className="text-[11.5px] text-text-secondary">
               Vale repetir mais devagar: <strong>{pronunciationCheck.missed.join(', ')}</strong>
