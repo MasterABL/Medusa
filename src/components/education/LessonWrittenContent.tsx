@@ -285,6 +285,33 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         ],
       };
     }
+    if (key.includes('produ') || key.includes('gargalo') || key.includes('toc') || key.includes('opera')) {
+      return {
+        src: '/lessons/faculdade-producao-gargalo-3d.png',
+        alt: 'Modelo 3D de Gargalo de Produção (Teoria das Restrições): fila se formando antes da estação restritiva',
+        eyebrow: 'Modelo 3D · Gargalo e Fluxo de Produção (TOC)',
+        caption: 'O ritmo de toda a fábrica é ditado pela estação mais estreita (gargalo): aumentar a entrada sem aliviar o gargalo só gera fila.',
+        legend: [
+          { label: 'Menta · Entrada', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
+          { label: 'Pêssego · Fila acumulada', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
+          { label: 'Blush · Gargalo (Restrição)', tone: 'bg-[#F0A8B0]/20 border-[#F0A8B0]/50 text-[#8E2B37] dark:text-[#F0A8B0]' },
+          { label: 'Céu · Ritmo real de saída', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
+        ],
+      };
+    }
+    if (key.includes('demanda') || key.includes('estoq') || key.includes('abc') || key.includes('lote')) {
+      return {
+        src: '/lessons/faculdade-demanda-abc-3d.png',
+        alt: 'Modelo 3D da Curva ABC de Estoques: Classe A (alto valor, poucos itens), Classe B e Classe C',
+        eyebrow: 'Modelo 3D · Curva ABC de Gestão de Estoques',
+        caption: 'Poucos itens (Classe A) concentram ~80% do valor do estoque e exigem controle rigoroso; muitos itens (Classe C) somam apenas ~5%.',
+        legend: [
+          { label: 'Menta · Classe A (~80% valor)', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
+          { label: 'Céu · Classe B (~15% valor)', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
+          { label: 'Pêssego · Classe C (~5% valor)', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
+        ],
+      };
+    }
     return null;
   }, [activeModuleId, trackDef.lesson.discipline, trackDef.lesson.topic]);
 
