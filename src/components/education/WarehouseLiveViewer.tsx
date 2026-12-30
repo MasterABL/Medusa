@@ -9,6 +9,13 @@ import {
   evaluateWarehouseChoreography,
   type WarehouseZoneId,
 } from './warehouseModel';
+import {
+  createBrushedMetalTexture,
+  createCardboardTexture,
+  createSafetyVestTexture,
+  createWmsScreenTexture,
+  createWoodBenchTexture,
+} from './warehouseTextures';
 
 type WarehouseViewerProps = {
   focus: WarehouseZoneId;
@@ -162,11 +169,22 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     rimLight.position.set(1.5, 8.5, -10);
     scene.add(rimLight);
 
-    // 3 Pools suaves de luz High-Bay sobre Zonas A, B e C (realçando volume e sombra de contato)
+    // 3 Pools suaves de luz High-Bay + cones volumétricos sutis descendo do teto
+    const lightConeMat = new THREE.MeshBasicMaterial({
+      color: '#ffefc8',
+      transparent: true,
+      opacity: 0.045,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
     for (const bx of [-2.2, 1.8, 5.4]) {
-      const bayLight = new THREE.PointLight('#ffebc4', 4.2, 12, 2);
+      const bayLight = new THREE.PointLight('#ffebc4', 4.6, 13, 2);
       bayLight.position.set(bx, 5.1, -0.8);
       scene.add(bayLight);
+
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 4.9, 20, 1, true), lightConeMat);
+      cone.position.set(bx, 2.55, -0.8);
+      scene.add(cone);
     }
 
     let forkliftRoot: THREE.Object3D | null = null;
@@ -182,14 +200,115 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     let baseDockPalletZ = 0;
     let pickableRoot: THREE.Object3D | null = null;
 
-    // 1) Caminhão Baú + Rampa Niveladora na abertura da Doca (x ~ -5.85, z ~ -2.35)
+    // Texturas PBR procedurais de alta nitidez (papelão ondulado, madeira laminada, aço escovado, colete refletivo e tela WMS)
+    const cardboardTexA = createCardboardTexture('SKU-A1 · FILME');
+    const cardboardTexB = createCardboardTexture('SKU-B1 · TINTA UV');
+    const cardboardTexOrder = createCardboardTexture('PEDIDO #4821');
+    const woodBenchTex = createWoodBenchTexture();
+    const brushedSteelTex = createBrushedMetalTexture('#4b5d69');
+    const cartMetalTex = createBrushedMetalTexture('#216c7d');
+    const safetyVestTex = createSafetyVestTexture();
+    const wmsIdleTex = createWmsScreenTexture('idle');
+    const wmsScanTex = createWmsScreenTexture('scanning');
+    const wmsDoneTex = createWmsScreenTexture('done');
+
+    const disposableTextures = [
+      cardboardTexA,
+      cardboardTexB,
+      cardboardTexOrder,
+      woodBenchTex,
+      brushedSteelTex,
+      cartMetalTex,
+      safetyVestTex,
+      wmsIdleTex,
+      wmsScanTex,
+      wmsDoneTex,
+    ];
+
+    // Helper: constrói uma caixa de papelão aberta com 2 abas superiores articuladas (para abrir e fechar de verdade!)
+    const makeArticulatedCardboardBox = (
+      w: number,
+      h: number,
+      d: number,
+      tex: THREE.Texture,
+    ) => {
+      const g = new THREE.Group();
+      const outerMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.84, metalness: 0.04 });
+      const innerMat = new THREE.MeshStandardMaterial({ color: '#7a5836', roughness: 0.9, metalness: 0.02 });
+      const wall = 0.02;
+
+      const bottom = new THREE.Mesh(new THREE.BoxGeometry(w, wall, d), outerMat);
+      bottom.position.set(0, wall / 2, 0);
+      bottom.castShadow = true;
+      g.add(bottom);
+
+      const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, wall), outerMat);
+      front.position.set(0, h / 2, d / 2 - wall / 2);
+      front.castShadow = true;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, wall), outerMat);
+      back.position.set(0, h / 2, -d / 2 + wall / 2);
+      const left = new THREE.Mesh(new THREE.BoxGeometry(wall, h, d - wall * 2), outerMat);
+      left.position.set(-w / 2 + wall / 2, h / 2, 0);
+      const right = new THREE.Mesh(new THREE.BoxGeometry(wall, h, d - wall * 2), outerMat);
+      right.position.set(w / 2 - wall / 2, h / 2, 0);
+      const inner = new THREE.Mesh(new THREE.BoxGeometry(w - wall * 2.2, h * 0.88, d - wall * 2.2), innerMat);
+      inner.position.set(0, h * 0.44, 0);
+      g.add(front, back, left, right, inner);
+
+      // Aba esquerda e aba direita com pivô nas bordas superiores
+      const flapLeftPivot = new THREE.Group();
+      flapLeftPivot.position.set(-w / 2 + wall / 2, h, 0);
+      const flapLeft = new THREE.Mesh(new THREE.BoxGeometry(w / 2, wall, d), outerMat);
+      flapLeft.position.set(w / 4, 0, 0);
+      flapLeftPivot.add(flapLeft);
+      g.add(flapLeftPivot);
+
+      const flapRightPivot = new THREE.Group();
+      flapRightPivot.position.set(w / 2 - wall / 2, h, 0);
+      const flapRight = new THREE.Mesh(new THREE.BoxGeometry(w / 2, wall, d), outerMat);
+      flapRight.position.set(-w / 4, 0, 0);
+      flapRightPivot.add(flapRight);
+      g.add(flapRightPivot);
+
+      return { group: g, flapLeftPivot, flapRightPivot };
+    };
+
+    // Materiais dos produtos individuais reais (Bobina de Filme dourada/metálica + Lata de Tinta UV azul metálica)
+    const bobinaMat = new THREE.MeshStandardMaterial({ color: '#e5a94c', roughness: 0.28, metalness: 0.65 });
+    const tintaMat = new THREE.MeshStandardMaterial({ color: '#2b8cbe', roughness: 0.3, metalness: 0.55 });
+    const makeProductMesh = (kind: 'bobina' | 'tinta') => {
+      if (kind === 'bobina') {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.2, 16), bobinaMat);
+        m.castShadow = true;
+        return m;
+      }
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.18, 16), tintaMat);
+      m.castShadow = true;
+      return m;
+    };
+
+    // Caixas Master articuladas sobre os paletes da Zona A e Zona B (abrem para o operador retirar produtos DE DENTRO!)
+    const masterBoxA = makeArticulatedCardboardBox(0.56, 0.42, 0.48, cardboardTexA);
+    masterBoxA.group.position.set(-1.25, 0.22, -0.92);
+    const masterAProd = makeProductMesh('bobina');
+    masterAProd.position.set(0, 0.22, 0);
+    masterBoxA.group.add(masterAProd);
+    scene.add(masterBoxA.group);
+
+    const masterBoxB = makeArticulatedCardboardBox(0.56, 0.42, 0.48, cardboardTexB);
+    masterBoxB.group.position.set(1.85, 0.22, -0.92);
+    const masterBProd = makeProductMesh('tinta');
+    masterBProd.position.set(0, 0.22, 0);
+    masterBoxB.group.add(masterBProd);
+    scene.add(masterBoxB.group);
+
+    // 1) Caminhão Baú + Rampa Niveladora em aço escovado na abertura da Doca
     const truckGroup = new THREE.Group();
     truckGroup.name = 'Doca_Caminhao_Bau';
-    // Interior do baú aberto (visível quando a porta corrugada sobe!)
     const bayMat = new THREE.MeshStandardMaterial({ color: '#1b2329', roughness: 0.85, metalness: 0.15 });
-    const truckBodyMat = new THREE.MeshStandardMaterial({ color: '#e6ebf0', roughness: 0.45, metalness: 0.35 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: '#4c5b66', roughness: 0.42, metalness: 0.65 });
-    const crateMat = new THREE.MeshStandardMaterial({ color: '#c89d6c', roughness: 0.82, metalness: 0.05 });
+    const truckBodyMat = new THREE.MeshStandardMaterial({ map: brushedSteelTex, color: '#dce3e8', roughness: 0.45, metalness: 0.45 });
+    const steelMat = new THREE.MeshStandardMaterial({ map: brushedSteelTex, roughness: 0.42, metalness: 0.65 });
+    const crateMat = new THREE.MeshStandardMaterial({ map: cardboardTexA, roughness: 0.84, metalness: 0.04 });
 
     const truckInterior = new THREE.Mesh(new THREE.BoxGeometry(2.45, 2.35, 2.2), bayMat);
     truckInterior.position.set(0, 1.35, -1.1);
@@ -203,7 +322,6 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     truckFloor.position.set(0, 0.2, -1.1);
     truckGroup.add(truckFloor);
 
-    // Caixas extras no fundo do baú do caminhão para dar profundidade real
     for (const [bx, by, bz] of [
       [-0.65, 0.58, -1.65],
       [0.1, 0.58, -1.65],
@@ -216,7 +334,6 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       truckGroup.add(box);
     }
 
-    // Luz interna quente do baú + lanternas traseiras vermelhas/âmbar
     const truckLamp = new THREE.PointLight('#ffe8b5', 3.5, 5.5, 2);
     truckLamp.position.set(0, 2.25, -0.8);
     truckGroup.add(truckLamp);
@@ -233,7 +350,6 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       truckGroup.add(tl);
     }
 
-    // Rampa niveladora de aço ligando o caminhão ao piso da doca
     const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.72), steelMat);
     ramp.position.set(0, 0.16, 0.28);
     ramp.rotation.x = 0.08;
@@ -242,152 +358,191 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     truckGroup.position.set(-5.85, 0, -2.28);
     scene.add(truckGroup);
 
-    // 2) Estação de Separação (Picking & Conferência) no corredor frontal (x = 0.35, z = 2.45)
+    // 2) Estação de Separação (Bancada madeira butcher-block real + Monitor WMS + Caixa de Pedido articulada + Laser!)
     const pickingStation = new THREE.Group();
     pickingStation.name = 'ZonaA_Estacao_Picking';
-    const benchTopMat = new THREE.MeshStandardMaterial({ color: '#b5895a', roughness: 0.78, metalness: 0.05 });
-    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 0.78), benchTopMat);
+    const benchTopMat = new THREE.MeshStandardMaterial({ map: woodBenchTex, roughness: 0.72, metalness: 0.05 });
+    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.09, 0.84), benchTopMat);
     benchTop.position.set(0, 0.92, 0);
     benchTop.castShadow = true;
     benchTop.receiveShadow = true;
     pickingStation.add(benchTop);
 
-    for (const [lx, lz] of [[-0.78, -0.32], [0.78, -0.32], [-0.78, 0.32], [0.78, 0.32]] as const) {
+    // Prateleira inferior da bancada + pés metálicos
+    const benchShelf = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.05, 0.68), steelMat);
+    benchShelf.position.set(0, 0.24, 0);
+    pickingStation.add(benchShelf);
+
+    for (const [lx, lz] of [[-0.84, -0.34], [0.84, -0.34], [-0.84, 0.34], [0.84, 0.34]] as const) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.07), steelMat);
       leg.position.set(lx, 0.45, lz);
       pickingStation.add(leg);
     }
 
-    // Monitor/Scanner de conferência de picking na bancada
-    const scannerScreenMat = new THREE.MeshStandardMaterial({
-      color: '#10b981',
-      emissive: '#10b981',
-      emissiveIntensity: 0.35,
-      roughness: 0.25,
+    // Monitor WMS real com tela desenhada em alta resolução
+    const monitorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.05), steelMat);
+    monitorFrame.position.set(0.56, 1.24, -0.18);
+    monitorFrame.rotation.y = -0.32;
+    pickingStation.add(monitorFrame);
+
+    const wmsScreenMat = new THREE.MeshStandardMaterial({
+      map: wmsIdleTex,
+      emissive: '#ffffff',
+      emissiveMap: wmsIdleTex,
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
     });
-    const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.05), scannerScreenMat);
-    monitor.position.set(0.52, 1.18, -0.18);
-    monitor.rotation.y = -0.35;
-    pickingStation.add(monitor);
+    const wmsScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.34), wmsScreenMat);
+    wmsScreen.position.set(0, 0, 0.028);
+    monitorFrame.add(wmsScreen);
 
-    // Caixas do pedido fechado na bancada + feixe laser verde do leitor de código de barras
-    const benchOrderGroup = new THREE.Group();
-    const benchBox1 = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.28, 0.32),
-      new THREE.MeshStandardMaterial({ color: '#e08a3c', roughness: 0.72 }),
-    );
-    benchBox1.position.set(-0.32, 1.1, 0.04);
-    benchBox1.castShadow = true;
-    const benchBox2 = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.28, 0.32),
-      new THREE.MeshStandardMaterial({ color: '#2a9d8f', roughness: 0.72 }),
-    );
-    benchBox2.position.set(0.06, 1.1, -0.02);
-    benchBox2.castShadow = true;
-    benchOrderGroup.add(benchBox1, benchBox2);
-    benchOrderGroup.visible = false;
-    pickingStation.add(benchOrderGroup);
+    // Caixa de Pedido articulada em cima da bancada (chega ABERTA mostrando os 2 produtos -> bipa -> FECHA e lacra!)
+    const benchOrderBox = makeArticulatedCardboardBox(0.54, 0.34, 0.44, cardboardTexOrder);
+    benchOrderBox.group.position.set(-0.18, 0.965, 0.02);
+    const benchProdA = makeProductMesh('bobina');
+    benchProdA.position.set(-0.11, 0.16, 0);
+    const benchProdB = makeProductMesh('tinta');
+    benchProdB.position.set(0.11, 0.16, 0);
+    benchOrderBox.group.add(benchProdA, benchProdB);
 
+    // Fita adesiva + etiqueta de expedição que aparece quando a caixa fecha na bancada!
+    const sealTape = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.015, 0.08),
+      new THREE.MeshStandardMaterial({ color: '#9e6b35', roughness: 0.35 }),
+    );
+    sealTape.position.set(0, 0.35, 0);
+    sealTape.visible = false;
+    benchOrderBox.group.add(sealTape);
+
+    benchOrderBox.group.visible = false;
+    pickingStation.add(benchOrderBox.group);
+
+    // Feixe laser verde do leitor de código de barras
     const laserBeam = new THREE.Mesh(
-      new THREE.ConeGeometry(0.24, 0.52, 16, 1, true),
+      new THREE.ConeGeometry(0.24, 0.54, 18, 1, true),
       new THREE.MeshBasicMaterial({
         color: '#34d399',
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.42,
         side: THREE.DoubleSide,
       }),
     );
-    laserBeam.position.set(-0.08, 1.24, -0.02);
-    laserBeam.rotation.z = 0.5;
+    laserBeam.position.set(-0.12, 1.38, 0.02);
+    laserBeam.rotation.z = 0.35;
     laserBeam.visible = false;
     pickingStation.add(laserBeam);
 
     pickingStation.position.set(0.35, 0, 2.38);
     scene.add(pickingStation);
 
-    // 3) Operador Humano 3D + Carrinho de Picking animado (estica os braços e retira caixas da prateleira!)
+    // 3) Operador Humano 3D bem-acabado (colete refletivo real, botas, pernas caminhando, braços articulados) + Carrinho
     const operatorUnit = new THREE.Group();
     operatorUnit.name = 'ZonaA_Operador_Picking';
 
     const pickingCart = new THREE.Group();
-    const cartMat = new THREE.MeshStandardMaterial({ color: '#1f7a8c', roughness: 0.4, metalness: 0.55 });
-    const cartDeck = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.54), cartMat);
+    const cartMat = new THREE.MeshStandardMaterial({ map: cartMetalTex, roughness: 0.38, metalness: 0.62 });
+    const cartDeck = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.56), cartMat);
     cartDeck.position.set(0, 0.22, 0);
     cartDeck.castShadow = true;
     pickingCart.add(cartDeck);
 
-    const cartHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.5), cartMat);
-    cartHandle.position.set(0.42, 0.56, 0);
+    const cartHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.74, 0.52), cartMat);
+    cartHandle.position.set(0.43, 0.57, 0);
     pickingCart.add(cartHandle);
 
-    const wheelMat = new THREE.MeshStandardMaterial({ color: '#1c1f24', roughness: 0.85 });
-    for (const [wx, wz] of [[-0.35, -0.22], [0.35, -0.22], [-0.35, 0.22], [0.35, 0.22]] as const) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.055, 14), wheelMat);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: '#1a1e22', roughness: 0.88 });
+    for (const [wx, wz] of [[-0.36, -0.22], [0.36, -0.22], [-0.36, 0.22], [0.36, 0.22]] as const) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.055, 16), wheelMat);
       wheel.rotation.x = Math.PI / 2;
       wheel.position.set(wx, 0.085, wz);
       pickingCart.add(wheel);
     }
 
-    const pickedBoxColors = ['#e08a3c', '#2a9d8f'];
-    const pickedBoxes: THREE.Mesh[] = pickedBoxColors.map((hex, i) => {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.27, 0.3),
-        new THREE.MeshStandardMaterial({ color: hex, roughness: 0.75, metalness: 0.05 }),
-      );
-      m.position.set(-0.18 + i * 0.34, 0.39, 0);
-      m.castShadow = true;
-      m.visible = false;
-      pickingCart.add(m);
-      return m;
-    });
+    // Caixa de pedido aberta em cima do carrinho recebendo os produtos individuais reais!
+    const cartOrderBox = makeArticulatedCardboardBox(0.5, 0.3, 0.42, cardboardTexOrder);
+    cartOrderBox.group.position.set(-0.04, 0.25, 0);
+    cartOrderBox.flapLeftPivot.rotation.z = 2.1;
+    cartOrderBox.flapRightPivot.rotation.z = -2.1;
+    const cartProdA = makeProductMesh('bobina');
+    cartProdA.position.set(-0.1, 0.14, 0);
+    cartProdA.visible = false;
+    const cartProdB = makeProductMesh('tinta');
+    cartProdB.position.set(0.1, 0.14, 0);
+    cartProdB.visible = false;
+    cartOrderBox.group.add(cartProdA, cartProdB);
+    pickingCart.add(cartOrderBox.group);
     operatorUnit.add(pickingCart);
 
-    // Operador humano (capacete amarelo, colete refletivo verde-limão, calça escura, braços articulados)
+    // Operador humano detalhado
     const worker = new THREE.Group();
-    const pantsMat = new THREE.MeshStandardMaterial({ color: '#27323a', roughness: 0.85 });
-    const vestMat = new THREE.MeshStandardMaterial({ color: '#a3e635', roughness: 0.6 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: '#e6b894', roughness: 0.75 });
-    const helmetMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: '#243039', roughness: 0.86 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: '#181b1e', roughness: 0.78 });
+    const vestMat = new THREE.MeshStandardMaterial({ map: safetyVestTex, roughness: 0.62, metalness: 0.08 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#2b3a44', roughness: 0.8 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#dfad86', roughness: 0.72 });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: '#2a343d', roughness: 0.85 });
+    const helmetMat = new THREE.MeshStandardMaterial({ color: '#f5b82e', roughness: 0.32, metalness: 0.08 });
 
-    for (const lx of [-0.1, 0.1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.76, 10), pantsMat);
-      leg.position.set(lx, 0.38, 0);
-      leg.castShadow = true;
-      worker.add(leg);
-    }
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.22), vestMat);
-    torso.position.set(0, 1.04, 0);
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.1, 0.78, 0);
+    const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.7, 12), pantsMat);
+    leftLeg.position.set(0, -0.35, 0);
+    leftLeg.castShadow = true;
+    const leftBoot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.22), bootMat);
+    leftBoot.position.set(0, -0.73, -0.04);
+    leftLegPivot.add(leftLeg, leftBoot);
+
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.1, 0.78, 0);
+    const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.7, 12), pantsMat);
+    rightLeg.position.set(0, -0.35, 0);
+    rightLeg.castShadow = true;
+    const rightBoot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.22), bootMat);
+    rightBoot.position.set(0, -0.73, -0.04);
+    rightLegPivot.add(rightLeg, rightBoot);
+    worker.add(leftLegPivot, rightLegPivot);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.24), vestMat);
+    torso.position.set(0, 1.06, 0);
     torso.castShadow = true;
     worker.add(torso);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), skinMat);
-    head.position.set(0, 1.46, 0);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 14), skinMat);
+    head.position.set(0, 1.48, 0);
     worker.add(head);
 
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), helmetMat);
-    helmet.position.set(0, 1.49, 0);
-    worker.add(helmet);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.148, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), helmetMat);
+    helmet.position.set(0, 1.51, 0);
+    const helmetBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.025, 16), helmetMat);
+    helmetBrim.position.set(0, 1.5, -0.04);
+    worker.add(helmet, helmetBrim);
 
-    // Braços articulados em grupo para esticar na direção do rack e segurar a caixa!
+    // Braços articulados com luvas segurando o produto retirado de dentro da caixa do palete!
     const armsPivot = new THREE.Group();
-    armsPivot.position.set(0, 1.24, 0);
-    for (const ax of [-0.22, 0.22]) {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.5, 10), skinMat);
+    armsPivot.position.set(0, 1.25, 0);
+    for (const ax of [-0.23, 0.23]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.48, 12), sleeveMat);
       arm.rotation.x = Math.PI / 2;
-      arm.position.set(ax, 0, -0.24);
-      armsPivot.add(arm);
+      arm.position.set(ax, 0, -0.22);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), gloveMat);
+      glove.position.set(ax, 0, -0.47);
+      armsPivot.add(arm, glove);
     }
-    const handBoxMat = new THREE.MeshStandardMaterial({ color: '#e08a3c', roughness: 0.72 });
-    const handBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.25, 0.28), handBoxMat);
-    handBox.position.set(0, 0, -0.52);
-    handBox.visible = false;
-    armsPivot.add(handBox);
+    const handProdBobina = makeProductMesh('bobina');
+    handProdBobina.position.set(0, 0, -0.52);
+    handProdBobina.visible = false;
+    const handProdTinta = makeProductMesh('tinta');
+    handProdTinta.position.set(0, 0, -0.52);
+    handProdTinta.visible = false;
+    armsPivot.add(handProdBobina, handProdTinta);
     worker.add(armsPivot);
 
-    worker.position.set(0.75, 0, 0);
+    worker.position.set(0.76, 0, 0);
     operatorUnit.add(worker);
     operatorUnit.position.set(0.35, 0, 1.65);
     scene.add(operatorUnit);
+
+    let lastWmsMode: 'idle' | 'scanning' | 'done' = 'idle';
 
     // Anel discreto no piso para destacar a zona selecionada/em foco
     const highlightRing = new THREE.Mesh(
@@ -572,21 +727,45 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
         tm.emissiveIntensity = choreo.totemActive ? 2.2 : 0.25;
       }
 
-      // 3) Operador Humano + Carrinho de Picking pegando fisicamente da prateleira + Feixe Laser na Bancada
+      // 3) Operador caminhando + Caixas Master nos paletes abrindo + Retirada de produtos internos + Bancada abrindo/bipando/lacrando!
       operatorUnit.position.x = choreo.operatorX;
       operatorUnit.position.z = choreo.operatorZ;
       worker.rotation.y = choreo.operatorFacingRack ? 0 : Math.PI / 2;
-      armsPivot.rotation.x = choreo.operatorReach * 0.45;
-      handBox.visible = choreo.activeHandBox !== 'none';
-      if (choreo.activeHandBox === 'zonaA') handBoxMat.color.set('#e08a3c');
-      else if (choreo.activeHandBox === 'zonaB') handBoxMat.color.set('#2a9d8f');
+      leftLegPivot.rotation.x = Math.sin(choreo.operatorWalkCycle) * 0.35;
+      rightLegPivot.rotation.x = -Math.sin(choreo.operatorWalkCycle) * 0.35;
+      armsPivot.rotation.x = choreo.operatorReach * 0.48;
 
-      pickedBoxes.forEach((b, idx) => {
-        b.visible = idx < choreo.cartBoxCount;
-      });
-      benchOrderGroup.visible = choreo.benchOrderReady;
+      // Abas das caixas master sobre os paletes abrem para mostrar o produto lá dentro!
+      masterBoxA.flapLeftPivot.rotation.z = choreo.rackAMasterOpen * 2.15;
+      masterBoxA.flapRightPivot.rotation.z = -choreo.rackAMasterOpen * 2.15;
+      masterBoxB.flapLeftPivot.rotation.z = choreo.rackBMasterOpen * 2.15;
+      masterBoxB.flapRightPivot.rotation.z = -choreo.rackBMasterOpen * 2.15;
+
+      handProdBobina.visible = choreo.activeHandProduct === 'bobina';
+      handProdTinta.visible = choreo.activeHandProduct === 'tinta';
+
+      cartProdA.visible = choreo.cartItemCount >= 1;
+      cartProdB.visible = choreo.cartItemCount >= 2;
+
+      // Caixa de pedido na bancada: chega ABERTA com produtos visíveis -> bipa no laser -> abas FECHAM e lacram!
+      benchOrderBox.group.visible = choreo.benchOrderReady;
+      benchOrderBox.flapLeftPivot.rotation.z = choreo.benchFlapsOpen * 2.1;
+      benchOrderBox.flapRightPivot.rotation.z = -choreo.benchFlapsOpen * 2.1;
+      sealTape.visible = choreo.benchSealed;
       laserBeam.visible = choreo.pickingScannerActive;
-      scannerScreenMat.emissiveIntensity = choreo.pickingScannerActive ? 2.3 : 0.3;
+
+      if (choreo.wmsMode !== lastWmsMode) {
+        lastWmsMode = choreo.wmsMode;
+        const nextTex =
+          choreo.wmsMode === 'scanning'
+            ? wmsScanTex
+            : choreo.wmsMode === 'done'
+              ? wmsDoneTex
+              : wmsIdleTex;
+        wmsScreenMat.map = nextTex;
+        wmsScreenMat.emissiveMap = nextTex;
+        wmsScreenMat.needsUpdate = true;
+      }
 
       // Atualiza alvo de câmera quando o foco muda
       const focusKey = `${cur.focus}:${cur.focusVersion}`;
@@ -644,6 +823,7 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       canvas.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
       environment.dispose();
+      disposableTextures.forEach((t) => t.dispose());
       renderer.dispose();
       if (canvas.parentNode === surface) surface.removeChild(canvas);
     };

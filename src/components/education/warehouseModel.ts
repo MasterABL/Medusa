@@ -272,15 +272,26 @@ export interface WarehouseChoreography {
   operatorX: number;
   operatorZ: number;
   operatorFacingRack: boolean;
-  /** 0..1: braço do operador pegando caixa na prateleira */
+  /** Ciclo de passos das pernas do operador caminhando (radianos) */
+  operatorWalkCycle: number;
+  /** 0..1: braço do operador pegando produto DE DENTRO da caixa master no palete */
   operatorReach: number;
-  /** Caixa voando da prateleira para o carrinho na mão do operador ('none' | 'zonaA' | 'zonaB') */
-  activeHandBox: 'none' | 'zonaA' | 'zonaB';
-  /** Quantas caixas (0..2) já estão no carrinho de picking */
-  cartBoxCount: number;
-  /** Caixas já colocadas na bancada de conferência + laser scanner verde ativo */
+  /** Abertura (0..1) das abas da caixa master no palete da Zona A e Zona B */
+  rackAMasterOpen: number;
+  rackBMasterOpen: number;
+  /** Produto individual sendo retirado da caixa do palete na mão do operador ('none' | 'bobina' | 'tinta') */
+  activeHandProduct: 'none' | 'bobina' | 'tinta';
+  /** Quantos produtos individuais (0..2) já estão dentro da caixa de pedido no carrinho */
+  cartItemCount: number;
+  /** Caixa de pedido colocada na bancada de conferência */
   benchOrderReady: boolean;
+  /** Abertura das abas da caixa de pedido na bancada: 1 = aberta mostrando produtos, 0 = fechada e lacrada! */
+  benchFlapsOpen: number;
+  /** Fita adesiva + etiqueta final aplicada após fechar a caixa na bancada */
+  benchSealed: boolean;
+  /** Scanner laser verde ativo na bancada + estado da tela WMS */
   pickingScannerActive: boolean;
+  wmsMode: 'idle' | 'scanning' | 'done';
 }
 
 export function evaluateWarehouseChoreography(rawProgress: number): WarehouseChoreography {
@@ -423,60 +434,100 @@ export function evaluateWarehouseChoreography(rawProgress: number): WarehouseCho
     }
   }
 
-  // ---------- 3. OPERADOR + CARRINHO DE PICKING + BANCADA (ETAPA 3: 0.48 -> 0.78) ----------
+  // ---------- 3. OPERADOR + CARRINHO DE PICKING + BANCADA (ETAPA 3: 0.48 -> 0.80) ----------
   let operatorX = 0.35;
   let operatorZ = 1.65;
   let operatorFacingRack = false;
+  let operatorWalkCycle = 0;
   let operatorReach = 0;
-  let activeHandBox: 'none' | 'zonaA' | 'zonaB' = 'none';
-  let cartBoxCount = 0;
+  let rackAMasterOpen = 0;
+  let rackBMasterOpen = 0;
+  let activeHandProduct: 'none' | 'bobina' | 'tinta' = 'none';
+  let cartItemCount = 0;
   let benchOrderReady = false;
+  let benchFlapsOpen = 1;
+  let benchSealed = false;
   let pickingScannerActive = false;
+  let wmsMode: 'idle' | 'scanning' | 'done' = 'idle';
 
-  if (p >= 0.48 && p < 0.56) {
-    // Vai até a Zona A
-    const t = smoothstep((p - 0.48) / 0.08);
+  if (p >= 0.48 && p < 0.55) {
+    // Caminha com o carrinho até a Zona A
+    const t = smoothstep((p - 0.48) / 0.07);
     operatorX = lerp(0.35, -1.25, t);
-    operatorZ = lerp(1.65, 0.35, t);
-    operatorFacingRack = t > 0.6;
-  } else if (p >= 0.56 && p < 0.62) {
-    // Pega fisicamente a Caixa #1 da prateleira da Zona A!
-    const t = (p - 0.56) / 0.06;
+    operatorZ = lerp(1.65, 0.32, t);
+    operatorFacingRack = t > 0.65;
+    operatorWalkCycle = t * Math.PI * 6;
+    rackAMasterOpen = smoothstep(clamp01((t - 0.65) / 0.35));
+  } else if (p >= 0.55 && p < 0.61) {
+    // Abre a caixa master no palete da Zona A e retira o produto (Bobina metálica) DE DENTRO para o carrinho!
+    const t = (p - 0.55) / 0.06;
     operatorX = -1.25;
-    operatorZ = 0.35;
+    operatorZ = 0.32;
     operatorFacingRack = true;
+    rackAMasterOpen = 1;
     operatorReach = Math.sin(t * Math.PI);
-    activeHandBox = t > 0.15 && t < 0.85 ? 'zonaA' : 'none';
-    cartBoxCount = t >= 0.8 ? 1 : 0;
-  } else if (p >= 0.62 && p < 0.67) {
-    // Empurra carrinho até a Zona B
-    const t = smoothstep((p - 0.62) / 0.05);
+    activeHandProduct = t > 0.12 && t < 0.85 ? 'bobina' : 'none';
+    cartItemCount = t >= 0.8 ? 1 : 0;
+  } else if (p >= 0.61 && p < 0.66) {
+    // Caminha empurrando o carrinho até a Zona B
+    const t = smoothstep((p - 0.61) / 0.05);
     operatorX = lerp(-1.25, 1.85, t);
-    operatorZ = 0.35;
+    operatorZ = 0.32;
     operatorFacingRack = t > 0.7;
-    cartBoxCount = 1;
-  } else if (p >= 0.67 && p < 0.72) {
-    // Pega fisicamente a Caixa #2 da prateleira da Zona B!
-    const t = (p - 0.67) / 0.05;
+    operatorWalkCycle = t * Math.PI * 6;
+    rackAMasterOpen = 1 - smoothstep(clamp01(t * 2.5));
+    rackBMasterOpen = smoothstep(clamp01((t - 0.65) / 0.35));
+    cartItemCount = 1;
+  } else if (p >= 0.66 && p < 0.71) {
+    // Abre a caixa master no palete da Zona B e retira o produto (Tinta UV) DE DENTRO para o carrinho!
+    const t = (p - 0.66) / 0.05;
     operatorX = 1.85;
-    operatorZ = 0.35;
+    operatorZ = 0.32;
     operatorFacingRack = true;
+    rackBMasterOpen = 1;
     operatorReach = Math.sin(t * Math.PI);
-    activeHandBox = t > 0.15 && t < 0.85 ? 'zonaB' : 'none';
-    cartBoxCount = t >= 0.8 ? 2 : 1;
-  } else if (p >= 0.72 && p < 0.8) {
-    // Volta para a Bancada de Separação & Conferência + feixe verde do scanner!
-    const t = smoothstep((p - 0.72) / 0.08);
-    operatorX = lerp(1.85, 0.35, t);
-    operatorZ = lerp(0.35, 1.65, t);
-    cartBoxCount = t < 0.65 ? 2 : 0;
-    benchOrderReady = t >= 0.65;
-    pickingScannerActive = t >= 0.65;
-  } else if (p >= 0.8) {
+    activeHandProduct = t > 0.12 && t < 0.85 ? 'tinta' : 'none';
+    cartItemCount = t >= 0.8 ? 2 : 1;
+  } else if (p >= 0.71 && p < 0.82) {
+    // Leva para a Bancada -> coloca caixa aberta com produtos visíveis -> scanner laser bip -> fecha abas + lacra!
+    const t = (p - 0.71) / 0.11;
+    rackBMasterOpen = 1 - smoothstep(clamp01(t * 3));
+    if (t < 0.42) {
+      const m = smoothstep(t / 0.42);
+      operatorX = lerp(1.85, 0.35, m);
+      operatorZ = lerp(0.32, 1.65, m);
+      operatorWalkCycle = m * Math.PI * 5;
+      cartItemCount = 2;
+      benchOrderReady = false;
+    } else if (t < 0.76) {
+      // Caixa aberta em cima da bancada sendo bipada pelo feixe laser verde!
+      operatorX = 0.35;
+      operatorZ = 1.65;
+      cartItemCount = 0;
+      benchOrderReady = true;
+      benchFlapsOpen = 1;
+      benchSealed = false;
+      pickingScannerActive = true;
+      wmsMode = 'scanning';
+    } else {
+      // Abas da caixa fecham + fita/etiqueta aplicada + WMS mostra PEDIDO CONFERIDO!
+      const closeT = smoothstep((t - 0.76) / 0.24);
+      operatorX = 0.35;
+      operatorZ = 1.65;
+      cartItemCount = 0;
+      benchOrderReady = true;
+      benchFlapsOpen = 1 - closeT;
+      benchSealed = closeT > 0.85;
+      pickingScannerActive = false;
+      wmsMode = 'done';
+    }
+  } else if (p >= 0.82) {
     operatorX = 0.35;
     operatorZ = 1.65;
     benchOrderReady = p < 0.86;
-    pickingScannerActive = false;
+    benchFlapsOpen = 0;
+    benchSealed = p < 0.86;
+    wmsMode = 'done';
   }
 
   return {
@@ -495,11 +546,17 @@ export function evaluateWarehouseChoreography(rawProgress: number): WarehouseCho
     operatorX,
     operatorZ,
     operatorFacingRack,
+    operatorWalkCycle,
     operatorReach,
-    activeHandBox,
-    cartBoxCount,
+    rackAMasterOpen,
+    rackBMasterOpen,
+    activeHandProduct,
+    cartItemCount,
     benchOrderReady,
+    benchFlapsOpen,
+    benchSealed,
     pickingScannerActive,
+    wmsMode,
   };
 }
 

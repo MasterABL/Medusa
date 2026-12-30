@@ -71,14 +71,22 @@ describe('warehouseModel (Piloto 3D Depósito Curva ABC — dem-mod-5)', () => {
     expect(armDone.storedInRackA).toBe(true);
     expect(armDone.forkliftCarrying).toBe(false);
 
-    // Separação / Picking: operador estica braços na Zona A e depois fecha pedido na bancada
-    const pickA = evaluateWarehouseChoreography(0.59);
+    // Separação / Picking: caixa master no palete abre, operador retira bobina de dentro, bipa na mesa aberta e lacra
+    const pickA = evaluateWarehouseChoreography(0.58);
     expect(pickA.operatorFacingRack).toBe(true);
-    expect(pickA.activeHandBox).toBe('zonaA');
+    expect(pickA.rackAMasterOpen).toBe(1);
+    expect(pickA.activeHandProduct).toBe('bobina');
 
-    const pickBench = evaluateWarehouseChoreography(0.78);
-    expect(pickBench.benchOrderReady).toBe(true);
-    expect(pickBench.pickingScannerActive).toBe(true);
+    const pickScan = evaluateWarehouseChoreography(0.77);
+    expect(pickScan.benchOrderReady).toBe(true);
+    expect(pickScan.benchFlapsOpen).toBe(1);
+    expect(pickScan.pickingScannerActive).toBe(true);
+    expect(pickScan.wmsMode).toBe('scanning');
+
+    const pickSealed = evaluateWarehouseChoreography(0.815);
+    expect(pickSealed.benchSealed).toBe(true);
+    expect(pickSealed.benchFlapsOpen).toBeLessThan(0.1);
+    expect(pickSealed.wmsMode).toBe('done');
 
     // Expedição: porta abre e caminhão encosta
     const exp = evaluateWarehouseChoreography(0.95);
