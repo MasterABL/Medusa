@@ -39,6 +39,7 @@ export default function FactoryVisualLesson() {
   const [press,setPress]=useState(3);
   const [result,setResult]=useState(initial);
   const [running,setRunning]=useState(false);
+  const [craftStage,setCraftStage]=useState(0); const [defect,setDefect]=useState(false);
   const [visible,setVisible]=useState(false);
   const [sound,setSound]=useState(false);
   const [reduced,setReduced]=useState(false);
@@ -73,24 +74,24 @@ export default function FactoryVisualLesson() {
     }catch{/* sound is optional */}
   }
   useEffect(()=>{
-    if(!running||!visible||reduced||workshop)return;
+    if(!running||!visible||reduced||defect)return;
     const timer=window.setInterval(()=>{
       if(document.hidden)return;
-      setResult(previous=>advanceFactory(previous,incoming,press));void mechanicalCue();
+      if(workshop)setCraftStage(v=>(v+1)%4);else setResult(previous=>advanceFactory(previous,mode==='enxuta'?Math.min(incoming,press):incoming,press));void mechanicalCue();
     },5000/speed);
     return ()=>window.clearInterval(timer);
-  },[running,visible,reduced,workshop,incoming,press,speed]);
+  },[running,visible,reduced,workshop,incoming,press,speed,mode,defect]);
   function selectMode(next:FactoryMode) {
     setMode(next);zoomTo('overview');setResult(initial);
-    setIncoming(next==='enxuta'?3:6);setPress(3);setRunning(false);
+    setIncoming(next==='enxuta'?3:6);setPress(3);setRunning(false);setCraftStage(0);setDefect(false);
   }
-  function nextMinute(){setResult(previous=>advanceFactory(previous,incoming,press));void mechanicalCue();}
+  function nextMinute(){if(defect)return;setResult(previous=>advanceFactory(previous,mode==='enxuta'?Math.min(incoming,press):incoming,press));void mechanicalCue();}
   return (
     <section ref={section} aria-label="Evolução dos sistemas de produção" className="w-full overflow-hidden rounded-3xl bg-surface border border-border/60">
       <div className="flex flex-wrap gap-2 p-3 sm:p-4">
         {(Object.keys(eras) as FactoryMode[]).map(id=><button key={id} type="button" aria-pressed={mode===id} onClick={()=>selectMode(id)} className={'rounded-full px-4 py-2.5 text-sm font-semibold transition-colors '+(mode===id?'bg-[#143f37] text-white':'bg-surface-secondary text-text-secondary hover:text-text-primary')}>{eras[id].title}</button>)}
       </div>
-      <FactoryLiveViewer mode={mode} focus={focus} focusVersion={focusVersion} running={running&&visible} incoming={incoming} press={press} queue={result.queue} speed={speed}/>
+      <FactoryLiveViewer mode={mode} focus={focus} focusVersion={focusVersion} running={running&&visible&&!defect} incoming={mode==='enxuta'?Math.min(incoming,press):incoming} craftStage={craftStage} stopped={defect} press={press} queue={result.queue} speed={speed}/>
       <div className="px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" aria-pressed={focus==='overview'} onClick={()=>zoomTo('overview')} className={'rounded-full px-3 py-2 text-sm border border-border '+(focus==='overview'?'bg-[#143f37] text-white':'')}>Visão geral</button>
@@ -102,6 +103,7 @@ export default function FactoryVisualLesson() {
           <p className="mt-1 text-sm leading-relaxed text-text-secondary">{selected?.detail??eras[mode].lead}</p>
         </div>
         <div className="mt-4 flex flex-wrap gap-2 text-xs text-text-secondary">{eras[mode].facts.map(f=><span key={f} className="rounded-full bg-surface-secondary px-3 py-1.5">{f}</span>)}</div>
+        {workshop&&<div className="mt-5 border-t border-border/60 pt-4"><h3 className="font-bold">Uma peça por vez</h3><div className="mt-3 flex flex-wrap gap-2">{['Selecionar madeira','Cortar e preparar','Montar e ajustar','Entregar cadeira'].map((label,i)=><button key={label} aria-pressed={i===craftStage} onClick={()=>{setCraftStage(i);zoomTo(i===0?'preparation':i===3?'finishing':'press')}} className={'rounded-full border px-3 py-2 text-sm '+(i===craftStage?'bg-[#143f37] text-white':'')}>{label}</button>)}</div><p className="mt-3 text-sm">{['A madeira é escolhida conforme as medidas da encomenda.','A serra corta a peça manualmente na bancada.','As partes são ajustadas e unidas, respeitando as medidas do cliente.','A cadeira acabada é conferida e entregue; só então se inicia a próxima.'][craftStage]}</p><button type="button" onClick={()=>setRunning(v=>!v)} disabled={reduced} className="mt-3 rounded-full bg-[#143f37] px-4 py-2 text-sm text-white">{running?'Pausar':'Demonstrar processo'}</button></div>}
         {!workshop&&<div className="mt-5 border-t border-border/60 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-bold text-text-primary">Experimente o fluxo</h3>
@@ -113,9 +115,10 @@ export default function FactoryVisualLesson() {
           </div>
           {reduced&&<p className="mt-2 text-xs text-text-muted">Movimento automático desativado pela preferência do sistema. O controle por minuto permanece disponível.</p>}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="text-sm text-text-primary">Chegada: {incoming} peças/min<input type="range" min="0" max="6" value={incoming} onChange={e=>setIncoming(Number(e.target.value))} className="mt-2 block w-full accent-[#278d77]"/></label>
+            <label className="text-sm text-text-primary">{mode==='enxuta'?'Demanda':'Chegada'}: {incoming} peças/min<input type="range" min="0" max="6" value={incoming} onChange={e=>setIncoming(Number(e.target.value))} className="mt-2 block w-full accent-[#278d77]"/></label>
             <label className="text-sm text-text-primary">Prensa: {press} peças/min<input type="range" min="1" max="6" value={press} onChange={e=>setPress(Number(e.target.value))} className="mt-2 block w-full accent-[#d28546]"/></label>
           </div>
+          {mode==='enxuta'&&<div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" onClick={()=>setDefect(v=>!v)} className="rounded-full border px-3 py-2 text-sm">{defect?'Resolver defeito e liberar':'Detectar defeito (jidoka)'}</button><p className="text-xs">{defect?'Linha interrompida: nenhum avanço até resolver.':'Kanban limita a liberação ao ritmo da demanda e da capacidade.'}</p></div>}
           <div aria-live="polite" className="my-4 grid grid-cols-3 gap-2 rounded-2xl bg-surface-secondary/60 p-4 text-center text-xs text-text-secondary">
             <div><p className="text-2xl font-bold tabular-nums text-text-primary">{result.minute}</p>Minutos</div>
             <div><p className="text-2xl font-bold tabular-nums text-text-primary">{result.queue}</p>Na fila</div>

@@ -28,7 +28,7 @@ const AdmDemandaUnitLab = dynamic(() => import('./labs/AdmDemandaLabs').then((m)
 const AdmFinancasUnitLab = dynamic(() => import('./labs/AdmFinancasLabs').then((m) => m.AdmFinancasUnitLab), { ssr: false, loading: LabSkeleton });
 const AdmPsicologiaUnitLab = dynamic(() => import('./labs/AdmPsicologiaLabs').then((m) => m.AdmPsicologiaUnitLab), { ssr: false, loading: LabSkeleton });
 const InteractiveTransversaisLab = dynamic(() => import('./InteractiveTransversaisLab').then((m) => m.InteractiveTransversaisLab), { ssr: false, loading: LabSkeleton });
-const InteractiveBiologyEcologyLab = dynamic(() => import('./InteractiveBiologyEcologyLab').then((m) => m.InteractiveBiologyEcologyLab), { ssr: false, loading: LabSkeleton });
+const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr: false, loading: LabSkeleton });
 const InteractiveWaveBlock = dynamic(() => import('./InteractiveWaveBlock').then((m) => m.InteractiveWaveBlock), { ssr: false, loading: LabSkeleton });
 const InteractiveEnemElectromagneticSpectrum = dynamic(() => import('./InteractiveEnemElectromagneticSpectrum').then((m) => m.InteractiveEnemElectromagneticSpectrum), { ssr: false, loading: LabSkeleton });
 const InteractiveEnglishBlock = dynamic(() => import('./InteractiveEnglishBlock').then((m) => m.InteractiveEnglishBlock), { ssr: false, loading: LabSkeleton });
@@ -539,7 +539,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="scroll-mt-14 flex flex-col gap-5">
             {renderFaculdadeLab()}
             {experiment && <Explore key={experiment} initial={experiment} locked />}
-            {enemLabs.includes('ecology') && <InteractiveBiologyEcologyLab />}
+            {enemLabs.includes('ecology') && <EcologyVisualLesson />}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
             {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
             {isIngles && (

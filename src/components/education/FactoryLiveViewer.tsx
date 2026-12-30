@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type FactoryMode = 'artesanal' | 'massa' | 'enxuta';
 export type FactoryFocus = 'overview' | 'preparation' | 'press' | 'finishing';
-type MotionProps = { mode: FactoryMode; focus: FactoryFocus; running: boolean; incoming: number; press: number; queue: number; speed?: number; focusVersion?: number };
+type MotionProps = { mode: FactoryMode; focus: FactoryFocus; running: boolean; incoming: number; press: number; queue: number; speed?: number; focusVersion?: number; craftStage?: number; stopped?: boolean };
 
 async function readModel(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
   const response = await fetch(url, { signal });
@@ -96,12 +96,14 @@ export default function FactoryLiveViewer(props: MotionProps) {
     const ground = new THREE.Mesh(groundGeo, groundMat); ground.rotation.x = -Math.PI/2; ground.position.y = -.44; ground.receiveShadow = true; scene.add(ground);
 
     let root: THREE.Object3D | undefined;
-    let pressHead: THREE.Object3D | undefined, pressBaseY = 0;
+    let pressHead: THREE.Object3D | undefined, pressBaseY = 0, pressTravel = 0;
+    let workpiece: THREE.Object3D | undefined; const tools: {node:THREE.Object3D; origin:THREE.Vector3}[]=[]; const chair:THREE.Object3D[]=[];
+    let signal:THREE.MeshStandardMaterial|undefined;
     const rollers: THREE.Object3D[] = [];
     const inputBoxes: THREE.Object3D[] = [], outputBoxes: THREE.Object3D[] = [], waitingBoxes: THREE.Object3D[] = [];
     let previousFocus: FactoryFocus | null = null; let previousVersion = -1;
     let tween: { fromPos:THREE.Vector3; toPos:THREE.Vector3; fromTarget:THREE.Vector3; toTarget:THREE.Vector3; start:number } | null = null;
-    let time = 0, inputPhase = 0, outputPhase = 0, last = performance.now();
+    let time = 0, last = performance.now();
     const fitCamera = (focus: FactoryFocus, animate: boolean) => {
       const target = new THREE.Vector3(...(workshop ? workshopFocus : factoryFocus)[focus]);
       const aspect = Math.max(camera.aspect, .35);
@@ -141,19 +143,25 @@ export default function FactoryLiveViewer(props: MotionProps) {
       if (running) {
         const speed = current.speed ?? 1;
         time += dt*speed;
-        inputPhase += dt*speed*current.incoming/5;
-        outputPhase += dt*speed*Math.min(current.press,6)/5;
         for (const roller of rollers) roller.rotateY(dt*speed*4.5);
       }
       if (!workshop) {
-        // Queue has bounded physical display; full count remains visible in UI.
         const waiting = Math.min(current.queue, 5);
-        waitingBoxes.forEach((box,i) => { box.visible = i < waiting; box.position.set(-1.17-i*.52,1.25,0); });
-        // Product motion is illustrative, the UI separately counts exact pieces per simulated minute.
-        const stop = -1.2 - waiting*.52;
-        inputBoxes.forEach((box,i) => { box.visible = current.incoming > 0; box.position.set(lerp(-6.85, Math.max(-4.0, stop), frac(inputPhase+i/inputBoxes.length)),1.25,0); });
-        outputBoxes.forEach((box,i) => { box.visible = current.press > 0 && (current.incoming > 0 || current.queue > 0); box.position.set(lerp(.97, 6.85, frac(outputPhase + i/outputBoxes.length)),1.25,0); });
-        if (pressHead) pressHead.position.y = pressBaseY - .27 * Math.pow(Math.max(0, Math.sin(time*Math.PI*current.press/3)), 4);
+        waitingBoxes.forEach((box,i) => { box.visible = i < waiting; box.position.set(-1.02-i*.71,1.25,0); });
+        const phase=frac(time * Math.max(1,current.press)/5);
+        const hasWork=current.incoming>0||current.queue>0;
+        const x=phase<.32?lerp(-6.85,-.1,phase/.32):phase<.63?-.1:lerp(-.1,6.85,(phase-.63)/.37);
+        inputBoxes.forEach((box,i)=>{box.visible=false;});
+        outputBoxes.forEach((box,i)=>{box.visible=i===0&&hasWork&&(x>-.65||x<-(1.02+waiting*.71));box.position.set(x,1.25,0);});
+        if (pressHead) pressHead.position.y=pressBaseY-(hasWork&&phase>=.32&&phase<=.63?pressTravel*Math.sin((phase-.32)/.31*Math.PI):0);
+        if(signal) signal.emissive.set(current.stopped?'#ff2900':'#22a85a');
+        surface.dataset.phase=phase<.32?'preparation':phase<.63?'press':'finishing';
+      } else {
+        const stage=current.craftStage??0;
+        if(workpiece){workpiece.visible=stage<3; workpiece.position.set(stage===0?-3.55:.02,stage===0?1.92:1.48,stage===0?-1.9:-.02);}
+        for(const {node,origin} of tools){node.position.copy(origin);if(stage===1&&running)node.position.x+=Math.sin(time*12)*.17;}
+        chair.forEach(o=>o.visible=stage===3);
+        surface.dataset.craftStage=String(stage);
       }
       controls.update(); renderer.render(scene,camera);
     };
@@ -166,6 +174,9 @@ export default function FactoryLiveViewer(props: MotionProps) {
         if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; }
         if (/^Roller(?:[._]?\d+)?$/.test(o.name)) rollers.push(o);
         if (/^Press[ _]head$/.test(o.name)) { pressHead = o; pressBaseY = o.position.y; }
+        if (/^Workpiece$/.test(o.name)) workpiece=o;
+        if (/^Saw[ _](blade|handle)$/.test(o.name)) tools.push({node:o,origin:o.position.clone()});
+        if (/^Chair[ _]/.test(o.name)) chair.push(o);
       });
       if (!workshop) {
         const originals: THREE.Object3D[] = []; root.traverse(o => { if (/^(Queue[ _]piece|Incoming[ _]piece|Finished[ _]piece)[ _]/.test(o.name)) originals.push(o); });
@@ -175,7 +186,20 @@ export default function FactoryLiveViewer(props: MotionProps) {
           const spawn = (count:number, dest:THREE.Object3D[]) => {
             for (let i=0;i<count;i++) { const clone=template.clone(true); clone.name='Flow piece'; clone.visible=true; root!.add(clone); dest.push(clone); }
           };
-          spawn(5,waitingBoxes); spawn(3,inputBoxes); spawn(3,outputBoxes);
+          spawn(5,waitingBoxes); spawn(1,outputBoxes);
+          outputBoxes[0].position.set(-.1,1.25,0);
+          root.updateMatrixWorld(true);
+          if(pressHead)pressTravel=Math.max(0,Math.min(.27,new THREE.Box3().setFromObject(pressHead).min.y-new THREE.Box3().setFromObject(outputBoxes[0]).max.y-.035));
+          if(mode==='enxuta'){
+            const rackMat=new THREE.MeshStandardMaterial({color:'#357967',roughness:.5});
+            const cardMat=new THREE.MeshStandardMaterial({color:'#f7e1a1',roughness:.8});
+            const add=(x:number,y:number,z:number,w:number,h:number,d:number,mat:THREE.Material)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);o.position.set(x,y,z);o.castShadow=true;root!.add(o);return o;};
+            add(-3.5,1.35,-1.35,2.1,1.65,.16,rackMat);
+            for(let i=0;i<3;i++)add(-4.15+i*.65,1.6,-1.23,.45,.58,.08,cardMat);
+            add(.8,2.55,-.7,.07,1.1,.07,rackMat);
+            signal=new THREE.MeshStandardMaterial({color:'#69bb93',emissive:'#22a85a',emissiveIntensity:.7});
+            const lamp=new THREE.Mesh(new THREE.SphereGeometry(.14,16,12),signal);lamp.name='AndonLight';lamp.position.set(.8,3.15,-.7);root.add(lamp);
+          }
         }
       }
       // Batch static geometry by material and vertex layout; retain movable parts as distinct objects.
@@ -185,7 +209,7 @@ export default function FactoryLiveViewer(props: MotionProps) {
       const worldToRoot = root.matrixWorld.clone().invert();
       const movable = (o:THREE.Object3D) => {
         for(let n:THREE.Object3D|null=o;n&&n!==root;n=n.parent){
-          if (/^(Queue[ _]piece|Incoming[ _]piece|Finished[ _]piece)[ _]/.test(n.name) || n.name==='Flow piece' || rollers.includes(n) || n===pressHead) return true;
+          if (/^(Queue[ _]piece|Incoming[ _]piece|Finished[ _]piece)[ _]/.test(n.name) || n.name==='Flow piece' || rollers.includes(n) || n===pressHead || n===workpiece || tools.some(t=>t.node===n) || chair.includes(n) || n.name==='AndonLight') return true;
         }
         return false;
       };
@@ -220,7 +244,7 @@ export default function FactoryLiveViewer(props: MotionProps) {
       geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());groundGeo.dispose();groundMat.dispose();environment.dispose();
       renderer.dispose();renderer.forceContextLoss();canvas.remove();
     };
-  }, [workshop]);
+  }, [mode,workshop]);
 
   const poster = workshop ? '/lessons/medusa-artesanal.webp' : '/lessons/medusa-fabrica-gargalo.webp';
   return (
