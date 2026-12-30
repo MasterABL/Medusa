@@ -29,6 +29,7 @@ const AdmFinancasUnitLab = dynamic(() => import('./labs/AdmFinancasLabs').then((
 const AdmPsicologiaUnitLab = dynamic(() => import('./labs/AdmPsicologiaLabs').then((m) => m.AdmPsicologiaUnitLab), { ssr: false, loading: LabSkeleton });
 const InteractiveTransversaisLab = dynamic(() => import('./InteractiveTransversaisLab').then((m) => m.InteractiveTransversaisLab), { ssr: false, loading: LabSkeleton });
 const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr: false, loading: LabSkeleton });
+const EnemProportionalityExamples = dynamic(() => import('./EnemProportionalityExamples'), { ssr: false, loading: LabSkeleton });
 const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
 const InteractiveWaveBlock = dynamic(() => import('./InteractiveWaveBlock').then((m) => m.InteractiveWaveBlock), { ssr: false, loading: LabSkeleton });
 const InteractiveEnemElectromagneticSpectrum = dynamic(() => import('./InteractiveEnemElectromagneticSpectrum').then((m) => m.InteractiveEnemElectromagneticSpectrum), { ssr: false, loading: LabSkeleton });
@@ -624,6 +625,9 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               </span>
               <h3 className="text-base font-bold text-text-primary">{block.title}</h3>
               <p className="text-[13.5px] text-text-secondary leading-relaxed">{block.body}</p>
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3' && <EnemProportionalityExamples kind="percent" />}
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3b' && <EnemProportionalityExamples kind="map" />}
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3c' && <EnemProportionalityExamples kind="work" />}
 
               {block.items && block.items.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">

@@ -271,13 +271,19 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
           id: 'em1-b3',
           type: 'example',
           title: 'Exemplo visual 1 · Porcentagem sucessiva (sem cair na pegadinha)',
-          body: 'Produto de R$ 200 → sobe +20% (× 1,20) → vai para R$ 240 → cai -20% (× 0,80) → termina em R$ 192.\nVisualmente: [R$ 200] ──×1,20──▶ [R$ 240] ──×0,80──▶ [R$ 192] (resultado real: -4%, nunca volta ao zero!).',
+          body: 'Um produto de R$ 200 aumenta 20% e passa a custar R$ 240. Depois recebe desconto de 20% sobre esse novo preço. O preço final é R$ 192, uma redução de 4% em relação ao preço inicial. Altere os percentuais abaixo para comparar.',
         },
         {
           id: 'em1-b3b',
           type: 'example',
           title: 'Exemplo visual 2 · Mapa em Escala 1:50.000',
-          body: '1 cm no mapa = 50.000 cm reais = 500 metros = 0,5 km.\nSe a distância entre dois pontos no mapa mede 6 cm:\n[6 cm no papel] × [0,5 km/cm] = 3 km reais.\nE se for um terreno quadrado de 2 cm × 2 cm (4 cm² no papel)? 4 × (0,5 km)² = 4 × 0,25 = 1 km²!',
+          body: 'Em escala 1:50.000, cada centímetro no mapa representa 0,5 km na realidade. Uma distância de 6 cm corresponde a 3 km. Para áreas, aplique o fator ao quadrado: um terreno de 2 cm por 2 cm representa 1 km². Experimente alterar a distância ou o lado.',
+        },
+        {
+          id: 'em1-b3c',
+          type: 'example',
+          title: 'Exemplo visual 3 · Equipe de auditoria fiscal',
+          body: 'Quatro analistas conferem um lote em 12 horas, com produtividade igual e trabalho perfeitamente divisível. São 48 pessoas-hora. Experimente aumentar a equipe: 8 analistas gastariam 6 horas. O produto equipe × tempo é constante.',
         },
         {
           id: 'em1-b4',
