@@ -23,3 +23,10 @@ Este documento é um procedimento local, não um instalador. Referências extern
 - NOAA Office of Response and Restoration: https://response.restoration.noaa.gov/
 - EPA nutrient pollution: https://www.epa.gov/nutrientpollution
 - Upstream: oh-ashen-one — concept-target-visual-gate, staged-scene-construction, rig-verification; Scenario — Blender animation, hard-surface, previs/storyboard, lighting/rendering, export. Documentação baixada em workspace isolado, scripts não instalados.
+
+## Pesquisa compartilhada
+- https://github.com/oh-ashen-one/blender-agent-skills
+- https://github.com/scenario-labs/skills/tree/main/skills/dcc/blender
+- https://github.com/promptbyprompt/claude-blender-skill
+- YouTube: https://www.youtube.com/watch?v=OhzcCsR_EO0 (fábrica); https://www.youtube.com/watch?v=hwbamLEH18U (esteira); https://www.youtube.com/watch?v=5UCc3Z_-ibs (iluminação); https://www.youtube.com/watch?v=5a1sU1nhmA8 (ambiente aquático); https://www.youtube.com/watch?v=I2B-x3J0W4I (diorama); https://www.youtube.com/watch?v=QnvN1dieIAU (Python e animação).
+- https://github.khronos.org/glTF-Validator ; https://gltf-transform.dev/cli ; https://threejs.org/docs/pages/AnimationMixer.html ; https://threejs.org/manual/pages/picking.html ; https://phet.colorado.edu/en/research
