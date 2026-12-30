@@ -6,7 +6,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  evaluateForkliftPose,
   evaluateWarehouseChoreography,
   type WarehouseZoneId,
 } from './warehouseModel';
@@ -172,6 +171,8 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
 
     let forkliftRoot: THREE.Object3D | null = null;
     let forkliftForks: THREE.Object3D | null = null;
+    let forkliftPallet: THREE.Object3D | null = null;
+    let rackASlotPallet: THREE.Object3D | null = null;
     let dockDoor: THREE.Object3D | null = null;
     let dockPallet: THREE.Object3D | null = null;
     let totemLightMesh: THREE.Mesh | null = null;
@@ -269,46 +270,124 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     monitor.rotation.y = -0.35;
     pickingStation.add(monitor);
 
+    // Caixas do pedido fechado na bancada + feixe laser verde do leitor de código de barras
+    const benchOrderGroup = new THREE.Group();
+    const benchBox1 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.28, 0.32),
+      new THREE.MeshStandardMaterial({ color: '#e08a3c', roughness: 0.72 }),
+    );
+    benchBox1.position.set(-0.32, 1.1, 0.04);
+    benchBox1.castShadow = true;
+    const benchBox2 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.28, 0.32),
+      new THREE.MeshStandardMaterial({ color: '#2a9d8f', roughness: 0.72 }),
+    );
+    benchBox2.position.set(0.06, 1.1, -0.02);
+    benchBox2.castShadow = true;
+    benchOrderGroup.add(benchBox1, benchBox2);
+    benchOrderGroup.visible = false;
+    pickingStation.add(benchOrderGroup);
+
+    const laserBeam = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.52, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: '#34d399',
+        transparent: true,
+        opacity: 0.38,
+        side: THREE.DoubleSide,
+      }),
+    );
+    laserBeam.position.set(-0.08, 1.24, -0.02);
+    laserBeam.rotation.z = 0.5;
+    laserBeam.visible = false;
+    pickingStation.add(laserBeam);
+
     pickingStation.position.set(0.35, 0, 2.38);
     scene.add(pickingStation);
 
-    // 3) Carrinho de Picking 3D animado (coleta caixas individuais na Zona A e Zona B!)
+    // 3) Operador Humano 3D + Carrinho de Picking animado (estica os braços e retira caixas da prateleira!)
+    const operatorUnit = new THREE.Group();
+    operatorUnit.name = 'ZonaA_Operador_Picking';
+
     const pickingCart = new THREE.Group();
-    pickingCart.name = 'ZonaA_Carrinho_Picking';
     const cartMat = new THREE.MeshStandardMaterial({ color: '#1f7a8c', roughness: 0.4, metalness: 0.55 });
-    const cartDeck = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.56), cartMat);
+    const cartDeck = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.54), cartMat);
     cartDeck.position.set(0, 0.22, 0);
     cartDeck.castShadow = true;
     pickingCart.add(cartDeck);
 
-    const cartHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.52), cartMat);
-    cartHandle.position.set(0.44, 0.56, 0);
+    const cartHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.5), cartMat);
+    cartHandle.position.set(0.42, 0.56, 0);
     pickingCart.add(cartHandle);
 
     const wheelMat = new THREE.MeshStandardMaterial({ color: '#1c1f24', roughness: 0.85 });
-    for (const [wx, wz] of [[-0.36, -0.22], [0.36, -0.22], [-0.36, 0.22], [0.36, 0.22]] as const) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.06, 14), wheelMat);
+    for (const [wx, wz] of [[-0.35, -0.22], [0.35, -0.22], [-0.35, 0.22], [0.35, 0.22]] as const) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.055, 14), wheelMat);
       wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(wx, 0.09, wz);
+      wheel.position.set(wx, 0.085, wz);
       pickingCart.add(wheel);
     }
 
-    // 3 Caixas individuais do pedido que aparecem no carrinho conforme coleta na Zona A e Zona B
-    const pickedBoxColors = ['#e08a3c', '#2a9d8f', '#d97742'];
+    const pickedBoxColors = ['#e08a3c', '#2a9d8f'];
     const pickedBoxes: THREE.Mesh[] = pickedBoxColors.map((hex, i) => {
       const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.26, 0.28),
+        new THREE.BoxGeometry(0.3, 0.27, 0.3),
         new THREE.MeshStandardMaterial({ color: hex, roughness: 0.75, metalness: 0.05 }),
       );
-      m.position.set(-0.24 + i * 0.24, 0.39, (i % 2 === 0 ? -0.06 : 0.06));
+      m.position.set(-0.18 + i * 0.34, 0.39, 0);
       m.castShadow = true;
       m.visible = false;
       pickingCart.add(m);
       return m;
     });
+    operatorUnit.add(pickingCart);
 
-    pickingCart.position.set(0.35, 0, 1.55);
-    scene.add(pickingCart);
+    // Operador humano (capacete amarelo, colete refletivo verde-limão, calça escura, braços articulados)
+    const worker = new THREE.Group();
+    const pantsMat = new THREE.MeshStandardMaterial({ color: '#27323a', roughness: 0.85 });
+    const vestMat = new THREE.MeshStandardMaterial({ color: '#a3e635', roughness: 0.6 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#e6b894', roughness: 0.75 });
+    const helmetMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35 });
+
+    for (const lx of [-0.1, 0.1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.76, 10), pantsMat);
+      leg.position.set(lx, 0.38, 0);
+      leg.castShadow = true;
+      worker.add(leg);
+    }
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.22), vestMat);
+    torso.position.set(0, 1.04, 0);
+    torso.castShadow = true;
+    worker.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), skinMat);
+    head.position.set(0, 1.46, 0);
+    worker.add(head);
+
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), helmetMat);
+    helmet.position.set(0, 1.49, 0);
+    worker.add(helmet);
+
+    // Braços articulados em grupo para esticar na direção do rack e segurar a caixa!
+    const armsPivot = new THREE.Group();
+    armsPivot.position.set(0, 1.24, 0);
+    for (const ax of [-0.22, 0.22]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.5, 10), skinMat);
+      arm.rotation.x = Math.PI / 2;
+      arm.position.set(ax, 0, -0.24);
+      armsPivot.add(arm);
+    }
+    const handBoxMat = new THREE.MeshStandardMaterial({ color: '#e08a3c', roughness: 0.72 });
+    const handBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.25, 0.28), handBoxMat);
+    handBox.position.set(0, 0, -0.52);
+    handBox.visible = false;
+    armsPivot.add(handBox);
+    worker.add(armsPivot);
+
+    worker.position.set(0.75, 0, 0);
+    operatorUnit.add(worker);
+    operatorUnit.position.set(0.35, 0, 1.65);
+    scene.add(operatorUnit);
 
     // Anel discreto no piso para destacar a zona selecionada/em foco
     const highlightRing = new THREE.Mesh(
@@ -424,6 +503,8 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
             pickableRoot = root;
             forkliftRoot = root.getObjectByName('Empilhadeira_Root') ?? null;
             forkliftForks = root.getObjectByName('Empilhadeira_Garfos_Root') ?? null;
+            forkliftPallet = root.getObjectByName('Palete_A_Movel_Root') ?? null;
+            rackASlotPallet = root.getObjectByName('ZonaA_Palete_L1_L_Root') ?? null;
             dockDoor = root.getObjectByName('Doca_Corrugated_Door') ?? null;
             dockPallet = root.getObjectByName('Doca_Palete_Pronto_Root') ?? null;
             totemLightMesh = (root.getObjectByName('Totem_Light') as THREE.Mesh | null) ?? null;
@@ -454,57 +535,66 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       raf = requestAnimationFrame(renderLoop);
 
       const cur = latest.current;
-      const pose = evaluateForkliftPose(cur.progress);
       const choreo = evaluateWarehouseChoreography(cur.progress);
 
-      // Estado único dirige 100% da empilhadeira, porta da doca, caminhão, palete e carrinho de picking
+      // 1) Empilhadeira com posição X/Z, rotação 90° de frente para a prateleira e elevação real até o 2º nível
       if (forkliftRoot) {
-        forkliftRoot.position.x = pose.x;
+        forkliftRoot.position.x = choreo.forkliftX;
+        forkliftRoot.position.z = choreo.forkliftZ;
+        forkliftRoot.rotation.y = choreo.forkliftRotY;
       }
       if (forkliftForks) {
-        forkliftForks.position.y = baseForkY + pose.forkLiftZ;
+        forkliftForks.position.y = baseForkY + choreo.forkliftLiftY;
       }
+      if (forkliftPallet) {
+        forkliftPallet.visible = choreo.forkliftCarrying;
+      }
+      if (rackASlotPallet) {
+        rackASlotPallet.visible = choreo.storedInRackA;
+      }
+
+      // 2) Porta da Doca abrindo + Caminhão Baú encostando + Palete saindo/entrando no baú
       if (dockDoor) {
         dockDoor.position.y = baseDoorY + choreo.doorOpen * 1.45;
         dockDoor.scale.y = Math.max(0.08, baseDoorScaleY * (1 - choreo.doorOpen * 0.88));
       }
-
-      // Caminhão encosta na doca no Recebimento e na Expedição
       truckGroup.visible = choreo.truckDocked > 0.02;
       truckGroup.position.z = -2.28 - (1 - choreo.truckDocked) * 1.8;
 
-      // Palete da doca desce do caminhão no Recebimento e embarca de volta na Expedição
       if (dockPallet) {
-        if (choreo.stage === 'recebimento') {
-          dockPallet.position.z = baseDockPalletZ - (1 - choreo.incomingPalletProgress) * 1.35;
-        } else if (choreo.stage === 'expedicao') {
-          dockPallet.position.z = baseDockPalletZ - choreo.dispatchLoadProgress * 1.35;
-        } else {
-          dockPallet.position.z = baseDockPalletZ;
-        }
+        dockPallet.visible = choreo.dockPalletVisible;
+        dockPallet.position.z = baseDockPalletZ + choreo.dockPalletZOffset;
       }
 
-      // Totem de conferência acende verde brilhante na entrada
       if (totemLightMesh && (totemLightMesh.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
         const tm = totemLightMesh.material as THREE.MeshStandardMaterial;
         tm.emissive = new THREE.Color(choreo.totemActive ? '#34d399' : '#1b3a34');
         tm.emissiveIntensity = choreo.totemActive ? 2.2 : 0.25;
       }
 
-      // Carrinho de Picking + Scanner da Bancada na Etapa 3 (Separação)
-      pickingCart.position.x = choreo.pickingCartX;
+      // 3) Operador Humano + Carrinho de Picking pegando fisicamente da prateleira + Feixe Laser na Bancada
+      operatorUnit.position.x = choreo.operatorX;
+      operatorUnit.position.z = choreo.operatorZ;
+      worker.rotation.y = choreo.operatorFacingRack ? 0 : Math.PI / 2;
+      armsPivot.rotation.x = choreo.operatorReach * 0.45;
+      handBox.visible = choreo.activeHandBox !== 'none';
+      if (choreo.activeHandBox === 'zonaA') handBoxMat.color.set('#e08a3c');
+      else if (choreo.activeHandBox === 'zonaB') handBoxMat.color.set('#2a9d8f');
+
       pickedBoxes.forEach((b, idx) => {
-        b.visible = idx < choreo.pickedBoxCount;
+        b.visible = idx < choreo.cartBoxCount;
       });
-      scannerScreenMat.emissiveIntensity = choreo.pickingScannerActive ? 2.1 : 0.3;
+      benchOrderGroup.visible = choreo.benchOrderReady;
+      laserBeam.visible = choreo.pickingScannerActive;
+      scannerScreenMat.emissiveIntensity = choreo.pickingScannerActive ? 2.3 : 0.3;
 
       // Atualiza alvo de câmera quando o foco muda
       const focusKey = `${cur.focus}:${cur.focusVersion}`;
       if (focusKey !== lastFocusKey) {
         lastFocusKey = focusKey;
         if (cur.focus === 'empilhadeira') {
-          desiredTarget.set(pose.x - 0.35, 0.95, 0.68);
-          desiredPos.set(pose.x + 1.1, 3.6, 6.2);
+          desiredTarget.set(choreo.forkliftX - 0.35, 0.95, choreo.forkliftZ);
+          desiredPos.set(choreo.forkliftX + 1.1, 3.2, 5.8);
         } else {
           const preset = CAMERA_PRESETS[cur.focus] ?? CAMERA_PRESETS.overview;
           desiredTarget.set(...preset.target);
@@ -529,7 +619,7 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       if (zoneMark && zoneMark !== 'overview') {
         highlightRing.visible = true;
         if (zoneMark === 'empilhadeira') {
-          highlightRing.position.set(pose.x - 0.35, 0.14, 0.68);
+          highlightRing.position.set(choreo.forkliftX - 0.35, 0.14, choreo.forkliftZ);
         } else {
           const p = CAMERA_PRESETS[zoneMark].target;
           highlightRing.position.set(p[0], 0.14, p[2]);
@@ -576,7 +666,7 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
   }
 
   return (
-    <div className="relative aspect-[1400/680] min-h-[220px] w-full overflow-hidden bg-[#344b53]">
+    <div className="relative aspect-[16/10] sm:aspect-[16/9] min-h-[240px] lg:min-h-[440px] w-full flex-1 overflow-hidden bg-[#1f282e]">
       <div ref={host} className="h-full w-full" />
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#344b53]">

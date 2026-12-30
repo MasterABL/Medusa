@@ -54,22 +54,35 @@ describe('warehouseModel (Piloto 3D Depósito Curva ABC — dem-mod-5)', () => {
     expect(done.pendingDivergences).toBe(0);
   });
 
-  it('coreografa porta aberta + caminhão no Recebimento/Expedição e coleta no Carrinho de Picking na Separação', () => {
+  it('coreografa porta aberta + coleta na doca + giro 90° armazenando no rack Zona A + operador no picking + expedição', () => {
     const rec = evaluateWarehouseChoreography(0.05);
     expect(rec.doorOpen).toBeGreaterThan(0.8);
     expect(rec.truckDocked).toBeGreaterThan(0.8);
-    expect(rec.totemActive).toBe(true);
+    expect(rec.forkliftCarrying).toBe(false);
+    expect(rec.storedInRackA).toBe(false);
 
-    const arm = evaluateWarehouseChoreography(0.36);
-    expect(arm.doorOpen).toBe(0);
-    expect(arm.truckDocked).toBe(0);
+    // Durante armazenamento: empilhadeira gira ~90° (-PI/2) e ergue garfos para o 2º nível
+    const armTurn = evaluateWarehouseChoreography(0.42);
+    expect(armTurn.forkliftRotY).toBeLessThan(-1.4);
+    expect(armTurn.forkliftLiftY).toBeGreaterThan(0.85);
 
-    const pick = evaluateWarehouseChoreography(0.7);
-    expect(pick.pickedBoxCount).toBe(3);
+    // Após depósito no rack: palete fica guardado na prateleira da Zona A
+    const armDone = evaluateWarehouseChoreography(0.5);
+    expect(armDone.storedInRackA).toBe(true);
+    expect(armDone.forkliftCarrying).toBe(false);
 
+    // Separação / Picking: operador estica braços na Zona A e depois fecha pedido na bancada
+    const pickA = evaluateWarehouseChoreography(0.59);
+    expect(pickA.operatorFacingRack).toBe(true);
+    expect(pickA.activeHandBox).toBe('zonaA');
+
+    const pickBench = evaluateWarehouseChoreography(0.78);
+    expect(pickBench.benchOrderReady).toBe(true);
+    expect(pickBench.pickingScannerActive).toBe(true);
+
+    // Expedição: porta abre e caminhão encosta
     const exp = evaluateWarehouseChoreography(0.95);
     expect(exp.doorOpen).toBeGreaterThan(0.8);
     expect(exp.truckDocked).toBeGreaterThan(0.8);
-    expect(exp.dispatchLoadProgress).toBeGreaterThan(0.8);
   });
 });

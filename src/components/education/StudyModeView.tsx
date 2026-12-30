@@ -436,7 +436,7 @@ export function StudyModeView({
     <div
       id="study-mode-container"
       className={`study-stage-enter w-full flex flex-col gap-4 pb-8 transition-all duration-300 ${
-        isAulaFocusMode ? 'max-w-none px-0 sm:px-2' : 'max-w-7xl mx-auto'
+        isAulaFocusMode ? 'max-w-none px-0 sm:px-2' : 'max-w-[1520px] w-full mx-auto'
       }`}
     >
       {/* Topo estático da Sessão — não bloqueia gráficos ou 3D ao rolar */}

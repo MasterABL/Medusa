@@ -126,8 +126,8 @@ export default function WarehouseVisualLesson() {
       aria-label="Experimento 3D de Depósito Curva ABC e Inventário Rotativo"
       className="w-full overflow-hidden rounded-3xl border border-border/60 bg-surface"
     >
-      {/* Palco 3D à esquerda + Painel de Controles à direita no desktop (sem rolagem!), responsivo no celular */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] lg:items-stretch border-b border-border/50">
+      {/* Palco 3D amplo à esquerda + Painel de Controles compacto à direita no desktop (sem rolagem!), responsivo no celular */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_370px] lg:items-stretch border-b border-border/50">
         {/* Coluna Esquerda: Etapas + Cena 3D */}
         <div className="flex min-w-0 flex-col">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 p-3 sm:px-5 sm:py-3">

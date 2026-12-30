@@ -251,83 +251,255 @@ export function evaluateForkliftPose(rawProgress: number): ForkliftPose {
 
 export interface WarehouseChoreography {
   stage: WarehouseStageId;
-  /** 0 = porta fechada, 1 = porta totalmente aberta (subindo no Recebimento e na Expedição) */
+  /** Pose completa da empilhadeira no mundo 3D (x, z, rotação Y em radianos, altura real dos garfos, palete nos garfos) */
+  forkliftX: number;
+  forkliftZ: number;
+  forkliftRotY: number;
+  forkliftLiftY: number;
+  forkliftCarrying: boolean;
+  /** Se o palete já foi depositado fisicamente no 2º andar da Zona A */
+  storedInRackA: boolean;
+  /** 0 = porta fechada, 1 = porta totalmente aberta */
   doorOpen: number;
   /** 0 = caminhão afastado, 1 = caminhão encostado na doca */
   truckDocked: number;
-  /** 0..1: descarga do palete de dentro do caminhão até o piso da doca */
-  incomingPalletProgress: number;
-  /** Totem verde piscando na conferência de entrada */
+  /** Visibilidade e avanço (0..1) do palete na doca (descarregando do caminhão ou embarcando) */
+  dockPalletVisible: boolean;
+  dockPalletZOffset: number;
+  /** Totem verde aceso na conferência de entrada */
   totemActive: boolean;
-  /** Posição X do carrinho de picking no corredor frontal (Zona A -> Zona B -> Bancada de Picking) */
-  pickingCartX: number;
-  /** Quantas caixas do pedido (0..3) já foram coletadas no carrinho de picking */
-  pickedBoxCount: number;
-  /** Scanner verde da bancada de separação ativo */
+  /** Operador + Carrinho de Picking na Etapa 3 */
+  operatorX: number;
+  operatorZ: number;
+  operatorFacingRack: boolean;
+  /** 0..1: braço do operador pegando caixa na prateleira */
+  operatorReach: number;
+  /** Caixa voando da prateleira para o carrinho na mão do operador ('none' | 'zonaA' | 'zonaB') */
+  activeHandBox: 'none' | 'zonaA' | 'zonaB';
+  /** Quantas caixas (0..2) já estão no carrinho de picking */
+  cartBoxCount: number;
+  /** Caixas já colocadas na bancada de conferência + laser scanner verde ativo */
+  benchOrderReady: boolean;
   pickingScannerActive: boolean;
-  /** 0..1: carregamento do pedido final para dentro do caminhão na Expedição */
-  dispatchLoadProgress: number;
 }
 
 export function evaluateWarehouseChoreography(rawProgress: number): WarehouseChoreography {
   const p = clamp01(rawProgress);
   const { stage } = evaluateForkliftPose(p);
 
-  // Porta da doca já abre no Recebimento (0..0.22) e abre novamente na Expedição (0.76..1.00)
+  // ---------- 1. PORTA DA DOCA E CAMINHÃO ----------
   let doorOpen = 0;
-  if (p < 0.22) {
-    doorOpen = 1 - smoothstep(clamp01((p - 0.16) / 0.06));
-  } else if (p > 0.76) {
-    doorOpen = smoothstep(clamp01((p - 0.76) / 0.06));
-  }
-
-  // Caminhão encostado na doca durante o Recebimento e novamente na Expedição
   let truckDocked = 0;
-  if (p < 0.24) {
-    truckDocked = 1 - smoothstep(clamp01((p - 0.18) / 0.06));
-  } else if (p > 0.75) {
-    truckDocked = smoothstep(clamp01((p - 0.75) / 0.07));
+  if (p < 0.26) {
+    doorOpen = 1 - smoothstep(clamp01((p - 0.2) / 0.06));
+    truckDocked = 1 - smoothstep(clamp01((p - 0.21) / 0.05));
+  } else if (p > 0.74) {
+    doorOpen = smoothstep(clamp01((p - 0.74) / 0.06));
+    truckDocked = smoothstep(clamp01((p - 0.74) / 0.06)) * (1 - smoothstep(clamp01((p - 0.94) / 0.06)) * 0.45);
   }
 
-  const incomingPalletProgress = p < 0.24 ? smoothstep(clamp01((p + 0.02) / 0.16)) : 1;
-  const totemActive = p <= 0.22;
+  // ---------- 2. EMPILHADEIRA + PALETE (TRANSFERÊNCIA FÍSICA REAL!) ----------
+  // Coordenadas no mundo:
+  // Doca palete: x ~ -5.55, z ~ -1.25 (empilhadeira encaixa garfos com x = -4.25, z = -0.35, rotY = 0)
+  // Corredor: z = 0.72
+  // Frente do vão L1_L da Zona A: x = -2.28, z = 0.72 -> gira rotY = -PI/2 (garfos apontam para -Z) -> avança z = -0.18 -> ergue liftY = 0.92!
+  let forkliftX = -2.6;
+  let forkliftZ = 0.72;
+  let forkliftRotY = 0;
+  let forkliftLiftY = 0.04;
+  let forkliftCarrying = false;
+  let storedInRackA = false;
+  let dockPalletVisible = true;
+  let dockPalletZOffset = 0;
+  const totemActive = p <= 0.24;
 
-  // Etapa 3 (Separação / Picking: 0.48 -> 0.78): carrinho sai da bancada (x=0.35), vai à Zona A (-1.45), Zona B (1.85) e volta à bancada (0.35)
-  let pickingCartX = 0.35;
-  let pickedBoxCount = 0;
+  if (p < 0.1) {
+    // 0.00 -> 0.10: Palete sai de dentro do caminhão pela rampa até a doca; empilhadeira vem vazia
+    const t = smoothstep(p / 0.1);
+    dockPalletVisible = true;
+    dockPalletZOffset = lerp(-1.35, 0, t);
+    forkliftX = lerp(-2.6, -3.55, t);
+    forkliftZ = lerp(0.72, -0.15, t);
+    forkliftRotY = 0;
+    forkliftLiftY = 0.02;
+    forkliftCarrying = false;
+  } else if (p < 0.19) {
+    // 0.10 -> 0.19: Empilhadeira encaixa os garfos no palete na doca e ERGUER do chão!
+    const t = smoothstep((p - 0.1) / 0.09);
+    forkliftX = lerp(-3.55, -4.15, clamp01(t * 1.4));
+    forkliftZ = -0.15;
+    forkliftRotY = 0;
+    if (t < 0.65) {
+      dockPalletVisible = true;
+      forkliftCarrying = false;
+      forkliftLiftY = 0.02;
+    } else {
+      // Transferência física: palete sai do chão da doca e sobe nos garfos!
+      dockPalletVisible = false;
+      forkliftCarrying = true;
+      forkliftLiftY = lerp(0.02, 0.24, (t - 0.65) / 0.35);
+    }
+  } else if (p < 0.33) {
+    // 0.19 -> 0.33: Empilhadeira carregada sai da doca para o corredor e vai até a frente da Zona A (x = -2.28)
+    const t = smoothstep((p - 0.19) / 0.14);
+    dockPalletVisible = false;
+    forkliftCarrying = true;
+    forkliftX = lerp(-4.15, -2.28, t);
+    forkliftZ = lerp(-0.15, 0.78, smoothstep(clamp01(t * 1.5)));
+    forkliftRotY = 0;
+    forkliftLiftY = 0.24;
+  } else if (p < 0.41) {
+    // 0.33 -> 0.41: Empilhadeira GIRA 90° DE FRENTE PARA O RACK DA ZONA A e ERGUE OS GARFOS até o 2º andar!
+    const t = smoothstep((p - 0.33) / 0.08);
+    dockPalletVisible = false;
+    forkliftCarrying = true;
+    forkliftX = -2.28;
+    forkliftZ = 0.78;
+    forkliftRotY = lerp(0, -Math.PI / 2, t);
+    forkliftLiftY = lerp(0.24, 0.94, t);
+  } else if (p < 0.47) {
+    // 0.41 -> 0.47: Empilhadeira AVANÇA encaixando o palete DENTRO do 2º nível da prateleira Zona A!
+    const t = smoothstep((p - 0.41) / 0.06);
+    dockPalletVisible = false;
+    forkliftX = -2.28;
+    forkliftRotY = -Math.PI / 2;
+    forkliftZ = lerp(0.78, -0.18, clamp01(t * 1.35));
+    if (t < 0.75) {
+      forkliftCarrying = true;
+      storedInRackA = false;
+      forkliftLiftY = 0.94;
+    } else {
+      // Palete depositado fisicamente na prateleira!
+      forkliftCarrying = false;
+      storedInRackA = true;
+      forkliftLiftY = lerp(0.94, 0.84, (t - 0.75) / 0.25);
+    }
+  } else if (p < 0.54) {
+    // 0.47 -> 0.54: Empilhadeira DÁ RÉ, baixa os garfos e gira de volta para o corredor (palete fica na prateleira!)
+    const t = smoothstep((p - 0.47) / 0.07);
+    dockPalletVisible = false;
+    forkliftCarrying = false;
+    storedInRackA = true;
+    forkliftX = -2.28;
+    forkliftZ = lerp(-0.18, 0.78, smoothstep(clamp01(t * 1.5)));
+    forkliftLiftY = lerp(0.84, 0.06, t);
+    forkliftRotY = lerp(-Math.PI / 2, 0, smoothstep(clamp01((t - 0.35) / 0.65)));
+  } else if (p < 0.76) {
+    // 0.54 -> 0.76: Empilhadeira estacionada aguardando a Separação (Picking) terminar na bancada
+    dockPalletVisible = false;
+    forkliftCarrying = false;
+    storedInRackA = true;
+    forkliftX = -2.28;
+    forkliftZ = 0.78;
+    forkliftRotY = 0;
+    forkliftLiftY = 0.06;
+  } else if (p < 0.86) {
+    // 0.76 -> 0.86: Expedição — Empilhadeira vai até a bancada/ponto de saída, pega o pedido e segue para a Doca aberta
+    const t = smoothstep((p - 0.76) / 0.1);
+    dockPalletVisible = false;
+    storedInRackA = true;
+    forkliftX = lerp(-2.28, -3.95, t);
+    forkliftZ = lerp(0.78, -0.15, smoothstep(clamp01((t - 0.25) / 0.75)));
+    forkliftRotY = 0;
+    forkliftCarrying = true;
+    forkliftLiftY = lerp(0.06, 0.22, clamp01(t * 1.5));
+  } else {
+    // 0.86 -> 1.00: Empilhadeira deposita o pedido na Doca e o palete entra no caminhão de saída!
+    const t = smoothstep((p - 0.86) / 0.14);
+    storedInRackA = true;
+    forkliftRotY = 0;
+    forkliftZ = -0.15;
+    if (t < 0.35) {
+      forkliftX = -3.95;
+      forkliftCarrying = true;
+      dockPalletVisible = false;
+      forkliftLiftY = lerp(0.22, 0.02, t / 0.35);
+    } else {
+      forkliftX = lerp(-3.95, -2.9, (t - 0.35) / 0.65);
+      forkliftCarrying = false;
+      forkliftLiftY = 0.04;
+      dockPalletVisible = true;
+      dockPalletZOffset = lerp(0, -1.35, (t - 0.35) / 0.65);
+    }
+  }
+
+  // ---------- 3. OPERADOR + CARRINHO DE PICKING + BANCADA (ETAPA 3: 0.48 -> 0.78) ----------
+  let operatorX = 0.35;
+  let operatorZ = 1.65;
+  let operatorFacingRack = false;
+  let operatorReach = 0;
+  let activeHandBox: 'none' | 'zonaA' | 'zonaB' = 'none';
+  let cartBoxCount = 0;
+  let benchOrderReady = false;
   let pickingScannerActive = false;
 
-  if (p >= 0.48 && p < 0.6) {
-    const t = smoothstep((p - 0.48) / 0.12);
-    pickingCartX = lerp(0.35, -1.45, t);
-    pickedBoxCount = t > 0.65 ? 1 : 0;
-  } else if (p >= 0.6 && p < 0.72) {
-    const t = smoothstep((p - 0.6) / 0.12);
-    pickingCartX = lerp(-1.45, 1.85, t);
-    pickedBoxCount = t > 0.65 ? 3 : 2;
-  } else if (p >= 0.72 && p < 0.82) {
-    const t = smoothstep((p - 0.72) / 0.1);
-    pickingCartX = lerp(1.85, 0.35, t);
-    pickedBoxCount = 3;
-    pickingScannerActive = t > 0.6;
-  } else if (p >= 0.82) {
-    pickingCartX = 0.35;
-    pickedBoxCount = p < 0.92 ? 3 : 0;
-    pickingScannerActive = p < 0.88;
+  if (p >= 0.48 && p < 0.56) {
+    // Vai até a Zona A
+    const t = smoothstep((p - 0.48) / 0.08);
+    operatorX = lerp(0.35, -1.25, t);
+    operatorZ = lerp(1.65, 0.35, t);
+    operatorFacingRack = t > 0.6;
+  } else if (p >= 0.56 && p < 0.62) {
+    // Pega fisicamente a Caixa #1 da prateleira da Zona A!
+    const t = (p - 0.56) / 0.06;
+    operatorX = -1.25;
+    operatorZ = 0.35;
+    operatorFacingRack = true;
+    operatorReach = Math.sin(t * Math.PI);
+    activeHandBox = t > 0.15 && t < 0.85 ? 'zonaA' : 'none';
+    cartBoxCount = t >= 0.8 ? 1 : 0;
+  } else if (p >= 0.62 && p < 0.67) {
+    // Empurra carrinho até a Zona B
+    const t = smoothstep((p - 0.62) / 0.05);
+    operatorX = lerp(-1.25, 1.85, t);
+    operatorZ = 0.35;
+    operatorFacingRack = t > 0.7;
+    cartBoxCount = 1;
+  } else if (p >= 0.67 && p < 0.72) {
+    // Pega fisicamente a Caixa #2 da prateleira da Zona B!
+    const t = (p - 0.67) / 0.05;
+    operatorX = 1.85;
+    operatorZ = 0.35;
+    operatorFacingRack = true;
+    operatorReach = Math.sin(t * Math.PI);
+    activeHandBox = t > 0.15 && t < 0.85 ? 'zonaB' : 'none';
+    cartBoxCount = t >= 0.8 ? 2 : 1;
+  } else if (p >= 0.72 && p < 0.8) {
+    // Volta para a Bancada de Separação & Conferência + feixe verde do scanner!
+    const t = smoothstep((p - 0.72) / 0.08);
+    operatorX = lerp(1.85, 0.35, t);
+    operatorZ = lerp(0.35, 1.65, t);
+    cartBoxCount = t < 0.65 ? 2 : 0;
+    benchOrderReady = t >= 0.65;
+    pickingScannerActive = t >= 0.65;
+  } else if (p >= 0.8) {
+    operatorX = 0.35;
+    operatorZ = 1.65;
+    benchOrderReady = p < 0.86;
+    pickingScannerActive = false;
   }
-
-  const dispatchLoadProgress = p >= 0.82 ? smoothstep(clamp01((p - 0.82) / 0.15)) : 0;
 
   return {
     stage,
+    forkliftX,
+    forkliftZ,
+    forkliftRotY,
+    forkliftLiftY,
+    forkliftCarrying,
+    storedInRackA,
     doorOpen,
     truckDocked,
-    incomingPalletProgress,
+    dockPalletVisible,
+    dockPalletZOffset,
     totemActive,
-    pickingCartX,
-    pickedBoxCount,
+    operatorX,
+    operatorZ,
+    operatorFacingRack,
+    operatorReach,
+    activeHandBox,
+    cartBoxCount,
+    benchOrderReady,
     pickingScannerActive,
-    dispatchLoadProgress,
   };
 }
 
