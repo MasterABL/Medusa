@@ -77,6 +77,20 @@ export function FinU1PartidasLab() {
         </span>
       </div>
 
+      {/* Cena fotográfica realista da Controladoria (Cycles + AgX) */}
+      <figure className="overflow-hidden rounded-2xl border border-border/60 bg-[#141a18]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/lessons/fin-u1-controladoria.webp"
+          alt="Mesa real da controladoria com livro-razão aberto em Débito e Crédito, fatura de energia de dezembro vencendo em janeiro e caneta de latão."
+          className="block h-auto w-full"
+          loading="lazy"
+        />
+        <figcaption className="px-3.5 py-2 text-[11px] text-white/80">
+          Controladoria na prática: o Livro-Razão registra cada evento em Débito (Aplicação) e Crédito (Origem) no mesmo valor — e a fatura de energia de dezembro entra na DRE de dezembro mesmo vencendo em 10/01.
+        </figcaption>
+      </figure>
+
       {/* 1. Usuários da Informação Contábil */}
       <div className="rounded-2xl bg-surface-secondary/50 p-3.5">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Usuários da informação contábil">
