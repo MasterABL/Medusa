@@ -29,6 +29,7 @@ const AdmFinancasUnitLab = dynamic(() => import('./labs/AdmFinancasLabs').then((
 const AdmPsicologiaUnitLab = dynamic(() => import('./labs/AdmPsicologiaLabs').then((m) => m.AdmPsicologiaUnitLab), { ssr: false, loading: LabSkeleton });
 const InteractiveTransversaisLab = dynamic(() => import('./InteractiveTransversaisLab').then((m) => m.InteractiveTransversaisLab), { ssr: false, loading: LabSkeleton });
 const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr: false, loading: LabSkeleton });
+const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
 const InteractiveWaveBlock = dynamic(() => import('./InteractiveWaveBlock').then((m) => m.InteractiveWaveBlock), { ssr: false, loading: LabSkeleton });
 const InteractiveEnemElectromagneticSpectrum = dynamic(() => import('./InteractiveEnemElectromagneticSpectrum').then((m) => m.InteractiveEnemElectromagneticSpectrum), { ssr: false, loading: LabSkeleton });
 const InteractiveEnglishBlock = dynamic(() => import('./InteractiveEnglishBlock').then((m) => m.InteractiveEnglishBlock), { ssr: false, loading: LabSkeleton });
@@ -540,6 +541,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {renderFaculdadeLab()}
             {experiment && <Explore key={experiment} initial={experiment} locked />}
             {enemLabs.includes('ecology') && <EcologyVisualLesson />}
+            {enemLabs.includes('proportionality') && <EnemProportionalityLab />}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
             {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
             {isIngles && (
