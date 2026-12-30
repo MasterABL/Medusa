@@ -89,18 +89,36 @@ export const FIN_U1_EVENTS: readonly FinU1Event[] = [
 ] as const;
 
 export function applyFinU1Events(selectedIds: readonly string[]) {
-  const chosen = FIN_U1_EVENTS.filter((e) => selectedIds.includes(e.id));
+  const hasAporte = selectedIds.includes('aporte-socios');
+  const wantsMaquina = selectedIds.includes('compra-maquina-vista');
+  const maquinaBlocked = wantsMaquina && !hasAporte;
+
+  const effectiveIds = maquinaBlocked
+    ? selectedIds.filter((id) => id !== 'compra-maquina-vista')
+    : selectedIds;
+
+  const chosen = FIN_U1_EVENTS.filter((e) => effectiveIds.includes(e.id));
   const ativo = chosen.reduce((acc, e) => acc + e.assetDelta, 0);
   const passivo = chosen.reduce((acc, e) => acc + e.liabilityDelta, 0);
   const pl = chosen.reduce((acc, e) => acc + e.equityDelta, 0);
   const dreDec = chosen.reduce((acc, e) => acc + e.dreDecImpact, 0);
   const cashDec = chosen.reduce((acc, e) => acc + e.cashDecImpact, 0);
   const cashJan = chosen.reduce((acc, e) => acc + e.cashJanImpact, 0);
+
+  // Composição exata do Ativo derivada do mesmo estado contábil (sempre soma === ativo)
+  const maquina = effectiveIds.includes('compra-maquina-vista') ? 15000 : 0;
+  const clientes = effectiveIds.includes('venda-prazo') ? 12000 : 0;
+  const caixa = cashDec;
+
   return {
     ativo,
     passivo,
     pl,
-    balanced: ativo === passivo + pl,
+    caixa,
+    maquina,
+    clientes,
+    maquinaBlocked,
+    balanced: ativo === passivo + pl && caixa + maquina + clientes === ativo,
     dreDec,
     cashDec,
     cashJan,

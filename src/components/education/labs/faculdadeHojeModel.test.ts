@@ -7,10 +7,15 @@ import {
 } from './faculdadeHojeModel';
 
 describe('faculdadeHojeModel (FIN U1-U3 + PSIC U1)', () => {
-  it('FIN U1: mantém Ativo = Passivo + PL e diferencia competência de caixa na energia de dezembro', () => {
+  it('FIN U1: mantém Ativo = Passivo + PL, deriva composição do Ativo e bloqueia compra à vista sem aporte', () => {
     const res = applyFinU1Events(['aporte-socios', 'energia-dez-jan', 'venda-prazo', 'compra-maquina-vista']);
     expect(res.balanced).toBe(true);
     expect(res.ativo).toBe(62000);
+    expect(res.caixa).toBe(35000);
+    expect(res.maquina).toBe(15000);
+    expect(res.clientes).toBe(12000);
+    expect(res.caixa + res.maquina + res.clientes).toBe(res.ativo);
+    expect(res.maquinaBlocked).toBe(false);
     expect(res.passivo).toBe(1000);
     expect(res.pl).toBe(61000);
     // Aporte não entra na DRE; energia entra em dez (-1000); venda a prazo entra em dez (+12000)
@@ -19,6 +24,14 @@ describe('faculdadeHojeModel (FIN U1-U3 + PSIC U1)', () => {
     expect(res.cashDec).toBe(35000);
     // Caixa de jan: -1000 (energia) +12000 (clientes) = 11000
     expect(res.cashJan).toBe(11000);
+
+    // Compra à vista sem aporte em caixa deve ser tratada explicitamente sem caixa negativo
+    const semAporte = applyFinU1Events(['compra-maquina-vista']);
+    expect(semAporte.maquinaBlocked).toBe(true);
+    expect(semAporte.caixa).toBe(0);
+    expect(semAporte.maquina).toBe(0);
+    expect(semAporte.ativo).toBe(0);
+    expect(semAporte.balanced).toBe(true);
   });
 
   it('FIN U2: reproduz exatamente o exemplo industrial completo da cascata da DRE', () => {
