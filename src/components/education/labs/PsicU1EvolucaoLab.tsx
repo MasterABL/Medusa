@@ -113,7 +113,7 @@ export function PsicU1EvolucaoLab() {
             points={chartPoints}
           />
           <text x="480" y="131" textAnchor="middle" fontSize="8" fill="#9fb4bc" fontFamily="monospace">
-            Luz {lightPct}% · Escuta {attention.toUpperCase()}
+            Luz {lightPct}% · Ritmo {sim.productivityIndex}% · Escuta {attention.toUpperCase()}
           </text>
 
           {/* 3 Luminárias pendentes + cones de luz físicos respondendo ao slider! */}

@@ -61,8 +61,11 @@ export function FinU1PartidasLab() {
   const [selectedIds, setSelectedIds] = useState<string[]>(['aporte-socios', 'energia-dez-jan']);
   const [activeEventId, setActiveEventId] = useState<string>('energia-dez-jan');
 
+  const [pulseCount, setPulseCount] = useState(0);
+
   const toggleEvent = (id: string) => {
     setActiveEventId(id);
+    setPulseCount((c) => c + 1);
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
@@ -70,10 +73,22 @@ export function FinU1PartidasLab() {
   const activeEvent = FIN_U1_EVENTS.find((e) => e.id === activeEventId) ?? FIN_U1_EVENTS[0];
   const userInfo = ACCOUNTING_USERS.find((u) => u.id === activeUser) ?? ACCOUNTING_USERS[0];
 
-  const maxScale = Math.max(state.ativo, state.passivo + state.pl, 10000);
-  const leftHeight = Math.max(12, Math.round((Math.max(0, state.ativo) / maxScale) * 76));
-  const passivoHeight = Math.max(0, Math.round((Math.max(0, state.passivo) / maxScale) * 76));
-  const plHeight = Math.max(12, Math.round((Math.max(0, state.pl) / maxScale) * 76));
+  // Escala FIXA (R$ 65.000) + composição detalhada do Ativo (Caixa + Máquina + Clientes) para CADA botão reagir visualmente!
+  const hasAporte = selectedIds.includes('aporte-socios');
+  const hasMaquina = selectedIds.includes('compra-maquina-vista');
+  const hasVenda = selectedIds.includes('venda-prazo');
+  const caixaVal = Math.max(0, (hasAporte ? 50000 : 0) - (hasAporte && hasMaquina ? 15000 : 0));
+  const maquinaVal = hasAporte && hasMaquina ? 15000 : 0;
+  const clientesVal = hasVenda ? 12000 : 0;
+
+  const MAX_BALANCE = 65000;
+  const toH = (v: number) => (v <= 0 ? 0 : Math.max(14, Math.round((v / MAX_BALANCE) * 84)));
+
+  const hCaixa = toH(caixaVal);
+  const hMaquina = toH(maquinaVal);
+  const hClientes = toH(clientesVal);
+  const hPl = toH(Math.max(0, state.pl));
+  const hPassivo = toH(Math.max(0, state.passivo));
 
   return (
     <section
@@ -123,7 +138,8 @@ export function FinU1PartidasLab() {
                   width={148}
                   height={44}
                   rx={14}
-                  fill={isAct ? '#143f37' : 'var(--bg-surface, #ffffff)'}
+                  fill={isAct ? '#143f37' : 'currentColor'}
+                  fillOpacity={isAct ? 1 : 0.06}
                   stroke={isAct ? '#94dfc8' : 'currentColor'}
                   strokeOpacity={isAct ? 1 : 0.22}
                   strokeWidth={isAct ? 2 : 1}
@@ -161,62 +177,69 @@ export function FinU1PartidasLab() {
           <div className="text-xs font-semibold text-text-primary">
             2. Balança Viva das Partidas Dobradas (Ativo = Passivo + PL)
           </div>
-          <svg viewBox="0 0 420 205" className="w-full" role="img" aria-label="Balança equilibrada entre Ativo à esquerda e Passivo mais Patrimônio Líquido à direita">
+          <svg viewBox="0 0 420 218" className="w-full" role="img" aria-label="Balança equilibrada entre Ativo à esquerda e Passivo mais Patrimônio Líquido à direita">
             {/* Base e pilar da balança */}
-            <rect x="168" y="180" width="84" height="12" rx="6" fill="#278d77" fillOpacity="0.25" />
-            <rect x="206" y="112" width="8" height="70" rx="4" fill="#278d77" fillOpacity="0.45" />
-            <circle cx="210" cy="112" r="8" fill="#143f37" />
-            {/* Travessa horizontal sempre equilibrada */}
-            <line x1="65" y1="112" x2="355" y2="112" stroke="#143f37" strokeWidth="4" strokeLinecap="round" />
+            <rect x="168" y="192" width="84" height="12" rx="6" fill="#278d77" fillOpacity="0.25" />
+            <rect x="206" y="122" width="8" height="72" rx="4" fill="#278d77" fillOpacity="0.45" />
+            <circle cx="210" cy="122" r="8" fill="#143f37" />
 
-            {/* Prato esquerdo: ATIVO (Aplicações / Débito) */}
-            <rect x="52" y="112" width="116" height="8" rx="4" fill="#278d77" />
-            <motion.rect
-              x="68"
-              width="84"
-              rx="8"
-              fill="#278d77"
-              initial={false}
-              animate={{ y: 112 - leftHeight, height: leftHeight }}
-              transition={{ type: 'spring', stiffness: 180, damping: 22 }}
-            />
-            <text x="110" y="140" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">
-              ATIVO (Aplicação)
-            </text>
-            <text x="110" y="156" textAnchor="middle" fontSize="12" fontWeight="800" fill="#278d77">
-              {fmtBRL(state.ativo)}
-            </text>
+            {/* Travessa com micro-oscilação real a cada lançamento (sente o peso e nivela!) */}
+            <motion.g
+              key={pulseCount}
+              style={{ transformOrigin: '210px 122px' }}
+              initial={{ rotate: pulseCount === 0 ? 0 : -2.4 }}
+              animate={{ rotate: 0 }}
+              transition={{ type: 'spring', stiffness: 140, damping: 12 }}
+            >
+              <line x1="60" y1="122" x2="360" y2="122" stroke="#143f37" strokeWidth="4" strokeLinecap="round" />
 
-            {/* Prato direito: PASSIVO + PL (Origens / Crédito) */}
-            <rect x="252" y="112" width="116" height="8" rx="4" fill="#d28546" />
-            {/* Bloco PL (base) */}
-            <motion.rect
-              x="268"
-              width="84"
-              rx="8"
-              fill="#1f6f5f"
-              initial={false}
-              animate={{ y: 112 - plHeight, height: plHeight }}
-              transition={{ type: 'spring', stiffness: 180, damping: 22 }}
-            />
-            {/* Bloco Passivo (empilhado sobre o PL) */}
-            {passivoHeight > 0 && (
-              <motion.rect
-                x="268"
-                width="84"
-                rx="6"
-                fill="#d28546"
-                initial={false}
-                animate={{ y: 112 - plHeight - passivoHeight - 2, height: passivoHeight }}
-                transition={{ type: 'spring', stiffness: 180, damping: 22 }}
-              />
-            )}
-            <text x="310" y="140" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">
-              PASSIVO + PL (Origem)
-            </text>
-            <text x="310" y="156" textAnchor="middle" fontSize="12" fontWeight="800" fill="#d28546">
-              {fmtBRL(state.passivo + state.pl)}
-            </text>
+              {/* Prato esquerdo: ATIVO (blocos reais empilhados: Caixa + Máquina + Clientes) */}
+              <rect x="46" y="122" width="124" height="8" rx="4" fill="#278d77" />
+              {hCaixa > 0 && (
+                <g>
+                  <motion.rect x="62" width="92" rx="6" fill="#278d77" initial={false} animate={{ y: 122 - hCaixa, height: hCaixa }} transition={{ type: 'spring', stiffness: 180, damping: 20 }} />
+                  <text x="108" y={122 - hCaixa / 2 + 3} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">Caixa {fmtK(caixaVal)}</text>
+                </g>
+              )}
+              {hMaquina > 0 && (
+                <g>
+                  <motion.rect x="62" width="92" rx="6" fill="#2a6f97" initial={false} animate={{ y: 122 - hCaixa - hMaquina - 2, height: hMaquina }} transition={{ type: 'spring', stiffness: 180, damping: 20 }} />
+                  <text x="108" y={122 - hCaixa - hMaquina / 2 + 1} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">Máquina {fmtK(maquinaVal)}</text>
+                </g>
+              )}
+              {hClientes > 0 && (
+                <g>
+                  <motion.rect x="62" width="92" rx="6" fill="#3a9d86" initial={false} animate={{ y: 122 - hCaixa - hMaquina - hClientes - (hMaquina > 0 ? 4 : 2), height: hClientes }} transition={{ type: 'spring', stiffness: 180, damping: 20 }} />
+                  <text x="108" y={122 - hCaixa - hMaquina - hClientes / 2 + (hMaquina > 0 ? -1 : 1)} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">Clientes {fmtK(clientesVal)}</text>
+                </g>
+              )}
+              {state.ativo === 0 && (
+                <text x="108" y="106" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.5">Sem ativos</text>
+              )}
+
+              {/* Prato direito: PASSIVO + PL (blocos distintos e sempre visíveis) */}
+              <rect x="250" y="122" width="124" height="8" rx="4" fill="#d28546" />
+              {hPl > 0 && (
+                <g>
+                  <motion.rect x="266" width="92" rx="6" fill="#1f6f5f" initial={false} animate={{ y: 122 - hPl, height: hPl }} transition={{ type: 'spring', stiffness: 180, damping: 20 }} />
+                  <text x="312" y={122 - hPl / 2 + 3} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">PL {fmtK(state.pl)}</text>
+                </g>
+              )}
+              {hPassivo > 0 && (
+                <g>
+                  <motion.rect x="266" width="92" rx="6" fill="#d28546" initial={false} animate={{ y: 122 - hPl - hPassivo - 2, height: hPassivo }} transition={{ type: 'spring', stiffness: 180, damping: 20 }} />
+                  <text x="312" y={122 - hPl - hPassivo / 2 + 1} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">Passivo {fmtK(state.passivo)}</text>
+                </g>
+              )}
+              {state.passivo + state.pl === 0 && (
+                <text x="312" y="106" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.5">Sem origens</text>
+              )}
+            </motion.g>
+
+            <text x="108" y="150" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">ATIVO (Aplicação)</text>
+            <text x="108" y="166" textAnchor="middle" fontSize="12" fontWeight="800" fill="#278d77">{fmtBRL(state.ativo)}</text>
+            <text x="312" y="150" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">PASSIVO + PL (Origem)</text>
+            <text x="312" y="166" textAnchor="middle" fontSize="12" fontWeight="800" fill="#d28546">{fmtBRL(state.passivo + state.pl)}</text>
           </svg>
           <p className="text-[11px] leading-relaxed text-text-secondary">
             <strong className="text-text-primary">Último evento ({activeEvent.title}):</strong> {activeEvent.explanation}
@@ -398,9 +421,9 @@ export function FinU2BalancoDreLab() {
         </button>
       </div>
 
-      {/* VISUAL 1: Waterfall Chart SVG animado */}
+      {/* VISUAL 1: Waterfall Chart SVG animado com base-guia sutil e conectores pontilhados */}
       <div className="rounded-2xl border border-border/50 bg-surface-secondary/40 p-3 sm:p-4 overflow-x-auto">
-        <svg viewBox="0 0 720 205" className="w-full min-w-[560px]" role="img" aria-label="Gráfico cascata Waterfall da DRE">
+        <svg viewBox="0 0 720 210" className="w-full min-w-[560px]" role="img" aria-label="Gráfico cascata Waterfall da DRE">
           <line x1="20" y1={zeroY} x2="700" y2={zeroY} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
           {wfSteps.map((s, idx) => {
             const x = 28 + idx * 75;
@@ -408,8 +431,18 @@ export function FinU2BalancoDreLab() {
             const y2 = toY(Math.min(s.start, s.end));
             const h = Math.max(4, y2 - y1);
             const deltaVal = s.total ? s.end : s.end - s.start;
+            const endY = toY(s.end);
+            const nextX = x + 75;
             return (
               <g key={s.label}>
+                {/* Coluna-guia fantasma sutil para nunca parecer bloco solto no ar */}
+                {!s.total && y2 < zeroY && (
+                  <rect x={x + 6} y={y2} width={36} height={Math.max(0, zeroY - y2)} rx={4} fill="currentColor" fillOpacity={0.07} />
+                )}
+                {/* Linha conectora pontilhada até a próxima coluna */}
+                {idx < wfSteps.length - 1 && (
+                  <line x1={x + 48} y1={endY} x2={nextX} y2={endY} stroke="currentColor" strokeOpacity={0.32} strokeWidth={1.2} strokeDasharray="3 3" />
+                )}
                 <motion.rect
                   x={x}
                   width={48}
@@ -422,7 +455,7 @@ export function FinU2BalancoDreLab() {
                 <text x={x + 24} y={Math.max(14, y1 - 6)} textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor">
                   {fmtK(deltaVal)}
                 </text>
-                <text x={x + 24} y="192" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.78">
+                <text x={x + 24} y="195" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.82">
                   {s.label}
                 </text>
               </g>
@@ -608,28 +641,47 @@ export function FinU3DraDfcLab() {
               : 'Método Direto: entradas e saídas brutas fecham no mesmo Caixa Operacional'}
           </div>
           {method === 'indireto' ? (
-            <svg viewBox="0 0 460 185" className="w-full" role="img" aria-label="Gráfico ponte Lucro para Caixa Operacional">
+            <svg viewBox="0 0 460 190" className="w-full" role="img" aria-label="Gráfico ponte Lucro para Caixa Operacional com linhas conectoras">
               <line x1="16" y1={zeroBY} x2="444" y2={zeroBY} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
               {bridgeSteps.map((st, idx) => {
                 const x = 24 + idx * 86;
                 const y1 = toBY(Math.max(st.start, st.end));
                 const y2 = toBY(Math.min(st.start, st.end));
-                const h = Math.max(4, y2 - y1);
+                const isAnchor = idx === 0 || idx === bridgeSteps.length - 1;
+                const isZeroDelta = !isAnchor && st.delta === 0;
+                const h = Math.max(5, y2 - y1);
+                const endY = toBY(st.end);
+                const nextX = x + 86;
                 return (
                   <g key={st.label}>
-                    <motion.rect
-                      x={x}
-                      width={56}
-                      rx={7}
-                      fill={st.color}
-                      initial={false}
-                      animate={{ y: y1, height: h }}
-                      transition={{ type: 'spring', stiffness: 190, damping: 22 }}
-                    />
-                    <text x={x + 28} y={Math.max(14, y1 - 6)} textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor">
-                      {fmtK(st.delta)}
+                    {/* Coluna-guia fantasma sutil (elimina o "buraco branco" sob os degraus) */}
+                    {!isAnchor && y2 < zeroBY && (
+                      <rect x={x + 8} y={y2} width={40} height={Math.max(0, zeroBY - y2)} rx={4} fill="currentColor" fillOpacity={0.08} />
+                    )}
+                    {/* Linha conectora pontilhada entre os degraus da ponte */}
+                    {idx < bridgeSteps.length - 1 && (
+                      <line x1={x + 56} y1={endY} x2={nextX} y2={endY} stroke="currentColor" strokeOpacity={0.35} strokeWidth={1.3} strokeDasharray="3 3" />
+                    )}
+                    {isZeroDelta ? (
+                      <g>
+                        <line x1={x + 8} y1={endY} x2={x + 48} y2={endY} stroke="currentColor" strokeOpacity={0.45} strokeWidth={2} />
+                        <circle cx={x + 28} cy={endY} r={4} fill="currentColor" fillOpacity={0.5} />
+                      </g>
+                    ) : (
+                      <motion.rect
+                        x={x}
+                        width={56}
+                        rx={7}
+                        fill={st.color}
+                        initial={false}
+                        animate={{ y: y1, height: h }}
+                        transition={{ type: 'spring', stiffness: 190, damping: 22 }}
+                      />
+                    )}
+                    <text x={x + 28} y={Math.max(14, y1 - 7)} textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor">
+                      {!isAnchor && st.delta > 0 ? `+${fmtK(st.delta)}` : fmtK(st.delta)}
                     </text>
-                    <text x={x + 28} y="172" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.8">
+                    <text x={x + 28} y="176" textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.82">
                       {st.label}
                     </text>
                   </g>
