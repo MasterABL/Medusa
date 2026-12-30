@@ -256,6 +256,38 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   );
   const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
 
+  const lesson3dVisual = useMemo(() => {
+    const key = `${activeModuleId || ''} ${trackDef.lesson.discipline} ${trackDef.lesson.topic}`.toLowerCase();
+    if (key.includes('ecologia') || key.includes('bio') || key.includes('cadeia') || key.includes('eutrofiza')) {
+      return {
+        src: '/lessons/enem-ecologia-3d.png',
+        alt: 'Pirâmide 3D de energia trófica: Produtores (100%), Herbívoros (~10%) e Predadores (~1%)',
+        eyebrow: 'Modelo 3D · Fluxo de Energia na Cadeia Alimentar',
+        caption: 'Cada degrau mantém cerca de 10% da energia do nível anterior — enquanto poluentes persistentes se concentram no topo.',
+        legend: [
+          { label: 'Base menta · Produtores (100%)', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
+          { label: 'Meio céu · Herbívoros (~10%)', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
+          { label: 'Topo pêssego · Predadores (~1%)', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
+        ],
+      };
+    }
+    if (key.includes('finan') || key.includes('dre') || key.includes('contab') || key.includes('balan')) {
+      return {
+        src: '/lessons/faculdade-dre-3d.png',
+        alt: 'Cascata 3D da DRE: Receita Bruta, Custos, Despesas Operacionais e Lucro Líquido',
+        eyebrow: 'Modelo 3D · Cascata da Demonstração do Resultado (DRE)',
+        caption: 'Visualize como a Receita passa pelas deduções de Custos e Despesas até formar o Lucro Líquido real do período.',
+        legend: [
+          { label: 'Menta · Receita', tone: 'bg-[#94DFC8]/20 border-[#94DFC8]/50 text-[#1B502C] dark:text-[#94DFC8]' },
+          { label: 'Pêssego · Custos', tone: 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50 text-[#7A5117] dark:text-[#F2CFA0]' },
+          { label: 'Blush · Despesas', tone: 'bg-[#F0A8B0]/20 border-[#F0A8B0]/50 text-[#8E2B37] dark:text-[#F0A8B0]' },
+          { label: 'Céu · Lucro Líquido', tone: 'bg-[#9ACBF5]/20 border-[#9ACBF5]/50 text-[#1E4B73] dark:text-[#9ACBF5]' },
+        ],
+      };
+    }
+    return null;
+  }, [activeModuleId, trackDef.lesson.discipline, trackDef.lesson.topic]);
+
   if (!writtenLesson) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-2 p-8 text-center">
@@ -409,6 +441,33 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               <strong className="text-text-primary">Objetivo desta aula: </strong>
               {realModule.sessionObjective}
             </div>
+          )}
+
+          {lesson3dVisual && (
+            <figure className="rounded-2xl overflow-hidden border border-border/65 bg-surface/90 shadow-subtle">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lesson3dVisual.src}
+                alt={lesson3dVisual.alt}
+                className="w-full h-44 sm:h-56 object-cover block"
+              />
+              <figcaption className="p-3.5 sm:p-4 space-y-2 border-t border-border/50">
+                <div className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted font-semibold">
+                  {lesson3dVisual.eyebrow}
+                </div>
+                <p className="text-[12.5px] text-text-secondary leading-relaxed">{lesson3dVisual.caption}</p>
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {lesson3dVisual.legend.map((item) => (
+                    <span
+                      key={item.label}
+                      className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium ${item.tone}`}
+                    >
+                      {item.label}
+                    </span>
+                  ))}
+                </div>
+              </figcaption>
+            </figure>
           )}
 
           <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
