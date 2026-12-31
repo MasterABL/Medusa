@@ -1,0 +1,35 @@
+/* The written lesson is a responsive editorial canvas, not a narrow reading column.
+   Visual labs and worked illustrations always span the available stage. */
+#lesson-written-content { container: lesson-writing / inline-size; min-width: 0; }
+.lesson-written-layout {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  padding: clamp(14px, 1.8cqw, 30px);
+  gap: clamp(20px, 2cqw, 32px);
+}
+.lesson-written-layout > * { min-width: 0; }
+.lesson-editorial { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-items: start; }
+.lesson-editorial-main > p { max-width: 85ch; }
+.lesson-editorial-support > * { min-width: 0; }
+.lesson-points-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); }
+.lesson-concepts-grid, .lesson-examples-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: clamp(16px,1.8cqw,26px); }
+.lesson-visual-region { min-width: 0; width: 100%; }
+.lesson-visual-region > * { min-width: 0; max-width: 100%; }
+.lesson-checkpoint-grid { grid-template-columns: minmax(0,1fr); }
+.lesson-concept p, .lesson-example > p { overflow-wrap: anywhere; }
+.lesson-concept p, .lesson-example > p { max-width: 100ch; }
+.lesson-example-wide { grid-column: 1 / -1; }
+@container lesson-writing (min-width: 960px) {
+  .lesson-editorial[data-support="true"] { grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); gap: clamp(24px,3cqw,48px); }
+  .lesson-editorial-support { border-inline-start: 1px solid rgb(var(--color-border-rgb,140 155 150) / .4); padding-inline-start: clamp(18px,2cqw,32px); }
+  .lesson-concepts-grid, .lesson-examples-grid { display: flex; flex-wrap: wrap; }
+  .lesson-concepts-grid > *, .lesson-examples-grid > * { flex: 1 1 calc(50% - 16px); min-width: 0; }
+  .lesson-examples-grid > .lesson-example-wide { flex-basis: 100%; }
+  .lesson-checkpoint-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container lesson-writing (min-width: 760px) { .lesson-quick-index { display: flex; } }
+@container lesson-writing (max-width: 479px) {
+  .lesson-written-layout { padding-inline: 10px; gap: 18px; }
+  .lesson-points-grid, .lesson-concepts-grid, .lesson-examples-grid { gap: 12px; }
+}

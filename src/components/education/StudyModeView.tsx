@@ -436,7 +436,7 @@ export function StudyModeView({
     <div
       id="study-mode-container"
       className={`study-stage-enter w-full flex flex-col gap-4 pb-8 transition-all duration-300 ${
-        isAulaFocusMode ? 'max-w-none px-0 sm:px-2' : 'max-w-7xl mx-auto'
+        isAulaFocusMode || isResumoFocusMode ? 'max-w-none min-w-0 px-0 sm:px-2' : 'max-w-7xl mx-auto'
       }`}
     >
       {/* Topo Sticky da Sessão — linha única alinhada sem quebra estranha */}
@@ -810,7 +810,7 @@ export function StudyModeView({
             aria-label="Resumo e Notas da Aula"
             aria-hidden={isAulaFocusMode}
             className={`study-summary-enter flex flex-col bg-surface rounded-2xl border border-border/70 shadow-calm overflow-hidden w-full ${
-              isResumoFocusMode ? 'w-full flex-1' : 'lg:basis-[var(--aside-basis)] lg:flex-none'
+              isResumoFocusMode ? 'w-full min-w-0 flex-1' : 'lg:basis-[var(--aside-basis)] lg:flex-none'
             } ${isAulaFocusMode ? 'hidden' : 'opacity-100 min-h-[460px]'}`}
           >
             {isResumoFocusMode ? (

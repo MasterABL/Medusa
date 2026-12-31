@@ -1,6 +1,7 @@
 'use client';
 
 import { enemLessonLabs } from './labs/enemLabPolicy';
+import './lesson-written-layout.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { TrackDefinition } from './types';
@@ -29,6 +30,11 @@ const AdmFinancasUnitLab = dynamic(() => import('./labs/AdmFinancasLabs').then((
 const AdmPsicologiaUnitLab = dynamic(() => import('./labs/AdmPsicologiaLabs').then((m) => m.AdmPsicologiaUnitLab), { ssr: false, loading: LabSkeleton });
 const InteractiveTransversaisLab = dynamic(() => import('./InteractiveTransversaisLab').then((m) => m.InteractiveTransversaisLab), { ssr: false, loading: LabSkeleton });
 const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr: false, loading: LabSkeleton });
+const EnemProportionalityExamples = dynamic(() => import('./EnemProportionalityExamples'), { ssr: false, loading: LabSkeleton });
+const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
+const EnemLanguageLab = dynamic(() => import('./EnemLanguageLab'), { ssr: false, loading: LabSkeleton });
+const EnemStatisticsLab = dynamic(() => import('./EnemStatisticsLab'), { ssr: false, loading: LabSkeleton });
+const EnemMedianExample = dynamic(() => import('./EnemStatisticsLab').then(m => m.EnemMedianExample), { ssr: false, loading: LabSkeleton });
 const InteractiveWaveBlock = dynamic(() => import('./InteractiveWaveBlock').then((m) => m.InteractiveWaveBlock), { ssr: false, loading: LabSkeleton });
 const InteractiveEnemElectromagneticSpectrum = dynamic(() => import('./InteractiveEnemElectromagneticSpectrum').then((m) => m.InteractiveEnemElectromagneticSpectrum), { ssr: false, loading: LabSkeleton });
 const InteractiveEnglishBlock = dynamic(() => import('./InteractiveEnglishBlock').then((m) => m.InteractiveEnglishBlock), { ssr: false, loading: LabSkeleton });
@@ -321,7 +327,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             />
           </div>
           {/* Índice rápido de salto */}
-          <div className="hidden lg:flex items-center gap-1 text-[10.5px] font-mono">
+          <div className="lesson-quick-index hidden items-center gap-1 text-[10.5px] font-mono">
             {[
               { id: 'sec-pontos', label: 'Conceitos' },
               ...(hasSimulator ? [{ id: 'sec-simulador', label: 'Simulador' }] : []),
@@ -340,7 +346,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="lesson-toolbar-actions flex flex-wrap items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={handleToggleAudioSummary}
@@ -386,9 +392,10 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         </div>
       </div>
 
-      <article className="py-6 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col gap-7">
+      <article className="lesson-written-layout w-full min-w-0 flex flex-col">
         {/* 1. Cabeçalho Editorial da Aula */}
-        <header className="stagger-item flex flex-col gap-3.5 border-b border-border/60 pb-5">
+        <header className="lesson-editorial stagger-item border-b border-border/60 pb-5" data-support={Boolean(glossaryTerms.length || realModule?.simpleAnalogy)}>
+          <div className="lesson-editorial-main flex flex-col gap-3.5 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${accent.text}`}>
               {trackDef.lesson.discipline}
@@ -402,7 +409,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           </h1>
 
           {realModule?.sourceVerification && (
-            <div className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-full bg-surface-secondary/80 border border-border/70 text-[11px] font-mono text-text-secondary">
+            <div className="inline-flex items-center gap-1.5 w-fit max-w-full break-words px-2.5 py-1 rounded-full bg-surface-secondary/80 border border-border/70 text-[11px] font-mono text-text-secondary">
               <span className="material-symbols-outlined text-[14px] text-medusa-primary">verified</span>
               <span>{realModule.sourceVerification}</span>
             </div>
@@ -419,6 +426,9 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {writtenLesson.intro}
           </p>
 
+          </div>
+          {(glossaryTerms.length > 0 || realModule?.simpleAnalogy) && (
+          <div className="lesson-editorial-support flex flex-col gap-4 min-w-0">
           {glossaryTerms.length > 0 && (
             <div className="pt-1 space-y-2">
               <span className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted">
@@ -465,6 +475,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               <p className="text-[13.5px] text-text-primary leading-relaxed">{realModule.simpleAnalogy}</p>
             </div>
           )}
+          </div>
+          )}
         </header>
 
         {/* 2. Mapa Interativo dos Pontos Principais (Clique para marcar "Entendi ") */}
@@ -478,7 +490,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                 {recallMode ? 'Prática sem nota' : `${masteredCount}/${totalPoints} `}
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="lesson-points-grid grid gap-3">
               {trackDef.summaryPoints.map((pt) => {
                 const key = 'point:' + pt.id;
                 const isDone = recallMode ? !!revealedCards[key] : masteredPointIds.includes(pt.id);
@@ -496,7 +508,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 w-full">
-                      <div className="flex items-center gap-1.5 text-[13px] font-bold text-text-primary">
+                      <div className="flex items-center gap-1.5 min-w-0 text-[13px] font-bold text-text-primary">
                         <span className="material-symbols-outlined text-[16px] text-medusa-primary">{pt.icon}</span>
                         <span>{pt.title}</span>
                       </div>
@@ -519,12 +531,13 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         )}
 
         {/* 3. Fundamento Conceitual Explicado em Detalhe */}
+        {writtenLesson.blocks.some((b) => b.type === 'concept') && <div className="lesson-concepts-grid">
         {writtenLesson.blocks
           .filter((b) => b.type === 'concept')
           .map((block) => (
             <section
               key={block.id}
-              className="flex flex-col gap-2.5 pl-4 border-l-2 border-medusa-primary/60 bg-surface-secondary/20 py-3 pr-4 rounded-r-xl"
+              className="lesson-concept min-w-0 flex flex-col gap-2.5 pl-4 border-l-2 border-medusa-primary/60 bg-surface-secondary/20 py-3 pr-4 rounded-r-xl"
             >
               <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-medusa-primary">
                 Explicação Completa
@@ -533,13 +546,17 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               <p className="text-[14px] text-text-secondary leading-relaxed">{block.body}</p>
             </section>
           ))}
+        </div>}
 
         {/* 4. Laboratório Visual Interativo 60fps (Sob Medida por Disciplina!) */}
         {hasSimulator && (
-          <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="scroll-mt-14 flex flex-col gap-5">
+          <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="lesson-visual-region w-full min-w-0 scroll-mt-14 flex flex-col gap-5">
             {renderFaculdadeLab()}
             {experiment && <Explore key={experiment} initial={experiment} locked />}
             {enemLabs.includes('ecology') && <EcologyVisualLesson />}
+            {enemLabs.includes('proportionality') && <EnemProportionalityLab />}
+            {enemLabs.includes('statistics') && <EnemStatisticsLab />}
+            {enemLabs.includes('language') && <EnemLanguageLab />}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
             {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
             {isIngles && (
@@ -607,10 +624,11 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           })}
 
         {/* 6. Exemplos Práticos & Comparações Interativas (Active Recall) */}
+        {writtenLesson.blocks.some((b) => ['example', 'application', 'comparison'].includes(b.type)) && <div className="lesson-examples-grid">
         {writtenLesson.blocks
           .filter((b) => ['example', 'application', 'comparison'].includes(b.type))
           .map((block) => (
-            <section key={block.id} className="flex flex-col gap-2.5">
+            <section key={block.id} className={`lesson-example min-w-0 flex flex-col gap-2.5 ${block.items?.length || (!recallMode && ((activeModuleId === 'enem-mod-1' && ['em1-b3','em1-b3b','em1-b3c'].includes(block.id)) || (activeModuleId === 'enem-mod-2' && block.id === 'em2-b3'))) ? 'lesson-example-wide' : ''}`}>
               <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-text-muted">
                 {block.type === 'application'
                   ? 'No Trabalho Real'
@@ -622,6 +640,10 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               </span>
               <h3 className="text-base font-bold text-text-primary">{block.title}</h3>
               <p className="text-[13.5px] text-text-secondary leading-relaxed">{block.body}</p>
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3' && <EnemProportionalityExamples kind="percent" />}
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3b' && <EnemProportionalityExamples kind="map" />}
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3c' && <EnemProportionalityExamples kind="work" />}
+              {activeModuleId === 'enem-mod-2' && !recallMode && block.id === 'em2-b3' && <EnemMedianExample />}
 
               {block.items && block.items.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
@@ -664,6 +686,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               )}
             </section>
           ))}
+        </div>}
 
         {/* 6B. Micro-Checkpoint Relâmpago (10 segundos no meio da aula!) */}
         {checkpointQuestion && (
@@ -688,7 +711,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
             <p className="text-[13.5px] font-semibold text-text-primary leading-relaxed">{checkpointQuestion.question}</p>
 
-            <div className="grid grid-cols-1 gap-2">
+            <div className="lesson-checkpoint-grid grid gap-2">
               {checkpointQuestion.options.map((opt) => {
                 const picked = checkpointChoice === opt.id;
                 const isCorrect = opt.id === checkpointQuestion.correctOptionId;
