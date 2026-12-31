@@ -47,7 +47,7 @@ def export(name):
         if o.type not in {'CURVE','MESH'}:continue
         bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
         if o.type=='CURVE' or len(o.modifiers):bpy.ops.object.convert(target='MESH');o=bpy.context.object
-        if o.name.startswith(('SEED_FOCUS','ALLELE_A','ALLELE_B','CHEM_FOCUS')):continue
+        if o.name.startswith(('SEED_FOCUS','ALLELE_A','ALLELE_B','CHEM_FOCUS','CHEM_ATOM','CHEM_BOND')):continue
         if len(o.data.materials)==1:groups.setdefault(o.data.materials[0].name,[]).append(o)
     for n,objs in groups.items():
         if len(objs)<2:continue
@@ -152,7 +152,9 @@ def alleles():
         tube('Marcador de locus',[(x-.53,0,-.57),(x-.65,0,-.57),(x-.65,0,.57),(x-.53,0,.57)],.025,a if side==0 else b)
     export('enem-genetics-alleles-rebuilt')
 
-for f in [plantation,pod_scene,cell,alleles]:f()
+CHEM_ONLY='--chem-only' in sys.argv
+if not CHEM_ONLY:
+    for f in [plantation,pod_scene,cell,alleles]:f()
 
 # Small-molecule geometries are idealized VSEPR sketches, not calculated conformers.
 # Each tuple: atom type, position; bonds use 1 or 2, aromatic ring alternating schematic double bonds.
@@ -180,22 +182,23 @@ def molecule(key,side,materials):
     center=sum((Vector(p) for _,p in atoms),Vector())/len(atoms);shift=Vector((side*2.45,0,.03))
     coords=[(Vector(p)-center)*.83+shift for _,p in atoms]
     for i,((typ,_),p) in enumerate(zip(atoms,coords)):
-        name=('CHEM_FOCUS_'+('L' if side<0 else 'R')+'_'+typ) if i in focus else ('Atom_'+typ)
+        name='CHEM_ATOM_'+('L' if side<0 else 'R')+'_'+str(i)+'_'+typ+('_F' if i in focus else '_N')
         uv(name,p,([.235]*3 if typ==C else [.215]*3 if typ==O else [.13]*3),materials[typ],seg=24,rings=16)
     for a,b,n in bonds:
         d=coords[b]-coords[a];perp=Vector((-d.y,d.x,0));perp=perp.normalized() if perp.length>.01 else Vector((1,0,0))
-        for offset in ([0] if n==1 else [-.075,.075]):rod('Ligação',coords[a]+perp*offset,coords[b]+perp*offset,.047 if n==1 else .035,materials['bond'],verts=12)
+        for k,offset in enumerate([0] if n==1 else [-.075,.075]):rod('CHEM_BOND_'+('L' if side<0 else 'R')+'_'+str(a)+'_'+str(b)+'_'+str(n)+'_'+str(k)+'_'+atoms[a][0]+'_'+atoms[b][0],coords[a]+perp*offset,coords[b]+perp*offset,.047 if n==1 else .035,materials['bond'],verts=12)
     # Explicit formula verified by reading graph, not labels.
     print('FORMULA',key,{t:sum(a[0]==t for a in atoms) for t in ['C','H','O']},flush=True)
 
 for pair,keys in [('hydroxyl',('ethanol','phenol')),('carbonyl',('propanal','propanone')),('carboxyl',('propanoic','methylacetate'))]:
     clear();materials={'C':mat('Carbono',(.09,.13,.17),.37,.04),'O':mat('Oxigênio',(.72,.075,.055),.32),'H':mat('Hidrogênio',(.83,.86,.88),.4),'bond':mat('Ligação química',(.43,.51,.57),.39,.12)}
     for side,key in zip([-1,1],keys):molecule(key,side,materials)
-    export('enem-organic-'+pair+'-rebuilt')
+    export('enem-organic-'+pair+'-interactive')
 
 # The field is split to keep individual web/Git transfers small.
 field=os.path.join(OUT,'enem-genetics-field-rebuilt.glb.gz')
-with open(field,'rb') as f:
+if not CHEM_ONLY:
+ with open(field,'rb') as f:
     for i in range(4):
         part=f.read(240000)
         if not part: raise RuntimeError('Unexpected field asset size')
