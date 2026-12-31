@@ -4,14 +4,13 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import {
   FINAL_CHECK_QUESTION,
-  INVENTORY_AUDIT_SKUS,
   WAREHOUSE_STAGES,
   WAREHOUSE_ZONES,
-  calculateInventoryAccuracy,
   getNextStageProgress,
   getStageFromProgress,
   type WarehouseZoneId,
 } from './warehouseModel';
+import WarehouseInventoryOpsPanel from './WarehouseInventoryOpsPanel';
 
 const WarehouseLiveViewer = dynamic(() => import('./WarehouseLiveViewer'), {
   ssr: false,
@@ -35,9 +34,6 @@ export default function WarehouseVisualLesson() {
   const [speed, setSpeed] = useState<1 | 2>(1);
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  // Auditoria de Inventário Rotativo (estado único ligado ao foco 3D)
-  const [selectedSkuId, setSelectedSkuId] = useState<string>(INVENTORY_AUDIT_SKUS[0].id);
-  const [adjustedIds, setAdjustedIds] = useState<string[]>([]);
   const [selectedAnswerId, setSelectedAnswerId] = useState<string | null>(null);
 
   const rafRef = useRef(0);
@@ -101,24 +97,9 @@ export default function WarehouseVisualLesson() {
     focusZone('overview');
   }
 
-  function handleSelectSku(skuId: string) {
-    setSelectedSkuId(skuId);
-    const sku = INVENTORY_AUDIT_SKUS.find((s) => s.id === skuId);
-    if (sku) focusZone(sku.zone);
-  }
-
-  function handleAdjustDivergence(skuId: string) {
-    setAdjustedIds((prev) => (prev.includes(skuId) ? prev : [...prev, skuId]));
-  }
-
   const activeStage = getStageFromProgress(progress);
   const nextStageDef = WAREHOUSE_STAGES[(activeStage.index + 1) % WAREHOUSE_STAGES.length];
   const zoneInfo = WAREHOUSE_ZONES[focus];
-  const accuracy = calculateInventoryAccuracy(INVENTORY_AUDIT_SKUS, adjustedIds);
-  const selectedSku =
-    INVENTORY_AUDIT_SKUS.find((s) => s.id === selectedSkuId) ?? INVENTORY_AUDIT_SKUS[0];
-  const selectedSkuAdjusted = adjustedIds.includes(selectedSku.id);
-  const selectedSkuDivergent = selectedSku.systemQty !== selectedSku.physicalQty && !selectedSkuAdjusted;
   const chosenOption = FINAL_CHECK_QUESTION.options.find((o) => o.id === selectedAnswerId) ?? null;
 
   return (
@@ -158,6 +139,28 @@ export default function WarehouseVisualLesson() {
             </div>
             <span className="text-xs font-mono text-text-muted tabular-nums">
               Fluxo: {Math.round(progress * 100)}%
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 border-b border-border/40 bg-surface-secondary/20 px-3 py-2 sm:px-5">
+            <label htmlFor="warehouse-scrubber" className="shrink-0 text-[11px] font-medium text-text-secondary">
+              Linha do tempo
+            </label>
+            <input
+              id="warehouse-scrubber"
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(progress * 100)}
+              onChange={(e) => {
+                setRunning(false);
+                setProgress(Number(e.target.value) / 100);
+              }}
+              aria-label="Percorrer manualmente a linha do tempo do galpão 3D"
+              className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#143f37]"
+            />
+            <span className="hidden shrink-0 text-right text-[11px] font-medium text-text-muted sm:inline">
+              {activeStage.shortLabel}
             </span>
           </div>
 
@@ -234,10 +237,10 @@ export default function WarehouseVisualLesson() {
                     aria-pressed={focus === btn.id}
                     onClick={() => focusZone(btn.id)}
                     className={
-                      'rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors ' +
+                      'rounded-full border px-3 py-1.5 text-xs font-medium ' +
                       (focus === btn.id
                         ? 'border-[#143f37] bg-[#143f37] text-white'
-                        : 'bg-surface text-text-primary hover:bg-surface-secondary')
+                        : 'border-border bg-surface text-text-primary hover:bg-surface-secondary')
                     }
                   >
                     {btn.label}
@@ -275,95 +278,16 @@ export default function WarehouseVisualLesson() {
       </div>
 
       <div className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
-
-        {/* 5. Auditoria prática de Inventário Rotativo & Acuracidade (estado único) */}
-        <div className="border-t border-border/60 pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-text-primary">
-                Auditoria do Inventário Rotativo (Físico × Sistema)
-              </h3>
-              <p className="mt-0.5 text-xs text-text-secondary">
-                Selecione um SKU para aproximar a zona correspondente na maquete 3D, compare o saldo físico com o sistema e corrija as divergências.
-              </p>
-            </div>
-            <div className="rounded-2xl bg-surface-secondary px-4 py-2 text-right">
-              <div className="text-[11px] text-text-muted">Acuracidade</div>
-              <div
-                data-testid="warehouse-accuracy"
-                className="text-xl font-bold font-mono tabular-nums text-text-primary"
-              >
-                {accuracy.accuracyPct}%
-              </div>
-              <div className="text-[11px] text-text-muted">
-                {accuracy.accurateCount}/{accuracy.totalCount} SKUs batendo
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {INVENTORY_AUDIT_SKUS.map((sku) => {
-              const adjusted = adjustedIds.includes(sku.id);
-              const divergent = sku.systemQty !== sku.physicalQty && !adjusted;
-              const isSelected = sku.id === selectedSku.id;
-              return (
-                <button
-                  key={sku.id}
-                  type="button"
-                  onClick={() => handleSelectSku(sku.id)}
-                  aria-pressed={isSelected}
-                  className={
-                    'flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition-colors ' +
-                    (isSelected
-                      ? 'border-[#143f37] bg-surface-secondary/90'
-                      : 'border-border/60 bg-surface hover:bg-surface-secondary/40')
-                  }
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-text-primary">
-                      {sku.code} · {sku.name}
-                    </span>
-                    <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-[11px] font-mono text-text-secondary">
-                      Classe {sku.abcClass}
-                    </span>
-                  </div>
-                  <div className="text-xs font-mono text-text-secondary">
-                    Sistema: {divergent ? sku.systemQty : sku.physicalQty} un · Físico: {sku.physicalQty} un
-                  </div>
-                  <div className="flex w-full items-center justify-between text-[11px]">
-                    <span className="text-text-muted">{sku.cycleFrequency}</span>
-                    <span className={divergent ? 'font-semibold text-amber-600 dark:text-amber-300' : 'font-semibold text-emerald-700 dark:text-emerald-300'}>
-                      {divergent ? `Divergência (${sku.physicalQty - sku.systemQty} un)` : 'Conferido ✓'}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Painel de inspeção do SKU selecionado */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-surface-secondary/40 p-3.5">
-            <div className="max-w-xl">
-              <div className="text-xs font-semibold text-text-primary">
-                Inspeção ativa: {selectedSku.code} · {selectedSku.name} ({selectedSku.valueShareNote})
-              </div>
-              <p className="mt-1 text-xs text-text-secondary">{selectedSku.rootCauseHint}</p>
-            </div>
-            {selectedSkuDivergent ? (
-              <button
-                type="button"
-                onClick={() => handleAdjustDivergence(selectedSku.id)}
-                className="rounded-full bg-[#143f37] px-4 py-2 text-xs font-semibold text-white"
-              >
-                Registrar ajuste ({selectedSku.physicalQty - selectedSku.systemQty} un)
-              </button>
-            ) : (
-              <span className="rounded-full bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                Saldo sincronizado com o físico ✓
-              </span>
-            )}
-          </div>
-        </div>
+        {/* 5. Central de Operação de Estoque completa (Cadastro/Variantes, Saldos por Depósito, Movimentações, Reservas, Rupturas e Auditoria) */}
+        <WarehouseInventoryOpsPanel
+          onFocusZone={focusZone}
+          onJumpToStage={(stageIdx) => {
+            const stage = WAREHOUSE_STAGES[stageIdx];
+            if (!stage) return;
+            setRunning(false);
+            setProgress(stage.progressTarget);
+          }}
+        />
 
         {/* 6. Questão rápida final (verificação de compreensão) */}
         <div className="border-t border-border/60 pt-4">
