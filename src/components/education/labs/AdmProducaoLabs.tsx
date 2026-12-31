@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,7 +13,7 @@ import {
 } from './ProducaoLabsV2';
 
 /* ============================================================================
- * UNIDADE I (fac-mod-1): MÃ¡quina do Tempo Industrial (ArtesÃ£o â†’ Massa â†’ Enxuta)
+ * UNIDADE I (fac-mod-1): Máquina do Tempo Industrial (Artesão → Massa → Enxuta)
  * ============================================================================ */
 function EraProducaoLab() {
   const [era, setEra] = useState<'artesao' | 'massa' | 'enxuta'>('artesao');
@@ -22,36 +22,36 @@ function EraProducaoLab() {
   const eras = {
     artesao: {
       year: '1750',
-      label: 'ProduÃ§Ã£o Artesanal',
+      label: 'Produção Artesanal',
       accent: '#FBBF24',
-      lead: '1 mestre faz tudo do comeÃ§o ao fim: alta personalizaÃ§Ã£o, mas lento e caro.',
+      lead: '1 mestre faz tudo do começo ao fim: alta personalização, mas lento e caro.',
       cost: 92,
       stock: 15,
       variety: 95,
       speed: 18,
-      facts: ['Ferramentas manuais', 'Cliente acompanha de perto', 'Baixo volume / preÃ§o alto'],
+      facts: ['Ferramentas manuais', 'Cliente acompanha de perto', 'Baixo volume / preço alto'],
     },
     massa: {
       year: '1913',
       label: 'Massa (Taylor & Ford)',
       accent: '#38BDF8',
-      lead: 'Linha de montagem, tarefas repetitivas e estoques gigantes para nunca parar a fÃ¡brica.',
+      lead: 'Linha de montagem, tarefas repetitivas e estoques gigantes para nunca parar a fábrica.',
       cost: 32,
       stock: 94,
       variety: 14,
       speed: 88,
-      facts: ['Ford T "qualquer cor, desde que preto"', 'Alto estoque de peÃ§as paradas', 'Escala gigantesca e preÃ§o baixo'],
+      facts: ['Ford T "qualquer cor, desde que preto"', 'Alto estoque de peças paradas', 'Escala gigantesca e preço baixo'],
     },
     enxuta: {
       year: '1970+',
       label: 'Enxuta (Toyota / Lean)',
       accent: '#71DBD2',
-      lead: 'ProduÃ§Ã£o puxada (Kanban/JIT): sÃ³ faz o que o cliente pediu, com zero desperdÃ­cio e variedade.',
+      lead: 'Produção puxada (Kanban/JIT): só faz o que o cliente pediu, com zero desperdício e variedade.',
       cost: 28,
       stock: 18,
       variety: 86,
       speed: 84,
-      facts: ['Estoques mÃ­nimos (Just-in-Time)', 'Equipes multifuncionais + Kaizen', 'Alta variedade sem perder qualidade'],
+      facts: ['Estoques mínimos (Just-in-Time)', 'Equipes multifuncionais + Kaizen', 'Alta variedade sem perder qualidade'],
     },
   };
 
@@ -64,9 +64,9 @@ function EraProducaoLab() {
 
   return (
     <LabStageFrame
-      badge="Unidade I Â· MÃ¡quina do Tempo Industrial"
-      title="Do ArtesÃ£o Ã  Toyota: veja a fÃ¡brica se transformar"
-      subtitle="Compare os 3 grandes modelos produtivos da histÃ³ria na prÃ¡tica â€” observe o estoque parado, o custo e a variedade mudarem na cena."
+      badge="Unidade I · Máquina do Tempo Industrial"
+      title="Do Artesão à Toyota: veja a fábrica se transformar"
+      subtitle="Compare os 3 grandes modelos produtivos da história na prática — observe o estoque parado, o custo e a variedade mudarem na cena."
       mission="Explore as 3 eras (Artesanal, Massa e Enxuta) para comparar como a Toyota resolveu o estoque gigante do Fordismo."
       missionDone={visited.length === 3}
       accentHex={cur.accent}
@@ -114,14 +114,14 @@ function EraProducaoLab() {
               {era === 'artesao' && (
                 <g>
                   <rect x="60" y="110" width="210" height="45" rx="8" fill="#292214" stroke="#FBBF24" strokeWidth="1.8" />
-                  <text x="165" y="137" textAnchor="middle" fill="#FDE68A" fontSize="13" fontWeight="bold">Bancada Ãšnica do Mestre</text>
+                  <text x="165" y="137" textAnchor="middle" fill="#FDE68A" fontSize="13" fontWeight="bold">Bancada Única do Mestre</text>
                   <circle cx="165" cy="68" r="20" fill="#FBBF24" opacity="0.25" stroke="#FBBF24" strokeWidth="2" />
                   <text x="165" y="73" textAnchor="middle" fill="#FDE68A" fontSize="12" fontFamily="monospace">1x</text>
                   <path d="M295 100 L405 100" stroke="#FBBF24" strokeWidth="2.5" strokeDasharray="6 6" />
                   <polygon points="405,94 420,100 405,106" fill="#FBBF24" />
                   <rect x="440" y="64" width="200" height="74" rx="14" fill="#1E1B12" stroke="#FBBF24" strokeWidth="1.6" />
-                  <text x="540" y="96" textAnchor="middle" fill="#FFFFFF" fontSize="14" fontWeight="bold">1 PeÃ§a Sob Medida</text>
-                  <text x="540" y="118" textAnchor="middle" fill="#FBBF24" fontSize="11" fontFamily="monospace">Exclusiva Â· Cara Â· Lenta</text>
+                  <text x="540" y="96" textAnchor="middle" fill="#FFFFFF" fontSize="14" fontWeight="bold">1 Peça Sob Medida</text>
+                  <text x="540" y="118" textAnchor="middle" fill="#FBBF24" fontSize="11" fontFamily="monospace">Exclusiva · Cara · Lenta</text>
                 </g>
               )}
 
@@ -154,19 +154,19 @@ function EraProducaoLab() {
                     </g>
                   ))}
                   <text x="395" y="164" textAnchor="middle" fill="#7DD3FC" fontSize="11" fontFamily="monospace">
-                    ProduÃ§Ã£o empurrada: 100% padronizado Â· Zero variedade Â· Baixo custo por unidade
+                    Produção empurrada: 100% padronizado · Zero variedade · Baixo custo por unidade
                   </text>
                 </g>
               )}
 
               {era === 'enxuta' && (
                 <g>
-                  {/* CÃ©lula em U Lean */}
+                  {/* Célula em U Lean */}
                   <path d="M120 60 L120 130 Q120 155 155 155 L425 155 Q460 155 460 130 L460 60" fill="none" stroke="#71DBD2" strokeWidth="5" opacity="0.55" />
                   {[
-                    { x: 120, y: 78, lbl: 'CÃ©lula 1' },
+                    { x: 120, y: 78, lbl: 'Célula 1' },
                     { x: 215, y: 145, lbl: 'Qualidade' },
-                    { x: 365, y: 145, lbl: 'FlexÃ­vel' },
+                    { x: 365, y: 145, lbl: 'Flexível' },
                     { x: 460, y: 78, lbl: 'Entrega JIT' },
                   ].map((n) => (
                     <g key={n.lbl}>
@@ -174,11 +174,11 @@ function EraProducaoLab() {
                       <text x={n.x} y={n.y + 4} textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="bold">{n.lbl}</text>
                     </g>
                   ))}
-                  {/* CartÃ£o Kanban puxando */}
+                  {/* Cartão Kanban puxando */}
                   <rect x="520" y="58" width="140" height="72" rx="14" fill="#132922" stroke="#34D399" strokeWidth="1.8" />
-                  <text x="590" y="86" textAnchor="middle" fill="#34D399" fontSize="11" fontFamily="monospace" fontWeight="bold">CARTÃƒO KANBAN</text>
+                  <text x="590" y="86" textAnchor="middle" fill="#34D399" fontSize="11" fontFamily="monospace" fontWeight="bold">CARTÃO KANBAN</text>
                   <text x="590" y="106" textAnchor="middle" fill="#FFFFFF" fontSize="11.5">Cliente PUXA</text>
-                  <text x="590" y="121" textAnchor="middle" fill="#94A3B8" fontSize="9.5">SÃ³ produz o vendido</text>
+                  <text x="590" y="121" textAnchor="middle" fill="#94A3B8" fontSize="9.5">Só produz o vendido</text>
                 </g>
               )}
             </svg>
@@ -191,7 +191,7 @@ function EraProducaoLab() {
       {/* 4 Medidores Animados Spring */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Custo UnitÃ¡rio', val: cur.cost, color: '#FB7185' },
+          { label: 'Custo Unitário', val: cur.cost, color: '#FB7185' },
           { label: 'Estoque Parado', val: cur.stock, color: '#FBBF24' },
           { label: 'Variedade', val: cur.variety, color: '#A78BFA' },
           { label: 'Velocidade', val: cur.speed, color: '#71DBD2' },
@@ -223,8 +223,6 @@ function EraProducaoLab() {
     </LabStageFrame>
   );
 }
-
-
 
 export function AdmProducaoUnitLab({ moduleId }: { moduleId?: string | null }) {
   switch (moduleId) {
