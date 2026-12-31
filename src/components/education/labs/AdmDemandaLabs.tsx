@@ -8,7 +8,7 @@ import {
   DemU4PontoPedidoLab,
   DemU6PepsUepsLab,
 } from './DemandaLabsV2';
-import { InteractiveInventoryLab } from '../InteractiveInventoryLab';
+import WarehouseVisualLesson from '../WarehouseVisualLesson';
 
 export function AdmDemandaUnitLab({ moduleId }: { moduleId?: string | null }) {
   switch (moduleId) {
@@ -21,8 +21,7 @@ export function AdmDemandaUnitLab({ moduleId }: { moduleId?: string | null }) {
     case 'dem-mod-4':
       return <DemU4PontoPedidoLab />;
     case 'dem-mod-5':
-      // Preservado para integração limpa com o piloto 3D da PR #81 (sem conflito!)
-      return <InteractiveInventoryLab />;
+      return <WarehouseVisualLesson />;
     case 'dem-mod-6':
       return <DemU6PepsUepsLab />;
     default:
