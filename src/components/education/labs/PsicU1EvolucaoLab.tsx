@@ -24,7 +24,7 @@ const PSIC_PHASES: Record<
     workerView:
       'Foco na tarefa, seleção por testes psicométricos e produtividade individual (visão mecanicista).',
     keyMilestone:
-      'A Experiência de Hawthorne revelou que grupos informais e fatores psicológicos moldam a produção mais que só a iluminação.',
+      'Os estudos de Hawthorne deram visibilidade a hipóteses sobre grupos informais, condições de trabalho e desempenho.',
     practiceImpact:
       'Mostrou o limite do mecanicismo ("Tempos Modernos") e abriu caminho para a Escola de Relações Humanas.',
   },
@@ -80,12 +80,12 @@ export function PsicU1EvolucaoLab() {
 
   // Narrativa causal clara conectando causa -> efeito na cena
   const causalSummary = sim.hawthorneObserved
-    ? 'Mesmo com a luz baixa, a escuta ativa e a coesão do grupo sustentam o ritmo na bancada — é o Efeito Hawthorne ao vivo.'
+    ? 'Neste cenário simulado, o ajuste de escuta sustenta o ritmo mesmo com luz baixa. Que outros fatores seria preciso controlar para testar essa hipótese?'
     : attention === 'alta'
       ? autonomy
-        ? 'Escuta alta + autonomia sociotécnica (Tavistock) combinam bem-estar elevado com o ritmo mais sustentável na bancada.'
-        : 'Com escuta ativa, o grupo informal se apoia e mantém a curva de produção subindo no quadro de Elton Mayo.'
-      : 'Sem escuta nem coesão social, a produção cai e passa a depender quase só do ambiente físico (visão mecanicista).';
+        ? 'A simulação atribui índices maiores à combinação de escuta e autonomia. Tavistock é uma referência posterior para discutir a organização do trabalho.'
+        : 'Com escuta ativa, o índice sobe pela regra adotada neste modelo didático.'
+      : 'Neste modelo, a escuta baixa torna o índice mais sensível à iluminação. Compare os resultados mantendo os demais controles fixos.';
 
   return (
     <section
@@ -94,11 +94,12 @@ export function PsicU1EvolucaoLab() {
     >
       <header className="border-b border-border/50 pb-4 space-y-1">
         <span className="text-xs font-mono uppercase tracking-wider text-text-muted">
-          Unidade I · Experiência de Hawthorne em Ação &amp; 3 Fases Históricas
+          Unidade I · História da Psicologia do Trabalho
         </span>
         <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary">
-          Veja o Experimento de Hawthorne acontecer ao vivo (1927–1932)
+          Explore hipóteses inspiradas nos estudos de Hawthorne
         </h3>
+        <p className="text-sm text-text-secondary">A cena e os índices são ilustrativos. Luz, pausas, incentivos e composição dos grupos variaram entre os estudos, o que dificulta atribuir as mudanças de desempenho a uma causa isolada.</p>
       </header>
 
       {/* VISUAL 1: Cena Ilustrada Animada com personagens expressivos + narrativa causal */}
@@ -322,7 +323,7 @@ export function PsicU1EvolucaoLab() {
           className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-[#278d77] pl-3.5"
         >
           <p className="text-sm leading-relaxed text-text-secondary">
-            <strong className="text-text-primary">Por que a curva reagiu assim:</strong>{' '}
+            <strong className="text-text-primary">Como o modelo reagiu:</strong>{' '}
             {causalSummary}
           </p>
           {sim.hawthorneObserved && (
@@ -330,7 +331,7 @@ export function PsicU1EvolucaoLab() {
               data-testid="psic-u1-hawthorne-badge"
               className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
             >
-              Efeito Hawthorne acontecendo ✓
+              Escuta alta com iluminação baixa
             </span>
           )}
         </div>
