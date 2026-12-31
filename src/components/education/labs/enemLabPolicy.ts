@@ -1,5 +1,5 @@
 type EnemLab = 'spring' | 'curve' | 'ecology' | 'waves' | 'spectrum'
-  | 'proportionality' | 'statistics' | 'language' | 'circuit' | 'geometry';
+  | 'proportionality' | 'statistics' | 'language' | 'circuit' | 'geometry' | 'genetics';
 
 const labsByModule: Readonly<Partial<Record<string, readonly EnemLab[]>>> = {
   'enem-mod-1': ['proportionality'],
@@ -11,6 +11,7 @@ const labsByModule: Readonly<Partial<Record<string, readonly EnemLab[]>>> = {
   'enem-v2-ecologia': ['ecology'],
   'enem-v2-eletrodinamica': ['circuit'],
   'enem-v2-geometria-plana': ['geometry'],
+  'enem-v2-genetica': ['genetics'],
 };
 
 // Key labs by their exact lesson so broad subject categories cannot add unrelated labs.

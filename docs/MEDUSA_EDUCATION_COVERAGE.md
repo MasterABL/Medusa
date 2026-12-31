@@ -50,7 +50,7 @@ OSM e Estatística da Faculdade dependem de ementa e material autorizado.
 | `enem-mod-6` | Redação Nota 900+ · As 5 Competências Oficiais do Inep | Pendente |
 | `enem-v2-mecanica` | Mecânica: movimento, forças e energia | Experimento de mola |
 | `enem-v2-estequiometria` | Estequiometria: reações, mol e rendimento | Pendente |
-| `enem-v2-genetica` | Genética: herança, DNA e variabilidade | Pendente |
+| `enem-v2-genetica` | Genética: herança, DNA e variabilidade | Quadro de Punnett para cor de ervilhas |
 | `enem-v2-geometria-plana` | Geometria plana: áreas, perímetros e semelhança | Planta em malha com ampliação |
 | `enem-v2-eletrodinamica` | Eletrodinâmica: circuitos, potência e consumo | Bancada de circuitos |
 | `enem-v2-ecologia` | Ecologia: fluxos de energia e impactos ambientais | Ecossistema com layout D |

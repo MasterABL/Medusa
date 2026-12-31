@@ -1,0 +1,87 @@
+'use client';
+
+import { useState } from 'react';
+
+const genotypes = ['AA', 'Aa', 'aa'] as const;
+type Genotype = typeof genotypes[number];
+
+function offspring(first: string, second: string): Genotype {
+  if (first !== second) return 'Aa';
+  return first === 'A' ? 'AA' : 'aa';
+}
+
+export default function EnemGeneticsLab() {
+  const [first, setFirst] = useState<Genotype>('Aa');
+  const [second, setSecond] = useState<Genotype>('Aa');
+  const [highlight, setHighlight] = useState<Genotype>('aa');
+  const [firstA, firstB] = first.split("");
+  const [secondA, secondB] = second.split("");
+  const combinations = [
+    [offspring(firstA, secondA), offspring(firstA, secondB)],
+    [offspring(firstB, secondA), offspring(firstB, secondB)],
+  ];
+  const results = combinations.flat();
+  const yellow = results.filter((value) => value !== 'aa').length;
+  const colors = {
+    AA: 'bg-amber-100 text-amber-950',
+    Aa: 'bg-yellow-100 text-yellow-950',
+    aa: 'bg-emerald-100 text-emerald-950',
+  };
+
+  return (
+    <section className="grid gap-6 rounded-2xl border border-emerald-800/20 bg-[#f1f6e9] p-4 text-[#152f22] dark:bg-[#192b23] dark:text-[#edf7e8] sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(225px,300px)]" aria-labelledby="enem-genetics-title">
+      <div>
+        <h2 id="enem-genetics-title" className="text-xl font-semibold">Da combinação de alelos à cor da ervilha</h2>
+        <p className="mt-2 text-sm">Neste modelo, A determina o fenótipo amarelo e é completamente dominante sobre a, associado ao verde.</p>
+        <table className="mt-4 w-full table-fixed border-separate border-spacing-1 text-center sm:border-spacing-2">
+          <caption className="mb-2 text-left text-sm">Quadro de Punnett · gametas equiprováveis de cada parental</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="text-xs font-medium">Gametas</th>
+              {[secondA, secondB].map((allele, column) => <th scope="col" key={column}>{allele}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {combinations.map((row, index) => (
+              <tr key={index}>
+                <th scope="row">{index === 0 ? firstA : firstB}</th>
+                {row.map((genotype, column) => (
+                  <td key={column} className={`rounded-lg border-2 p-2 sm:p-4 ${colors[genotype]} ${highlight === genotype ? 'border-current' : 'border-transparent'}`}>
+                    <span className="block text-lg font-bold">{genotype}</span>
+                    <span className="text-xs">{genotype === 'aa' ? 'Verde' : 'Amarela'}</span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="grid content-start gap-4 text-sm">
+        <label className="grid gap-1">
+          Genótipo do parental 1
+          <select className="rounded-lg border border-current bg-transparent p-2 dark:bg-[#192b23]" value={first} onChange={(event) => setFirst(event.target.value as Genotype)}>
+            {genotypes.map((genotype) => <option key={genotype}>{genotype}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          Genótipo do parental 2
+          <select className="rounded-lg border border-current bg-transparent p-2 dark:bg-[#192b23]" value={second} onChange={(event) => setSecond(event.target.value as Genotype)}>
+            {genotypes.map((genotype) => <option key={genotype}>{genotype}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          Destacar genótipo
+          <select className="rounded-lg border border-current bg-transparent p-2 dark:bg-[#192b23]" value={highlight} onChange={(event) => setHighlight(event.target.value as Genotype)}>
+            {genotypes.map((genotype) => <option key={genotype}>{genotype}</option>)}
+          </select>
+        </label>
+        <dl className="grid grid-cols-2 gap-2 border-t border-current pt-3" aria-live="polite">
+          <dt>Fenótipo amarelo</dt><dd>{yellow * 25}%</dd>
+          <dt>Fenótipo verde</dt><dd>{(4 - yellow) * 25}%</dd>
+          <dt>Genótipo {highlight}</dt><dd>{results.filter((value) => value === highlight).length * 25}%</dd>
+        </dl>
+        <p>As proporções são probabilidades para cada descendente. Uma vagem com quatro sementes pode ter outra distribuição.</p>
+      </div>
+    </section>
+  );
+}

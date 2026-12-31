@@ -6,10 +6,11 @@ describe('ENEM — laboratórios isolados por aula',()=>{
  it('statistics is isolated',()=>expect(enemLessonLabs('enem-mod-2')).toEqual(['statistics']));
  it('ecologia never renders a physics lab',()=>expect(enemLessonLabs('enem-v2-ecologia')).toEqual(['ecology']));
  it('Ondulatória only shows its matching wave and electromagnetic experiments',()=>expect(enemLessonLabs('enem-mod-ondulatoria')).toEqual(['waves','spectrum']));
+ it('genetics is isolated',()=>expect(enemLessonLabs('enem-v2-genetica')).toEqual(['genetics']));
  it('geometry is isolated',()=>expect(enemLessonLabs('enem-v2-geometria-plana')).toEqual(['geometry']));
  it('electrodynamics is isolated',()=>expect(enemLessonLabs('enem-v2-eletrodinamica')).toEqual(['circuit']));
  it('chemistry and legacy combined lessons do not render unrelated labs',()=>{
-  for(const id of ['enem-v2-organica','enem-v2-genetica','enem-v2-estequiometria','enem-mod-5','enem-mod-4',null]) expect(enemLessonLabs(id)).toEqual([]);
+  for(const id of ['enem-v2-organica','enem-v2-estequiometria','enem-mod-5','enem-mod-4',null]) expect(enemLessonLabs(id)).toEqual([]);
  });
  it('the spring and curve experiments are independent',()=>{
   expect(enemLessonLabs('enem-v2-mecanica')).toEqual(['spring']);

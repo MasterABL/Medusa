@@ -33,6 +33,7 @@ const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr
 const EnemProportionalityExamples = dynamic(() => import('./EnemProportionalityExamples'), { ssr: false, loading: LabSkeleton });
 const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
 const EnemLanguageLab = dynamic(() => import('./EnemLanguageLab'), { ssr: false, loading: LabSkeleton });
+const EnemGeneticsLab = dynamic(() => import('./EnemGeneticsLab'), { ssr: false, loading: LabSkeleton });
 const EnemGeometryLab = dynamic(() => import('./EnemGeometryLab'), { ssr: false, loading: LabSkeleton });
 const EnemCircuitLab = dynamic(() => import('./EnemCircuitLab'), { ssr: false, loading: LabSkeleton });
 const EnemStatisticsLab = dynamic(() => import('./EnemStatisticsLab'), { ssr: false, loading: LabSkeleton });
@@ -560,6 +561,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {enemLabs.includes('statistics') && <EnemStatisticsLab />}
             {enemLabs.includes('circuit') && <EnemCircuitLab />}
             {enemLabs.includes('geometry') && <EnemGeometryLab />}
+            {enemLabs.includes('genetics') && <EnemGeneticsLab />}
             {enemLabs.includes('language') && <EnemLanguageLab />}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
             {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
