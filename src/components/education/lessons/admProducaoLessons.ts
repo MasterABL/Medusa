@@ -365,13 +365,13 @@ export const ADM_PRODUCAO_LESSONS: Record<string, RichModuleLesson> = {
       { id: 'u4-s1', timestamp: 120, formattedTime: '02:00', title: 'Demanda Independente vs. Dependente', text: 'Independente = produto final comprado pelo cliente (item-pai: Cadeira). Dependente = peças calculadas pela Árvore do Produto (itens-filhos: 8 parafusos por cadeira).', icon: 'account_tree' },
       { id: 'u4-s2', timestamp: 480, formattedTime: '08:00', title: 'MRP I vs. MRP II', text: 'MRP I (anos 1960) responde: O quê? Quanto? Quando? (materiais). MRP II (anos 1980/90) soma o "Como?" (capacidade de máquinas e recursos produtivos).', icon: 'inventory_2' },
       { id: 'u4-s3', timestamp: 900, formattedTime: '15:00', title: '3 Entradas Obrigatórias do MRP', text: '1) Programa Mestre de Produção (MPS), 2) Estrutura/Árvore do Produto (BOM) e 3) Registro de Estoques e pedidos a caminho.', icon: 'list_alt' },
-      { id: 'u4-s4', timestamp: 1320, formattedTime: '22:00', title: 'Necessidade Líquida e Lead Time', text: 'Necessidade Líquida = Bruta − Estoque Disponível − Recebimentos Programados. Depois volta-se o Lead Time no calendário para liberar a ordem.', icon: 'calculate' },
+      { id: 'u4-s4', timestamp: 1320, formattedTime: '22:00', title: 'Necessidade Líquida e Lead Time', text: 'Sem estoque de segurança, a necessidade líquida é a falta que sobra após descontar o estoque e os recebimentos disponíveis. Conte o lead time para trás a partir da data prevista para recebimento.', icon: 'calculate' },
     ],
     writtenLesson: {
-      intro: 'A Unidade IV mostra como o PPCP e o MRP garantem que nenhuma peça falte na montagem — sem deixar capital parado em estoques gigantes.',
+      intro: 'A Unidade IV mostra como o PPCP e o MRP ajudam a planejar materiais para a montagem. O resultado depende dos registros de estoque, da previsão e do cumprimento dos prazos.',
       blocks: [
         { id: 'u4-b1', type: 'concept', title: '1. Item-Pai (Independente) vs. Itens-Filhos (Dependentes)', body: 'Você só precisa prever vendas do item final (a Cadeira). Os componentes (1 assento, 1 estrutura metálica, 1 encosto e 8 parafusos) têm demanda dependente: se a fábrica precisa entregar 900 cadeiras, precisa automaticamente de 7.200 parafusos (900 × 8).' },
-        { id: 'u4-b2', type: 'formula', title: '2. Conta de Ouro do MRP (Exemplo dos Parafusos do PDF)', formula: 'Necessidade Líquida = Necessidade Bruta − (Estoque + Recebimentos)', formulaLabel: 'Semana do Pedido = Semana Necessária − Lead Time (prazo de entrega)', body: 'No exemplo da Profa. Giovana: na Semana 11 são necessários 3.200 parafusos, e há 250 em estoque. Logo, precisamos comprar 2.950 parafusos (3.200 − 250). Como o fornecedor demora 3 semanas (Lead Time = 3), emitimos o pedido lá na Semana 7 para chegar na Semana 10 e estar pronto na Semana 11!' },
+        { id: 'u4-b2', type: 'formula', title: '2. Conta de Ouro do MRP (Exemplo dos Parafusos do PDF)', formula: 'Necessidade líquida = máx(0, necessidade bruta − estoque − recebimentos disponíveis)', formulaLabel: 'Semana de liberação = Semana de recebimento planejado − Lead Time', body: 'No exemplo da professora Giovana, 4.000 parafusos são consumidos na semana 5, restando 250. A montagem da semana 11 exige 3.200, então faltam 2.950. O plano prevê chegada na semana 10, uma semana antes do uso. Com três semanas de prazo, a ordem sai na semana 7. Se a fábrica aceitasse receber na própria semana 11, a ordem poderia sair na semana 8.' },
         { id: 'u4-b3', type: 'comparison', title: '3. MRP I vs. MRP II', body: 'Diferença direta que cai em prova:', items: [
           { label: 'MRP I', text: 'Planeja Materiais: O quê? Quanto? Quando?' },
           { label: 'MRP II', text: 'Planeja Recursos de Manufatura integrados: O quê? Quanto? Quando? + Como? (máquinas, equipe, capacidade).' },
@@ -387,15 +387,15 @@ export const ADM_PRODUCAO_LESSONS: Record<string, RichModuleLesson> = {
       {
         id: 401,
         topic: 'Lead Time no MRP',
-        question: 'Você precisa de 3.200 parafusos na Semana 11, tem 250 em estoque e o Lead Time do fornecedor é de 3 semanas. Quanto pedir e com qual antecedência?',
+        question: 'A montagem usa 3.200 parafusos na semana 11. Há 250 disponíveis e o plano prevê recebimento na semana 10. Com prazo de três semanas, quantos parafusos pedir e em qual semana liberar a ordem?',
         options: [
           { id: 'u4-q1-a', letter: 'A', text: 'Pedir 3.200 parafusos na própria Semana 11.' },
-          { id: 'u4-q1-b', letter: 'B', text: 'Pedir 2.950 parafusos com 3 semanas de antecedência (Semana 7/8).' },
+          { id: 'u4-q1-b', letter: 'B', text: 'Pedir 2.950 parafusos na semana 7.' },
           { id: 'u4-q1-c', letter: 'C', text: 'Pedir 3.450 parafusos na Semana 14.' },
           { id: 'u4-q1-d', letter: 'D', text: 'Não pedir nada.' },
         ],
         correctOptionId: 'u4-q1-b',
-        explanation: '3.200 − 250 = 2.950 unidades, liberando o pedido 3 semanas antes por causa do Lead Time.',
+        explanation: 'A falta é de 3.200 − 250 = 2.950 unidades. Subtraia as três semanas de prazo da semana de recebimento planejado: 10 − 3 = 7.',
         confusionDiagnosis: 'Esquecer de descontar o estoque atual ou esquecer de recuar o Lead Time.',
       },
       {

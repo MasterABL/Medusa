@@ -35,7 +35,7 @@ Os tópicos e IDs foram extraídos dos módulos de aula no repositório. A colun
 | Transversais | `transv-mod-3` | Unidade III · Questão Ambiental, Sustentabilidade, IBAMA e ISO | Laboratório compartilhado |
 | Transversais | `transv-mod-4` | Unidade IV · Prevenção ao Uso, Abuso e Dependência de Álcool e Drogas | Laboratório compartilhado |
 
-OSM e Estatística da Faculdade dependem de ementa e material autorizado.
+A consulta aos quatro PDFs de Administração da Produção, unidades I–IV, confirmou os objetivos gerais dessas aulas. A revisão detalhada da unidade IV ajustou a distinção entre recebimento planejado e uso do material no exemplo de MRP. OSM e Estatística da Faculdade dependem de ementa e material autorizado.
 
 ## ENEM
 

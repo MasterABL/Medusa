@@ -36,7 +36,7 @@ export default function EnemCircuitLab() {
             )}
           </g>
           <g fill="#fff" fontSize="16" textAnchor="middle">
-            <text x="45" y="178">{voltage} V</text>
+            <text x="70" y="132" textAnchor="start">{voltage} V</text>
             <text x={parallel ? 258 : 218} y="88">6 Ω</text>
             <text x={parallel ? 258 : 296} y={parallel ? 192 : 88}>{secondResistance} Ω</text>
             <text x="220" y="244">{format(current)} A na fonte</text>
