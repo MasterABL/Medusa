@@ -356,7 +356,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       return <AdmPsicologiaUnitLab moduleId={activeModuleId} />;
     }
     if (disciplineCode === 'ADM-TRANSV' || activeModuleId?.startsWith('transv-')) {
-      return <InteractiveTransversaisLab />;
+      return <InteractiveTransversaisLab moduleId={activeModuleId} />;
     }
     return <AdmProducaoUnitLab moduleId={activeModuleId} />;
   };
