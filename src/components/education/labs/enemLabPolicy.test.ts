@@ -12,6 +12,7 @@ describe('ENEM — laboratórios isolados por aula',()=>{
  it('chemistry lessons render their own visual models',()=>{
   expect(enemLessonLabs('enem-v2-organica')).toEqual(['organica']);
   expect(enemLessonLabs('enem-v2-estequiometria')).toEqual(['estequiometria']);
+  expect(enemLessonLabs('enem-v2-solucoes')).toEqual(['solucoes']);
   for(const id of ['enem-mod-5','enem-mod-4',null]) expect(enemLessonLabs(id)).toEqual([]);
  });
  it('the spring and curve experiments are independent',()=>{
@@ -26,6 +27,6 @@ it('distinguishes available lessons, revisions and drafts in the ENEM catalog', 
   expect(enemLessonReadiness('enem-v2-organica')).toBe('available');
   expect(enemLessonReadiness('enem-v2-eletrodinamica')).toBe('needs-improvement');
   expect(enemLessonReadiness('enem-v2-geometria-plana')).toBe('needs-improvement');
-  expect(enemLessonReadiness('enem-v2-genetica')).toBe('needs-improvement');
+  expect(enemLessonReadiness('enem-v2-genetica')).toBe('available');
   expect(enemLessonReadiness('enem-v2-ecologia')).toBe('available');
 });

@@ -30,7 +30,6 @@ export function enemLessonLabs(moduleId: string | null | undefined): readonly En
 
 // Editorial readiness is separate from the existence of a draft lesson or the student's progress.
 const lessonsInReview = new Set([
-  'enem-v2-genetica',
   'enem-v2-geometria-plana',
   'enem-v2-eletrodinamica',
   'enem-v2-mecanica',
