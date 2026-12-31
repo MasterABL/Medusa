@@ -257,6 +257,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
 
   const lesson3dVisual = useMemo(() => {
+    if (activeModuleId === 'dem-mod-5') return null;
     const key = `${activeModuleId || ''} ${trackDef.lesson.discipline} ${trackDef.lesson.topic}`.toLowerCase();
     if (key.includes('ecologia') || key.includes('bio') || key.includes('cadeia') || key.includes('eutrofiza')) {
       return {
@@ -441,7 +442,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         </div>
       </div>
 
-      <article className="py-6 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col gap-7">
+      <article className="py-5 px-3 sm:px-6 w-full max-w-[1480px] mx-auto flex flex-col gap-7">
         {/* 1. Cabeçalho Editorial da Aula */}
         <header className="stagger-item flex flex-col gap-3.5 border-b border-border/60 pb-5">
           <div className="flex items-center gap-2 flex-wrap">

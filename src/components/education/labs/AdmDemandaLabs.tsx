@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { playFeedback } from '@/lib/audioFeedback';
 import { LabStageFrame } from './LabStageFrame';
 import { InteractiveInventoryLab } from '../InteractiveInventoryLab';
+import WarehouseVisualLesson from '../WarehouseVisualLesson';
 
 /* ============================================================================
  * UNIDADE I (dem-mod-1): Giro de Estoque & Cobertura em Dias
@@ -274,7 +275,7 @@ export function AdmDemandaUnitLab({ moduleId }: { moduleId?: string | null }) {
     case 'dem-mod-4':
       return <InteractiveInventoryLab initialTab="sawtooth" />;
     case 'dem-mod-5':
-      return <CurvaAbcAcuracidadeLab />;
+      return <WarehouseVisualLesson />;
     case 'dem-mod-6':
       return <InteractiveInventoryLab initialTab="peps" />;
     default:
