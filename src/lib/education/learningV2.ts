@@ -47,9 +47,9 @@ export function proposeMissedSession(track:Track,minutes:number,windows:readonly
 }
 export const ENEM_TOPIC_MODULES:Record<string,readonly (string|null)[]>={
  mat:['enem-mod-1','enem-mod-2','enem-v2-geometria-plana',null,'enem-v2-funcoes'],
- bio:['enem-v2-ecologia',null,'enem-v2-genetica',null,null],
+ bio:['enem-v2-ecologia','enem-v2-fisiologia','enem-v2-genetica','enem-v2-citologia','enem-v2-imunologia'],
  fis:['enem-v2-eletrodinamica','enem-v2-mecanica','enem-mod-ondulatoria',null,null],
- qui:['enem-v2-organica','enem-v2-estequiometria',null,null,null],
+ qui:['enem-v2-organica','enem-v2-estequiometria','enem-v2-solucoes','enem-v2-termoquimica','enem-v2-interacoes'],
  ling:['enem-mod-3','enem-mod-3','enem-mod-3',null,null],
  hist:['enem-v2-era-vargas',null,null,null,null],
  geo:['enem-v2-urbanizacao',null,null,null,null],
