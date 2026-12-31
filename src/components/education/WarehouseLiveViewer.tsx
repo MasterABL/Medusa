@@ -88,7 +88,7 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: false,
-        powerPreference: 'low-power',
+        powerPreference: 'high-performance',
       });
     } catch {
       setStatus('failed');
@@ -186,6 +186,37 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       cone.position.set(bx, 2.55, -0.8);
       scene.add(cone);
     }
+
+    // Partículas atmosféricas leves de poeira industrial nos fachos High-Bay (60fps garantido)
+    const dustCount = 110;
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPositions[i * 3] = ((i * 73) % 140) / 10 - 6.5;
+      dustPositions[i * 3 + 1] = 0.6 + ((i * 37) % 40) / 10;
+      dustPositions[i * 3 + 2] = ((i * 53) % 80) / 10 - 3.5;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+    const dustMat = new THREE.PointsMaterial({
+      color: '#fff4d6',
+      size: 0.032,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    scene.add(dustPoints);
+
+    // Luminária LED pendente dedicada sobre a bancada de separação (realça madeira, abas e produtos metálicos!)
+    const benchSpot = new THREE.PointLight('#fff6e5', 3.4, 5.2, 2);
+    benchSpot.position.set(0.25, 2.35, 2.38);
+    scene.add(benchSpot);
+    const benchLampBar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 0.04, 0.12),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff4d4', emissiveIntensity: 2.0 }),
+    );
+    benchLampBar.position.set(0.25, 2.45, 2.38);
+    scene.add(benchLampBar);
 
     let forkliftRoot: THREE.Object3D | null = null;
     let forkliftForks: THREE.Object3D | null = null;
@@ -396,21 +427,47 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     wmsScreen.position.set(0, 0, 0.028);
     monitorFrame.add(wmsScreen);
 
-    // Caixa de Pedido articulada em cima da bancada (chega ABERTA mostrando os 2 produtos -> bipa -> FECHA e lacra!)
-    const benchOrderBox = makeArticulatedCardboardBox(0.54, 0.34, 0.44, cardboardTexOrder);
-    benchOrderBox.group.position.set(-0.18, 0.965, 0.02);
+    // Caixa-Mãe articulada apoiada no lado ESQUERDO da bancada (abre as abas NA MESA revelando bobina + tinta dentro!)
+    const benchMasterBox = makeArticulatedCardboardBox(0.5, 0.34, 0.42, cardboardTexA);
+    benchMasterBox.group.position.set(-0.62, 0.965, 0.02);
+    const benchMasterProdA = makeProductMesh('bobina');
+    benchMasterProdA.position.set(-0.09, 0.15, 0);
+    const benchMasterProdB = makeProductMesh('tinta');
+    benchMasterProdB.position.set(0.09, 0.15, 0);
+    benchMasterBox.group.add(benchMasterProdA, benchMasterProdB);
+    benchMasterBox.group.visible = false;
+    pickingStation.add(benchMasterBox.group);
+
+    // Produtos voando em arco parabólico suave DE DENTRO da caixa-mãe para dentro da Caixa de Pedido NA MESA!
+    const flyingBobina = makeProductMesh('bobina');
+    flyingBobina.visible = false;
+    const flyingTinta = makeProductMesh('tinta');
+    flyingTinta.visible = false;
+    pickingStation.add(flyingBobina, flyingTinta);
+
+    // Caixa de Pedido articulada no lado DIREITO da bancada (recebe os produtos -> bipa -> FECHA e lacra com fita + etiqueta!)
+    const benchOrderBox = makeArticulatedCardboardBox(0.52, 0.34, 0.42, cardboardTexOrder);
+    benchOrderBox.group.position.set(0.02, 0.965, 0.02);
     const benchProdA = makeProductMesh('bobina');
-    benchProdA.position.set(-0.11, 0.16, 0);
+    benchProdA.position.set(-0.1, 0.15, 0);
+    benchProdA.visible = false;
     const benchProdB = makeProductMesh('tinta');
-    benchProdB.position.set(0.11, 0.16, 0);
+    benchProdB.position.set(0.1, 0.15, 0);
+    benchProdB.visible = false;
     benchOrderBox.group.add(benchProdA, benchProdB);
 
-    // Fita adesiva + etiqueta de expedição que aparece quando a caixa fecha na bancada!
+    // Fita adesiva + etiqueta branca de expedição que aparece quando a caixa fecha na bancada!
     const sealTape = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.015, 0.08),
+      new THREE.BoxGeometry(0.53, 0.015, 0.08),
       new THREE.MeshStandardMaterial({ color: '#9e6b35', roughness: 0.35 }),
     );
     sealTape.position.set(0, 0.35, 0);
+    const shippingLabel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.016, 0.11),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5 }),
+    );
+    shippingLabel.position.set(0.14, 0.351, 0.11);
+    sealTape.add(shippingLabel);
     sealTape.visible = false;
     benchOrderBox.group.add(sealTape);
 
@@ -534,7 +591,10 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
     const handProdTinta = makeProductMesh('tinta');
     handProdTinta.position.set(0, 0, -0.52);
     handProdTinta.visible = false;
-    armsPivot.add(handProdBobina, handProdTinta);
+    const carriedMasterBox = makeArticulatedCardboardBox(0.46, 0.32, 0.38, cardboardTexA);
+    carriedMasterBox.group.position.set(0, -0.14, -0.58);
+    carriedMasterBox.group.visible = false;
+    armsPivot.add(handProdBobina, handProdTinta, carriedMasterBox.group);
     worker.add(armsPivot);
 
     worker.position.set(0.76, 0, 0);
@@ -685,12 +745,36 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
         if (alive && !abort.signal.aborted) setStatus('failed');
       });
 
+    let isVisible = true;
+    const io = new IntersectionObserver(([entry]) => {
+      isVisible = Boolean(entry?.isIntersecting);
+    });
+    io.observe(surface);
+
+    let lastStageForCam = '';
+    let dustTime = 0;
+
     const renderLoop = () => {
       if (!alive) return;
       raf = requestAnimationFrame(renderLoop);
+      if (!isVisible || document.hidden) return;
+
+      dustTime += 0.004;
+      dustPoints.position.y = Math.sin(dustTime) * 0.12;
+      dustPoints.position.x = Math.cos(dustTime * 0.7) * 0.14;
 
       const cur = latest.current;
       const choreo = evaluateWarehouseChoreography(cur.progress);
+
+      // Se o fluxo automático entrou na Etapa 3, aproxima suavemente da mesa
+      if (choreo.stage !== lastStageForCam) {
+        lastStageForCam = choreo.stage;
+        if (choreo.stage === 'separacao') {
+          desiredTarget.set(-0.08, 1.16, 2.25);
+          desiredPos.set(0.28, 2.05, 4.45);
+          animatingCamera = true;
+        }
+      }
 
       // 1) Empilhadeira com posição X/Z, rotação 90° de frente para a prateleira e elevação real até o 2º nível
       if (forkliftRoot) {
@@ -727,27 +811,63 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
         tm.emissiveIntensity = choreo.totemActive ? 2.2 : 0.25;
       }
 
-      // 3) Operador caminhando + Caixas Master nos paletes abrindo + Retirada de produtos internos + Bancada abrindo/bipando/lacrando!
+      // 3) Operador pega a caixa-mãe no palete -> leva e apoia NA MESA -> abre as abas -> tira produtos DE DENTRO p/ caixa do pedido -> bipa e lacra!
       operatorUnit.position.x = choreo.operatorX;
       operatorUnit.position.z = choreo.operatorZ;
-      worker.rotation.y = choreo.operatorFacingRack ? 0 : Math.PI / 2;
+      worker.rotation.y = choreo.operatorFacingBench
+        ? Math.PI
+        : choreo.operatorFacingRack
+          ? 0
+          : Math.PI / 2;
       leftLegPivot.rotation.x = Math.sin(choreo.operatorWalkCycle) * 0.35;
       rightLegPivot.rotation.x = -Math.sin(choreo.operatorWalkCycle) * 0.35;
       armsPivot.rotation.x = choreo.operatorReach * 0.48;
 
-      // Abas das caixas master sobre os paletes abrem para mostrar o produto lá dentro!
+      // Visibilidade da caixa-mãe sem teleporte (Palete -> Mãos do operador -> Em cima da Mesa!)
+      masterBoxA.group.visible = choreo.masterBoxLocation === 'pallet';
+      carriedMasterBox.group.visible = choreo.masterBoxLocation === 'carried';
+      benchMasterBox.group.visible = choreo.masterBoxLocation === 'bench';
+
+      // Abas da caixa-mãe abrem fisicamente em cima da mesa!
+      benchMasterBox.flapLeftPivot.rotation.z = choreo.benchMasterOpen * 2.15;
+      benchMasterBox.flapRightPivot.rotation.z = -choreo.benchMasterOpen * 2.15;
       masterBoxA.flapLeftPivot.rotation.z = choreo.rackAMasterOpen * 2.15;
       masterBoxA.flapRightPivot.rotation.z = -choreo.rackAMasterOpen * 2.15;
       masterBoxB.flapLeftPivot.rotation.z = choreo.rackBMasterOpen * 2.15;
       masterBoxB.flapRightPivot.rotation.z = -choreo.rackBMasterOpen * 2.15;
 
-      handProdBobina.visible = choreo.activeHandProduct === 'bobina';
-      handProdTinta.visible = choreo.activeHandProduct === 'tinta';
+      // Produtos dentro da caixa-mãe somem assim que começam a ser retirados pelo operador
+      benchMasterProdA.visible =
+        choreo.masterBoxLocation === 'bench' &&
+        choreo.benchItemCount < 1 &&
+        choreo.activeHandProduct !== 'bobina';
+      benchMasterProdB.visible =
+        choreo.masterBoxLocation === 'bench' &&
+        choreo.benchItemCount < 2 &&
+        choreo.activeHandProduct !== 'tinta';
 
-      cartProdA.visible = choreo.cartItemCount >= 1;
-      cartProdB.visible = choreo.cartItemCount >= 2;
+      // Arco parabólico suave do produto saindo de dentro da caixa-mãe (-0.62) até a Caixa de Pedido (0.02)!
+      const arcT = choreo.extractArcT;
+      const arcX = -0.62 + (0.02 - -0.62) * arcT;
+      const arcY = 1.12 + Math.sin(arcT * Math.PI) * 0.46;
+      flyingBobina.visible = choreo.activeHandProduct === 'bobina' && arcT > 0.02 && arcT < 0.94;
+      flyingBobina.position.set(arcX, arcY, 0.02);
+      flyingBobina.rotation.z = Math.sin(arcT * Math.PI) * 0.4;
 
-      // Caixa de pedido na bancada: chega ABERTA com produtos visíveis -> bipa no laser -> abas FECHAM e lacram!
+      flyingTinta.visible = choreo.activeHandProduct === 'tinta' && arcT > 0.02 && arcT < 0.94;
+      flyingTinta.position.set(arcX, arcY, 0.02);
+      flyingTinta.rotation.z = Math.sin(arcT * Math.PI) * 0.4;
+
+      handProdBobina.visible = false;
+      handProdTinta.visible = false;
+
+      // Produtos já transferidos para dentro da Caixa de Pedido na mesa!
+      benchProdA.visible = choreo.benchItemCount >= 1;
+      benchProdB.visible = choreo.benchItemCount >= 2;
+      cartProdA.visible = false;
+      cartProdB.visible = false;
+
+      // Caixa de pedido na bancada: aberta recebendo produtos -> bipa no laser -> abas FECHAM e lacram com fita + etiqueta!
       benchOrderBox.group.visible = choreo.benchOrderReady;
       benchOrderBox.flapLeftPivot.rotation.z = choreo.benchFlapsOpen * 2.1;
       benchOrderBox.flapRightPivot.rotation.z = -choreo.benchFlapsOpen * 2.1;
@@ -767,13 +887,16 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
         wmsScreenMat.needsUpdate = true;
       }
 
-      // Atualiza alvo de câmera quando o foco muda
+      // Atualiza alvo de câmera quando o foco muda (durante a Etapa 3, 'zonaA' foca na bancada de separação!)
       const focusKey = `${cur.focus}:${cur.focusVersion}`;
       if (focusKey !== lastFocusKey) {
         lastFocusKey = focusKey;
         if (cur.focus === 'empilhadeira') {
           desiredTarget.set(choreo.forkliftX - 0.35, 0.95, choreo.forkliftZ);
           desiredPos.set(choreo.forkliftX + 1.1, 3.2, 5.8);
+        } else if (choreo.stage === 'separacao' && cur.focus === 'zonaA') {
+          desiredTarget.set(-0.08, 1.16, 2.25);
+          desiredPos.set(0.28, 2.05, 4.45);
         } else {
           const preset = CAMERA_PRESETS[cur.focus] ?? CAMERA_PRESETS.overview;
           desiredTarget.set(...preset.target);
@@ -817,6 +940,9 @@ export default function WarehouseLiveViewer(props: WarehouseViewerProps) {
       abort.abort();
       cancelAnimationFrame(raf);
       ro.disconnect();
+      io.disconnect();
+      dustGeo.dispose();
+      dustMat.dispose();
       controls.removeEventListener('start', onControlStart);
       controls.removeEventListener('end', onControlEnd);
       canvas.removeEventListener('pointerdown', onPointerDown);
