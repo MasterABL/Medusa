@@ -17,6 +17,7 @@ import { gerarBlocosAgendaSemana } from './cronogramaPlanner';
 import { getTrackAccent } from './trackAccent';
 import { computeSafeStudyDate, getStudyPaceConfig, loadStudyPaceMode } from './studyDeadlines';
 import { playFeedback } from '@/lib/audioFeedback';
+import { enemLessonReadiness } from './labs/enemLabPolicy';
 import { resolveEnemTopic } from '@/lib/education/learningV2';
 
 interface EnemSubjectTop5 {
@@ -292,7 +293,10 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
               <div className="flex flex-col gap-2">
                 {activeSubject.top5.map((topic, idx) => {
                   const moduleId = resolveEnemTopic(activeSubject.id, idx);
-                  const available = !!moduleId && trackItems.some(m => m.id === moduleId);
+                  const readiness = moduleId && trackItems.some(m => m.id === moduleId)
+                    ? enemLessonReadiness(moduleId)
+                    : 'pending';
+                  const available = readiness !== 'pending';
                   return (
                   <div
                     key={topic}
@@ -300,6 +304,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-[13px] font-medium text-text-primary">{topic}</span>
+                      {readiness === 'needs-improvement' && <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-text-secondary">Precisa de melhoria</span>}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -316,7 +321,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                         onClick={() => { if (moduleId && available) onStartModule?.(moduleId); }}
                         className="px-3 py-1 rounded-full bg-medusa-primary text-[#1C2420] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap disabled:bg-surface-secondary disabled:text-text-muted disabled:cursor-not-allowed"
                       >
-                        {available ? "Abrir aula" : "Aula pendente"}
+                        {available ? "Abrir aula" : "Pendente"}
                       </button>
                     </div>
                   </div>
@@ -335,7 +340,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
         </div>
         <div id="enem-panel-redacao" role="tabpanel" aria-labelledby="enem-tab-redacao" hidden={tab !== 'redacao'}>
           {visited.includes('redacao') && <div className="flex flex-col gap-4">
-            <button type="button" onClick={() => onStartModule?.('enem-mod-6')} className="rounded-xl border border-border bg-surface px-4 py-3 flex items-center justify-between text-sm font-semibold text-left"><span>Aprender estrutura e argumentação</span><span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+            <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-secondary">Aula de estrutura e argumentação · Pendente</p>
             <EnemRealPracticePanel mode="redacao" />
           </div>}
         </div>
@@ -353,7 +358,8 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                 {(['Matemática', 'Natureza', 'Humanas', 'Linguagens', 'Redação'] as const).map((areaName) => {
                   const areaSubjects = ENEM_SUBJECTS_TOP5.filter((s) => s.area === areaName);
                   const firstSubj = areaSubjects[0];
-                  const firstModuleId = firstSubj ? resolveEnemTopic(firstSubj.id, 0) : null;
+                  const mappedModuleId = firstSubj ? resolveEnemTopic(firstSubj.id, 0) : null;
+                  const firstModuleId = mappedModuleId && enemLessonReadiness(mappedModuleId) !== 'pending' && trackItems.some(m => m.id === mappedModuleId) ? mappedModuleId : null;
                   const areaDone = completedModules.filter((m) =>
                     areaSubjects.some((s) => m.title.toLowerCase().includes(s.subject.toLowerCase().slice(0, 4))),
                   ).length;

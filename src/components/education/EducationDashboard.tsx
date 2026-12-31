@@ -1,5 +1,6 @@
 'use client';
 
+import { enemLessonReadiness } from './labs/enemLabPolicy';
 import React, { useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { m } from 'framer-motion';
@@ -261,9 +262,11 @@ export function EducationDashboard({
     trackLastOpened && LEGACY_AGGREGATED_ENEM_IDS.has(trackLastOpened.moduleId),
   );
   const canResumeTrackLastOpened = Boolean(
-    trackLastOpened && !isLastOpenedLegacyAggregated && onResumeLastOpened,
+    trackLastOpened && !isLastOpenedLegacyAggregated && onResumeLastOpened
+    && (currentTrack !== 'vestibular' || enemLessonReadiness(trackLastOpened.moduleId) !== 'pending'),
   );
 
+  const recommendedLessonPending = currentTrack === 'vestibular' && enemLessonReadiness(recommendedModuleId) === 'pending';
   const trackItems = modules.map((item) => {
     if (completedModules.includes(item.id)) {
       return {
@@ -568,6 +571,7 @@ export function EducationDashboard({
                   <button
                     type="button"
                     id="btn-post-work-quick-mode"
+                    disabled={recommendedLessonPending}
                     onClick={() => {
                       playFeedback('navigation');
                       openReviewModal({
@@ -586,6 +590,7 @@ export function EducationDashboard({
                   <button
                     type="button"
                     id="btn-start-study-session"
+                    disabled={recommendedLessonPending && !canResumeTrackLastOpened}
                     onClick={() =>
                       canResumeTrackLastOpened && onResumeLastOpened
                         ? onResumeLastOpened()
@@ -597,7 +602,9 @@ export function EducationDashboard({
                     <span>
                       {canResumeTrackLastOpened
                         ? 'Continuar aula'
-                        : isSessionCompleted
+                        : recommendedLessonPending
+                          ? 'Pendente'
+                          : isSessionCompleted
                           ? 'Nova sessão'
                           : 'Abrir aula'}
                     </span>

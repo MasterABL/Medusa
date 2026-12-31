@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enemLessonLabs } from './enemLabPolicy';
+import { enemLessonLabs, enemLessonReadiness } from './enemLabPolicy';
 describe('ENEM — laboratórios isolados por aula',()=>{
  it('proporcionalidade is isolated',()=>expect(enemLessonLabs('enem-mod-1')).toEqual(['proportionality']));
  it('language is isolated',()=>expect(enemLessonLabs('enem-mod-3')).toEqual(['language']));
@@ -16,4 +16,13 @@ describe('ENEM — laboratórios isolados por aula',()=>{
   expect(enemLessonLabs('enem-v2-mecanica')).toEqual(['spring']);
   expect(enemLessonLabs('enem-v2-funcoes')).toEqual(['curve']);
  });
+});
+
+it('distinguishes available lessons, revisions and drafts in the ENEM catalog', () => {
+  expect(enemLessonReadiness('enem-v2-contratualismo')).toBe('pending');
+  expect(enemLessonReadiness('enem-v2-estequiometria')).toBe('pending');
+  expect(enemLessonReadiness('enem-v2-eletrodinamica')).toBe('needs-improvement');
+  expect(enemLessonReadiness('enem-v2-geometria-plana')).toBe('needs-improvement');
+  expect(enemLessonReadiness('enem-v2-genetica')).toBe('needs-improvement');
+  expect(enemLessonReadiness('enem-v2-ecologia')).toBe('available');
 });

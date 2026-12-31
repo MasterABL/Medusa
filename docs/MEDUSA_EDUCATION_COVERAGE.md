@@ -50,9 +50,9 @@ A consulta aos quatro PDFs de Administração da Produção, unidades I–IV, co
 | `enem-mod-6` | Redação Nota 900+ · As 5 Competências Oficiais do Inep | Pendente |
 | `enem-v2-mecanica` | Mecânica: movimento, forças e energia | Experimento de mola |
 | `enem-v2-estequiometria` | Estequiometria: reações, mol e rendimento | Pendente |
-| `enem-v2-genetica` | Genética: herança, DNA e variabilidade | Quadro de Punnett para cor de ervilhas |
-| `enem-v2-geometria-plana` | Geometria plana: áreas, perímetros e semelhança | Planta em malha com ampliação |
-| `enem-v2-eletrodinamica` | Eletrodinâmica: circuitos, potência e consumo | Bancada de circuitos |
+| `enem-v2-genetica` | Genética: herança, DNA e variabilidade | Plantação, vagem, célula e alelos em 3D com quadro de Punnett · precisa de melhoria |
+| `enem-v2-geometria-plana` | Geometria plana: áreas, perímetros e semelhança | Planta em malha com área e perímetro · precisa de melhoria |
+| `enem-v2-eletrodinamica` | Eletrodinâmica: circuitos, potência e consumo | Bancada animada de circuitos · precisa de melhoria |
 | `enem-v2-ecologia` | Ecologia: fluxos de energia e impactos ambientais | Ecossistema com layout D |
 | `enem-v2-organica` | Química orgânica: funções e propriedades | Pendente |
 | `enem-v2-funcoes` | Funções afim e quadrática: gráficos e aplicações | Experimento de curvas |

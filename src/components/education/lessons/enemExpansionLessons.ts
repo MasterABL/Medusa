@@ -9,6 +9,39 @@ type Unit = {
   analogy: string; formula: string; example: string; application: string;
   contrast: [string,string]; questions: Question[];
 };
+const expandedWriting: Partial<Record<string, RichModuleLesson['writtenLesson']>> = {
+  genetica: {
+    intro: 'Siga uma ervilha da vagem até o núcleo de uma célula do embrião. Aí você pode comparar as duas versões do gene representadas por A e a.',
+    blocks: [
+      { id: 'enem-v2-genetica-b1', type: 'concept', title: 'O que é um alelo?', body: 'Um gene é um trecho de DNA com uma função. Um alelo é uma versão desse trecho. Imagine duas cópias do mesmo trecho em cromossomos homólogos. A posição é a mesma, mas a sequência de DNA pode variar. No desenho, as letras A e a são rótulos para essas versões.' },
+      { id: 'enem-v2-genetica-b2', type: 'example', title: 'O que significam AA, Aa e aa?', body: 'Esses pares são genótipos. Cada letra é um alelo herdado por meio de um gameta. Na cor dos cotilédones da ervilha, usamos A para a versão dominante associada ao amarelo. AA e Aa são amarelas e aa é verde. Durante a maturação, a perda de clorofila deixa os cotilédones amarelos. No genótipo aa, a clorofila é retida, e eles ficam verdes. A cor observada é o fenótipo.' },
+      { id: 'enem-v2-genetica-b3', type: 'application', title: 'Cruze duas plantas Aa', body: 'Cada planta pode transmitir A ou a com a mesma chance. Combine as duas possibilidades de cada planta. O quadro mostra AA, Aa, Aa e aa. Três das quatro combinações produzem amarelo e uma produz verde. A proporção é uma probabilidade para cada semente.' },
+      { id: 'enem-v2-genetica-b4', type: 'concept', title: 'Por que existe variabilidade?', body: 'Alterações na sequência do DNA podem originar novas versões de um gene. A reprodução combina versões herdadas dos parentais de formas diferentes. Por isso, sementes da mesma vagem podem apresentar genótipos diferentes.' },
+      { id: 'enem-v2-genetica-b5', type: 'application', title: 'Compare AA e Aa no modelo', body: 'Amplie até a etapa Alelo e alterne AA e Aa. Em AA, as duas cópias têm a mesma versão. Em Aa, as versões são diferentes. Explique por que ambas as sementes ainda aparecem amarelas.' },
+    ],
+  },
+  'geometria-plana': {
+    intro: 'Um terreno de 6 m por 4 m precisa de cerca e grama. A mesma planta responde a duas perguntas diferentes: quanto mede a volta e quanto cabe dentro?',
+    blocks: [
+      { id: 'enem-v2-geometria-plana-b1', type: 'concept', title: 'Cerca: some os lados', body: 'Comece em um canto e percorra o contorno uma vez. Você anda 6 m, 4 m, 6 m e 4 m. A soma é 20 m de cerca. O nome dessa medida é perímetro.' },
+      { id: 'enem-v2-geometria-plana-b2', type: 'example', title: 'Grama: conte os quadrados', body: 'Divida o interior em quadrados de 1 m por 1 m. Há 4 fileiras de 6 quadrados, totalizando 24 m². O nome dessa medida é área. Se cortar o retângulo pela diagonal, cada triângulo fica com metade da área, 12 m². Para cercar o triângulo, conte os dois lados retos e também a diagonal.' },
+      { id: 'enem-v2-geometria-plana-b3', type: 'example', title: 'Por que dobrar os lados quadruplica a área?', body: 'O terreno de 6 m por 4 m passa a medir 12 m por 8 m. A cerca passa de 20 m para 40 m. A superfície passa de 24 m² para 96 m². São duas vezes mais quadrados por fileira e duas vezes mais fileiras. Esse é o motivo de multiplicar 2 × 2.' },
+      { id: 'enem-v2-geometria-plana-b4', type: 'application', title: 'Experimente na planta', body: 'Escolha “Cercar o contorno” e altere a ampliação de 1× para 3×. Depois escolha “Cobrir o interior”. Compare o que triplicou com o que ficou nove vezes maior.' },
+      { id: 'enem-v2-geometria-plana-b5', type: 'example', title: 'E se o terreno tiver um canteiro circular?', body: 'O raio é a distância do centro à borda. Para cobrir um canteiro com 2 m de raio, use área = π × 2² = 4π m². Para contornar o canteiro, use 2 × π × 2 = 4π m. Mesmo que os números coincidam neste exemplo, as unidades e o que você está medindo são diferentes.' },
+    ],
+  },
+  eletrodinamica: {
+    intro: 'Comece com uma bateria, um fio, um resistor e uma chave. Para a corrente continuar passando, a carga precisa de um caminho fechado até o outro terminal da bateria.',
+    blocks: [
+      { id: 'enem-v2-eletrodinamica-b1', type: 'concept', title: 'Tensão, corrente e resistência', body: 'Tensão (V) indica a energia transferida por unidade de carga entre dois pontos. Corrente (A) mede quanta carga passa por um ponto a cada segundo. Resistência (Ω) indica quanto o componente se opõe à passagem da corrente. Para um resistor ôhmico vale I = U ÷ R. Com 12 V nas pontas de um resistor de 6 Ω, passam 2 A.' },
+      { id: 'enem-v2-eletrodinamica-b2', type: 'example', title: 'Série: um caminho', body: 'Ligue dois resistores de 6 Ω um depois do outro. Eles somam 12 Ω. Com uma fonte de 12 V, passa 1 A em cada resistor. Abra a chave geral: o caminho se rompe e a corrente para nos dois.' },
+      { id: 'enem-v2-eletrodinamica-b3', type: 'example', title: 'Paralelo: dois caminhos', body: 'Ligue os mesmos resistores em dois ramos, cada um entre os terminais da mesma bateria. Cada ramo recebe 12 V, então passam 2 A em cada um. No fio da bateria passam 4 A. Abra apenas o segundo ramo: sua corrente vira zero, e o primeiro continua com 2 A.' },
+      { id: 'enem-v2-eletrodinamica-b4', type: 'application', title: 'Potência e energia na conta de luz', body: 'Potência é a velocidade com que a energia é transferida. Multiplique tensão e corrente para obter watts. Energia também depende de quanto tempo o aparelho ficou ligado. Um aparelho de 800 W equivale a 0,8 kW. Ligado por 2 horas, consome 0,8 × 2 = 1,6 kWh.' },
+      { id: 'enem-v2-eletrodinamica-b5', type: 'application', title: 'Preveja o que acontece antes de abrir a chave', body: 'Na bancada, selecione paralelo e abra apenas a chave do segundo ramo. Confira a corrente do primeiro ramo e a corrente total. Em seguida, abra a chave geral. Explique por que a primeira mudança afeta só um ramo e a segunda afeta o circuito inteiro.' },
+    ],
+  },
+};
+
 const units: Unit[] = [
 {
  id:'mecanica',code:'FIS',subject:'Física',topic:'Mecânica: movimento, forças e energia',
@@ -164,7 +197,7 @@ export const ENEM_EXPANSION_LESSONS: Record<string,RichModuleLesson> = Object.fr
  summaryPoints:[
  {id:id+'-s1',timestamp:0,formattedTime:'00:00',title:'Conceito',text:u.concept,icon:'school'},
  {id:id+'-s2',timestamp:0,formattedTime:'00:00',title:'Exemplo resolvido',text:u.example,icon:'calculate'}],
- writtenLesson:{intro:u.analogy,blocks:[
+ writtenLesson:expandedWriting[u.id] ?? {intro:u.analogy,blocks:[
  {id:id+'-b1',type:'concept',title:'Entenda o conceito',body:u.concept},
  {id:id+'-b2',type:'formula',title:'Relação fundamental',formula:u.formula,body:'Identifique o significado dos termos e as condições de aplicação.'},
  {id:id+'-b3',type:'example',title:'Exemplo resolvido',body:u.example},

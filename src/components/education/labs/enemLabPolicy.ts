@@ -18,3 +18,18 @@ const labsByModule: Readonly<Partial<Record<string, readonly EnemLab[]>>> = {
 export function enemLessonLabs(moduleId: string | null | undefined): readonly EnemLab[] {
   return moduleId && Object.hasOwn(labsByModule, moduleId) ? labsByModule[moduleId] ?? [] : [];
 }
+
+// Editorial readiness is separate from the existence of a draft lesson or the student's progress.
+const lessonsInReview = new Set([
+  'enem-v2-genetica',
+  'enem-v2-geometria-plana',
+  'enem-v2-eletrodinamica',
+  'enem-v2-mecanica',
+  'enem-v2-funcoes',
+  'enem-mod-3',
+]);
+
+export function enemLessonReadiness(moduleId: string | null | undefined) {
+  if (!moduleId || enemLessonLabs(moduleId).length === 0) return 'pending';
+  return lessonsInReview.has(moduleId) ? 'needs-improvement' : 'available';
+}
