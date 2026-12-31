@@ -37,6 +37,7 @@ const EnemGeneticsLab = dynamic(() => import('./EnemGeneticsLab'), { ssr: false,
 const EnemGeometryLab = dynamic(() => import('./EnemGeometryLab'), { ssr: false, loading: LabSkeleton });
 const EnemCircuitLab = dynamic(() => import('./EnemCircuitLab'), { ssr: false, loading: LabSkeleton });
 const EnemStatisticsLab = dynamic(() => import('./EnemStatisticsLab'), { ssr: false, loading: LabSkeleton });
+const EnemOrganicLab = dynamic(() => import('./EnemOrganicLab'), { ssr: false, loading: LabSkeleton });
 const EnemScienceLab = dynamic(() => import('./EnemScienceLab'), { ssr: false, loading: LabSkeleton });
 const EnemBiologyBlenderLab = dynamic(() => import('./EnemBiologyBlenderLab'), { ssr: false, loading: LabSkeleton });
 const EnemMedianExample = dynamic(() => import('./EnemStatisticsLab').then(m => m.EnemMedianExample), { ssr: false, loading: LabSkeleton });
@@ -564,7 +565,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {enemLabs.includes('circuit') && <EnemCircuitLab />}
             {enemLabs.includes('geometry') && <EnemGeometryLab />}
             {enemLabs.includes('genetics') && <EnemGeneticsLab />}
-            {(['fisiologia','solucoes','termoquimica','interacoes','organica','estequiometria'] as const).map(topic => enemLabs.includes(topic) && <EnemScienceLab key={topic} topic={topic} />)}
+            {enemLabs.includes('organica') && <EnemOrganicLab />}
+            {(['fisiologia','solucoes','termoquimica','interacoes','estequiometria'] as const).map(topic => enemLabs.includes(topic) && <EnemScienceLab key={topic} topic={topic} />)}
             {(['citologia','imunologia'] as const).map(topic => enemLabs.includes(topic) && <EnemBiologyBlenderLab key={topic} topic={topic} />)}
             {enemLabs.includes('language') && <EnemLanguageLab />}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
