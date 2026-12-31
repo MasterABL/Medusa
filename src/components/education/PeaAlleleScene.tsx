@@ -29,7 +29,7 @@ export default function PeaAlleleScene({ stage, genotype }: { stage: number; gen
     const model = new THREE.Group();
     scene.add(model);
     const mesh = (geometry: THREE.BufferGeometry, color: number, x: number, y: number, z: number, parent: THREE.Object3D = model, opacity = 1) => {
-      const item = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.66, transparent: opacity < 1, opacity }));
+      const item = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.66, transparent: opacity < 1, depthWrite: opacity === 1, opacity }));
       item.position.set(x, y, z);
       parent.add(item);
       return item;
