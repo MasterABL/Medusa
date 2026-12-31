@@ -81,6 +81,35 @@ export function InteractiveWaveBlock() {
 
   return (
     <div className="w-full flex flex-col gap-5 my-2">
+      <section aria-labelledby="wave-reading-title" className="overflow-hidden rounded-2xl border border-sky-800/20 bg-[#eef6fb] text-[#193144] dark:bg-[#142635] dark:text-sky-50">
+        <div className="grid gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <figure className="min-w-0">
+            <h3 id="wave-reading-title" className="text-xl font-bold tracking-tight">Como ler o desenho de uma onda</h3>
+            <svg viewBox="0 0 420 145" className="mt-3 w-full rounded-xl bg-white p-2 text-[#195985] dark:bg-[#0c1c28] dark:text-sky-200" role="img" aria-label="Dois picos sucessivos marcam o comprimento de onda, e a altura de um pico em relação à linha de equilíbrio marca a amplitude.">
+              <path d="M14 88H406" stroke="currentColor" opacity=".4" strokeDasharray="4 4" />
+              <path d="M24 88 C56 29 72 29 104 88 S152 147 184 88 S232 29 264 88 S312 147 344 88 S382 32 402 50" fill="none" stroke="currentColor" strokeWidth="3" />
+              <path d="M64 43V19H224V43 M224 44H256V88H224" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <circle cx="64" cy="44" r="4" fill="currentColor" /><circle cx="224" cy="44" r="4" fill="currentColor" />
+              <g fill="currentColor" fontSize="12">
+                <text x="144" y="14" textAnchor="middle">λ · crista a crista</text>
+                <text x="263" y="69">amplitude</text>
+                <text x="17" y="106">equilíbrio</text>
+              </g>
+            </svg>
+            <figcaption className="mt-2 text-sm">O desenho mostra a corda em um instante. A distância entre cristas é medida em metros.</figcaption>
+          </figure>
+          <div className="grid content-start gap-3">
+            <div className="rounded-xl bg-white/75 p-3 dark:bg-white/10">
+              <h4 className="font-semibold">Conte em um ponto fixo</h4>
+              <p className="mt-1 text-sm">Se passam duas cristas por segundo, a frequência é 2 Hz. Entre elas, passam 0,5 s. Esse intervalo é o período.</p>
+            </div>
+            <div className="rounded-xl bg-[#d8ebf6] p-3 dark:bg-sky-900/50">
+              <h4 className="font-semibold">Calcule a distância entre cristas</h4>
+              <p className="mt-1 text-sm">A 0,4 m/s, com dois ciclos por segundo, cada ciclo ocupa 0,4 ÷ 2 = <strong>0,20 m</strong>. Se o segundo meio reduz a velocidade para 0,2 m/s, a mesma fonte produz cristas a <strong>0,10 m</strong> de distância.</p>
+            </div>
+          </div>
+        </div>
+      </section>
       <div className="w-full rounded-2xl bg-[#0B1218] dark:bg-[#060B10] border border-[#8FB4E0]/30 p-5 sm:p-7 shadow-calm flex flex-col gap-6 text-white relative overflow-hidden">
         {/* Glow */}
         <div
@@ -261,7 +290,7 @@ export function InteractiveWaveBlock() {
             <div className="p-3 rounded-lg bg-[#C45B5B]/15 border border-[#C45B5B]/40 text-[12px] text-[#FFA3A3] flex items-center gap-2 animate-fadeRise">
               <span className="material-symbols-outlined text-[18px]">info</span>
               <span>
-                Cuidado com o distrator! A frequência depende da fonte emissora e NUNCA muda na refração. Tente novamente!
+                Cuidado com o distrator! A frequência depende da fonte emissora e permanece constante ao atravessar uma interface estacionária. Tente novamente!
               </span>
             </div>
           )}

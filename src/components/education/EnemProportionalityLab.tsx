@@ -50,6 +50,18 @@ export default function EnemProportionalityLab(){
  return <section aria-label="Laboratório de proporcionalidade" className="prop-lab">
  <style>{`.prop-lab{container-type:inline-size;background:transparent;color:inherit;border:1px solid #81938e35;border-radius:20px;padding:clamp(12px,2.3vw,24px);min-width:0}.prop-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0 16px}.prop-tabs button,.prop-reset,.prop-answers button{border:1px solid #81938e55;padding:8px 12px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer}.prop-tabs button[aria-pressed=true]{background:#194c43;color:#fff;border-color:#194c43}.prop-main{display:grid;grid-template-columns:minmax(0,1fr);gap:15px}.prop-stage{height:clamp(255px,39vw,370px);border-radius:14px;overflow:hidden;min-width:0}.prop-controls{min-width:0;display:flex;flex-direction:column;gap:14px}.prop-range{display:flex;flex-direction:column;gap:6px;font-size:13px}.prop-range span{display:flex;justify-content:space-between;gap:8px}.prop-range input{width:100%;accent-color:#28866e}.prop-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.prop-values div{border-bottom:1px solid #81938e55;padding-bottom:8px}.prop-values small{display:block;font-size:11px;opacity:.78}.prop-values b{font-size:19px;font-variant-numeric:tabular-nums}.prop-answers{display:flex;flex-wrap:wrap;gap:7px}.prop-answers button[aria-pressed=true]{border:2px solid #37876d}.prop-lab h3{font-size:18px;font-weight:700;margin:0}.prop-lab h4{font-size:14px;font-weight:700;margin:0}.prop-lab p{font-size:13px;line-height:1.5;margin:.3em 0}.prop-lab button:focus-visible,.prop-lab input:focus-visible{outline:2px solid #28866e;outline-offset:3px}.prop-bottom{border-top:1px solid #81938e55;padding-top:14px;margin-top:18px}@container(min-width:700px){.prop-main{grid-template-columns:minmax(0,1fr) minmax(205px,31%);align-items:start}}`}</style>
  <h3>Proporcionalidade interativa</h3>
+ <div className="my-4 grid gap-3 sm:grid-cols-2">
+   <section className="rounded-xl border border-emerald-700/15 bg-emerald-50 p-3 text-emerald-950 dark:bg-emerald-950/50 dark:text-emerald-50">
+     <h4>Compra · preço por unidade fixo</h4>
+     <p className="font-semibold tabular-nums">4 unidades → R$ 48<br />8 unidades → R$ 96</p>
+     <p>A quantidade dobrou e o preço unitário continua R$ 12. Multiplique o custo por 2.</p>
+   </section>
+   <section className="rounded-xl border border-sky-700/15 bg-sky-50 p-3 text-sky-950 dark:bg-sky-950/50 dark:text-sky-50">
+     <h4>Equipe · mesma tarefa</h4>
+     <p className="font-semibold tabular-nums">4 pessoas → 6 horas<br />8 pessoas → 3 horas</p>
+     <p>A equipe dobrou e o trabalho continua sendo 24 pessoas-hora. Divida o tempo por 2.</p>
+   </section>
+ </div>
  <div className="prop-tabs" role="group" aria-label="Experimentos">{tabs.map(t=><button key={t.id} aria-pressed={mode===t.id} onClick={()=>{M(t.id);A(null)}}>{t.label}</button>)}</div>
  <div className="prop-main"><div className="prop-stage"><Plot mode={mode} quantity={quantity} k={k} p1={p1} p2={p2}/></div><div className="prop-controls"><div><h4>{content.title}</h4><p>{content.description}</p></div>
  {(mode==='direct'||mode==='inverse')&&range(mode==='direct'?'Quantidade':'Pessoas',quantity,Q,1,10)}

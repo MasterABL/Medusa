@@ -108,7 +108,7 @@ export const ENEM_REAL_LESSONS: Record<string, RichModuleLesson> = {
         id: 1,
         topic: 'Refração e Frequência',
         question:
-          '(Questão autoral de prática) Um pulso sonoro passa do ar (v ≈ 340 m/s) para a água (v ≈ 1.500 m/s). O que ocorre com sua frequência e com seu comprimento de onda na água?',
+          '(Questão autoral de prática) Uma onda sonora periódica passa do ar (v ≈ 340 m/s) para a água (v ≈ 1.500 m/s). O que ocorre com sua frequência e com seu comprimento de onda na água?',
         options: [
           { id: 'ond-q1a', letter: 'A', text: 'A frequência permanece constante e o comprimento de onda aumenta.' },
           { id: 'ond-q1b', letter: 'B', text: 'A frequência aumenta na mesma proporção da velocidade e λ permanece constante.' },
