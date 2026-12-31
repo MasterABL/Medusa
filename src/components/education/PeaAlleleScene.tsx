@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 export const peaStages = [
   { label: 'Plantação', title: 'Da planta à semente', detail: 'As plantas formam vagens. Cada ervilha dentro de uma vagem é uma semente com seu próprio embrião.' },
@@ -12,6 +13,7 @@ export const peaStages = [
 
 export default function PeaAlleleScene({ stage, genotype }: { stage: number; genotype: string }) {
   const host = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
   useEffect(() => {
     const element = host.current;
     if (!element) return;
@@ -98,13 +100,26 @@ export default function PeaAlleleScene({ stage, genotype }: { stage: number; gen
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     renderer.domElement.className = 'absolute inset-0 h-full w-full bg-[radial-gradient(ellipse_at_top,#375942,#142c25_60%,#0a1a18)]';
-    renderer.domElement.setAttribute('aria-hidden', 'true');
+    renderer.domElement.setAttribute('role', 'img');
     element.appendChild(renderer.domElement);
+    renderer.domElement.style.touchAction = 'none';
+    renderer.domElement.setAttribute('aria-label', 'Modelo 3D da plantação e da semente de ervilha. Arraste para girar e use a roda ou pinça para aproximar.');
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.075;
+    controls.enablePan = false;
+    controls.minDistance = 3.5;
+    controls.maxDistance = 14;
+    controls.target.set(0, 0.1, 0);
+    controls.update();
+    controls.saveState();
+    controlsRef.current = controls;
     let frame = 0;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let distance = 7.2;
     let startedAt: number | undefined;
     const paint = () => renderer.render(scene, camera);
+    controls.addEventListener('change', paint);
     const resize = new ResizeObserver(() => {
       const { clientWidth, clientHeight } = element;
       if (!clientHeight || !clientWidth) return;
@@ -120,8 +135,9 @@ export default function PeaAlleleScene({ stage, genotype }: { stage: number; gen
       const tick = (time: number) => {
         startedAt ??= time;
         const zoom = Math.min((time - startedAt) / 550, 1);
-        camera.position.z = distance + 1.3 * (1 - zoom) ** 3;
+        if (zoom < 1) camera.position.z = distance + 1.3 * (1 - zoom) ** 3;
         model.rotation.y = Math.sin(time / 2900) * 0.16;
+        controls.update();
         paint();
         frame = requestAnimationFrame(tick);
       };
@@ -129,6 +145,9 @@ export default function PeaAlleleScene({ stage, genotype }: { stage: number; gen
     }
     return () => {
       resize.disconnect();
+      controls.removeEventListener('change', paint);
+      controls.dispose();
+      controlsRef.current = null;
       cancelAnimationFrame(frame);
       scene.traverse(item => {
         if (item instanceof THREE.Mesh) {
@@ -141,6 +160,8 @@ export default function PeaAlleleScene({ stage, genotype }: { stage: number; gen
     };
   }, [stage, genotype]);
   return <div ref={host} className="relative aspect-[5/4] overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#375942,#142c25_60%,#0a1a18)] sm:aspect-[2/1]">
+    <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg bg-black/55 px-2.5 py-1.5 text-[10px] text-emerald-50">Arraste para girar · roda/pinça para zoom</div>
+    <button type="button" onClick={() => controlsRef.current?.reset()} className="absolute right-3 top-3 z-10 rounded-lg border border-white/20 bg-black/55 px-2.5 py-1.5 text-[10px] text-white hover:bg-black/75">Recentrar</button>
     <div className="absolute inset-0 grid place-content-center px-6 text-center text-emerald-50">
       <span className="text-2xl font-semibold">{stage === 3 ? genotype.split('').join(' · ') : peaStages[stage].label}</span>
       <span className="mt-2 text-sm">A representação 3D usa WebGL.</span>
