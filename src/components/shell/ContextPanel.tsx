@@ -102,37 +102,35 @@ function ContextPanelBody({
 export function ContextPanel() {
   const { geometry, isContextOpen, setContextOpen, breakpoint, panelMaxWidth, setPanelWidth } = useShell();
   const { isChatOpen, closeChat } = useMedusaChat();
-  const sheetRef = React.useRef<HTMLElement>(null);
+  const sheetRef = React.useRef<HTMLDialogElement>(null);
+  const panelRef = React.useRef<HTMLElement>(null);
   const draggingRef = React.useRef(false);
   const mobileVisible = isContextOpen || isChatOpen;
 
   React.useEffect(() => {
-    if (sheetRef.current) sheetRef.current.inert = !mobileVisible;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    if (mobileVisible && !sheet.open) sheet.showModal();
+    if (!mobileVisible && sheet.open) sheet.close();
+    return () => { if (sheet.open) sheet.close(); };
   }, [mobileVisible, breakpoint]);
+
+  const desktopOpen = geometry.isContextVisible || isChatOpen;
+  React.useEffect(() => {
+    if (panelRef.current) panelRef.current.inert = !desktopOpen;
+  }, [desktopOpen, breakpoint]);
 
   if (breakpoint === 'mobile') {
     return (
-      <>
-        <div
-          id="context-sheet-backdrop"
-          aria-hidden="true"
-          onClick={() => {
-            closeChat();
-            setContextOpen(false);
-          }}
-          className={`fixed inset-0 bg-black/40 backdrop-blur-sm z-40 transition-opacity duration-200 ${
-            mobileVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-          }`}
-        />
-
-        <aside
+        <dialog
           id="context-panel-mobile-sheet"
           ref={sheetRef}
           aria-label="Painel de Contexto Regional"
-          aria-hidden={!mobileVisible}
-          className={`fixed left-0 right-0 bottom-0 z-50 bg-surface rounded-t-2xl shadow-island max-h-[85vh] flex flex-col pt-2 pb-6 panel-transition border-t border-border/70 ${
-            mobileVisible ? 'translate-y-0' : 'translate-y-full pointer-events-none invisible'
-          }`}
+          onCancel={(event) => { event.preventDefault(); closeChat(); setContextOpen(false); }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) { closeChat(); setContextOpen(false); }
+          }}
+          className="fixed inset-x-0 top-auto bottom-0 m-0 w-full max-w-none bg-surface text-text-primary rounded-t-2xl shadow-island max-h-[85vh] pt-2 pb-6 border-0 border-t border-border/70 backdrop:bg-black/40 backdrop:backdrop-blur-sm"
         >
           <div className="flex justify-center pb-3 flex-shrink-0">
             <div className="w-10 h-1.5 rounded-full bg-border/80" />
@@ -146,14 +144,13 @@ export function ContextPanel() {
               closeIcon="close"
             />
           </div>
-        </aside>
-      </>
+        </dialog>
     );
   }
 
   // T2 Canônico: o painel direito usa geometry.contextWidth (redimensionável e persistente)
   // e também abre a Medusa IA única durante o Modo Foco sem perder a conversa ao recolher.
-  const isOpen = geometry.isContextVisible || isChatOpen;
+  const isOpen = desktopOpen;
 
   const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -165,6 +162,7 @@ export function ContextPanel() {
   return (
     <aside
       id="context-panel"
+      ref={panelRef}
       aria-label="Painel de Contexto Regional"
       aria-hidden={!isOpen}
       style={{

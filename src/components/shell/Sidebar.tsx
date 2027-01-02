@@ -34,6 +34,16 @@ export function Sidebar() {
 
   // No Foco ou Mobile/Tablet, a sidebar permanente é 0px estrutural
   const isDrawerActive = (isFocus || isMobile || isTablet) && isDrawerOpen;
+  const drawerRef = React.useRef<HTMLDialogElement>(null);
+
+  React.useEffect(() => {
+    const drawer = drawerRef.current;
+    if (!drawer) return;
+    if (isDrawerActive && !drawer.open) drawer.showModal();
+    if (!isDrawerActive && drawer.open) drawer.close();
+    if (isDrawerOpen && !isDrawerActive) closeDrawer();
+    return () => { if (drawer.open) drawer.close(); };
+  }, [isDrawerActive, isDrawerOpen, closeDrawer]);
 
   // Contadores CALCULADOS (antes: '3' e '14' escritos no código). Sem dado real, sem número.
   const { items: agendaItems } = useAgenda();
@@ -88,9 +98,9 @@ export function Sidebar() {
     return (
       <div
         style={{ width: isDrawerContext ? '240px' : `${geometry.sidebarWidth}px` }}
-        className="flex flex-col justify-between h-full pt-5 pb-5 overflow-hidden panel-transition"
+        className={`flex flex-col justify-between h-full pt-5 pb-5 panel-transition ${isDrawerContext ? 'overflow-y-auto' : 'overflow-hidden'}`}
       >
-        <div className="flex flex-col gap-5 overflow-hidden">
+        <div className={`flex flex-col gap-5 ${isDrawerContext ? 'shrink-0' : 'overflow-hidden'}`}>
           {/* Header da Sidebar */}
           <div className="flex items-center justify-between px-3 h-8 overflow-hidden">
             <div className="flex items-center gap-2 overflow-hidden">
@@ -108,7 +118,7 @@ export function Sidebar() {
             </div>
 
             <div className={`sidebar-label-collapse flex items-center gap-1 overflow-hidden ${showLabels ? 'sidebar-label-in max-w-[140px]' : 'sidebar-label-out max-w-0 pointer-events-none'}`}>
-              {!isDrawerContext && (
+              {!isDrawerContext && showLabels && (
                 <button
                   type="button"
                   id="toggle-sidebar-collapse"
@@ -163,7 +173,7 @@ export function Sidebar() {
               return (
                 <button
                   key={item.route}
-                  id={`nav-item-${item.route}`}
+                  id={`${isDrawerContext ? 'drawer-' : ''}nav-item-${item.route}`}
                   type="button"
                   onClick={() => {
                     playFeedback('navigation');
@@ -225,7 +235,7 @@ export function Sidebar() {
             {/* Quick Command Navigation Item */}
             <button
               type="button"
-              id="btn-search-nav"
+              id={isDrawerContext ? 'drawer-btn-search-nav' : 'btn-search-nav'}
               onClick={() => {
                 openCommand();
                 if (isDrawerContext) closeDrawer();
@@ -235,7 +245,7 @@ export function Sidebar() {
               }`}
               title="Comandos / Busca (⌘K)"
             >
-              <span className="material-symbols-outlined text-[19px] text-text-muted flex-shrink-0">
+              <span aria-hidden="true" className="material-symbols-outlined text-[19px] text-text-muted flex-shrink-0">
                 search
               </span>
               <div
@@ -275,34 +285,22 @@ export function Sidebar() {
               : 'border-r border-border/70 dark:border-border/50'
           }`}
         >
-          {renderNavContent(false)}
+          {!isFocus && renderNavContent(false)}
         </aside>
       )}
 
       {/* ==================== 2. DRAWER TEMPORÁRIO (MODO FOCO OU MOBILE/TABLET) ==================== */}
       {/* O Drawer é estritamente temporário e separado da Sidebar permanente */}
-      <div
-        id="drawer-backdrop"
-        aria-hidden="true"
-        onClick={closeDrawer}
-        className={`fixed inset-0 bg-black/40 backdrop-blur-sm z-50 transition-opacity duration-200 ${
-          isDrawerActive ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-      />
-
-      <aside
+      <dialog
         id="focus-drawer"
+        ref={drawerRef}
         aria-label="Navegação em Drawer Temporário"
-        aria-hidden={!isDrawerActive}
-        style={{
-          transform: isDrawerActive ? 'translateX(0)' : 'translateX(-100%)',
-          visibility: isDrawerActive ? 'visible' : 'hidden',
-          pointerEvents: isDrawerActive ? 'auto' : 'none',
-        }}
-        className="fixed left-0 top-0 h-full w-[260px] max-w-[85vw] bg-surface-secondary border-r border-border z-50 transition-transform duration-280 shadow-2xl"
+        onCancel={(event) => { event.preventDefault(); closeDrawer(); }}
+        onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}
+        className="fixed left-0 top-0 m-0 h-full max-h-none w-[260px] max-w-[85vw] p-0 bg-surface-secondary border-0 border-r border-border shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-sm"
       >
         {renderNavContent(true)}
-      </aside>
+      </dialog>
     </>
   );
 }
