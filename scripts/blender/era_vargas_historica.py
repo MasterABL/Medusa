@@ -294,7 +294,7 @@ def facade(side, y, width, height, setback, wall, name, modern=False, exposed=Fa
                 box('wood',(x+side*depth/2,y-width/2-.10,z),(depth,.18,.17))
 
 box('soil',(0,8,-.35),(110,100,.5))
-roadwidth = 6.8 if era == 1930 else (19 if era == 1942 else 25)
+roadwidth = 4.8 if era == 1930 else (19 if era == 1942 else 34)
 box('road',(0,8,-.04),(roadwidth,92,.14))
 for side in (-1,1):
     edge = roadwidth/2
@@ -309,8 +309,8 @@ if era == 1930:
         y = -25
         for i in range(10):
             width = [5.4,6.8,5.1,7.2,6.1][(i+(side==1))%5]
-            h = [9.9,12.7,9.8,10.3,12.5][(i+(side==1)*2)%5]
-            facade(side,y+width/2,width,h,5.9,[ 'ivory','sage','ochre','rose','white'][i%5],
+            h = [6.7,9.7,6.5,6.9,8.9][(i+(side==1)*2)%5]
+            facade(side,y+width/2,width,h,5.0,[ 'ivory','sage','ochre','rose','white'][i%5],
                    ['CASA BARBOSA','PHARMACIA','CAFÉ CENTRAL','TECIDOS','LIVRARIA'][i%5])
             y += width
 elif era == 1942:
@@ -336,18 +336,28 @@ elif era == 1942:
                        ['ARMAZÉM','CAFÉ','CASA LIMA'][i%3], exposed=True)
 else:
     for side in (-1,1):
-        for i in range(8):
-            y = -26+i*8
-            modern = i in (2,5,7)
-            facade(side,y,7.9,[12,16,13,10,17,14,12,16][i],15.3,
+        blocks = [(-22,15.9,16,22,True),(-6,15.9,22,20,True),
+                  (6,7.9,8,19,False),(18,15.9,18,22,True),(30,7.9,11,20,False)]
+        for i,(y,width,height,setback,modern) in enumerate(blocks):
+            box('paving',(side*(18.25+setback)/2,y,.08),(setback-18.25,width,.28))
+            facade(side,y,width,height,setback,
                    ['ivory','white','ochre','rose'][i%4],
                    ['CAFÉ','CASA LIMA','PHARMACIA','LIVRARIA'][i%4], modern)
+            if modern:
+                # Stepped upper storeys and vertical fins distinguish Art Deco massing.
+                xx = side*(setback+4.5)
+                box('ivory',(xx,y,height+1.6),(5.5,width*.72,3.2))
+                box('trim',(xx,y,height+3.25),(5.8,width*.72+.2,.24))
+                for dy in [(-width*.30)+j*width*.60/8 for j in range(9)]:
+                    box('glass',(side*(setback+1.72),y+dy,height+1.7),(.12,.62,2.1))
+                    box('trim',(side*(setback+1.60),y+dy+.41,height+1.7),(.22,.14,3.1))
     box('paving',(0,8,.14),(1.3,90,.26))
     for y in range(-30,51,6):
         box('trim',(0,y,.28),(1.3,.16,.12))
     for side in (-1,1):
-        for y in range(-32,50,5):
-            box('trim',(side*7.3,y,.043),(.095,2,.014))
+        for lane in (7.3,12.3):
+            for y in range(-32,50,5):
+                box('trim',(side*lane,y,.043),(.095,2,.014))
     for y in range(-22,45,14):
         rod('iron',(0,y,.3),(0,y,4.8),.075)
         box('iron',(0,y,.48),(.27,.27,.4))
@@ -355,9 +365,10 @@ else:
             rod('iron',(0,y,4.45),(side*.65,y,4.9),.045)
             ball('cream',(side*.65,y,4.88),(.16,.16,.22))
 
-# A cross-street frontage closes the vista and gives the street a finite horizon.
+# A cross-street frontage frames the eastern end of the avenue.
 for i in range(7):
     xx = -27 + i*9
+    if abs(xx) < 14: continue
     hh = [12,17,14,19,13,16,12][i]
     box(['ivory','rose','white'][i%3],(xx,56,hh/2),(8.8,8,hh))
     box('trim',(xx,51.9,hh-.1),(9,.3,.3))
@@ -366,32 +377,23 @@ for i in range(7):
             box('trim',(xx+dx,51.9,z),(1.25,.18,1.8))
             box('glass',(xx+dx,51.77,z),(1.03,.12,1.56))
 
-# The Central do Brasil station tower is shown in construction in 1942.
-if era != 1930:
-    tx, ty = -12, 72
-    h = 27 if era == 1942 else 34
-    box('ivory',(tx,ty,h/2),(10,8,h))
-    for dx in (-4.5,-3,-1.5,0,1.5,3,4.5):
-        box('trim',(tx+dx,ty-4.1,h/2),(.22,.38,h))
-    for z in range(4,int(h)-3,3):
-        for dx in (-3.75,-2.25,-.75,.75,2.25,3.75):
-            box('glass',(tx+dx,ty-4.22,z),(.72,.10,1.7))
-    box('trim',(tx,ty,h-.15),(10.4,8.4,.4))
-    if era == 1945:
-        box('ivory',(tx,ty,35),(7.8,6,2.1))
-        rod('darkwood',(tx,ty-4.38,29),(tx,ty-4.53,29),1.45)
-        rod('cream',(tx,ty-4.54,29),(tx,ty-4.58,29),1.27)
-        for k in range(12):
-            a = 2*pi*k/12
-            rod('iron',(tx+1.03*math.sin(a),ty-4.61,29+1.03*math.cos(a)),
-                (tx+1.18*math.sin(a),ty-4.61,29+1.18*math.cos(a)),.045)
-        rod('iron',(tx,ty-4.64,29),(tx-.55,ty-4.64,29.4),.065)
-        rod('iron',(tx,ty-4.64,29),(tx+.1,ty-4.64,29+.91),.045)
-    else:
-        for dx in (-5,-2.5,0,2.5,5):
-            rod('wood',(tx+dx,ty-4.6,19),(tx+dx,ty-4.6,29),.11)
-        for z in (20,23,26,29):
-            rod('wood',(tx-5,ty-4.6,z),(tx+5,ty-4.6,z),.10)
+# Candelária at the end of the vista, with its central dome and bell towers.
+box('ivory',(0,57,5.4),(19,11,10.8))
+box('trim',(0,51.4,.6),(20,1,1.2))
+box('trim',(0,51.4,10.6),(20,1,.5))
+box('darkwood',(0,51.3,3.3),(3.3,.3,5.8))
+for xx in (-6.8,-4.6,4.6,6.8):
+    rod('trim',(xx,51,1.1),(xx,51,9.9),.43)
+    box('trim',(xx,51,9.8),(1.1,1.1,.5))
+for xx in (-8,8):
+    box('ivory',(xx,54,13),(3.8,5,5.5))
+    box('glass',(xx,51.43,13.2),(1.7,.12,2.8))
+    box('trim',(xx,54,15.7),(4.2,5.4,.4))
+    ball('roof',(xx,54,16.2),(1.65,2,.9))
+rod('ivory',(0,57,10.7),(0,57,15),3.8)
+ball('shutter',(0,57,15),(3.9,3.9,4.8))
+rod('trim',(0,57,18.5),(0,57,20),.8)
+ball('roof',(0,57,20),(.95,.95,.7))
 
 if era == 1942:
     # Timber barriers, stacked masonry and hand carts at the demolition sites.
@@ -407,6 +409,18 @@ if era == 1942:
             rod('iron',(side*9-.48,yy-.35,.38),(side*9+.48,yy-.35,.38),.32)
             for dx in (-.32,.32):
                 rod('wood',(side*9+dx,yy+.3,.75),(side*9+dx,yy+1.3,.95),.065)
+    # Excavated carriageway and a timber lifting derrick in the foreground.
+    box('soil',(-6,0,.09),(4.4,17,.18))
+    box('darkwood',(-6,0,.19),(2.0,14,.08))
+    for y in range(-7,8,2):
+        box('wood',(-6,y,.29),(2.7,.16,.18))
+        for x in (-7.8,-4.2):
+            ball('soil',(x,y,.25),(.45,.85,.30))
+    for y in (-4,-1,2):
+        rod('wood',(-8,y,.2),(-6.8,0,6.6),.15)
+    rod('wood',(-6.8,0,6.6),(-3.5,3,8.4),.16)
+    rod('iron',(-3.5,3,8.4),(-3.5,3,2.1),.028)
+    box('iron',(-3.5,3,1.8),(.6,.6,.6))
 
 # Rails and overhead wiring. The rails follow the same axis in each period.
 for x in (-.73,.73):
@@ -471,8 +485,84 @@ def car(cx,cy, paint):
         ball('cream',(cx+side*.54,cy-1.88,1.0),(.13,.06,.13))
     box('chrome',(cx,cy-1.99,.52),(1.85,.10,.11))
     box('glass',(cx,cy-.54,1.47),(1.22,.05,.37))
-sedan(1.95 if era == 1930 else 3.1,-3,0,-2.5)
-if era != 1930:
+def period_car(cx, cy, late):
+    # Original coachwork with separate early running boards or integrated late wings.
+    paint = 'navy' if late else 'brown'
+    box('iron',(cx,cy,.45),(1.55,3.8,.18))
+    if late:
+        # A rounded, sloping fastback shell, built from longitudinal sections.
+        sections = [(-2.02,.56,.78,.23),(-1.75,.72,.91,.32),
+                    (-.75,.77,1.00,.39),(-.35,.76,1.29,.62),
+                    (.65,.75,1.30,.62),(1.33,.70,1.10,.44),(1.88,.55,.79,.23)]
+        verts = []
+        for yy,ww,zz,hh in sections:
+            for j in range(20):
+                a = 2*pi*j/20
+                verts.append((cx+ww*math.cos(a),cy+yy,zz+hh*math.sin(a)))
+        polys = [tuple(reversed(range(20))),tuple(range(120,140))]
+        for k in range(6):
+            for j in range(20):
+                a=k*20+j; b=k*20+(j+1)%20
+                polys.append((a,b,b+20,a+20))
+        start = len(batches.setdefault(paint, ([],[]))[1])
+        shape(paint,verts,polys)
+        smooth_faces.setdefault(paint,[]).extend(range(start,start+len(polys)))
+        for side in (-1,1):
+            box('glass',(cx+side*.77,cy+.28,1.56),(.045,1.30,.43))
+            box(paint,(cx+side*.735,cy+.31,1.57),(.06,.07,.49))
+            rod('chrome',(cx+side*.73,cy-.37,1.34),(cx+side*.73,cy+.95,1.34),.028)
+            ball('chrome',(cx+side*.73,cy+.51,1.23),(.045,.12,.045))
+        shape('glass', [(-.60,0,0),(.60,0,0),(.53,.30,.48),(-.53,.30,.48)],
+              [(0,1,2,3)],(cx,cy-.83,1.42))
+        rod('chrome',(cx,cy-.83,1.42),(cx,cy-.53,1.90),.022)
+        box('chrome',(cx,cy-2.02,.78),(1.08,.12,.37))
+        for z in (.65,.73,.81,.89):
+            box('iron',(cx,cy-2.09,z),(.94,.035,.035))
+        rod('chrome',(cx,cy-1.98,1.01),(cx,cy-.87,1.37),.025)
+        for side in (-1,1):
+            ball(paint,(cx+side*.69,cy-1.62,.92),(.24,.39,.24))
+            ball('chrome',(cx+side*.69,cy-1.91,.94),(.19,.10,.19))
+            ball('cream',(cx+side*.69,cy-1.99,.94),(.145,.065,.145))
+            rod('chrome',(cx+side*.78,cy-.48,1.24),(cx+side*.94,cy-.50,1.39),.025)
+            ball('chrome',(cx+side*.95,cy-.50,1.4),(.07,.10,.075))
+    else:
+        box(paint,(cx,cy+.48,.89),(1.43,2.10,.70))
+        box(paint,(cx,cy+.46,1.57),(1.37,1.87,1.03))
+        box('darkwood',(cx,cy+.46,2.10),(1.50,2.04,.15))
+        ball('darkwood',(cx,cy+.46,2.15),(.73,1.0,.13))
+        box(paint,(cx,cy-1.17,.91),(.93,1.35,.65))
+        box('iron',(cx,cy-1.87,.95),(.83,.10,.76))
+        for j in range(11):
+            box('brass',(cx-.36+j*.072,cy-1.94,.96),(.022,.045,.66))
+        box('glass',(cx,cy-.49,1.71),(1.13,.06,.65))
+        box('brass',(cx,cy-.54,1.71),(.035,.05,.67))
+        for side in (-1,1):
+            box('glass',(cx+side*.69,cy+.43,1.71),(.045,1.55,.65))
+            for yy in (-.35,.45,1.19):
+                box(paint,(cx+side*.72,cy+yy,1.70),(.07,.07,.75))
+            box('iron',(cx+side*.86,cy+.03,.48),(.32,2.67,.11))
+            ball('brass',(cx+side*.60,cy-1.77,1.04),(.17,.17,.17))
+            ball('cream',(cx+side*.60,cy-1.89,1.04),(.12,.06,.12))
+    for side in (-1,1):
+        for yy in (-1.25,1.23):
+            xx=cx+side*.84
+            ball(paint,(xx,cy+yy,.78),(.26,.58,.22))
+            rod('rubber',(xx-side*.11,cy+yy,.41),(xx+side*.14,cy+yy,.41),.39)
+            rod('chrome',(xx+side*.14,cy+yy,.41),(xx+side*.16,cy+yy,.41),.23 if late else .11)
+            if not late:
+                for j in range(10):
+                    a=2*pi*j/10
+                    rod('trim',(xx+side*.165,cy+yy,.41),
+                        (xx+side*.165,cy+yy+.29*math.cos(a),.41+.29*math.sin(a)),.018)
+    box('chrome',(cx,cy-2.13,.46),(1.86,.12,.11))
+
+if era in (1930,1945):
+    flush()
+    period_car(1.35 if era == 1930 else 3.1,-3,era == 1945)
+    animate_group(flush(),'Automóvel de época',(0,-2.5,0))
+else:
+    sedan(3.1,-3,0,-2.5)
+if era == 1945:
     sedan(-4.5,6,pi,2.8); sedan(6.3,12,0,-2.8)
 
 def person(x,y,heading,variant):

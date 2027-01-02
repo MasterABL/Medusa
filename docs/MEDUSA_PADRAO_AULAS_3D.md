@@ -16,7 +16,7 @@ As cenas de Humanas usam Blender e Cycles, materiais PBR, veículos CC0 da Mint 
 
 ## Era Vargas
 
-A sequência acompanha uma perspectiva interpretativa do centro do Rio de Janeiro em 1930, 1942 e 1945. A primeira fase mostra a rua estreita, fachadas ecléticas, trilhos e bondes. A segunda apresenta demolições, andaimes e materiais de obra durante a abertura da Avenida Presidente Vargas. A terceira mostra a avenida aberta em 1944, com edifícios de épocas distintas e a torre da Central do Brasil. As roupas e os veículos são representativos e não retratos de pessoas específicas. A mudança de perspectiva urbana resume obras realizadas ao longo de anos e não representa toda a cidade.
+A sequência acompanha uma perspectiva interpretativa do centro do Rio de Janeiro em 1930, 1942 e 1945. A primeira fase mostra a rua estreita, sobrados, telhados e bondes. A segunda apresenta demolições, andaimes e materiais de obra durante a abertura da Avenida Presidente Vargas. A terceira mostra a avenida aberta em 1944, com edifícios de épocas distintas e volumes escalonados. A Candelária serve de referência visual ao fundo. As roupas e os veículos são representativos. Modelos antigos permaneceram em circulação durante a guerra e em 1945. A perspectiva urbana resume obras realizadas ao longo de anos e não representa toda a cidade.
 
 As transições por dissolução conectam os três períodos. Os botões do laboratório reproduzem a passagem para a etapa escolhida. A explicação política de cada etapa continua disponível junto ao vídeo.
 
@@ -26,6 +26,10 @@ Referências para a reconstrução
 - [Arquivo Geral da Cidade, Memória da destruição](https://www.rio.rj.gov.br/dlstatic/10112/4204430/4101439/memoria_da_destruicao.pdf).
 - [IPHAN, pareceres do Conselho Consultivo](https://portal.iphan.gov.br/uploads/publicacao/pareceres_conselho_consultivo_patrimonio_cultural_vol2.pdf#page=88).
 - [PUCRS, estudo sobre vestuário no período](https://repositorio.pucrs.br/dspace/bitstream/10923/3923/1/000404322-Texto%2BCompleto-0.pdf#page=143).
+- [PRF, atlas histórico da frota](https://www.gov.br/prf/pt-br/imagens/atlas-portal_interativo.pdf#page=16).
+- [Estudo sobre a demolição de São Pedro dos Clérigos](https://www.scielo.br/j/rs/a/DFBhq5CpSJRt7WDwY7wLznd/?format=html).
+
+Os três cartões do laboratório usam quadros do vídeo para comparar fachadas e veículos. A arquitetura moderna já existia em 1930 e os edifícios antigos permaneceram após 1944. A avenida representada resume uma transformação localizada do traçado urbano.
 
 As referências orientaram a modelagem original. Fotografias de arquivo não foram incorporadas ao vídeo.
 

@@ -51,5 +51,10 @@ try {
   $poster = Join-Path $root 'public/lessons/humanas/era-vargas.jpg'
   Invoke-Ffmpeg @('-f','concat','-safe','0','-i',$list,'-c','copy','-movflags','+faststart',$video)
   Invoke-Ffmpeg @('-i',$video,'-frames:v','1','-q:v','3',$poster)
+  foreach ($sample in @(@('1930','1'),@('1942','6'),@('1945','11'))) {
+    $year,$time = $sample
+    $thumb = Join-Path $root "public/lessons/humanas/vargas-$year.jpg"
+    Invoke-Ffmpeg @('-ss',$time,'-i',$video,'-frames:v','1','-vf','scale=480:270','-q:v','3',$thumb)
+  }
   Write-Output "Created $video"
 } finally { Pop-Location }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Image from 'next/image';
 
 export type SceneName = 'urbanizacao' | 'era-vargas' | 'contratualismo' | 'socializacao' | 'tectonica' | 'industrializacao' | 'estratificacao';
 type Stage = { title: string; detail: string };
@@ -44,7 +45,7 @@ const scenes: Record<SceneName, { title: string; note: string; stages: Stage[] }
   },
   'era-vargas': {
     title: 'Instituições e trabalho na Era Vargas',
-    note: 'Reconstrução interpretativa do centro do Rio de Janeiro. A abertura da Avenida Presidente Vargas foi decidida em 1938, executada a partir de 1941 e inaugurada em 1944. A perspectiva reúne elementos históricos representativos.',
+    note: 'Reconstrução interpretativa do centro do Rio de Janeiro. A transformação mais visível foi a abertura da avenida, inaugurada em 1944. Carros antigos continuaram em circulação em 1945, especialmente após as restrições da guerra.',
     stages: [
       { title: '1930 · Governo Provisório', detail: 'A criação do Ministério do Trabalho integra a reorganização do Estado e das relações de trabalho.' },
       { title: '1937–1943 · Estado Novo', detail: 'As demolições e obras transformam o centro do Rio. A centralização autoritária e a censura coexistem com a legislação trabalhista. A CLT é promulgada em 1943.' },
@@ -70,6 +71,12 @@ const scenes: Record<SceneName, { title: string; note: string; stages: Stage[] }
     ],
   },
 };
+
+const vargasComparison = [
+  { year: '1930', image: '1930', buildings: 'Rua estreita, sobrados baixos, telhados e fachadas ornamentadas.', cars: 'Carros de cabine alta, faróis separados e estribos.' },
+  { year: '1942', image: '1942', buildings: 'Demolições abrem espaço para a avenida. Paredes expostas e andaimes marcam as obras.', cars: 'Veículos dos anos 1930 seguem nas ruas durante a guerra.' },
+  { year: '1945', image: '1945', buildings: 'A avenida larga convive com construções antigas e edifícios de linhas verticais e volumes escalonados.', cars: 'Carrocerias mais baixas e arredondadas aparecem ao lado de modelos antigos.' },
+];
 
 
 export default function HumanitiesDiorama({ scene }: { scene: SceneName }) {
@@ -128,7 +135,23 @@ function DioramaSession({ scene }: { scene: SceneName }) {
         />
       )}
       <div className="space-y-3 p-4">
-        <div className="flex flex-wrap gap-2" aria-label="Etapas da animação">
+        {isVargas ? (
+          <div className="grid gap-2 sm:grid-cols-3" aria-label="Comparação visual das épocas">
+            {vargasComparison.map((item, index) => (
+              <button key={item.year} type="button" onClick={() => seekTo(index)}
+                aria-pressed={stage === index}
+                className={`overflow-hidden rounded-lg border text-left ${stage === index ? 'border-cyan-400' : 'border-white/15'}`}>
+                <Image src={`/lessons/humanas/vargas-${item.image}.jpg`} alt={`Cena urbana de ${item.year}`}
+                  width={480} height={270} unoptimized className="aspect-video w-full object-cover" />
+                <span className="block space-y-1 p-3 text-xs leading-relaxed">
+                  <strong className="block text-sm text-cyan-200">{item.year}</strong>
+                  <span className="block">{item.buildings}</span>
+                  <span className="block text-slate-300">{item.cars}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : <div className="flex flex-wrap gap-2" aria-label="Etapas da animação">
           {data.stages.map((item, index) => (
             <button key={item.title} type="button" onClick={() => seekTo(index)}
               aria-pressed={stage === index}
@@ -136,7 +159,7 @@ function DioramaSession({ scene }: { scene: SceneName }) {
               {index + 1}. {item.title}
             </button>
           ))}
-        </div>
+        </div>}
         <p className="text-sm leading-relaxed">{data.stages[stage].detail}</p>
         <p className="text-xs leading-relaxed text-slate-400">{data.note}</p>
         {isVargas && (
@@ -145,6 +168,8 @@ function DioramaSession({ scene }: { scene: SceneName }) {
             <a className="underline" href="https://brasilianafotografica.bn.gov.br/?tag=achados-e-perdidos-imagens-ineditas-do-rio-de-janeiro-1937-1945" target="_blank" rel="noreferrer">Biblioteca Nacional</a>
             {' · '}
             <a className="underline" href="https://www.rio.rj.gov.br/dlstatic/10112/4204430/4101439/memoria_da_destruicao.pdf" target="_blank" rel="noreferrer">Arquivo da cidade</a>
+            {' · '}
+            <a className="underline" href="https://www.gov.br/prf/pt-br/imagens/atlas-portal_interativo.pdf#page=16" target="_blank" rel="noreferrer">Frota histórica</a>
           </p>
         )}
       </div>
