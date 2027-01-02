@@ -33,6 +33,19 @@ Os três cartões do laboratório usam quadros do vídeo para comparar fachadas 
 
 As referências orientaram a modelagem original. Fotografias de arquivo não foram incorporadas ao vídeo.
 
+## Cartografia e curvas de nível
+
+O vídeo local mostra um morro analítico em perspectiva, a passagem de um plano horizontal e a vista superior das curvas. A projeção interativa permite variar a equidistância vertical. O relevo é esquemático e a escala vertical está exagerada.
+
+As geometrias e os materiais PBR são procedurais originais, sem assets externos. As curvas são calculadas a partir da mesma função de altitude usada no Blender.
+
+Fontes consultadas
+
+- [IBGE, Noções Básicas de Cartografia](https://biblioteca.ibge.gov.br/visualizacao/livros/liv8595_v1.pdf#page=79)
+- [USGS, Map Symbol Guide](https://www.usgs.gov/ngp-standards-and-specifications/100k-ondemand-topo-cartographic-specifications-map-symbol-guide)
+
+Para reproduzir, execute `scripts/blender/render_cartography.ps1 -Blender <caminho-blender> -Ffmpeg <caminho-ffmpeg>`. O script renderiza em Cycles, interpola e codifica o MP4, e gera a capa.
+
 ## Guia de produção para Educação
 
 1. Defina o que o aluno deve conseguir observar e explicar. Escolha etapas com diferenças visíveis e registre os limites do modelo.

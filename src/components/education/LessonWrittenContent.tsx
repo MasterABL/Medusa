@@ -1,6 +1,7 @@
 'use client';
 
 import { enemLessonLabs } from './labs/enemLabPolicy';
+import { CARTOGRAPHY_ID } from './lessons/cartographyLesson';
 import './lesson-written-layout.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -33,6 +34,7 @@ const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr
 const EnemProportionalityExamples = dynamic(() => import('./EnemProportionalityExamples'), { ssr: false, loading: LabSkeleton });
 const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
 const EnemLanguageLab = dynamic(() => import('./EnemLanguageLab'), { ssr: false, loading: LabSkeleton });
+const CartographyLab = dynamic(() => import('./CartographyLab'), { ssr: false, loading: LabSkeleton });
 const EnemHumanitiesLab = dynamic(() => import('./EnemHumanitiesLab'), { ssr: false, loading: LabSkeleton });
 const EnemGeneticsLab = dynamic(() => import('./EnemGeneticsLab'), { ssr: false, loading: LabSkeleton });
 const EnemGeometryLab = dynamic(() => import('./EnemGeometryLab'), { ssr: false, loading: LabSkeleton });
@@ -567,6 +569,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {(['fisiologia','termoquimica','interacoes'] as const).map(topic => enemLabs.includes(topic) && <EnemScienceLab key={topic} topic={topic} />)}
             {(['citologia','imunologia'] as const).map(topic => enemLabs.includes(topic) && <EnemBiologyBlenderLab key={topic} topic={topic} />)}
             {enemLabs.includes('language') && <EnemLanguageLab />}
+            {isVestibular && activeModuleId === CARTOGRAPHY_ID && <CartographyLab />}
             {(['contratualismo','era-vargas','urbanizacao'] as const).map(topic =>
               enemLabs.includes(topic) && <EnemHumanitiesLab key={topic} topic={topic} />)}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
