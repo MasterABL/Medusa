@@ -22,7 +22,7 @@ describe('ENEM — laboratórios isolados por aula',()=>{
 });
 
 it('distinguishes available lessons, revisions and drafts in the ENEM catalog', () => {
-  expect(enemLessonReadiness('enem-v2-contratualismo')).toBe('pending');
+  expect(enemLessonReadiness('enem-v2-contratualismo')).toBe('available');
   expect(enemLessonReadiness('enem-v2-estequiometria')).toBe('available');
   expect(enemLessonReadiness('enem-v2-organica')).toBe('available');
   expect(enemLessonReadiness('enem-v2-eletrodinamica')).toBe('needs-improvement');

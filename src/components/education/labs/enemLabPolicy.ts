@@ -1,6 +1,7 @@
 type EnemLab = 'spring' | 'curve' | 'ecology' | 'waves' | 'spectrum'
   | 'proportionality' | 'statistics' | 'language' | 'circuit' | 'geometry' | 'genetics'
-  | 'fisiologia' | 'citologia' | 'imunologia' | 'solucoes' | 'termoquimica' | 'interacoes' | 'organica' | 'estequiometria';
+  | 'fisiologia' | 'citologia' | 'imunologia' | 'solucoes' | 'termoquimica' | 'interacoes' | 'organica' | 'estequiometria'
+  | 'contratualismo' | 'era-vargas' | 'urbanizacao';
 
 const labsByModule: Readonly<Partial<Record<string, readonly EnemLab[]>>> = {
   'enem-mod-1': ['proportionality'],
@@ -21,6 +22,9 @@ const labsByModule: Readonly<Partial<Record<string, readonly EnemLab[]>>> = {
   'enem-v2-interacoes': ['interacoes'],
   'enem-v2-organica': ['organica'],
   'enem-v2-estequiometria': ['estequiometria'],
+  'enem-v2-contratualismo': ['contratualismo'],
+  'enem-v2-era-vargas': ['era-vargas'],
+  'enem-v2-urbanizacao': ['urbanizacao'],
 };
 
 // Key labs by their exact lesson so broad subject categories cannot add unrelated labs.

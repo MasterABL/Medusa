@@ -33,6 +33,7 @@ const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr
 const EnemProportionalityExamples = dynamic(() => import('./EnemProportionalityExamples'), { ssr: false, loading: LabSkeleton });
 const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
 const EnemLanguageLab = dynamic(() => import('./EnemLanguageLab'), { ssr: false, loading: LabSkeleton });
+const EnemHumanitiesLab = dynamic(() => import('./EnemHumanitiesLab'), { ssr: false, loading: LabSkeleton });
 const EnemGeneticsLab = dynamic(() => import('./EnemGeneticsLab'), { ssr: false, loading: LabSkeleton });
 const EnemGeometryLab = dynamic(() => import('./EnemGeometryLab'), { ssr: false, loading: LabSkeleton });
 const EnemCircuitLab = dynamic(() => import('./EnemCircuitLab'), { ssr: false, loading: LabSkeleton });
@@ -566,6 +567,8 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             {(['fisiologia','termoquimica','interacoes'] as const).map(topic => enemLabs.includes(topic) && <EnemScienceLab key={topic} topic={topic} />)}
             {(['citologia','imunologia'] as const).map(topic => enemLabs.includes(topic) && <EnemBiologyBlenderLab key={topic} topic={topic} />)}
             {enemLabs.includes('language') && <EnemLanguageLab />}
+            {(['contratualismo','era-vargas','urbanizacao'] as const).map(topic =>
+              enemLabs.includes(topic) && <EnemHumanitiesLab key={topic} topic={topic} />)}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
             {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
             {isIngles && (
