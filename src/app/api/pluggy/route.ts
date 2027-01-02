@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { checkAtomicRateLimit } from '@/lib/security/rateLimit';
 import { createPluggyConnectToken, isPluggyConfigured } from '@/lib/finance/pluggyClient';
-import { syncPluggyItemToSupabase, verifyOwnedPluggyItem } from '@/lib/finance/pluggySync';
+import { verifyOwnedPluggyItem } from '@/lib/finance/pluggySync';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import type { FinancePluggyAccount, FinancePluggyConnection, FinancePluggyTransaction } from '@/lib/finance/types';
 
@@ -35,19 +35,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, configured: false, connections: [], accounts: [], transactions: [] }, { status: 200, headers: NO_STORE });
   }
 
-  const itemId = (req.nextUrl.searchParams.get('itemId') || '').trim();
-  if (itemId) {
-    if (!/^[a-zA-Z0-9_-]{8,80}$/.test(itemId)) {
-      return NextResponse.json({ ok: false, error: 'itemId inválido.' }, { status: 400, headers: NO_STORE });
-    }
-    try {
-      const synced = await syncPluggyItemToSupabase(itemId, { registerIfClientUserMatches: true });
-      if (!synced.ok) {
-        return NextResponse.json({ ok: false, error: synced.error }, { status: 403, headers: NO_STORE });
-      }
-    } catch {
-      return NextResponse.json({ ok: false, error: 'Falha ao consultar item na Pluggy.' }, { status: 502, headers: NO_STORE });
-    }
+  if (req.nextUrl.searchParams.has('itemId')) {
+    return NextResponse.json(
+      { ok: false, error: 'Use POST /api/pluggy/sync para sincronizar um item.' },
+      { status: 400, headers: NO_STORE },
+    );
   }
 
   const qOwner = `owner_key=eq.${encodeURIComponent(FINANCE_OWNER_KEY)}`;

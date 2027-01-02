@@ -10,6 +10,7 @@ import {
   triggerPluggyItemRefresh,
 } from './pluggyClient';
 import { getTodayBrtIso } from '@/lib/dateBrt';
+import { processPluggyTransactionPages } from './pluggyTransactionPages';
 import { FINANCE_OWNER_KEY, sbRest } from './supabaseRest';
 import type { FinanceCreditCard, FinanceInvoice, FinancePluggyConnection } from './types';
 
@@ -29,6 +30,7 @@ export async function syncPluggyItemToSupabase(
   accountsSynced: number;
   transactionsSynced: number;
   error?: string;
+  failedAccounts?: number;
 }> {
   const alreadyOwned = await verifyOwnedPluggyItem(itemId);
 
@@ -90,6 +92,7 @@ export async function syncPluggyItemToSupabase(
   // Also keep private.medusa_pluggy_items in sync for backward compatibility
   const accounts = await getPluggyAccounts(item.id);
   let txCount = 0;
+  let failedAccounts = 0;
 
   if (accounts.length > 0) {
     await sbRest('finance_pluggy_accounts?on_conflict=account_id', {
@@ -219,38 +222,39 @@ export async function syncPluggyItemToSupabase(
 
     // Fetch latest cursor-paginated transactions (last 60 days) via GET /v2/transactions
     const sixtyDaysAgo = getTodayBrtIso(new Date(Date.now() - 60 * 86400 * 1000));
-    for (const acc of accounts.slice(0, 6)) {
+    for (const acc of accounts) {
       try {
-        const page = await getPluggyTransactionsCursor(acc.id, { from: sixtyDaysAgo });
-        const batch = page.results.slice(0, 40);
-        if (batch.length > 0) {
-          await sbRest('finance_pluggy_transactions?on_conflict=transaction_id', {
-            method: 'POST',
-            prefer: 'resolution=merge-duplicates,return=minimal',
-            body: batch.map((tx) => ({
-              transaction_id: tx.id,
-              account_id: acc.id,
-              item_id: item.id,
-              owner_key: FINANCE_OWNER_KEY,
-              description: (tx.description || 'Transação').slice(0, 180),
-              amount: Number(tx.amount) || 0,
-              tx_date: String(tx.date || nowIso).slice(0, 10),
-              category: tx.category || null,
-              tx_type: tx.type || null,
-              status: tx.status || null,
-              currency_code: tx.currencyCode || 'BRL',
-            })),
-          });
-          txCount += batch.length;
-        }
+        txCount += await processPluggyTransactionPages(
+          (cursor) => getPluggyTransactionsCursor(acc.id, { from: sixtyDaysAgo, cursor }),
+          async (batch) => {
+            await sbRest('finance_pluggy_transactions?on_conflict=transaction_id', {
+              method: 'POST',
+              prefer: 'resolution=merge-duplicates,return=minimal',
+              body: batch.map((tx) => ({
+                transaction_id: tx.id,
+                account_id: acc.id,
+                item_id: item.id,
+                owner_key: FINANCE_OWNER_KEY,
+                description: (tx.description || 'Transação').slice(0, 180),
+                amount: Number(tx.amount) || 0,
+                tx_date: String(tx.date || nowIso).slice(0, 10),
+                category: tx.category || null,
+                tx_type: tx.type || null,
+                status: tx.status || null,
+                currency_code: tx.currencyCode || 'BRL',
+              })),
+            });
+          },
+        );
       } catch {
-        // Non-blocking if a specific sub-account (e.g. empty savings) has no transactions
+        failedAccounts++;
       }
     }
   }
 
   return {
-    ok: true,
+    ok: failedAccounts === 0,
+    ...(failedAccounts ? { error: 'Sincronização de transações incompleta. Tente novamente.', failedAccounts } : {}),
     connection: savedConns?.[0],
     accountsSynced: accounts.length,
     transactionsSynced: txCount,

@@ -233,6 +233,39 @@ export async function getPluggyTransactionsCursor(
   accountId: string,
   options: { cursor?: string | null; pageSize?: number; from?: string } = {},
 ): Promise<PluggyTransactionsPage> {
+  async function legacyPage(page: number): Promise<PluggyTransactionsPage> {
+    const qs = new URLSearchParams({
+      accountId,
+      page: String(page),
+      pageSize: String(Math.min(50, Math.max(5, options.pageSize || 20))),
+    });
+    if (options.from) qs.set('from', options.from.slice(0, 10));
+    const data = await pluggyFetch<{
+      results?: PluggyTransactionRaw[];
+      next?: string | null;
+      nextCursor?: string | null;
+      total?: number;
+    }>(`/transactions?${qs.toString()}`);
+    let nextPage: number | null = null;
+    if (data.next) {
+      const parsed = new URL(data.next, PLUGGY_BASE);
+      const candidate = Number(parsed.searchParams.get('page'));
+      if (!Number.isSafeInteger(candidate) || candidate <= page) {
+        throw new Error('Invalid Pluggy legacy pagination.');
+      }
+      nextPage = candidate;
+    }
+    return {
+      results: Array.isArray(data.results) ? data.results : [],
+      nextCursor: nextPage ? `legacy-page:${nextPage}` : null,
+      total: data.total,
+    };
+  }
+  if (options.cursor?.startsWith('legacy-page:')) {
+    const page = Number(options.cursor.slice('legacy-page:'.length));
+    if (!Number.isSafeInteger(page) || page < 2) throw new Error('Invalid Pluggy page.');
+    return legacyPage(page);
+  }
   const qsV2 = new URLSearchParams();
   qsV2.set('accountId', accountId);
   if (options.from) qsV2.set('dateFrom', options.from.slice(0, 10));
@@ -263,20 +296,6 @@ export async function getPluggyTransactionsCursor(
     const msg = err instanceof Error ? err.message : '';
     if (!msg.includes('HTTP 404')) throw err;
 
-    const qsV1 = new URLSearchParams();
-    qsV1.set('accountId', accountId);
-    qsV1.set('pageSize', String(Math.min(50, Math.max(5, options.pageSize || 20))));
-    if (options.from) qsV1.set('from', options.from.slice(0, 10));
-    const data = await pluggyFetch<{
-      results?: PluggyTransactionRaw[];
-      nextCursor?: string | null;
-      total?: number;
-    }>(`/transactions?${qsV1.toString()}`);
-
-    return {
-      results: Array.isArray(data?.results) ? data.results : [],
-      nextCursor: data?.nextCursor || null,
-      total: data?.total,
-    };
+    return legacyPage(1);
   }
 }

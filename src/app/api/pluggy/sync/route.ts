@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
         registerIfClientUserMatches: Boolean(body.registerNew),
       });
       if (!res.ok) {
-        return NextResponse.json({ ok: false, error: res.error }, { status: 403, headers: NO_STORE });
+        return NextResponse.json({ ok: false, error: res.error }, { status: res.failedAccounts ? 502 : 403, headers: NO_STORE });
       }
       const bundle = await loadFinanceBundle();
       return NextResponse.json(
@@ -75,6 +75,7 @@ export async function POST(req: NextRequest) {
     );
     let totalAccounts = 0;
     let totalTxs = 0;
+    let failedConnections = 0;
     for (const row of owned || []) {
       try {
         const res = await syncPluggyItemToSupabase(row.item_id, {
@@ -83,23 +84,25 @@ export async function POST(req: NextRequest) {
         if (res.ok) {
           totalAccounts += res.accountsSynced;
           totalTxs += res.transactionsSynced;
-        }
+        } else failedConnections++;
       } catch {
-        // Continue syncing other institutions
+        failedConnections++;
       }
     }
 
     const bundle = await loadFinanceBundle();
     return NextResponse.json(
       {
-        ok: true,
+        ok: failedConnections === 0,
+        failedConnections,
+        ...(failedConnections ? { error: 'Sincronização incompleta. Tente novamente.' } : {}),
         syncedAt: new Date().toISOString(),
         connectionsCount: (owned || []).length,
         accountsSynced: totalAccounts,
         transactionsSynced: totalTxs,
         bundle,
       },
-      { status: 200, headers: NO_STORE },
+      { status: failedConnections ? 502 : 200, headers: NO_STORE },
     );
   } catch {
     return NextResponse.json(
