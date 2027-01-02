@@ -3,6 +3,8 @@ import { requireOwnerSession } from '@/lib/security/ownerAuthDb';
 import { FINANCE_OWNER_KEY, sbRest } from '@/lib/finance/supabaseRest';
 import { listCircuitBreakerSnapshots } from '@/lib/reliability/resilienceEngine';
 import { getGeminiApiKeyFromEnv } from '@/lib/ai/modelRegistry';
+import { getSpotifyStatus } from '@/lib/spotify/spotifyClient';
+import { hasSpotifyConnection } from '@/lib/spotify/spotifyConnection';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -112,7 +114,46 @@ export async function GET(req: NextRequest) {
     detail: `${androidRows.length} vínculo(s) ativo(s).`,
   });
 
-  // 4) Provedores de IA (apenas presença de configuração, zero segredo!)
+  // 4) Spotify (estado real da conexão sem expor tokens)
+  const spotifyCfg = getSpotifyStatus();
+  let spotifyConnected = false;
+  let spotifyCheckFailed = false;
+  if (spotifyCfg.configured) {
+    try {
+      spotifyConnected = await hasSpotifyConnection();
+    } catch {
+      spotifyCheckFailed = true;
+    }
+  }
+  integrations.push({
+    id: 'spotify',
+    label: 'Spotify',
+    status: !spotifyCfg.configured
+      ? 'disconnected'
+      : spotifyCheckFailed
+        ? 'degraded'
+        : spotifyConnected
+          ? 'healthy'
+          : 'disconnected',
+    lastSyncAt: null,
+    autoRecoverable: spotifyCfg.configured && spotifyCheckFailed,
+    humanActionHint: !spotifyCfg.configured
+      ? 'Configure as credenciais do Spotify no servidor.'
+      : spotifyCheckFailed
+        ? 'Tente novamente em instantes.'
+        : !spotifyConnected
+          ? 'Conecte sua conta Spotify em Configurações.'
+          : null,
+    detail: !spotifyCfg.configured
+      ? 'Spotify não configurado neste ambiente.'
+      : spotifyCheckFailed
+        ? 'Não foi possível verificar a conexão agora.'
+        : spotifyConnected
+          ? 'Conta Spotify conectada.'
+          : 'Conta Spotify desconectada.',
+  });
+
+  // 5) Provedores de IA (apenas presença de configuração, zero segredo!)
   const aiConfigured = [
     Boolean(getGeminiApiKeyFromEnv()),
     Boolean((process.env.OPENROUTER_API_KEY || '').trim()),

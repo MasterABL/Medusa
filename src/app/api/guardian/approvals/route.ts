@@ -180,7 +180,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: false, error: 'Ação inválida.' }, { status: 400, headers: NO_STORE });
-  } catch {
+  } catch (err) {
+    console.error('[guardian/approvals] erro interno:', err instanceof Error ? err.name : 'unknown');
     return NextResponse.json(
       { ok: false, error: 'Erro Guardian' },
       { status: 500, headers: NO_STORE },
