@@ -14,6 +14,34 @@ Abimael aprovou a direção visual em 02/01/2027. As cenas são curtas, têm mov
 
 As cenas de Humanas usam Blender e Cycles, materiais PBR, veículos CC0 da Mint e texturas CC0 da Poly Haven. Câmera, tráfego e aves têm movimentos definidos por quadros-chave. O FFmpeg interpola e codifica os vídeos locais. Os laboratórios oferecem explicações por etapa e controles de reprodução.
 
+## Era Vargas
+
+A sequência acompanha uma perspectiva interpretativa do centro do Rio de Janeiro em 1930, 1942 e 1945. A primeira fase mostra a rua estreita, fachadas ecléticas, trilhos e bondes. A segunda apresenta demolições, andaimes e materiais de obra durante a abertura da Avenida Presidente Vargas. A terceira mostra a avenida aberta em 1944, com edifícios de épocas distintas e a torre da Central do Brasil. As roupas e os veículos são representativos e não retratos de pessoas específicas. A mudança de perspectiva urbana resume obras realizadas ao longo de anos e não representa toda a cidade.
+
+As transições por dissolução conectam os três períodos. Os botões do laboratório reproduzem a passagem para a etapa escolhida. A explicação política de cada etapa continua disponível junto ao vídeo.
+
+Referências para a reconstrução
+
+- [Biblioteca Nacional, fotografias do Rio de Janeiro de 1937 a 1945](https://brasilianafotografica.bn.gov.br/?tag=achados-e-perdidos-imagens-ineditas-do-rio-de-janeiro-1937-1945).
+- [Arquivo Geral da Cidade, Memória da destruição](https://www.rio.rj.gov.br/dlstatic/10112/4204430/4101439/memoria_da_destruicao.pdf).
+- [IPHAN, pareceres do Conselho Consultivo](https://portal.iphan.gov.br/uploads/publicacao/pareceres_conselho_consultivo_patrimonio_cultural_vol2.pdf#page=88).
+- [PUCRS, estudo sobre vestuário no período](https://repositorio.pucrs.br/dspace/bitstream/10923/3923/1/000404322-Texto%2BCompleto-0.pdf#page=143).
+
+As referências orientaram a modelagem original. Fotografias de arquivo não foram incorporadas ao vídeo.
+
+## Guia de produção para Educação
+
+1. Defina o que o aluno deve conseguir observar e explicar. Escolha etapas com diferenças visíveis e registre os limites do modelo.
+2. Pesquise fontes confiáveis e referências visuais. Para cenas históricas, confira arquitetura, transporte, objetos e vestuário na época e no lugar representados.
+3. Monte a cena em escala no Blender. Use materiais com rugosidade, relevo e variação de cor. Distribua detalhes e iluminação para orientar o olhar.
+4. Anime o processo principal e a câmera com quadros-chave. Em mudanças de período, mantenha uma perspectiva comparável e use dissoluções ou cortes identificáveis.
+5. Renderize uma imagem de cada etapa primeiro. Confira enquadramento, proporções, detalhes e possíveis anacronismos antes de renderizar a sequência.
+6. Exporte os quadros em Cycles e codifique o MP4 com FFmpeg. Confira o vídeo inteiro, os pontos de transição e a capa em telas pequenas.
+7. Integre a mídia local à aula com controles acessíveis, explicações e uma pergunta de verificação. Rode typecheck, testes e build.
+8. Registre fontes, licenças, comandos e limitações. Coordene arquivos e revisão com o Anti pelo IA-Hub.
+
+Para reproduzir a Era Vargas, obtenha os recursos com `scripts/blender/fetch_humanas_assets.ps1` e execute `scripts/blender/render_era_vargas.ps1 -Blender <caminho-do-blender> -Ffmpeg <caminho-do-ffmpeg>`. Use `-EncodeOnly` quando os quadros já estiverem renderizados.
+
 A onda usa a expressão senoidal de uma onda transversal progressiva em tempo desacelerado. Os marcadores mostram o movimento local da corda. O laboratório interativo permite variar frequência, amplitude e velocidade.
 
 A cena de ecologia reutiliza os modelos do laboratório existente. O vídeo é uma ilustração cinematográfica do ambiente inicial. A simulação interativa continua disponível para experimentar óleo e nutrientes. Seus indicadores são didáticos e não representam previsões quantitativas.

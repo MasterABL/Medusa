@@ -44,10 +44,10 @@ const scenes: Record<SceneName, { title: string; note: string; stages: Stage[] }
   },
   'era-vargas': {
     title: 'Instituições e trabalho na Era Vargas',
-    note: 'Diorama simbólico de instituições. As construções não reproduzem edifícios históricos nem indicam uma evolução inevitável.',
+    note: 'Reconstrução interpretativa do centro do Rio de Janeiro. A abertura da Avenida Presidente Vargas foi decidida em 1938, executada a partir de 1941 e inaugurada em 1944. A perspectiva reúne elementos históricos representativos.',
     stages: [
       { title: '1930 · Governo Provisório', detail: 'A criação do Ministério do Trabalho integra a reorganização do Estado e das relações de trabalho.' },
-      { title: '1937–1943 · Estado Novo', detail: 'A centralização autoritária e a censura coexistem com a legislação trabalhista. A CLT é promulgada em 1943.' },
+      { title: '1937–1943 · Estado Novo', detail: 'As demolições e obras transformam o centro do Rio. A centralização autoritária e a censura coexistem com a legislação trabalhista. A CLT é promulgada em 1943.' },
       { title: '1945 · Transição', detail: 'O Estado Novo termina e eleições são convocadas. A legislação trabalhista permanece.' },
     ],
   },
@@ -81,11 +81,25 @@ function DioramaSession({ scene }: { scene: SceneName }) {
   const [position, setPosition] = useState(0);
   const [failed, setFailed] = useState(false);
   const data = scenes[scene];
-  const stage = Math.min(2, Math.floor(position * 3));
+  const isVargas = scene === 'era-vargas';
+  const stage = isVargas
+    ? (position * 14 < 4.5 ? 0 : position * 14 < 9.5 ? 1 : 2)
+    : Math.min(2, Math.floor(position * 3));
 
   function seekTo(index: number) {
     const player = video.current;
     if (!player || !Number.isFinite(player.duration)) return;
+    if (isVargas) {
+      const time = [0, 4, 9][index];
+      player.currentTime = Math.min(player.duration - .02, time);
+      setPosition(time / player.duration);
+      if (index > 0) void player.play().catch(() => {
+        player.currentTime = [0, 5, 10][index];
+        setPosition(player.currentTime / player.duration);
+      });
+      else player.pause();
+      return;
+    }
     player.currentTime = Math.min(player.duration - .02, player.duration * (index / 3));
     setPosition(index / 3);
   }
@@ -125,6 +139,14 @@ function DioramaSession({ scene }: { scene: SceneName }) {
         </div>
         <p className="text-sm leading-relaxed">{data.stages[stage].detail}</p>
         <p className="text-xs leading-relaxed text-slate-400">{data.note}</p>
+        {isVargas && (
+          <p className="text-xs text-slate-400">
+            Fontes históricas ·{' '}
+            <a className="underline" href="https://brasilianafotografica.bn.gov.br/?tag=achados-e-perdidos-imagens-ineditas-do-rio-de-janeiro-1937-1945" target="_blank" rel="noreferrer">Biblioteca Nacional</a>
+            {' · '}
+            <a className="underline" href="https://www.rio.rj.gov.br/dlstatic/10112/4204430/4101439/memoria_da_destruicao.pdf" target="_blank" rel="noreferrer">Arquivo da cidade</a>
+          </p>
+        )}
       </div>
     </section>
   );

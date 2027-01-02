@@ -9,7 +9,7 @@ function Get-VerifiedAsset($Entry, [string]$RelativePath) {
   if ($LASTEXITCODE -ne 0) { throw "Download failed: $RelativePath" }
   if ((Get-FileHash -LiteralPath $target -Algorithm MD5).Hash.ToLowerInvariant() -ne $Entry.md5) { throw "Checksum mismatch: $RelativePath" }
 }
-foreach ($name in @('asphalt_03','brick_wall_003','concrete_pavement','forest_floor')) {
+foreach ($name in @('asphalt_03','brick_wall_003','concrete_pavement','forest_floor','cobblestone_floor_03')) {
   $files = Invoke-RestMethod "https://api.polyhaven.com/files/$name"
   Get-VerifiedAsset $files.Diffuse.'1k'.jpg "$name.jpg"
   Get-VerifiedAsset $files.nor_gl.'1k'.exr "$name-normal.exr"
