@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import { Theme, ShellMode, IslandState, Breakpoint, ShellGeometry, IslandNotification, calculateShellGeometry } from '@/types/shell';
 import { unlockAudioOnFirstGesture } from '@/lib/audioFeedback';
 
@@ -46,7 +47,7 @@ const ShellContext = createContext<ShellContextValue | undefined>(undefined);
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light');
   const [mode, setModeState] = useState<ShellMode>('compacto');
-  const [desktopOpen, setContextOpenState] = useState<boolean>(true);
+  const [desktopOpen, setContextOpenState] = useState<boolean>(false);
   const [isDrawerOpen, setDrawerOpenState] = useState<boolean>(false);
   const [isCommandOpen, setCommandOpenState] = useState<boolean>(false);
   const [islandState, setIslandState] = useState<IslandState>('active');
@@ -120,6 +121,10 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
     if (savedContext !== null) {
       setContextOpenState(savedContext === 'true');
     }
+    const savedMode = preference('medusa-shell-mode');
+    if (savedMode === 'amplo' || savedMode === 'compacto' || savedMode === 'foco') {
+      setModeState(savedMode);
+    }
 
     // Detecção de Breakpoint (Desktop >= 1024, Tablet 768-1023, Mobile < 768)
     const updateBreakpoint = () => {
@@ -166,6 +171,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const setMode = useCallback((newMode: ShellMode) => {
     const update = () => {
       setModeState(newMode);
+      try { localStorage.setItem('medusa-shell-mode', newMode); } catch { /* sessão privada */ }
       if (newMode === 'foco') {
         setIslandState('focus');
       } else if (newMode === 'compacto') {
@@ -175,7 +181,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    changeView(update);
+    changeView(() => flushSync(update));
   }, []);
 
   const setContextOpen = useCallback((open: boolean) => {
@@ -248,17 +254,16 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setActiveRoute = useCallback((route: string) => {
-    setActiveRouteState(route);
-    setDrawerOpenState(false);
-    setSheetOpen(false);
-    try {
-      localStorage.setItem('medusa-active-route', route);
-      if (typeof window !== 'undefined') {
+    const update = () => {
+      setActiveRouteState(route);
+      setDrawerOpenState(false);
+      setSheetOpen(false);
+      try { localStorage.setItem('medusa-active-route', route); } catch { /* sessão privada */ }
+      if (typeof window !== 'undefined' && window.location.hash !== '#' + route) {
         window.location.hash = route;
       }
-    } catch {
-      // Fallback
-    }
+    };
+    changeView(() => flushSync(update));
   }, []);
 
   useEffect(() => {
@@ -267,6 +272,9 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
       const hash = window.location.hash.replace('#', '').toLowerCase();
       if (hash && validRoutes.includes(hash)) {
         setActiveRouteState(hash);
+        setDrawerOpenState(false);
+        setSheetOpen(false);
+        try { localStorage.setItem('medusa-active-route', hash); } catch { /* sessão privada */ }
       }
     };
     window.addEventListener('hashchange', handleHashChange);
