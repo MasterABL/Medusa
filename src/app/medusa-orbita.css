@@ -78,7 +78,7 @@
 .orbita-experience .motion-island[data-tone="focus"] .motion-island-anchor { border-radius: 50%; }
 @media (min-width: 768px) {
   .orbita-header-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, clamp(138px, 24vw - 75px, 246px)) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, clamp(160px, 26vw - 60px, 260px)) minmax(0, 1fr);
   }
   .orbita-experience .motion-island-desktop,
   .orbita-experience .motion-island-desktop .motion-island[data-expanded="true"] {
@@ -604,6 +604,39 @@ form.orbita-tool-actions { align-items: end; }
 @keyframes orbita-stage-reveal {
   from { opacity: .76; transform: translateY(var(--motion-near)); }
   to { opacity: 1; transform: none; }
+}
+
+.orbita-skip-content {
+  position: fixed;
+  inset-block-start: .5rem;
+  inset-inline-start: .75rem;
+  z-index: 100;
+  transform: translateY(-200%);
+  padding: .65rem 1rem;
+  border: 2px solid var(--orbita-focus);
+  border-radius: .75rem;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+}
+.orbita-skip-content:focus-visible { transform: none; }
+#conteudo-medusa:focus { outline: none; }
+.orbita-experience .motion-stage { min-width: 0; }
+
+/* A largura disponível muda quando os painéis laterais são abertos. */
+.orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) {
+  min-width: 0;
+}
+.orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header h1 {
+  font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
+  text-wrap: balance;
 }
 @media (prefers-reduced-motion: reduce) {
   .orbita-experience :is(.orbita-financas, .orbita-conselho, .orbita-docked-chat, .orbita-guardian, .orbita-progresso),

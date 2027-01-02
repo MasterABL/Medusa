@@ -10,6 +10,11 @@ import { TRACK_DEFINITIONS } from './educationFixtures';
 import { getRealModuleLesson } from './admRealLessons';
 import { markModuleDeadlineDone } from './studyDeadlines';
 import { playFeedback } from '@/lib/audioFeedback';
+import {
+  evaluateMasteryVerification,
+  inferDomainFromModuleId,
+  recordErrorFlashcard,
+} from '@/lib/education/autoFlashcards';
 
 const REVISION_STORAGE_KEY = 'medusa_revisions_completed_v1';
 
@@ -39,7 +44,12 @@ export function LessonReviewModal() {
   const [cardIndex, setCardIndex] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
   const [cardRatings, setCardRatings] = useState<Record<number, 'good' | 'reinforce'>>({});
+  const [quizIndex, setQuizIndex] = useState(0);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
+  const [masteryCheckOpen, setMasteryCheckOpen] = useState(false);
+  const [masteryStep, setMasteryStep] = useState(0);
+  const [masteryAnswers, setMasteryAnswers] = useState<Record<number, string>>({});
+  const [masteryConfirmed, setMasteryConfirmed] = useState<boolean | null>(null);
   const [extraQuestions, setExtraQuestions] = useState<typeof trackDef.exerciseQuestions>([]);
   const [questionDifficulty, setQuestionDifficulty] = useState<'facil' | 'medio' | 'dificil'>('medio');
   const [generatingQuestions, setGeneratingQuestions] = useState(false);
@@ -62,7 +72,12 @@ export function LessonReviewModal() {
     setCardIndex(0);
     setCardFlipped(false);
     setCardRatings({});
+    setQuizIndex(0);
     setQuizAnswers({});
+    setMasteryCheckOpen(false);
+    setMasteryStep(0);
+    setMasteryAnswers({});
+    setMasteryConfirmed(null);
     setExtraQuestions([]);
     setGenerationError(null);
 
@@ -533,19 +548,160 @@ ${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('
                 </section>
               )}
 
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <button
+                  type="button"
+                  id="btn-already-mastered-check"
+                  onClick={() => {
+                    playFeedback('action');
+                    setMasteryCheckOpen((v) => !v);
+                    setMasteryStep(0);
+                    setMasteryAnswers({});
+                    setMasteryConfirmed(null);
+                  }}
+                  className="px-4 py-2.5 rounded-full bg-surface-secondary border border-border/70 hover:border-[#94DFC8] text-[12.5px] font-semibold text-text-primary flex items-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[16px] text-[#2E7D6A] dark:text-[#94DFC8]">verified</span>
+                  <span>{masteryConfirmed ? 'Domínio comprovado' : 'Já domino (verificar em 3 perguntas)'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
                     playFeedback('navigation');
+                    setQuizIndex(0);
                     setStage('exercicios');
                   }}
                   className="px-6 py-3 rounded-full bg-medusa-primary text-[#1C2420] text-[13.5px] font-bold hover:opacity-95 flex items-center gap-2 shadow-subtle"
                 >
-                  <span>Avançar para os Exercícios (~15 min)</span>
+                  <span>Avançar para os Exercícios (1 por vez)</span>
                   <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
                 </button>
               </div>
+
+              {masteryCheckOpen && quizQuestions.length > 0 && (() => {
+                const checkQuestions = quizQuestions.slice(0, Math.min(3, quizQuestions.length));
+                const currentCheckQ = checkQuestions[masteryStep] || checkQuestions[0];
+                const chosenCheck = masteryAnswers[currentCheckQ.id];
+                const allCheckAnswered = checkQuestions.every((q) => Boolean(masteryAnswers[q.id]));
+                const checkCorrect = checkQuestions.filter((q) => masteryAnswers[q.id] === q.correctOptionId).length;
+                const evalResult = allCheckAnswered
+                  ? evaluateMasteryVerification(checkCorrect, checkQuestions.length)
+                  : null;
+                return (
+                  <section
+                    id="mastery-verification-card"
+                    className="p-5 rounded-2xl bg-surface border border-[#94DFC8]/45 space-y-4 shadow-calm"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <span className="text-[10.5px] font-mono uppercase tracking-wider text-[#2E7D6A] dark:text-[#94DFC8] font-bold">
+                          Verificação rápida · Pergunta {masteryStep + 1} de {checkQuestions.length}
+                        </span>
+                        <h3 className="text-[14.5px] font-semibold text-text-primary">
+                          Confirme que você já domina este tema
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMasteryCheckOpen(false)}
+                        className="text-[11.5px] text-text-muted hover:text-text-primary"
+                      >
+                        Fechar
+                      </button>
+                    </div>
+
+                    {evalResult ? (
+                      <div
+                        className={`p-4 rounded-xl border space-y-2 ${
+                          evalResult.passed
+                            ? 'bg-[#94DFC8]/18 border-[#94DFC8]/50'
+                            : 'bg-[#F2CFA0]/20 border-[#F2CFA0]/50'
+                        }`}
+                      >
+                        <p className="text-[14px] font-semibold text-text-primary">
+                          {evalResult.passed
+                            ? `Domínio confirmado (${evalResult.correctCount}/${evalResult.totalCount} acertos)`
+                            : `Ainda vale revisar (${evalResult.correctCount}/${evalResult.totalCount} — mínimo ${evalResult.requiredToPass})`}
+                        </p>
+                        <p className="text-[12.5px] text-text-secondary">
+                          {evalResult.passed
+                            ? 'Você provou domínio real do conteúdo. Esta aula foi marcada como revisada.'
+                            : 'As perguntas erradas já entraram nos seus flashcards automáticos para revisão espaçada.'}
+                        </p>
+                        {evalResult.passed && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMasteryConfirmed(true);
+                              if (reviewModalItem?.id) markModuleDeadlineDone(reviewModalItem.id);
+                              setMasteryCheckOpen(false);
+                              playFeedback('success');
+                            }}
+                            className="px-4 py-1.5 rounded-full bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold"
+                          >
+                            Concluir como dominado
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-[14px] font-medium text-text-primary leading-relaxed">
+                          {currentCheckQ.question}
+                        </p>
+                        <div className="space-y-2">
+                          {currentCheckQ.options.map((opt) => {
+                            const selected = chosenCheck === opt.id;
+                            const isRight = opt.id === currentCheckQ.correctOptionId;
+                            let cls =
+                              'bg-surface-secondary/50 border-border/70 text-text-secondary hover:border-[#94DFC8] hover:text-text-primary';
+                            if (chosenCheck) {
+                              if (isRight) cls = 'bg-[#94DFC8]/20 border-[#94DFC8] text-text-primary font-medium';
+                              else if (selected) cls = 'bg-[#F0A8B0]/20 border-[#F0A8B0] text-text-primary';
+                              else cls = 'opacity-50 border-border/40 text-text-muted';
+                            }
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={Boolean(chosenCheck)}
+                                onClick={() => {
+                                  setMasteryAnswers((prev) => ({ ...prev, [currentCheckQ.id]: opt.id }));
+                                  const ok = opt.id === currentCheckQ.correctOptionId;
+                                  playFeedback(ok ? 'learning_correct' : 'learning_error');
+                                  if (!ok) {
+                                    recordErrorFlashcard({
+                                      domain: inferDomainFromModuleId(reviewModalItem?.id || currentTrack),
+                                      subject: currentCheckQ.topic || reviewModalItem?.title || trackDef.name,
+                                      front: currentCheckQ.question,
+                                      back: currentCheckQ.explanation,
+                                    });
+                                  }
+                                }}
+                                className={`w-full text-left p-3 rounded-xl border text-[13px] transition-colors flex items-start gap-2 ${cls}`}
+                              >
+                                <span className="font-mono font-bold shrink-0">{opt.letter})</span>
+                                <span>{opt.text}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {chosenCheck && masteryStep < checkQuestions.length - 1 && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setMasteryStep((s) => s + 1)}
+                              className="px-4 py-1.5 rounded-full bg-[#94DFC8] text-[#14221E] text-[12px] font-semibold"
+                            >
+                              Próxima pergunta →
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
             </>
           )}
 
@@ -633,19 +789,49 @@ ${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('
                 </div>
               )}
 
-              {quizQuestions.map((q, idx) => {
+              {quizQuestions.length > 0 && (() => {
+                const safeIdx = Math.min(quizIndex, quizQuestions.length - 1);
+                const q = quizQuestions[safeIdx];
                 const chosen = quizAnswers[q.id];
                 const isCorrect = chosen === q.correctOptionId;
                 return (
                   <div
                     key={q.id}
-                    className="p-5 rounded-2xl bg-surface border border-border/70 space-y-3 shadow-subtle"
+                    className="p-5 sm:p-6 rounded-2xl bg-surface border border-border/70 space-y-4 shadow-subtle"
                   >
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
-                      Questão {idx + 1} de {quizQuestions.length} · {q.topic}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-semibold">
+                        Questão {safeIdx + 1} de {quizQuestions.length} · {q.topic}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {quizQuestions.map((item, idx) => {
+                          const ans = quizAnswers[item.id];
+                          const right = ans && ans === item.correctOptionId;
+                          const dotCls = ans
+                            ? right
+                              ? 'bg-[#94DFC8] text-[#14221E] border-[#94DFC8]'
+                              : 'bg-[#F0A8B0] text-[#3B1218] border-[#F0A8B0]'
+                            : idx === safeIdx
+                              ? 'bg-text-primary text-surface border-text-primary'
+                              : 'bg-surface-secondary text-text-muted border-border/60';
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => setQuizIndex(idx)}
+                              className={`w-6 h-6 rounded-full border text-[11px] font-mono font-semibold transition-all ${dotCls}`}
+                              title={`Ir para questão ${idx + 1}`}
+                            >
+                              {idx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <p className="text-[14.5px] font-semibold text-text-primary leading-relaxed">{q.question}</p>
-                    <div className="space-y-2">
+
+                    <p className="text-[15px] font-semibold text-text-primary leading-relaxed">{q.question}</p>
+
+                    <div className="space-y-2.5">
                       {q.options.map((opt) => {
                         const selected = chosen === opt.id;
                         const rightOption = opt.id === q.correctOptionId;
@@ -667,7 +853,16 @@ ${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('
                             disabled={Boolean(chosen)}
                             onClick={() => {
                               setQuizAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
-                              playFeedback(opt.id === q.correctOptionId ? 'learning_correct' : 'learning_error');
+                              const ok = opt.id === q.correctOptionId;
+                              playFeedback(ok ? 'learning_correct' : 'learning_error');
+                              if (!ok) {
+                                recordErrorFlashcard({
+                                  domain: inferDomainFromModuleId(reviewModalItem?.id || currentTrack),
+                                  subject: q.topic || reviewModalItem?.title || trackDef.name,
+                                  front: q.question,
+                                  back: q.explanation,
+                                });
+                              }
                             }}
                             className={`w-full text-left p-3.5 rounded-xl border text-[13px] transition-colors flex items-start gap-2.5 ${style}`}
                           >
@@ -677,6 +872,7 @@ ${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('
                         );
                       })}
                     </div>
+
                     {chosen && (
                       <div
                         className={`p-3.5 rounded-xl text-[12.5px] leading-relaxed border space-y-1 ${
@@ -696,9 +892,31 @@ ${missed.length > 0 ? `Reforce os temas que o aluno errou antes: ${missed.join('
                         )}
                       </div>
                     )}
+
+                    <div className="flex items-center justify-between pt-2 border-t border-border/50">
+                      <button
+                        type="button"
+                        disabled={safeIdx === 0}
+                        onClick={() => setQuizIndex((i) => Math.max(0, i - 1))}
+                        className="px-3.5 py-1.5 rounded-full bg-surface-secondary border border-border/70 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+                      >
+                        ← Anterior
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeIdx >= quizQuestions.length - 1}
+                        onClick={() => {
+                          playFeedback('navigation');
+                          setQuizIndex((i) => Math.min(quizQuestions.length - 1, i + 1));
+                        }}
+                        className="px-4 py-1.5 rounded-full bg-medusa-primary text-[#1C2420] text-[12px] font-semibold disabled:opacity-40"
+                      >
+                        Próxima questão →
+                      </button>
+                    </div>
                   </div>
                 );
-              })}
+              })()}
 
               <div className="flex items-center justify-between gap-3 pt-2 flex-wrap">
                 <button

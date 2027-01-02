@@ -3,23 +3,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getTodayBrtIso } from '@/lib/dateBrt';
 import { useEducationPanel } from '@/context/EducationPanelContext';
+import { useAgenda } from '@/context/AgendaContext';
+import { openDockedAIChat } from '@/lib/aiPanelBus';
 import { getDisciplineColor } from './disciplineColor';
 import { playFeedback } from '@/lib/audioFeedback';
 import { FacultyMilestonesAndReport } from './FacultyMilestonesAndReport';
 import type { StudyTrack } from './types';
 import {
   buildUnifiedStudySchedule,
-  clampStartDateForTrack,
-  ENGLISH_MIN_START_DATE,
   filterScheduleByTrack,
   loadUnifiedScheduleConfig,
-  saveUnifiedScheduleConfig,
   TRACK_LABEL_MAP,
   type UnifiedScheduleConfigMap,
   type UnifiedStudySession,
 } from '@/lib/education/unifiedSchedule';
-
-const INTERVAL_OPTIONS = [5, 10, 15, 20];
 
 type Period = 'hoje' | 'semana' | 'mes';
 
@@ -65,18 +62,17 @@ export function UnifiedTrackScheduleView({
   completedModules = [],
   onOpenModule,
 }: UnifiedTrackScheduleViewProps) {
-  const { studyIntervalMinutes, setStudyIntervalMinutes, facultyExtraDisciplines } = useEducationPanel();
+  const { studyIntervalMinutes, facultyExtraDisciplines } = useEducationPanel();
+  const { items: agendaItems } = useAgenda();
   const todayBrt = useMemo(() => getTodayBrtIso(), []);
 
   const [config, setConfig] = useState<UnifiedScheduleConfigMap>(() => loadUnifiedScheduleConfig(todayBrt));
   const [period, setPeriod] = useState<Period>('semana');
   const [trackFilter, setTrackFilter] = useState<StudyTrack | 'todas'>(scopeTrack);
-  const [areaFilter, setAreaFilter] = useState<string>('Todas');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     setTrackFilter(scopeTrack);
-    setAreaFilter('Todas');
   }, [scopeTrack]);
 
   useEffect(() => {
@@ -101,21 +97,30 @@ export function UnifiedTrackScheduleView({
     [allSessions, scopeTrack, trackFilter],
   );
 
-  const areas = useMemo(() => {
-    const unique = Array.from(new Set(trackScoped.map((s) => s.area)));
-    return ['Todas', ...unique];
-  }, [trackScoped]);
-
-  const periodFiltered = useMemo(() => {
+  const filtered = useMemo(() => {
     if (period === 'hoje') return trackScoped.filter((s) => s.isToday);
     if (period === 'semana') return trackScoped.filter((s) => s.weekOffset === 0);
     return trackScoped;
   }, [trackScoped, period]);
 
-  const filtered = useMemo(
-    () => (areaFilter === 'Todas' ? periodFiltered : periodFiltered.filter((s) => s.area === areaFilter)),
-    [periodFiltered, areaFilter],
-  );
+  const agendaBusyDates = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of agendaItems) {
+      if (item.source?.sourceType === 'education_session') continue;
+      if (item.status === 'cancelled') continue;
+      map.set(item.date, (map.get(item.date) || 0) + 1);
+    }
+    return map;
+  }, [agendaItems]);
+
+  const visibleBusyCommitments = useMemo(() => {
+    const uniqueDates = new Set(filtered.map((f) => f.dateIso));
+    let count = 0;
+    uniqueDates.forEach((d) => {
+      count += agendaBusyDates.get(d) || 0;
+    });
+    return count;
+  }, [filtered, agendaBusyDates]);
 
   const groups = useMemo(() => {
     const map = new Map<string, { dateIso: string; dateLabel: string; weekday: string; isToday: boolean; items: UnifiedStudySession[] }>();
@@ -150,102 +155,16 @@ export function UnifiedTrackScheduleView({
       ? `${Math.floor(totalEstimatedMinutes / 60)}h${String(totalEstimatedMinutes % 60).padStart(2, '0')}`
       : `${totalEstimatedMinutes}min`;
 
-  const updateTrackConfig = (track: StudyTrack, patch: Partial<UnifiedScheduleConfigMap[StudyTrack]>) => {
-    const next: UnifiedScheduleConfigMap = {
-      ...config,
-      [track]: {
-        ...config[track],
-        ...patch,
-        startDateIso: clampStartDateForTrack(track, patch.startDateIso ?? config[track].startDateIso, todayBrt),
-      },
-    };
-    setConfig(saveUnifiedScheduleConfig(next, todayBrt));
-    playFeedback('press');
+  const handlePlanWithMedusa = () => {
+    playFeedback('action');
+    openDockedAIChat({
+      prompt: `Analise meu cronograma de estudos (${period}) considerando meus ${visibleBusyCommitments} compromissos reais na Agenda, meus ${completedCount} blocos concluídos e ${lateCount} atrasados. Sugira um ajuste realista para o próximo mês sem sobrecarregar meus dias de trabalho e deslocamento.`,
+    });
   };
-
-  const [showPlanConfig, setShowPlanConfig] = useState(false);
-
-  const activeTracksForControls: StudyTrack[] =
-    scopeTrack === 'todas' ? ['faculdade', 'vestibular', 'ingles'] : [scopeTrack];
 
   return (
     <div id={`unified-schedule-${scopeTrack}`} className="flex flex-col gap-4">
-      {/* Configuração de início e aprovação recolhida por padrão (foco total nas trilhas) */}
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => setShowPlanConfig((v) => !v)}
-          aria-expanded={showPlanConfig}
-          className="self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-secondary/70 border border-border/60 text-[11.5px] font-medium text-text-secondary hover:text-text-primary transition-colors"
-        >
-          <span className="material-symbols-outlined text-[15px]">tune</span>
-          <span>Configurar datas e aprovação dos planos</span>
-          <span className={`material-symbols-outlined text-[15px] transition-transform ${showPlanConfig ? 'rotate-180' : ''}`}>
-            expand_more
-          </span>
-        </button>
-
-        {showPlanConfig && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            {activeTracksForControls.map((tr) => {
-              const cfg = config[tr];
-              const isApproved = cfg.approvalStatus === 'ativo';
-              return (
-                <div
-                  key={tr}
-                  className="p-3 rounded-xl bg-surface border border-border/70 flex flex-col gap-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-semibold text-text-primary">{TRACK_LABEL_MAP[tr]}</span>
-                    <span
-                      className={`text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded-full border ${
-                        isApproved
-                          ? 'bg-[#94DFC8]/20 text-[#1B502C] dark:text-[#94DFC8] border-[#94DFC8]/45'
-                          : 'bg-[#F2CFA0]/20 text-[#6B4E00] dark:text-[#F2CFA0] border-[#F2CFA0]/45'
-                      }`}
-                    >
-                      {isApproved ? 'Ativo' : 'Rascunho'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <label className="flex items-center gap-1.5 text-[11px] text-text-secondary">
-                      <span>Início:</span>
-                      <input
-                        type="date"
-                        aria-label={`Data inicial de ${TRACK_LABEL_MAP[tr]}`}
-                        min={tr === 'ingles' ? ENGLISH_MIN_START_DATE : undefined}
-                        value={cfg.startDateIso}
-                        onChange={(e) => updateTrackConfig(tr, { startDateIso: e.target.value })}
-                        className="bg-surface-secondary/70 border border-border/70 rounded-lg px-2 py-1 text-[11px] font-mono text-text-primary"
-                      />
-                    </label>
-
-                    <button
-                      type="button"
-                      onClick={() => updateTrackConfig(tr, { approvalStatus: isApproved ? 'rascunho' : 'ativo' })}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                        isApproved
-                          ? 'bg-surface-secondary border-border/70 text-text-secondary hover:text-text-primary'
-                          : 'bg-[#25282c] text-white dark:bg-[#c6ebdf] dark:text-[#183b30] border-transparent'
-                      }`}
-                    >
-                      {isApproved ? 'Pausar plano' : 'Aprovar plano'}
-                    </button>
-                  </div>
-                  {tr === 'ingles' && (
-                    <span className="text-[10.5px] text-text-muted">
-                      Início mínimo: 21/01/2027 (domingos livres)
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Período (Hoje / Semana / Mês) + resumo */}
+      {/* Período (Hoje / Semana / Mês) + resumo + condução proativa da Medusa IA */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1 p-1 bg-surface-secondary/70 border border-border/60 rounded-xl w-fit">
           {([
@@ -269,18 +188,25 @@ export function UnifiedTrackScheduleView({
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-[11.5px] font-mono text-text-secondary flex-wrap">
+        <div className="flex items-center gap-2.5 text-[11.5px] font-mono text-text-secondary flex-wrap">
           <span className="font-semibold text-text-primary">{filtered.length} blocos</span>
           <span aria-hidden="true" className="text-text-muted/60">·</span>
-          <span>{completedCount} concluídos</span>
-          {lateCount > 0 && (
+          <span>{totalEstimatedLabel}</span>
+          {visibleBusyCommitments > 0 && (
             <>
               <span aria-hidden="true" className="text-text-muted/60">·</span>
-              <span className="text-[#8a5a00] dark:text-[#F2CFA0]">{lateCount} atrasados</span>
+              <span className="text-[#1E4B73] dark:text-[#9ACBF5]">
+                {visibleBusyCommitments} compromisso(s) na Agenda
+              </span>
             </>
           )}
-          <span aria-hidden="true" className="text-text-muted/60">·</span>
-          <span>Domingos livres</span>
+          <button
+            type="button"
+            onClick={handlePlanWithMedusa}
+            className="px-3 py-1 rounded-full bg-surface border border-border/70 hover:border-[#94DFC8] text-[11.5px] font-sans font-semibold text-text-primary transition-colors"
+          >
+            Ajustar plano com a Medusa IA
+          </button>
         </div>
       </div>
 
@@ -291,10 +217,7 @@ export function UnifiedTrackScheduleView({
             <button
               key={tr}
               type="button"
-              onClick={() => {
-                setTrackFilter(tr);
-                setAreaFilter('Todas');
-              }}
+              onClick={() => setTrackFilter(tr)}
               data-active-chip="ink"
               aria-pressed={trackFilter === tr}
               className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-colors ${
@@ -306,57 +229,6 @@ export function UnifiedTrackScheduleView({
               {tr === 'todas' ? 'Todas as trilhas' : TRACK_LABEL_MAP[tr]}
             </button>
           ))}
-        </div>
-      )}
-
-      {/* Filtros por área (disciplina/unidade ou nível/competência) */}
-      <div className="flex flex-wrap gap-1.5">
-        {areas.map((area) => {
-          const subjectColor = getDisciplineColor(area);
-          return (
-            <button
-              key={area}
-              type="button"
-              onClick={() => setAreaFilter(area)}
-              data-active-chip="mint"
-              aria-pressed={areaFilter === area}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all ${
-                areaFilter === area
-                  ? 'bg-[#94DFC8]/25 border-[#94DFC8]/70 text-[#16483e] dark:text-[#b7efe0] font-semibold'
-                  : 'bg-surface-secondary/40 border-border/50 text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              {area !== 'Todas' && <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${subjectColor.dot}`} />}
-              {area}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Intervalo entre blocos + Total estimado */}
-      {filtered.length > 0 && (
-        <div className="flex items-center justify-between gap-3 text-[11px] p-2.5 rounded-xl bg-surface-secondary/40 border border-border/50 flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[14px] text-text-muted">timer</span>
-            <label htmlFor={`interval-${scopeTrack}`} className="text-text-secondary font-medium">
-              Intervalo entre blocos
-            </label>
-            <select
-              id={`interval-${scopeTrack}`}
-              value={studyIntervalMinutes}
-              onChange={(e) => setStudyIntervalMinutes(Number(e.target.value))}
-              className="bg-surface border border-border/60 rounded-lg px-1.5 py-0.5 text-[11px] font-mono text-text-primary"
-            >
-              {INTERVAL_OPTIONS.map((m) => (
-                <option key={m} value={m}>
-                  {m} min
-                </option>
-              ))}
-            </select>
-          </div>
-          <span className="font-mono text-text-muted">
-            Total estimado: <strong className="text-text-primary">{totalEstimatedLabel}</strong>
-          </span>
         </div>
       )}
 

@@ -205,12 +205,58 @@ export function InteractiveBiologyEcologyLab() {
             ))}
           </g>
 
-          {/* Bolhas de O₂ */}
+          {/* Bolhas de O₂ animadas suavemente */}
           {!isCritical &&
-            [130, 260, 450, 540].map((bx, i) => (
-              <circle key={bx} cx={bx} cy={125 + i * 16} r="3.5" fill="none" stroke="#71DBD2" strokeWidth="1.5" opacity="0.8" />
+            [130, 260, 450, 540, 625].map((bx, i) => (
+              <circle
+                key={bx}
+                cx={bx}
+                cy={125 + i * 14}
+                r={3 + (i % 2)}
+                fill="none"
+                stroke="#94DFC8"
+                strokeWidth="1.5"
+                opacity="0.85"
+                className="motion-safe:animate-pulse"
+              />
             ))}
+
+          {/* Fluxo visual da Cadeia Alimentar (setas de energia) */}
+          <g opacity={isCritical ? 0.35 : 0.85} stroke="#94DFC8" strokeWidth="1.6" fill="none" strokeDasharray="4 4">
+            <path d="M160 185 Q205 162 226 154" />
+            <path d="M332 166 Q372 152 406 146" />
+          </g>
         </svg>
+      </div>
+
+      {/* Pirâmide de Energia vs. Magnificação Trófica (comparação visual direta) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[12px]">
+        {[
+          { id: 'produtor' as const, title: '1. Produtores', energy: '100% energia', width: '100%', tox: '1x poluente', color: 'bg-[#94DFC8]/25 border-[#94DFC8]/50 text-[#94DFC8]' },
+          { id: 'primario' as const, title: '2. Herbívoros', energy: '~10% energia', width: '48%', tox: '10x poluente', color: 'bg-[#9ACBF5]/22 border-[#9ACBF5]/50 text-[#9ACBF5]' },
+          { id: 'secundario' as const, title: '3. Predadores', energy: '~1% energia', width: '18%', tox: '100x+ poluente', color: 'bg-[#F2CFA0]/22 border-[#F2CFA0]/50 text-[#F2CFA0]' },
+        ].map((tier) => (
+          <button
+            key={tier.id}
+            type="button"
+            onClick={() => {
+              setSelectedTrophic(tier.id);
+              playFeedback('toggle');
+            }}
+            className={`text-left p-3 rounded-xl border transition-all ${
+              selectedTrophic === tier.id ? `${tier.color} ring-1 ring-white/30` : 'bg-white/[0.03] border-white/10 text-white/80 hover:bg-white/[0.06]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 font-semibold">
+              <span>{tier.title}</span>
+              <span className="text-[10.5px] font-mono">{tier.energy}</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-white/10 mt-2 overflow-hidden">
+              <div className="h-full rounded-full bg-current transition-all duration-300" style={{ width: tier.width }} />
+            </div>
+            <div className="text-[10.5px] font-mono text-white/65 mt-1.5">Acúmulo: {tier.tox}</div>
+          </button>
+        ))}
       </div>
 
       {/* Controle deslizante de Eutrofização */}

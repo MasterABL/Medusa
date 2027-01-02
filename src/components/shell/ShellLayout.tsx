@@ -38,6 +38,13 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
     <MotionConfig reducedMotion={reduced ? "always" : "never"}>
     <CockpitProvider>
     <div style={shellStyle} data-shell-breakpoint={breakpoint} data-identity="orbita" className="medusa-motion orbita-experience min-h-screen bg-background text-text-primary flex flex-col transition-colors duration-300 overflow-x-clip">
+      <button
+        type="button"
+        className="orbita-skip-content"
+        onClick={() => document.getElementById('conteudo-medusa')?.focus()}
+      >
+        Ir para o conteúdo
+      </button>
       {/* 1. Sidebar Estrutural e Drawer */}
       <Sidebar />
 
@@ -50,7 +57,7 @@ export function ShellLayout({ children }: { children: React.ReactNode }) {
         <Header />
 
         {/* Conteúdo Principal do Shell */}
-        <div className="w-full flex-1 flex flex-col pt-14 pb-[calc(70px+env(safe-area-inset-bottom))] md:pb-0">
+        <div id="conteudo-medusa" tabIndex={-1} className="w-full min-w-0 flex-1 flex flex-col pt-14 pb-[calc(70px+env(safe-area-inset-bottom))] md:pb-0">
           {/* Mobile Island Estrutural (Ativo exclusivamente em viewport mobile < md) */}
           <div className="w-full flex md:hidden justify-center min-h-[58px] pt-2.5 pb-1 px-4 z-[26]" id="mobile-island-wrapper">
             <MobileIsland />

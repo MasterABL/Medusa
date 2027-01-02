@@ -33,10 +33,18 @@ export function EnglishShadowingStudio() {
   const [loadingAudioKey, setLoadingAudioKey] = useState<string | null>(null);
   const [savedWord, setSavedWord] = useState(false);
 
-  // Gravação da própria voz para Shadowing
+  // Gravação da própria voz + avaliação real de pronúncia (sem nota inventada)
   const [recording, setRecording] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [pronunciationCheck, setPronunciationCheck] = useState<{
+    transcript: string;
+    matched: string[];
+    missed: string[];
+    accuracyPct: number;
+  } | null>(null);
   const [myRecordingUrl, setMyRecordingUrl] = useState<string | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
   // Player único de áudio neural (sem CORS quebrado e sem sobreposição)
@@ -195,7 +203,17 @@ export function EnglishShadowingStudio() {
   const toggleRecording = async () => {
     if (recording) {
       mediaRecRef.current?.stop();
+      recognitionRef.current?.stop();
       setRecording(false);
+      return;
+    }
+    setMicError(null);
+    setPronunciationCheck(null);
+    stopPlayback();
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMicError('Este navegador não liberou acesso ao microfone neste endereço.');
+      playFeedback('error');
       return;
     }
     try {
@@ -215,7 +233,58 @@ export function EnglishShadowingStudio() {
       mediaRecRef.current = rec;
       setRecording(true);
       playFeedback('voice');
-    } catch {
+
+      // Reconhecimento de voz real EN-US quando disponível no navegador (evidência palavra por palavra)
+      const SpeechRecCtor =
+        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+          .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+      const targetText = (activeSentence || result?.word || '').trim();
+      if (SpeechRecCtor && targetText) {
+        const recognition = new SpeechRecCtor() as {
+          lang: string;
+          interimResults: boolean;
+          maxAlternatives: number;
+          onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+          onerror: (() => void) | null;
+          start: () => void;
+          stop: () => void;
+        };
+        recognition.lang = 'en-US';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        recognition.onresult = (ev) => {
+          const transcript = String(ev.results?.[0]?.[0]?.transcript || '').trim();
+          if (!transcript) return;
+          const norm = (s: string) =>
+            s
+              .toLowerCase()
+              .replace(/[^a-z0-9'\s]/g, ' ')
+              .split(/\s+/)
+              .filter(Boolean);
+          const targetWords = norm(targetText);
+          const spokenSet = new Set(norm(transcript));
+          const matched = targetWords.filter((w) => spokenSet.has(w));
+          const missed = targetWords.filter((w) => !spokenSet.has(w));
+          const accuracyPct = targetWords.length > 0 ? Math.round((matched.length / targetWords.length) * 100) : 0;
+          setPronunciationCheck({ transcript, matched, missed, accuracyPct });
+        };
+        recognition.onerror = () => {};
+        recognitionRef.current = recognition;
+        try {
+          recognition.start();
+        } catch {
+          // gravação continua funcionando mesmo sem SpeechRecognition
+        }
+      }
+    } catch (err) {
+      const msg =
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? 'Permissão de microfone bloqueada. Libere o microfone no cadeado da barra do navegador.'
+          : err instanceof DOMException && err.name === 'NotFoundError'
+            ? 'Nenhum microfone detectado neste dispositivo.'
+            : 'Não foi possível ativar o microfone agora.';
+      setMicError(msg);
       playFeedback('error');
     }
   };
@@ -288,8 +357,35 @@ export function EnglishShadowingStudio() {
       </form>
 
       {lookupError && (
-        <div className="px-3 py-2 rounded-xl bg-[#F2CFA0]/15 border border-[#F2CFA0]/45 text-[12px] text-[#9E6F32] dark:text-[#F2CFA0]">
+        <div className="px-3.5 py-2.5 rounded-xl bg-[#F0A8B0]/15 border border-[#F0A8B0]/40 text-[12px] text-[#8E2B37] dark:text-[#F0A8B0]">
           {lookupError}
+        </div>
+      )}
+
+      {micError && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-[#F0A8B0]/15 border border-[#F0A8B0]/40 text-[12px] text-[#8E2B37] dark:text-[#F0A8B0]">
+          {micError}
+        </div>
+      )}
+
+      {pronunciationCheck && (
+        <div className="px-3.5 py-3 rounded-xl bg-[#94DFC8]/15 border border-[#94DFC8]/40 text-[12px] space-y-1">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="font-semibold text-text-primary">
+              Transcrição do navegador: &ldquo;{pronunciationCheck.transcript}&rdquo;
+            </span>
+            <span className="font-mono font-bold text-[#1B502C] dark:text-[#94DFC8]">
+              {pronunciationCheck.matched.length}/{pronunciationCheck.matched.length + pronunciationCheck.missed.length} palavras reconhecidas
+            </span>
+          </div>
+          <p className="text-[11px] text-text-muted">
+            Conferência baseada apenas no reconhecimento de voz do navegador (não substitui avaliação fonética humana).
+          </p>
+          {pronunciationCheck.missed.length > 0 && (
+            <p className="text-[11.5px] text-text-secondary">
+              Vale repetir mais devagar: <strong>{pronunciationCheck.missed.join(', ')}</strong>
+            </p>
+          )}
         </div>
       )}
 

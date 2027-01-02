@@ -334,6 +334,15 @@ export function EducationContainer() {
     [handleStartStudy]
   );
 
+  const directLessonStarted = React.useRef(false);
+  useEffect(() => {
+    if (directLessonStarted.current || typeof window === 'undefined') return;
+    const moduleId = new URLSearchParams(window.location.search).get('lesson');
+    if (!moduleId || getModuleTrack(moduleId, facultyExtraDisciplines) !== 'vestibular') return;
+    directLessonStarted.current = true;
+    handleStartStudy(false, moduleId, 'aula-resumo');
+  }, [facultyExtraDisciplines, handleStartStudy]);
+
   const handleResumeLastOpened = useCallback(() => {
     const trackLastOpened = lastOpenedLessonsByTrack[currentTrack];
     const isLegacyAggregated =

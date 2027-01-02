@@ -1,6 +1,7 @@
 'use client';
 
 import { enemLessonLabs } from './labs/enemLabPolicy';
+import './lesson-written-layout.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { TrackDefinition } from './types';
@@ -14,6 +15,7 @@ import {
 } from '@/lib/voice/globalAudioCoordinator';
 import { playFeedback } from '@/lib/audioFeedback';
 
+const FactoryVisualLesson = dynamic(() => import('./FactoryVisualLesson'), { ssr: false });
 const Explore = dynamic(() => import('./labs/Explore'));
 const LabSkeleton = () => (
   <div className="w-full h-56 rounded-3xl bg-surface-secondary/50 border border-border/60 animate-pulse flex items-center justify-center text-[12px] font-mono text-text-muted">
@@ -27,7 +29,20 @@ const AdmDemandaUnitLab = dynamic(() => import('./labs/AdmDemandaLabs').then((m)
 const AdmFinancasUnitLab = dynamic(() => import('./labs/AdmFinancasLabs').then((m) => m.AdmFinancasUnitLab), { ssr: false, loading: LabSkeleton });
 const AdmPsicologiaUnitLab = dynamic(() => import('./labs/AdmPsicologiaLabs').then((m) => m.AdmPsicologiaUnitLab), { ssr: false, loading: LabSkeleton });
 const InteractiveTransversaisLab = dynamic(() => import('./InteractiveTransversaisLab').then((m) => m.InteractiveTransversaisLab), { ssr: false, loading: LabSkeleton });
-const InteractiveBiologyEcologyLab = dynamic(() => import('./InteractiveBiologyEcologyLab').then((m) => m.InteractiveBiologyEcologyLab), { ssr: false, loading: LabSkeleton });
+const EcologyVisualLesson = dynamic(() => import('./EcologyVisualLesson'), { ssr: false, loading: LabSkeleton });
+const EnemProportionalityExamples = dynamic(() => import('./EnemProportionalityExamples'), { ssr: false, loading: LabSkeleton });
+const EnemProportionalityLab = dynamic(() => import('./EnemProportionalityLab'), { ssr: false, loading: LabSkeleton });
+const EnemLanguageLab = dynamic(() => import('./EnemLanguageLab'), { ssr: false, loading: LabSkeleton });
+const EnemGeneticsLab = dynamic(() => import('./EnemGeneticsLab'), { ssr: false, loading: LabSkeleton });
+const EnemGeometryLab = dynamic(() => import('./EnemGeometryLab'), { ssr: false, loading: LabSkeleton });
+const EnemCircuitLab = dynamic(() => import('./EnemCircuitLab'), { ssr: false, loading: LabSkeleton });
+const EnemStatisticsLab = dynamic(() => import('./EnemStatisticsLab'), { ssr: false, loading: LabSkeleton });
+const EnemOrganicLab = dynamic(() => import('./EnemOrganicLab'), { ssr: false, loading: LabSkeleton });
+const EnemStoichiometryLab = dynamic(() => import('./EnemStoichiometryLab'), { ssr: false, loading: LabSkeleton });
+const EnemSolutionsLab = dynamic(() => import('./EnemSolutionsLab'), { ssr: false, loading: LabSkeleton });
+const EnemScienceLab = dynamic(() => import('./EnemScienceLab'), { ssr: false, loading: LabSkeleton });
+const EnemBiologyBlenderLab = dynamic(() => import('./EnemBiologyBlenderLab'), { ssr: false, loading: LabSkeleton });
+const EnemMedianExample = dynamic(() => import('./EnemStatisticsLab').then(m => m.EnemMedianExample), { ssr: false, loading: LabSkeleton });
 const InteractiveWaveBlock = dynamic(() => import('./InteractiveWaveBlock').then((m) => m.InteractiveWaveBlock), { ssr: false, loading: LabSkeleton });
 const InteractiveEnemElectromagneticSpectrum = dynamic(() => import('./InteractiveEnemElectromagneticSpectrum').then((m) => m.InteractiveEnemElectromagneticSpectrum), { ssr: false, loading: LabSkeleton });
 const InteractiveEnglishBlock = dynamic(() => import('./InteractiveEnglishBlock').then((m) => m.InteractiveEnglishBlock), { ssr: false, loading: LabSkeleton });
@@ -63,12 +78,14 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const [activeFormulaToken, setActiveFormulaToken] = useState<string | null>(null);
   const [flippedFlashcards, setFlippedFlashcards] = useState<Record<number, boolean>>({});
 
-  // Áudio-Resumo da Aula sob demanda (ideal para descansar a vista)
+  // Áudio-Resumo da Aula sob demanda com prefetch + cache em memória (sem pausa lenta nem sobreposição)
   const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [ttsChunkInfo, setTtsChunkInfo] = useState<string>('');
+  const [activeGlossaryId, setActiveGlossaryId] = useState<string | null>(null);
   const ttsRunIdRef = useRef<number>(0);
   const ttsAbortCtrlRef = useRef<AbortController | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const ttsBlobCacheRef = useRef<Map<string, Blob>>(new Map());
 
   const stopAudioSummary = () => {
     ttsRunIdRef.current += 1;
@@ -127,22 +144,50 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       .map((s) => s.replace(/\s+/g, ' ').trim().slice(0, 285))
       .filter((s) => s.length > 10);
 
-    for (let i = 0; i < rawChunks.length; i++) {
-      if (isCancelled()) break;
-      setTtsChunkInfo(`${i + 1}/${rawChunks.length}`);
-      const controller = new AbortController();
-      ttsAbortCtrlRef.current = controller;
+    const fetchChunkBlob = async (text: string, signal: AbortSignal): Promise<Blob | null> => {
+      const cached = ttsBlobCacheRef.current.get(text);
+      if (cached) return cached;
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mascotId: 'gemini', text: rawChunks[i] }),
-          signal: controller.signal,
+          body: JSON.stringify({ mascotId: 'gemini', text }),
+          signal,
         });
-        if (isCancelled()) break;
-        if (!res.ok) throw new Error('TTS fallback');
+        if (!res.ok) return null;
         const blob = await res.blob();
-        if (isCancelled()) break;
+        if (blob.size > 150) {
+          ttsBlobCacheRef.current.set(text, blob);
+          return blob;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
+    // Prefetch do próximo bloco enquanto o atual toca para eliminar lentidão entre frases
+    let nextBlobPromise: Promise<Blob | null> | null =
+      rawChunks.length > 0
+        ? fetchChunkBlob(rawChunks[0], (ttsAbortCtrlRef.current = new AbortController()).signal)
+        : null;
+
+    for (let i = 0; i < rawChunks.length; i++) {
+      if (isCancelled()) break;
+      setTtsChunkInfo(`${i + 1}/${rawChunks.length}`);
+      const currentPromise = nextBlobPromise;
+      if (i + 1 < rawChunks.length) {
+        const nextCtrl = new AbortController();
+        ttsAbortCtrlRef.current = nextCtrl;
+        nextBlobPromise = fetchChunkBlob(rawChunks[i + 1], nextCtrl.signal);
+      } else {
+        nextBlobPromise = null;
+      }
+
+      const blob = currentPromise ? await currentPromise : null;
+      if (isCancelled()) break;
+
+      if (blob) {
         const url = URL.createObjectURL(blob);
         setTtsState('playing');
         await new Promise<void>((resolve) => {
@@ -157,20 +202,17 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           audio.onerror = done;
           audio.play().catch(done);
         });
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') break;
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window && !isCancelled()) {
-          window.speechSynthesis.cancel();
-          setTtsState('playing');
-          await new Promise<void>((resolve) => {
-            const utter = new SpeechSynthesisUtterance(rawChunks[i]);
-            utter.lang = 'pt-BR';
-            utter.rate = 1.05;
-            utter.onend = () => resolve();
-            utter.onerror = () => resolve();
-            window.speechSynthesis.speak(utter);
-          });
-        }
+      } else if (typeof window !== 'undefined' && 'speechSynthesis' in window && !isCancelled()) {
+        window.speechSynthesis.cancel();
+        setTtsState('playing');
+        await new Promise<void>((resolve) => {
+          const utter = new SpeechSynthesisUtterance(rawChunks[i]);
+          utter.lang = 'pt-BR';
+          utter.rate = 1.05;
+          utter.onend = () => resolve();
+          utter.onerror = () => resolve();
+          window.speechSynthesis.speak(utter);
+        });
       }
     }
     if (!isCancelled()) {
@@ -209,6 +251,27 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
     return [];
   }, [realModule?.flashcards]);
 
+  const themeAtmosphereClass = useMemo(() => {
+    const key = `${activeModuleId || ''} ${trackDef.lesson.discipline} ${trackDef.lesson.topic}`.toLowerCase();
+    if (key.includes('ecologia') || key.includes('bio') || key.includes('água') || key.includes('lago')) {
+      return 'bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.22),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(154,203,245,0.2),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.09),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(154,203,245,0.08),transparent_70%)]';
+    }
+    if (key.includes('física') || key.includes('onda') || key.includes('eletro') || trackDef.id === 'ingles') {
+      return 'bg-[radial-gradient(680px_280px_at_15%_0%,rgba(154,203,245,0.22),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(198,183,245,0.16),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_15%_0%,rgba(154,203,245,0.09),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(198,183,245,0.08),transparent_70%)]';
+    }
+    if (key.includes('finan') || key.includes('dre') || key.includes('contab') || key.includes('demanda')) {
+      return 'bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.2),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(242,207,160,0.18),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_12%_0%,rgba(148,223,200,0.08),transparent_70%),radial-gradient(560px_260px_at_88%_6%,rgba(242,207,160,0.08),transparent_70%)]';
+    }
+    return 'bg-[radial-gradient(680px_280px_at_14%_0%,rgba(242,207,160,0.18),transparent_70%),radial-gradient(560px_260px_at_86%_6%,rgba(154,203,245,0.16),transparent_70%)] dark:bg-[radial-gradient(680px_280px_at_14%_0%,rgba(242,207,160,0.07),transparent_70%),radial-gradient(560px_260px_at_86%_6%,rgba(154,203,245,0.07),transparent_70%)]';
+  }, [activeModuleId, trackDef.lesson.discipline, trackDef.lesson.topic, trackDef.id]);
+
+  const glossaryTerms = useMemo(
+    () => trackDef.summaryPoints.slice(0, 5).map((p) => ({ id: p.id, term: p.title, explanation: p.text })),
+    [trackDef.summaryPoints],
+  );
+  const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
+
+  // Legacy discipline-wide abstract renders intentionally hidden pending lesson-specific replacements.
   if (!writtenLesson) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-2 p-8 text-center">
@@ -232,6 +295,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const disciplineCode = realModule?.disciplineCode || 'ADM-PROD';
   const renderFaculdadeLab = () => {
     if (!isFaculdade) return null;
+    if (activeModuleId === 'fac-mod-1' || realModule?.moduleId === 'fac-mod-1') return <FactoryVisualLesson />;
     if (disciplineCode === 'ADM-DEMANDA' || activeModuleId?.startsWith('dem-')) {
       return <AdmDemandaUnitLab moduleId={activeModuleId} />;
     }
@@ -242,7 +306,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       return <AdmPsicologiaUnitLab moduleId={activeModuleId} />;
     }
     if (disciplineCode === 'ADM-TRANSV' || activeModuleId?.startsWith('transv-')) {
-      return <InteractiveTransversaisLab />;
+      return <InteractiveTransversaisLab moduleId={activeModuleId} />;
     }
     return <AdmProducaoUnitLab moduleId={activeModuleId} />;
   };
@@ -256,9 +320,9 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const masteredCount = masteredPointIds.length;
 
   return (
-    <div ref={scrollRef} onScroll={handleScroll} id="lesson-written-content" className="flex-1 overflow-y-auto w-full relative">
+    <div ref={scrollRef} onScroll={handleScroll} id="lesson-written-content" className={`flex-1 overflow-y-auto w-full relative ${themeAtmosphereClass}`}>
       {/* Barra Viva de Progresso + Salto Rápido + Áudio-Resumo TTS */}
-      <div className="sticky top-0 z-20 bg-surface/95 backdrop-blur-md border-b border-border/60 px-4 sm:px-8 py-2 flex items-center justify-between gap-2.5 flex-wrap">
+      <div className="bg-surface/95 border-b border-border/60 px-4 sm:px-8 py-2 flex items-center justify-between gap-2.5 flex-wrap">
         <div className="flex items-center gap-2.5 flex-1 min-w-[160px]">
           <span className="text-[10.5px] font-mono font-bold text-medusa-primary tabular-nums shrink-0">
             {readProgress}%
@@ -270,7 +334,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
             />
           </div>
           {/* Índice rápido de salto */}
-          <div className="hidden lg:flex items-center gap-1 text-[10.5px] font-mono">
+          <div className="lesson-quick-index hidden items-center gap-1 text-[10.5px] font-mono">
             {[
               { id: 'sec-pontos', label: 'Conceitos' },
               ...(hasSimulator ? [{ id: 'sec-simulador', label: 'Simulador' }] : []),
@@ -289,7 +353,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="lesson-toolbar-actions flex flex-wrap items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={handleToggleAudioSummary}
@@ -335,45 +399,88 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         </div>
       </div>
 
-      <article className="py-6 px-4 sm:px-8 max-w-4xl mx-auto flex flex-col gap-7">
-        {/* 1. Cabeçalho Editorial da Aula */}
-        <header className="stagger-item flex flex-col gap-3.5 border-b border-border/60 pb-5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${accent.text}`}>
-              {trackDef.lesson.discipline}
-            </span>
-            <span className="text-text-muted/40">•</span>
-            <span className="text-[11px] font-mono text-text-muted">{trackDef.lesson.estimatedDuration}</span>
+      <article className="lesson-written-layout w-full min-w-0 flex flex-col">
+        {/* 1. Abertura Editorial em Largura Útil (sem título repetido nem banner 3D genérico) */}
+        <header className="lesson-editorial stagger-item border-b border-border/60 pb-5" data-support={Boolean(glossaryTerms.length || realModule?.simpleAnalogy)}>
+          <div className="lesson-editorial-main flex flex-col gap-3 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${accent.text}`}>
+                {trackDef.lesson.discipline}
+              </span>
+              <span className="text-text-muted/40">•</span>
+              <span className="text-[11px] font-mono text-text-muted">{trackDef.lesson.estimatedDuration}</span>
+              {realModule?.sourceVerification && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-secondary/80 border border-border/70 text-[10.5px] font-mono text-text-secondary">
+                  <span className="material-symbols-outlined text-[13px] text-medusa-primary">verified</span>
+                  <span>{realModule.sourceVerification}</span>
+                </span>
+              )}
+            </div>
+
+            {realModule?.sessionObjective && (
+              <div className="px-4 py-3 rounded-2xl bg-surface/85 border border-border/60 text-[13px] text-text-secondary leading-relaxed">
+                <strong className="text-text-primary">Objetivo desta aula: </strong>
+                {realModule.sessionObjective}
+              </div>
+            )}
+
+            <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
+              {writtenLesson.intro}
+            </p>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-text-primary leading-tight">
-            {trackDef.lesson.topic}
-          </h1>
+          {(glossaryTerms.length > 0 || realModule?.simpleAnalogy) && (
+            <div className="lesson-editorial-support flex flex-col gap-4 min-w-0">
+              {glossaryTerms.length > 0 && (
+                <div className="pt-0.5 space-y-2">
+                  <span className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted">
+                    Termos-chave da aula (toque para explicar)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {glossaryTerms.map((g) => {
+                      const open = activeGlossaryId === g.id;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onMouseEnter={() => setActiveGlossaryId(g.id)}
+                          onClick={() => {
+                            playFeedback('press');
+                            setActiveGlossaryId((cur) => (cur === g.id ? null : g.id));
+                          }}
+                          className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-all ${
+                            open
+                              ? 'bg-[#94DFC8]/25 border-[#94DFC8] text-text-primary shadow-subtle'
+                              : 'bg-surface/80 border-border/60 text-text-secondary hover:text-text-primary hover:border-[#94DFC8]/60'
+                          }`}
+                        >
+                          {g.term}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activeGlossary && (
+                    <div className="p-3.5 rounded-2xl bg-surface/90 backdrop-blur-md border border-[#94DFC8]/45 text-[13px] text-text-secondary leading-relaxed shadow-subtle">
+                      <strong className="text-text-primary">{activeGlossary.term}:</strong> {activeGlossary.explanation}
+                    </div>
+                  )}
+                </div>
+              )}
 
-          {realModule?.sourceVerification && (
-            <div className="inline-flex items-center gap-1.5 w-fit px-2.5 py-1 rounded-full bg-surface-secondary/80 border border-border/70 text-[11px] font-mono text-text-secondary">
-              <span className="material-symbols-outlined text-[14px] text-medusa-primary">verified</span>
-              <span>{realModule.sourceVerification}</span>
-            </div>
-          )}
-
-          <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
-            {writtenLesson.intro}
-          </p>
-
-          {/* Analogia simples do dia a dia */}
-          {realModule?.simpleAnalogy && (
-            <div className="p-4 rounded-2xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col gap-1.5 transition-transform duration-200 hover:-translate-y-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
-                <span className="material-symbols-outlined text-[15px]">lightbulb</span>
-                <span>Para entender em 15 segundos (na prática)</span>
-              </div>
-              <p className="text-[13.5px] text-text-primary leading-relaxed">{realModule.simpleAnalogy}</p>
+              {realModule?.simpleAnalogy && (
+                <div className="min-w-0 p-4 sm:p-5 rounded-2xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
+                    <span className="material-symbols-outlined text-[16px]">lightbulb</span>
+                    <span>Para entender em 15 segundos (na prática)</span>
+                  </div>
+                  <p className="text-[13.5px] sm:text-[14px] text-text-primary leading-relaxed">{realModule.simpleAnalogy}</p>
+                </div>
+              )}
             </div>
           )}
         </header>
 
-        {/* 2. Mapa Interativo dos Pontos Principais (Clique para marcar "Entendi ") */}
+        {/* 2. Mapa Interativo dos Pontos Principais em largura completa */}
         {trackDef.summaryPoints.length > 0 && (
           <section id="sec-pontos" className="scroll-mt-14 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
@@ -384,7 +491,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                 {recallMode ? 'Prática sem nota' : `${masteredCount}/${totalPoints} `}
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="lesson-points-grid grid gap-3">
               {trackDef.summaryPoints.map((pt) => {
                 const key = 'point:' + pt.id;
                 const isDone = recallMode ? !!revealedCards[key] : masteredPointIds.includes(pt.id);
@@ -402,7 +509,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 w-full">
-                      <div className="flex items-center gap-1.5 text-[13px] font-bold text-text-primary">
+                      <div className="flex items-center gap-1.5 min-w-0 text-[13px] font-bold text-text-primary">
                         <span className="material-symbols-outlined text-[16px] text-medusa-primary">{pt.icon}</span>
                         <span>{pt.title}</span>
                       </div>
@@ -425,12 +532,13 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
         )}
 
         {/* 3. Fundamento Conceitual Explicado em Detalhe */}
+        {writtenLesson.blocks.some((b) => b.type === 'concept') && <div className="lesson-concepts-grid">
         {writtenLesson.blocks
           .filter((b) => b.type === 'concept')
           .map((block) => (
             <section
               key={block.id}
-              className="flex flex-col gap-2.5 pl-4 border-l-2 border-medusa-primary/60 bg-surface-secondary/20 py-3 pr-4 rounded-r-xl"
+              className="lesson-concept min-w-0 flex flex-col gap-2.5 pl-4 border-l-2 border-medusa-primary/60 bg-surface-secondary/20 py-3 pr-4 rounded-r-xl"
             >
               <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-medusa-primary">
                 Explicação Completa
@@ -439,13 +547,25 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               <p className="text-[14px] text-text-secondary leading-relaxed">{block.body}</p>
             </section>
           ))}
+        </div>}
 
         {/* 4. Laboratório Visual Interativo 60fps (Sob Medida por Disciplina!) */}
         {hasSimulator && (
-          <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="scroll-mt-14 flex flex-col gap-5">
+          <section id="sec-simulador" aria-label="Laboratório Visual Interativo" className="lesson-visual-region w-full min-w-0 scroll-mt-14 flex flex-col gap-5">
             {renderFaculdadeLab()}
             {experiment && <Explore key={experiment} initial={experiment} locked />}
-            {enemLabs.includes('ecology') && <InteractiveBiologyEcologyLab />}
+            {enemLabs.includes('ecology') && <EcologyVisualLesson />}
+            {enemLabs.includes('proportionality') && <EnemProportionalityLab />}
+            {enemLabs.includes('statistics') && <EnemStatisticsLab />}
+            {enemLabs.includes('circuit') && <EnemCircuitLab />}
+            {enemLabs.includes('geometry') && <EnemGeometryLab />}
+            {enemLabs.includes('genetics') && <EnemGeneticsLab />}
+            {enemLabs.includes('organica') && <EnemOrganicLab />}
+            {enemLabs.includes('estequiometria') && <EnemStoichiometryLab />}
+            {enemLabs.includes('solucoes') && <EnemSolutionsLab />}
+            {(['fisiologia','termoquimica','interacoes'] as const).map(topic => enemLabs.includes(topic) && <EnemScienceLab key={topic} topic={topic} />)}
+            {(['citologia','imunologia'] as const).map(topic => enemLabs.includes(topic) && <EnemBiologyBlenderLab key={topic} topic={topic} />)}
+            {enemLabs.includes('language') && <EnemLanguageLab />}
             {enemLabs.includes('waves') && <InteractiveWaveBlock />}
             {enemLabs.includes('spectrum') && <InteractiveEnemElectromagneticSpectrum />}
             {isIngles && (
@@ -513,10 +633,11 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
           })}
 
         {/* 6. Exemplos Práticos & Comparações Interativas (Active Recall) */}
+        {writtenLesson.blocks.some((b) => ['example', 'application', 'comparison'].includes(b.type)) && <div className="lesson-examples-grid">
         {writtenLesson.blocks
           .filter((b) => ['example', 'application', 'comparison'].includes(b.type))
           .map((block) => (
-            <section key={block.id} className="flex flex-col gap-2.5">
+            <section key={block.id} className={`lesson-example min-w-0 flex flex-col gap-2.5 ${block.items?.length || (!recallMode && ((activeModuleId === 'enem-mod-1' && ['em1-b3','em1-b3b','em1-b3c'].includes(block.id)) || (activeModuleId === 'enem-mod-2' && block.id === 'em2-b3'))) ? 'lesson-example-wide' : ''}`}>
               <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-text-muted">
                 {block.type === 'application'
                   ? 'No Trabalho Real'
@@ -528,9 +649,13 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               </span>
               <h3 className="text-base font-bold text-text-primary">{block.title}</h3>
               <p className="text-[13.5px] text-text-secondary leading-relaxed">{block.body}</p>
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3' && <EnemProportionalityExamples kind="percent" />}
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3b' && <EnemProportionalityExamples kind="map" />}
+              {activeModuleId === 'enem-mod-1' && !recallMode && block.id === 'em1-b3c' && <EnemProportionalityExamples kind="work" />}
+              {activeModuleId === 'enem-mod-2' && !recallMode && block.id === 'em2-b3' && <EnemMedianExample />}
 
               {block.items && block.items.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${block.items.length >= 3 ? 'lg:grid-cols-3' : ''} gap-3 mt-1`}>
                   {block.items.map((item) => {
                     const cardKey = `${block.id}-${item.label}`;
                     const isHidden = recallMode && !revealedCards[cardKey];
@@ -570,6 +695,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               )}
             </section>
           ))}
+        </div>}
 
         {/* 6B. Micro-Checkpoint Relâmpago (10 segundos no meio da aula!) */}
         {checkpointQuestion && (
@@ -594,7 +720,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
 
             <p className="text-[13.5px] font-semibold text-text-primary leading-relaxed">{checkpointQuestion.question}</p>
 
-            <div className="grid grid-cols-1 gap-2">
+            <div className="lesson-checkpoint-grid grid gap-2">
               {checkpointQuestion.options.map((opt) => {
                 const picked = checkpointChoice === opt.id;
                 const isCorrect = opt.id === checkpointQuestion.correctOptionId;

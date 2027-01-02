@@ -51,23 +51,11 @@ function ContextPanelBody({
         <>
           <div className="flex items-center justify-between pb-3 border-b border-border/60">
             <div className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-medusa-primary" aria-hidden="true" />
               <span className="text-[10px] font-mono font-medium uppercase tracking-widest text-text-muted">
                 Painel
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => openChat()}
-                className="relative px-2.5 py-1 rounded-lg bg-medusa-primary/15 border border-medusa-primary/40 text-[10.5px] font-semibold text-text-primary hover:bg-medusa-primary/25 transition-colors flex items-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-[14px] text-medusa-primary">auto_awesome</span>
-                <span>{loading ? 'Respondendo...' : 'Medusa IA'}</span>
-                {(hasUnread || loading) && (
-                  <span className="w-2 h-2 rounded-full bg-medusa-primary animate-pulse" />
-                )}
-              </button>
               <button
                 type="button"
                 id="btn-close-context"
@@ -112,10 +100,12 @@ function ContextPanelBody({
 }
 
 export function ContextPanel() {
-  const { geometry, isContextOpen, setContextOpen, breakpoint } = useShell();
+  const { geometry, isContextOpen, setContextOpen, breakpoint, panelMaxWidth, setPanelWidth } = useShell();
   const { isChatOpen, closeChat } = useMedusaChat();
   const sheetRef = React.useRef<HTMLElement>(null);
+  const draggingRef = React.useRef(false);
   const mobileVisible = isContextOpen || isChatOpen;
+
   React.useEffect(() => {
     if (sheetRef.current) sheetRef.current.inert = !mobileVisible;
   }, [mobileVisible, breakpoint]);
@@ -161,10 +151,16 @@ export function ContextPanel() {
     );
   }
 
-  // T2 Canônico: o painel direito usa geometry.contextWidth e também abre a Medusa IA única
-  // durante o Modo Foco (ex.: ao clicar em Medusa IA dentro de uma aula), sem criar um segundo chat.
+  // T2 Canônico: o painel direito usa geometry.contextWidth (redimensionável e persistente)
+  // e também abre a Medusa IA única durante o Modo Foco sem perder a conversa ao recolher.
   const isOpen = geometry.isContextVisible || isChatOpen;
-  const panelWidth = geometry.contextWidth > 0 ? geometry.contextWidth : 360;
+
+  const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    draggingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const panelWidth = geometry.contextWidth;
 
   return (
     <aside
@@ -181,6 +177,35 @@ export function ContextPanel() {
           : 'translate-x-full border-l-0 border-transparent opacity-0'
       }`}
     >
+      {isOpen && breakpoint === 'desktop' && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar painel"
+          aria-valuemin={280}
+          aria-valuemax={panelMaxWidth}
+          aria-valuenow={panelWidth}
+          tabIndex={0}
+          title="Arraste para redimensionar o painel"
+          onPointerDown={handleResizeStart}
+          onPointerMove={(e) => {
+            if (draggingRef.current) setPanelWidth(Math.min(panelMaxWidth, Math.max(280, window.innerWidth - e.clientX)));
+          }}
+          onPointerUp={() => { draggingRef.current = false; }}
+          onLostPointerCapture={() => { draggingRef.current = false; }}
+          onKeyDown={(e) => {
+            const next = e.key === 'ArrowLeft' ? panelWidth + 20
+              : e.key === 'ArrowRight' ? panelWidth - 20
+              : e.key === 'Home' ? 280
+              : e.key === 'End' ? panelMaxWidth : null;
+            if (next !== null) {
+              e.preventDefault();
+              setPanelWidth(Math.min(panelMaxWidth, Math.max(280, next)));
+            }
+          }}
+          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize touch-none hover:bg-[#94DFC8]/60 focus-visible:bg-[#94DFC8] transition-colors z-40"
+        />
+      )}
       <ContextPanelBody
         onRequestClose={() => {
           closeChat();

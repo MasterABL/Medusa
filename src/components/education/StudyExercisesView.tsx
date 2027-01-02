@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ExerciseQuestion, TrackDefinition } from './types';
 import { playFeedback } from '@/lib/audioFeedback';
 import { AnimatedIcon } from '@/components/ui/AnimatedIcon';
+import { recordErrorFlashcard } from '@/lib/education/autoFlashcards';
 
 interface StudyExercisesViewProps {
   trackDef: TrackDefinition;
@@ -52,6 +53,14 @@ export function StudyExercisesView({
     });
     setIsAnswerSubmitted(true);
     playFeedback(correct ? 'learning_correct' : 'learning_error');
+    if (!correct) {
+      recordErrorFlashcard({
+        domain: trackDef.id === 'ingles' ? 'ingles' : trackDef.id === 'vestibular' ? 'enem' : 'faculdade',
+        subject: currentQuestion.topic || trackDef.lesson.discipline || trackDef.name,
+        front: currentQuestion.question,
+        back: currentQuestion.explanation,
+      });
+    }
   };
 
   const handleRetryQuestion = () => {

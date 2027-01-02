@@ -436,11 +436,11 @@ export function StudyModeView({
     <div
       id="study-mode-container"
       className={`study-stage-enter w-full flex flex-col gap-4 pb-8 transition-all duration-300 ${
-        isAulaFocusMode ? 'max-w-none px-0 sm:px-2' : 'max-w-7xl mx-auto'
+        isAulaFocusMode || isResumoFocusMode ? 'max-w-none min-w-0 px-0 sm:px-2' : 'max-w-[1520px] mx-auto'
       }`}
     >
-      {/* Topo Sticky da Sessão — linha única alinhada sem quebra estranha */}
-      <div className="sticky-study-header px-4 py-3 mb-0.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-subtle rounded-2xl border border-border/60 bg-surface/85 backdrop-blur-md">
+      {/* Topo da sessão */}
+      <div className="px-4 py-3 mb-0.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-subtle rounded-2xl border border-border/60 bg-surface/85 backdrop-blur-md">
         <div className="space-y-0.5 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${accent.solidBg} living-pulse`} />
@@ -810,7 +810,7 @@ export function StudyModeView({
             aria-label="Resumo e Notas da Aula"
             aria-hidden={isAulaFocusMode}
             className={`study-summary-enter flex flex-col bg-surface rounded-2xl border border-border/70 shadow-calm overflow-hidden w-full ${
-              isResumoFocusMode ? 'w-full flex-1' : 'lg:basis-[var(--aside-basis)] lg:flex-none'
+              isResumoFocusMode ? 'w-full min-w-0 flex-1' : 'lg:basis-[var(--aside-basis)] lg:flex-none'
             } ${isAulaFocusMode ? 'hidden' : 'opacity-100 min-h-[460px]'}`}
           >
             {isResumoFocusMode ? (

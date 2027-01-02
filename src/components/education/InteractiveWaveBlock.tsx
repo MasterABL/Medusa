@@ -6,21 +6,27 @@ import { playFeedback } from '@/lib/audioFeedback';
 export function InteractiveWaveBlock() {
   const [frequency, setFrequency] = useState<number>(2.0); // Hz (0.5 a 4.0) — determinada pela fonte
   const [velocityMetersPerSec, setVelocityMetersPerSec] = useState<number>(0.4); // m/s (0.2 a 1.0) — determinada pelo meio
-  const [amplitude] = useState<number>(30); // px
+  const [amplitude,setAmplitude] = useState<number>(0.06); // m
+  const [refraction,setRefraction] = useState(false);
+  const [secondVelocity,setSecondVelocity] = useState(0.25);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [checkpointAnswer, setCheckpointAnswer] = useState<string | null>(null);
   const [checkpointStatus, setCheckpointStatus] = useState<'idle' | 'correct' | 'error'>('idle');
+
+  useEffect(()=>{const q=window.matchMedia('(prefers-reduced-motion: reduce)');const sync=()=>{if(q.matches)setIsPaused(true)};sync();q.addEventListener('change',sync);return()=>q.removeEventListener('change',sync)},[]);
 
   // Hipótese física correta: em um meio dado (v fixo pelo meio) e fonte de frequência f,
   // o comprimento de onda é consequência direta de λ = v / f.
   const wavelengthMeters = velocityMetersPerSec / frequency;
   const wavelengthCm = Math.round(wavelengthMeters * 1000) / 10; // precisão de 0,1 cm
-  const visualWavelengthPx = Math.max(40, Math.min(260, wavelengthCm * 4));
+  const pixelsPerMeter=300;
+  const visualWavelengthPx = wavelengthMeters*pixelsPerMeter;
+  const visualAmplitude=amplitude*pixelsPerMeter;
 
   // Animação de onda senoidal progressiva
   const animRef = useRef<number | null>(null);
   const phaseRef = useRef<number>(0);
-  const lastTimeRef = useRef<number>(performance.now());
+  const lastTimeRef = useRef<number>(0);
   const [phase, setPhase] = useState<number>(0);
 
   useEffect(() => {
@@ -29,10 +35,12 @@ export function InteractiveWaveBlock() {
       return;
     }
 
+    lastTimeRef.current=performance.now();
     const loop = (now: number) => {
-      const dt = (now - lastTimeRef.current) / 1000;
+      const dt = Math.min(.05,(now - lastTimeRef.current) / 1000);
       lastTimeRef.current = now;
       // Velocidade angular omega = 2 * pi * f
+      if(document.hidden){animRef.current=requestAnimationFrame(loop);return;}
       phaseRef.current = (phaseRef.current + 2 * Math.PI * frequency * dt) % (2 * Math.PI * 100);
       setPhase(phaseRef.current);
       animRef.current = requestAnimationFrame(loop);
@@ -58,17 +66,50 @@ export function InteractiveWaveBlock() {
   // Gerar curva senoidal SVG para largura 640px
   const width = 640;
   const centerY = 90;
-  const kWaveNumber = (2 * Math.PI) / visualWavelengthPx; // escala visual proporcional a λ = v / f
+  const kWaveNumber = (2 * Math.PI) / visualWavelengthPx;
+  const kSecond=2*Math.PI/(secondVelocity/frequency*pixelsPerMeter);
+  const boundary=320;
+  const displacement=(x:number)=>centerY-visualAmplitude*Math.sin((refraction&&x>boundary?kWaveNumber*boundary+kSecond*(x-boundary):kWaveNumber*x)-phase);
+  const crestX=((phase+Math.PI/2)%(Math.PI*2))/(Math.PI*2)*visualWavelengthPx;
 
   const points: [number, number][] = [];
   for (let x = 0; x <= width; x += 4) {
-    const y = centerY - amplitude * Math.sin(kWaveNumber * x - phase);
+    const y = displacement(x);
     points.push([x, y]);
   }
   const pathD = points.reduce((acc, [px, py], i) => (i === 0 ? `M ${px} ${py}` : `${acc} L ${px} ${py}`), '');
 
   return (
     <div className="w-full flex flex-col gap-5 my-2">
+      <section aria-labelledby="wave-reading-title" className="overflow-hidden rounded-2xl border border-sky-800/20 bg-[#eef6fb] text-[#193144] dark:bg-[#142635] dark:text-sky-50">
+        <div className="grid gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <figure className="min-w-0">
+            <h3 id="wave-reading-title" className="text-xl font-bold tracking-tight">Como ler o desenho de uma onda</h3>
+            <svg viewBox="0 0 420 145" className="mt-3 w-full rounded-xl bg-white p-2 text-[#195985] dark:bg-[#0c1c28] dark:text-sky-200" role="img" aria-label="Dois picos sucessivos marcam o comprimento de onda, e a altura de um pico em relação à linha de equilíbrio marca a amplitude.">
+              <path d="M14 88H406" stroke="currentColor" opacity=".4" strokeDasharray="4 4" />
+              <path d="M24 88 C56 29 72 29 104 88 S152 147 184 88 S232 29 264 88 S312 147 344 88 S382 32 402 50" fill="none" stroke="currentColor" strokeWidth="3" />
+              <path d="M64 43V19H224V43 M224 44H256V88H224" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <circle cx="64" cy="44" r="4" fill="currentColor" /><circle cx="224" cy="44" r="4" fill="currentColor" />
+              <g fill="currentColor" fontSize="12">
+                <text x="144" y="14" textAnchor="middle">λ · crista a crista</text>
+                <text x="263" y="69">amplitude</text>
+                <text x="17" y="106">equilíbrio</text>
+              </g>
+            </svg>
+            <figcaption className="mt-2 text-sm">O desenho mostra a corda em um instante. A distância entre cristas é medida em metros.</figcaption>
+          </figure>
+          <div className="grid content-start gap-3">
+            <div className="rounded-xl bg-white/75 p-3 dark:bg-white/10">
+              <h4 className="font-semibold">Conte em um ponto fixo</h4>
+              <p className="mt-1 text-sm">Se passam duas cristas por segundo, a frequência é 2 Hz. Entre elas, passam 0,5 s. Esse intervalo é o período.</p>
+            </div>
+            <div className="rounded-xl bg-[#d8ebf6] p-3 dark:bg-sky-900/50">
+              <h4 className="font-semibold">Calcule a distância entre cristas</h4>
+              <p className="mt-1 text-sm">A 0,4 m/s, com dois ciclos por segundo, cada ciclo ocupa 0,4 ÷ 2 = <strong>0,20 m</strong>. Se o segundo meio reduz a velocidade para 0,2 m/s, a mesma fonte produz cristas a <strong>0,10 m</strong> de distância.</p>
+            </div>
+          </div>
+        </div>
+      </section>
       <div className="w-full rounded-2xl bg-[#0B1218] dark:bg-[#060B10] border border-[#8FB4E0]/30 p-5 sm:p-7 shadow-calm flex flex-col gap-6 text-white relative overflow-hidden">
         {/* Glow */}
         <div
@@ -107,6 +148,7 @@ export function InteractiveWaveBlock() {
 
         {/* Palco SVG da Onda */}
         <div className="w-full bg-[#060D12] rounded-xl border border-white/10 p-3 sm:p-5 relative select-none">
+          <div className="mb-3 flex flex-wrap gap-2"><button type="button" aria-pressed={!refraction} className="rounded-full border border-white/20 px-3 py-2 text-xs" onClick={()=>setRefraction(false)}>Propagação na corda</button><button type="button" aria-pressed={refraction} className="rounded-full border border-white/20 px-3 py-2 text-xs" onClick={()=>setRefraction(true)}>Mudança de meio</button></div>
           <svg viewBox="0 0 640 180" className="w-full h-auto overflow-visible" fill="none">
             {/* Eixo de Equilíbrio */}
             <line x1={0} y1={centerY} x2={640} y2={centerY} stroke="#8FB4E0" strokeWidth="1" strokeDasharray="3 3" opacity="0.4" />
@@ -117,24 +159,18 @@ export function InteractiveWaveBlock() {
             {/* Onda Senoidal */}
             <path d={pathD} stroke="#71DBD2" strokeWidth="3.5" strokeLinecap="round" />
 
-            {/* Marcadores de Comprimento de Onda Lambda */}
-            <g opacity="0.9">
-              <line x1={120} y1={centerY - amplitude - 12} x2={120 + visualWavelengthPx} y2={centerY - amplitude - 12} stroke="#FFF18C" strokeWidth="1.5" />
-              <circle cx={120} cy={centerY - amplitude - 12} r="2.5" fill="#FFF18C" />
-              <circle cx={120 + visualWavelengthPx} cy={centerY - amplitude - 12} r="2.5" fill="#FFF18C" />
-              <text x={120 + visualWavelengthPx / 2} y={centerY - amplitude - 18} fill="#FFF18C" fontSize="10" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-                λ = {wavelengthCm.toFixed(1)} cm
-              </text>
-            </g>
-
-            {/* Marcador de Amplitude A */}
-            <g opacity="0.85">
-              <line x1={580} y1={centerY} x2={580} y2={centerY - amplitude} stroke="#ADE4B5" strokeWidth="1.5" />
-              <text x={592} y={centerY - amplitude / 2 + 4} fill="#ADE4B5" fontSize="10" fontFamily="monospace">
-                A = {amplitude}px
-              </text>
-            </g>
+            {refraction&&<g><rect x={320} y={0} width={320} height={180} fill="#5da6c2" opacity=".12"/><line x1={320} y1={0} x2={320} y2={180} stroke="#9bcbee" strokeDasharray="5 5"/><text x={330} y={18} fill="#9bcbee" fontSize="12">Meio 2</text><text x={12} y={18} fill="#9bcbee" fontSize="12">Meio 1</text></g>}
+            {/* Fixed horizontal particle positions, vertical displacement only. */}
+            {Array.from({length:41},(_,i)=>i*16).map(x=><circle key={x} cx={x} cy={displacement(x)} r={x===160?5:2.8} fill={x===160?'#ffde81':'#9de5da'}/>)}
+            <line x1={160} y1={centerY-visualAmplitude-8} x2={160} y2={centerY+visualAmplitude+8} stroke="#ffde81" strokeDasharray="3 3"/>
+            <text x={160} y={centerY+visualAmplitude+21} textAnchor="middle" fontSize="11" fill="#ffde81">Partícula marcada</text>
+            {!refraction&&crestX+visualWavelengthPx<=width&&<g>
+            <line x1={crestX} x2={crestX+visualWavelengthPx} y1={centerY-visualAmplitude-13} y2={centerY-visualAmplitude-13} stroke="#FFF18C" strokeWidth="1.5"/>
+            {[crestX,crestX+visualWavelengthPx].map(x=><line key={x} x1={x} x2={x} y1={centerY-visualAmplitude} y2={centerY-visualAmplitude-17} stroke="#FFF18C"/>)}</g>}
+            <text x={width/2} y={165} textAnchor="middle" fill="#8FB4E0" fontSize="12">Escala horizontal: 1 m = 300 unidades</text>
           </svg>
+          <p className="text-xs text-white/80 mt-2">{refraction?'Na fronteira, a frequência é mantida; só a velocidade e o comprimento de onda mudam. Mostramos a onda transmitida, sem modelar reflexão.':'A partícula amarela oscila no mesmo ponto: a energia se propaga, mas a matéria não viaja com a onda.'}</p>
+          {refraction&&<label className="block mt-3 text-xs">Velocidade do segundo meio: {secondVelocity.toFixed(2)} m/s · λ = {(secondVelocity/frequency).toFixed(3)} m<input type="range" min={.2} max={1} step={.05} value={secondVelocity} onChange={e=>setSecondVelocity(+e.target.value)} className="block w-full accent-[#8FB4E0]"/></label>}
         </div>
 
         {/* Controles & Velocidade Calculada */}
@@ -157,6 +193,7 @@ export function InteractiveWaveBlock() {
               />
             </div>
 
+            <label className="text-xs text-white">Amplitude: {(amplitude*100).toFixed(0)} cm<input className="block w-full accent-[#ADE4B5]" type="range" min={.02} max={.14} step={.01} value={amplitude} onChange={e=>setAmplitude(+e.target.value)}/></label>
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[12px]">
                 <span className="font-semibold text-white/90">Velocidade do Meio (v)</span>
@@ -253,7 +290,7 @@ export function InteractiveWaveBlock() {
             <div className="p-3 rounded-lg bg-[#C45B5B]/15 border border-[#C45B5B]/40 text-[12px] text-[#FFA3A3] flex items-center gap-2 animate-fadeRise">
               <span className="material-symbols-outlined text-[18px]">info</span>
               <span>
-                Cuidado com o distrator! A frequência depende da fonte emissora e NUNCA muda na refração. Tente novamente!
+                Cuidado com o distrator! A frequência depende da fonte emissora e permanece constante ao atravessar uma interface estacionária. Tente novamente!
               </span>
             </div>
           )}
@@ -262,3 +299,4 @@ export function InteractiveWaveBlock() {
     </div>
   );
 }
+

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import { Theme, ShellMode, IslandState, Breakpoint, ShellGeometry, IslandNotification, calculateShellGeometry } from '@/types/shell';
 import { unlockAudioOnFirstGesture } from '@/lib/audioFeedback';
 
@@ -20,6 +21,8 @@ interface ShellContextValue {
   toggleContext: () => void;
   setContextOpen: (open: boolean) => void;
   geometry: ShellGeometry;
+  panelMaxWidth: number;
+  setPanelWidth: (width: number) => void;
   isDrawerOpen: boolean;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -45,8 +48,13 @@ const ShellContext = createContext<ShellContextValue | undefined>(undefined);
 
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light');
-  const [mode, setModeState] = useState<ShellMode>('amplo');
-  const [desktopOpen, setContextOpenState] = useState<boolean>(true);
+  const [mode, setModeState] = useState<ShellMode>('compacto');
+  const [desktopOpen, setContextOpenState] = useState<boolean>(false);
+  const [panelWidth, setPanelWidthState] = useState<number | null>(null);
+  const [viewportWidth, setViewportWidth] = useState(1280);
+  const setPanelWidth = useCallback((width: number) => {
+    setPanelWidthState(Math.max(280, Math.min(640, Math.round(width))));
+  }, []);
   const [isDrawerOpen, setDrawerOpenState] = useState<boolean>(false);
   const [isCommandOpen, setCommandOpenState] = useState<boolean>(false);
   const [islandState, setIslandState] = useState<IslandState>('active');
@@ -120,10 +128,17 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
     if (savedContext !== null) {
       setContextOpenState(savedContext === 'true');
     }
+    const savedMode = preference('medusa-shell-mode');
+    if (savedMode === 'amplo' || savedMode === 'compacto' || savedMode === 'foco') {
+      setModeState(savedMode);
+    }
+    const savedPanelWidth = Number(preference('medusa-context-panel-width'));
+    if (savedPanelWidth >= 280 && savedPanelWidth <= 640) setPanelWidthState(savedPanelWidth);
 
     // Detecção de Breakpoint (Desktop >= 1024, Tablet 768-1023, Mobile < 768)
     const updateBreakpoint = () => {
       const w = window.innerWidth;
+      setViewportWidth(w);
       if (w >= 1024) {
         setBreakpoint('desktop');
       } else if (w >= 768) {
@@ -166,6 +181,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const setMode = useCallback((newMode: ShellMode) => {
     const update = () => {
       setModeState(newMode);
+      try { localStorage.setItem('medusa-shell-mode', newMode); } catch { /* sessão privada */ }
       if (newMode === 'foco') {
         setIslandState('focus');
       } else if (newMode === 'compacto') {
@@ -175,7 +191,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    changeView(update);
+    changeView(() => flushSync(update));
   }, []);
 
   const setContextOpen = useCallback((open: boolean) => {
@@ -187,8 +203,28 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
 
   // Cálculo da Geometria Unificada (Fonte Única da Verdade — ver src/types/shell.ts)
   const geometry = useMemo(() => {
-    return calculateShellGeometry(mode, breakpoint, isContextOpen);
-  }, [mode, breakpoint, isContextOpen]);
+    const base = calculateShellGeometry(mode, breakpoint, isContextOpen);
+    if (breakpoint !== 'desktop' || panelWidth === null) return base;
+    const width = Math.min(panelWidth, Math.max(300, Math.min(640, viewportWidth - base.sidebarWidth - 440)));
+    const effective = base.isContextVisible ? width : 0;
+    return {
+      ...base,
+      contextWidth: width,
+      effectiveContextWidth: effective,
+      contentPaddingRight: `${effective}px`,
+      headerStyle: { ...base.headerStyle, right: `${effective}px` },
+      mainPaddingStyle: { ...base.mainPaddingStyle, paddingRight: `${effective}px` },
+    };
+  }, [mode, breakpoint, isContextOpen, panelWidth, viewportWidth]);
+  const panelMaxWidth = Math.max(300, Math.min(640, viewportWidth - geometry.sidebarWidth - 440));
+
+  useEffect(() => {
+    if (panelWidth === null) return;
+    const timer = setTimeout(() => {
+      try { localStorage.setItem('medusa-context-panel-width', String(panelWidth)); } catch { /* sessão privada */ }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [panelWidth]);
 
   const openDrawer = useCallback(() => {
     setDrawerOpenState(true);
@@ -248,17 +284,16 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setActiveRoute = useCallback((route: string) => {
-    setActiveRouteState(route);
-    setDrawerOpenState(false);
-    setSheetOpen(false);
-    try {
-      localStorage.setItem('medusa-active-route', route);
-      if (typeof window !== 'undefined') {
+    const update = () => {
+      setActiveRouteState(route);
+      setDrawerOpenState(false);
+      setSheetOpen(false);
+      try { localStorage.setItem('medusa-active-route', route); } catch { /* sessão privada */ }
+      if (typeof window !== 'undefined' && window.location.hash !== '#' + route) {
         window.location.hash = route;
       }
-    } catch {
-      // Fallback
-    }
+    };
+    changeView(() => flushSync(update));
   }, []);
 
   useEffect(() => {
@@ -267,6 +302,9 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
       const hash = window.location.hash.replace('#', '').toLowerCase();
       if (hash && validRoutes.includes(hash)) {
         setActiveRouteState(hash);
+        setDrawerOpenState(false);
+        setSheetOpen(false);
+        try { localStorage.setItem('medusa-active-route', hash); } catch { /* sessão privada */ }
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -318,6 +356,8 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
         toggleContext,
         setContextOpen,
         geometry,
+        panelMaxWidth,
+        setPanelWidth,
         isDrawerOpen,
         openDrawer,
         closeDrawer,

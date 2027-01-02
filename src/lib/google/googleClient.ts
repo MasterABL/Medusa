@@ -83,6 +83,16 @@ export interface GoogleTokenResponse {
   error_description?: string;
 }
 
+const GOOGLE_FETCH_TIMEOUT_MS = 12_000;
+
+function googleFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    cache: 'no-store',
+    signal: init.signal ?? AbortSignal.timeout(GOOGLE_FETCH_TIMEOUT_MS),
+  });
+}
+
 export async function exchangeGoogleCode(params: {
   code: string;
   codeVerifier: string;
@@ -99,11 +109,10 @@ export async function exchangeGoogleCode(params: {
     grant_type: 'authorization_code',
   });
 
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await googleFetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
-    cache: 'no-store',
   });
   const data = (await res.json().catch(() => ({}))) as GoogleTokenResponse;
   if (!res.ok || !data.access_token) {
@@ -113,9 +122,8 @@ export async function exchangeGoogleCode(params: {
 }
 
 export async function fetchGoogleUserEmail(accessToken: string): Promise<string | null> {
-  const res = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+  const res = await googleFetch('https://www.googleapis.com/oauth2/v2/userinfo', {
     headers: { Authorization: `Bearer ${accessToken}` },
-    cache: 'no-store',
   });
   if (!res.ok) return null;
   const data = (await res.json().catch(() => ({}))) as { email?: string };
@@ -192,7 +200,7 @@ export async function getValidGoogleAccessToken(
   const clientId = (process.env.GOOGLE_OAUTH_CLIENT_ID || '').trim();
   const clientSecret = (process.env.GOOGLE_OAUTH_CLIENT_SECRET || '').trim();
 
-  const res = await fetch('https://oauth2.googleapis.com/token', {
+  const res = await googleFetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -432,9 +440,8 @@ export async function syncGoogleGmail(
   listUrl.searchParams.set('maxResults', '25');
   listUrl.searchParams.set('q', 'in:inbox newer_than:21d');
 
-  const listRes = await fetch(listUrl.toString(), {
+  const listRes = await googleFetch(listUrl.toString(), {
     headers: { Authorization: `Bearer ${accessToken}` },
-    cache: 'no-store',
   });
   if (!listRes.ok) {
     throw new Error(`Gmail list HTTP ${listRes.status}`);
@@ -816,10 +823,9 @@ export async function disconnectGoogleAccount(ownerKey = FINANCE_OWNER_KEY): Pro
   if (conn?.refresh_token_enc) {
     try {
       const token = decryptOAuthToken(conn.refresh_token_enc);
-      await fetch('https://oauth2.googleapis.com/revoke', {
+      await googleFetch('https://oauth2.googleapis.com/revoke', {
         body: new URLSearchParams({token}),
         method: 'POST',
-        cache: 'no-store',
       });
     } catch {
       // Best-effort revoke; ainda assim limpamos localmente

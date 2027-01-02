@@ -17,6 +17,7 @@ import { gerarBlocosAgendaSemana } from './cronogramaPlanner';
 import { getTrackAccent } from './trackAccent';
 import { computeSafeStudyDate, getStudyPaceConfig, loadStudyPaceMode } from './studyDeadlines';
 import { playFeedback } from '@/lib/audioFeedback';
+import { enemLessonReadiness } from './labs/enemLabPolicy';
 import { resolveEnemTopic } from '@/lib/education/learningV2';
 
 interface EnemSubjectTop5 {
@@ -292,7 +293,10 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
               <div className="flex flex-col gap-2">
                 {activeSubject.top5.map((topic, idx) => {
                   const moduleId = resolveEnemTopic(activeSubject.id, idx);
-                  const available = !!moduleId && trackItems.some(m => m.id === moduleId);
+                  const readiness = moduleId && trackItems.some(m => m.id === moduleId)
+                    ? enemLessonReadiness(moduleId)
+                    : 'pending';
+                  const available = readiness !== 'pending';
                   return (
                   <div
                     key={topic}
@@ -300,6 +304,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-[13px] font-medium text-text-primary">{topic}</span>
+                      {readiness === 'needs-improvement' && <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-text-secondary">Precisa de melhoria</span>}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -316,7 +321,7 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
                         onClick={() => { if (moduleId && available) onStartModule?.(moduleId); }}
                         className="px-3 py-1 rounded-full bg-medusa-primary text-[#1C2420] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap disabled:bg-surface-secondary disabled:text-text-muted disabled:cursor-not-allowed"
                       >
-                        {available ? "Abrir aula" : "Aula pendente"}
+                        {available ? "Abrir aula" : "Pendente"}
                       </button>
                     </div>
                   </div>
@@ -335,15 +340,70 @@ export function EnemHub({ trackDef, trackItems, onStartStudy, onStartModule }: E
         </div>
         <div id="enem-panel-redacao" role="tabpanel" aria-labelledby="enem-tab-redacao" hidden={tab !== 'redacao'}>
           {visited.includes('redacao') && <div className="flex flex-col gap-4">
-            <button type="button" onClick={() => onStartModule?.('enem-mod-6')} className="rounded-xl border border-border bg-surface px-4 py-3 flex items-center justify-between text-sm font-semibold text-left"><span>Aprender estrutura e argumentação</span><span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+            <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-secondary">Aula de estrutura e argumentação · Pendente</p>
             <EnemRealPracticePanel mode="redacao" />
           </div>}
         </div>
         <div id="enem-panel-revisoes" role="tabpanel" aria-labelledby="enem-tab-revisoes" hidden={tab !== 'revisoes'}>
-          {visited.includes('revisoes') && <div className="flex flex-col gap-4">
+          {visited.includes('revisoes') && <div className="flex flex-col gap-5">
+            {/* Revisões disponíveis em todas as 5 áreas do ENEM */}
+            <section className="rounded-2xl border border-border/70 bg-surface p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="text-[14.5px] font-bold text-text-primary">Mapa de Lacunas por Área</h3>
+                <span className="text-[11px] font-mono text-text-muted">
+                  Baseado no seu desempenho real ({completedModules.length}/{trackItems.length} aulas concluídas)
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                {(['Matemática', 'Natureza', 'Humanas', 'Linguagens', 'Redação'] as const).map((areaName) => {
+                  const areaSubjects = ENEM_SUBJECTS_TOP5.filter((s) => s.area === areaName);
+                  const firstSubj = areaSubjects[0];
+                  const mappedModuleId = firstSubj ? resolveEnemTopic(firstSubj.id, 0) : null;
+                  const firstModuleId = mappedModuleId && enemLessonReadiness(mappedModuleId) !== 'pending' && trackItems.some(m => m.id === mappedModuleId) ? mappedModuleId : null;
+                  const areaDone = completedModules.filter((m) =>
+                    areaSubjects.some((s) => m.title.toLowerCase().includes(s.subject.toLowerCase().slice(0, 4))),
+                  ).length;
+                  return (
+                    <div
+                      key={areaName}
+                      className="p-3 rounded-xl bg-surface-secondary/45 border border-border/60 flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-0.5">
+                        <span className="text-[12.5px] font-semibold text-text-primary block">{areaName}</span>
+                        <span className="text-[11px] font-mono text-text-muted">
+                          {areaDone > 0 ? `${areaDone} revisada(s)` : 'Sem domínio comprovado'}
+                        </span>
+                      </div>
+                      {firstModuleId && (
+                        <button
+                          type="button"
+                          onClick={() => onStartModule?.(firstModuleId)}
+                          className="self-start px-2.5 py-1 rounded-full bg-surface border border-border/70 hover:border-[#94DFC8] text-[11px] font-semibold text-text-primary"
+                        >
+                          Revisar área
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
             <FsrsReviewDeck domain="enem" defaultSubject={activeSubject.subject} />
-            <CompletedActivityList sectionId="enem-completed-activities" title="Aulas concluídas" accent={accent}
-              items={completedModules.map(m => ({id:m.id,title:m.title,subtitle:m.code,completedAt:m.date,durationMinutes:undefined}))} />
+
+            {/* Linha do Tempo Real (separada do Mapa de Lacunas) */}
+            <CompletedActivityList
+              sectionId="enem-completed-activities"
+              title="Linha do tempo real de estudos"
+              accent={accent}
+              items={completedModules.map((m) => ({
+                id: m.id,
+                title: m.title,
+                subtitle: m.code,
+                completedAt: m.date,
+                durationMinutes: undefined,
+              }))}
+            />
           </div>}
         </div>
         <div id="enem-panel-estrategia" role="tabpanel" aria-labelledby="enem-tab-estrategia" hidden={tab !== 'estrategia'}>

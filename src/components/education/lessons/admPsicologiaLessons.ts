@@ -16,14 +16,14 @@ export const ADM_PSICOLOGIA_LESSONS: Record<string, RichModuleLesson> = {
     simpleAnalogy: 'Na Fase 1 (Industrial), a empresa olhava o funcionário como uma "peça da máquina" (igual ao filme Tempos Modernos). Na Fase 2 (Organizacional), percebeu que grupos e equipes importam. Na Fase 3 (do Trabalho), olha o ser humano inteiro, incluindo saúde mental e vida fora da fábrica.',
     examTip: 'Memorize os 3 marcos do PDF da Unidade I: 1) Industrial = Hugo Münsterberg + Hawthorne (Elton Mayo, 1927–1932: descobriu grupos informais); 2) Organizacional = Eric Trist / Instituto Tavistock (Minas de Haighmoore: sistema sociotécnico); 3) do Trabalho = saúde integral, globalização e reestruturação.',
     summaryPoints: [
-      { id: 'p1-s1', timestamp: 120, formattedTime: '02:00', title: 'Fase 1 · Psicologia Industrial', text: 'Foco em seleção de pessoal (testes psicométricos, Hugo Münsterberg) e produtividade. A Experiência de Hawthorne (Elton Mayo) revelou que o grupo informal e o psicológico pesam mais que só a iluminação ou o salário individual.', icon: 'factory' },
+      { id: 'p1-s1', timestamp: 120, formattedTime: '02:00', title: 'Fase 1 · Psicologia Industrial', text: 'Foco em seleção de pessoal (testes psicométricos, Hugo Münsterberg) e produtividade. Os estudos de Hawthorne ajudaram a colocar normas do grupo e relações sociais entre as hipóteses sobre desempenho no trabalho.', icon: 'factory' },
       { id: 'p1-s2', timestamp: 480, formattedTime: '08:00', title: 'Fase 2 · Psicologia Organizacional', text: 'Anos 1950–70: empresa como sistema sociotécnico (Eric Trist, Minas de Haighmoore, Tavistock). O homem não é extensão da máquina — a máquina serve ao homem; valoriza diversidade de funções.', icon: 'groups' },
       { id: 'p1-s3', timestamp: 900, formattedTime: '15:00', title: 'Fase 3 · Psicologia do Trabalho', text: 'Visão ampla de saúde (OMS), direitos do trabalhador, impactos de globalização, downsizing e equilíbrio entre trabalho e vida pessoal.', icon: 'favorite' },
     ],
     writtenLesson: {
       intro: 'A Unidade I conta como a psicologia dentro das empresas evoluiu de apenas "aplicar testes para escolher o operário mais rápido" até cuidar da saúde integral e das relações humanas no trabalho.',
       blocks: [
-        { id: 'p1-b1', type: 'concept', title: '1. O que a Experiência de Hawthorne (Elton Mayo) provou?', body: 'Entre 1927 e 1932, pesquisadores foram testar iluminação e pausas numa fábrica e descobriram algo inesperado: quando o pagamento passou a ser por grupo, as próprias operárias criaram uma organização informal, regulando o ritmo para proteger todas. Isso provou que fatores psicológicos e sociais impactam diretamente a produção!' },
+        { id: 'p1-b1', type: 'concept', title: '1. O que foi observado nos estudos de Hawthorne?', body: 'Os estudos nas instalações da Western Electric usaram métodos diferentes. Ensaios de iluminação examinaram condições físicas, enquanto observações em outros grupos registraram normas informais que regulavam o ritmo de trabalho. Como pausas, incentivos, seleção e supervisão também variavam, esses resultados não isolam uma única causa para mudanças de produtividade.' },
         { id: 'p1-b2', type: 'comparison', title: '2. As 3 Fases lado a lado', body: 'Não confunda as três fases na prova:', items: [
           { label: 'Industrial → Organizacional', text: 'Industrial: foco na tarefa e testes de seleção (mecanicismo criticado em Tempos Modernos). Organizacional: foco na estrutura, liderança e sistema sociotécnico (Eric Trist).' },
           { label: 'Psicologia do Trabalho', text: 'Fase atual: foca no trabalhador como sujeito completo, saúde física/mental, novos modelos de liderança e efeitos do downsizing/reestruturações.' },
@@ -46,7 +46,7 @@ export const ADM_PSICOLOGIA_LESSONS: Record<string, RichModuleLesson> = {
           { id: 'p1-q1-d', letter: 'D', text: 'Que o mecanicismo elimina qualquer problema humano.' },
         ],
         correctOptionId: 'p1-q1-b',
-        explanation: 'Hawthorne mostrou que normas informais do grupo e fatores psicológicos moldam o desempenho.',
+        explanation: 'As observações tornaram as normas informais e as relações sociais relevantes para estudar o desempenho no trabalho.',
         confusionDiagnosis: 'Achar que Hawthorne concluiu que apenas fatores físicos (iluminação) determinavam a produtividade.',
       },
       {
