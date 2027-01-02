@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
+import VargasTimeline from './labs/VargasTimeline';
 import { gradeHumanities, humanitiesTopics, urbanTravelMinutes, type HumanitiesTopic } from './humanitiesModel';
 
 const HumanitiesDiorama = dynamic(() => import('./labs/HumanitiesDiorama'), {
@@ -41,19 +42,6 @@ function ContractDiagram({ index }: { index: number }) {
   </svg>;
 }
 
-function VargasDiagram({ index }: { index: number }) {
-  return <svg viewBox="0 0 280 168" role="img" aria-label="Linha do tempo de 1930 a 1945">
-    <path d="M24 78 H256" stroke="#527b67" strokeWidth="4" />
-    {['1930', '1937', '1945'].map((year, i) => <g key={year}>
-      <circle cx={26+i*114} cy="78" r={index===i?12:7} fill={index===i?'#315e4d':'#89ae9a'} stroke="#315e4d" />
-      <text x={26+i*114} y="112" fontSize="15" textAnchor="middle" fill="#19382e">{year}</text>
-    </g>)}
-    <path d="M140 42 H254" stroke="#a96c3e" strokeWidth="6" strokeLinecap="round" />
-    <text x="197" y="29" textAnchor="middle" fontSize="12" fill="#65401f">Estado Novo</text>
-    <text x="197" y="62" textAnchor="middle" fontSize="11" fill="#19382e">CLT · 1943</text>
-  </svg>;
-}
-
 function CityDiagram({ index, minutes }: { index: number; minutes: number | null }) {
   return <svg viewBox="0 0 280 168" role="img" aria-label={`Mapa esquemático de moradia e emprego, viagem estimada de ${minutes} minutos`}>
     <path d="M8 112 H272" stroke="#73917e" strokeWidth="3" />
@@ -67,7 +55,20 @@ function CityDiagram({ index, minutes }: { index: number; minutes: number | null
 }
 
 export default function EnemHumanitiesLab({ topic }: { topic: HumanitiesTopic }) {
+  if (topic === 'era-vargas') return <VargasLesson />;
   return <HumanitiesSession key={topic} topic={topic} />;
+}
+
+function VargasLesson() {
+  const data = humanitiesTopics['era-vargas'];
+  return <section className="humanities-lab" aria-label={data.title}>
+    <style>{styles}</style>
+    <h3>{data.title}</h3><p>{data.context}</p>
+    <HumanitiesDiorama scene="era-vargas" />
+    <VargasTimeline />
+    <RelatedProcess scene="industrializacao" label="Explorar industrialização e cidade" source="https://www.loc.gov/classroom-materials/maps-from-the-world-digital-library/" />
+    <p>Referências · <a href="https://jk.cpdoc.fgv.br/biografias/getulio-vargas" target="_blank" rel="noreferrer">FGV CPDOC</a> · <a href="https://www.senado.gov.br/noticias/especiais/constituicao25anos/historia-das-constituicoes.htm" target="_blank" rel="noreferrer">Senado, constituições</a> · <a href="https://planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" target="_blank" rel="noreferrer">CLT de 1943</a>.</p>
+  </section>;
 }
 
 function HumanitiesSession({ topic }: { topic: HumanitiesTopic }) {
@@ -89,7 +90,7 @@ function HumanitiesSession({ topic }: { topic: HumanitiesTopic }) {
     {topic === 'urbanizacao' && <p><a href="https://www.youtube.com/watch?v=Eh5wskUcEpg" target="_blank" rel="noreferrer">Vídeo complementar · FGV Ensino Médio sobre segregação socioespacial</a></p>}
     <div className="hl-tabs">{data.cases.map((c,i) => <button key={c.title} aria-pressed={i===index} onClick={()=>{setIndex(i);setAnswer(null);}}>{c.title}</button>)}</div>
     <div className="hl-scene">
-      {topic==='contratualismo'?<ContractDiagram index={index}/>:topic==='era-vargas'?<VargasDiagram index={index}/>:<CityDiagram index={index} minutes={minutes}/>}
+      {topic==='contratualismo'?<ContractDiagram index={index}/>:<CityDiagram index={index} minutes={minutes}/>}
       <div><small>{item.period}</small><strong>{item.title}</strong><p>{item.claim}</p></div>
     </div>
     {topic==='urbanizacao' && <div>
