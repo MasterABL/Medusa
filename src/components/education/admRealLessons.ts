@@ -7,6 +7,7 @@ import { ADM_TRANSVERSAIS_LESSONS } from './lessons/admTransversaisLessons';
 import { ENEM_EXPANSION_LESSONS } from './lessons/enemExpansionLessons';
 import { ENEM_REAL_LESSONS } from './lessons/enemRealLessons';
 import { ENGLISH_REAL_LESSONS } from './lessons/englishRealLessons';
+import { CARTOGRAPHY_ID, cartographyLesson } from './lessons/cartographyLesson';
 
 export interface RichModuleLesson {
   moduleId: string;
@@ -36,6 +37,7 @@ export interface RichModuleLesson {
  * - 6 unidades Inglês A2→B2 (Cambridge English Grammar Profile + Council of Europe CEFR)
  */
 export const ADM_REAL_LESSONS: Record<string, RichModuleLesson> = {
+  [CARTOGRAPHY_ID]: cartographyLesson,
   ...ADM_PRODUCAO_LESSONS,
   ...ADM_DEMANDA_LESSONS,
   ...ADM_PSICOLOGIA_LESSONS,

@@ -17,6 +17,7 @@
 
 import { StudyTrack, TrackDefinition, TrackModuleItem } from './types';
 import { ENEM_EXPANSION_MODULES } from './lessons/enemExpansionLessons';
+import { cartographyModule } from './lessons/cartographyLesson';
 
 // Conteúdo real de Administração da Produção e Operações (6 PDFs reais — Profa. Giovana Gavioli / Cruzeiro do Sul Virtual)
 const FACULDADE_ADM_PROD_MODULES: TrackModuleItem[] = [
@@ -1322,6 +1323,7 @@ export const TRACK_DEFINITIONS: Record<StudyTrack, TrackDefinition> = {
         duration: '35 min',
       },
       ...ENEM_EXPANSION_MODULES,
+      cartographyModule,
     ],
     writtenLesson: {
       intro:
