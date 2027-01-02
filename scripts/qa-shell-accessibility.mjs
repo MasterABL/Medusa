@@ -17,6 +17,24 @@ try {
       await page.setViewport({ width, height: 850 });
       await page.setCookie({ name: 'medusa_session_dev', value: process.env.MEDUSA_QA_SESSION, url: url.origin });
       await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+      for (const motion of ['no-preference', 'reduce']) {
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: motion }]);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('.orbita-skip-content');
+        const hidden = await page.$eval('.orbita-skip-content', (element) => getComputedStyle(element).clipPath !== 'none');
+        assert.ok(hidden, `Skip link is hidden before focus (${motion})`);
+        await page.keyboard.press('Tab');
+        const focused = await page.$eval('.orbita-skip-content', (element, preference) => {
+          const style = getComputedStyle(element);
+          return element.matches(':focus-visible') && style.clipPath === 'none'
+            && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0
+            && matchMedia(`(prefers-reduced-motion: ${preference})`).matches
+            && (preference !== 'reduce' || (style.animationName === 'none' && !style.transitionProperty.includes('transform')));
+        }, motion);
+        assert.ok(focused, `Skip link is visible on keyboard focus (${motion})`);
+        await page.keyboard.press('Enter');
+        assert.ok(await page.evaluate(() => document.activeElement?.id === 'conteudo-medusa'), 'Skip link focuses main content');
+      }
       await page.evaluate(() => { localStorage.setItem('medusa-shell-mode', 'foco'); });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForSelector('#btn-focus-drawer-trigger');
