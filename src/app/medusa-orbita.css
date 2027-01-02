@@ -624,26 +624,19 @@ form.orbita-tool-actions { align-items: end; }
 
 /* A largura disponível muda quando os painéis laterais são abertos. */
 .orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) {
-  container-type: inline-size;
   min-width: 0;
 }
 .orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header {
   min-width: 0;
+  flex-wrap: wrap;
+}
+.orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header h1 {
   font-family: 'Epilogue', -apple-system, BlinkMacSystemFont, sans-serif;
   text-wrap: balance;
-}
-@container (max-width: 600px) {
-  .orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: .75rem;
-  }
-  .orbita-experience :is(.orbita-hoje, .orbita-agenda, .orbita-email, .orbita-financas, .orbita-corpo, .orbita-guardian, .orbita-espiritual, .orbita-progresso) > header > * {
-    min-width: 0;
-    max-width: 100%;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .orbita-experience :is(.orbita-financas, .orbita-conselho, .orbita-docked-chat, .orbita-guardian, .orbita-progresso),
