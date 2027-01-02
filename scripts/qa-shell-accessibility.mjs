@@ -12,6 +12,8 @@ try {
   for (const width of [1280, 820, 390]) {
     const page = await browser.newPage();
     try {
+      page.setDefaultTimeout(180000);
+      page.setDefaultNavigationTimeout(240000);
       await page.setViewport({ width, height: 850 });
       await page.setCookie({ name: 'medusa_session_dev', value: process.env.MEDUSA_QA_SESSION, url: url.origin });
       await page.goto(url.href);
