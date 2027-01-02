@@ -100,27 +100,15 @@ function ContextPanelBody({
 }
 
 export function ContextPanel() {
-  const { geometry, isContextOpen, setContextOpen, breakpoint } = useShell();
+  const { geometry, isContextOpen, setContextOpen, breakpoint, panelMaxWidth, setPanelWidth } = useShell();
   const { isChatOpen, closeChat } = useMedusaChat();
   const sheetRef = React.useRef<HTMLElement>(null);
-  const [customWidth, setCustomWidth] = React.useState<number | null>(null);
   const draggingRef = React.useRef(false);
   const mobileVisible = isContextOpen || isChatOpen;
 
   React.useEffect(() => {
     if (sheetRef.current) sheetRef.current.inert = !mobileVisible;
   }, [mobileVisible, breakpoint]);
-
-  React.useEffect(() => {
-    try {
-      const saved = Number(localStorage.getItem('medusa-context-panel-width'));
-      if (Number.isFinite(saved) && saved >= 300 && saved <= 640) {
-        setCustomWidth(saved);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   if (breakpoint === 'mobile') {
     return (
@@ -170,32 +158,9 @@ export function ContextPanel() {
   const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     draggingRef.current = true;
-    const onMove = (ev: PointerEvent) => {
-      if (!draggingRef.current) return;
-      const next = Math.min(640, Math.max(300, Math.round(window.innerWidth - ev.clientX)));
-      setCustomWidth(next);
-    };
-    const onUp = () => {
-      draggingRef.current = false;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      setCustomWidth((cur) => {
-        if (cur !== null) {
-          try {
-            localStorage.setItem('medusa-context-panel-width', String(cur));
-          } catch {
-            // ignore
-          }
-        }
-        return cur;
-      });
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
-
-  const baseWidth = geometry.contextWidth > 0 ? geometry.contextWidth : 360;
-  const panelWidth = customWidth ?? baseWidth;
+  const panelWidth = geometry.contextWidth;
 
   return (
     <aside
@@ -212,14 +177,33 @@ export function ContextPanel() {
           : 'translate-x-full border-l-0 border-transparent opacity-0'
       }`}
     >
-      {isOpen && (
+      {isOpen && breakpoint === 'desktop' && (
         <div
           role="separator"
           aria-orientation="vertical"
           aria-label="Redimensionar painel"
+          aria-valuemin={280}
+          aria-valuemax={panelMaxWidth}
+          aria-valuenow={panelWidth}
+          tabIndex={0}
           title="Arraste para redimensionar o painel"
           onPointerDown={handleResizeStart}
-          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#94DFC8]/60 transition-colors z-40"
+          onPointerMove={(e) => {
+            if (draggingRef.current) setPanelWidth(Math.min(panelMaxWidth, Math.max(280, window.innerWidth - e.clientX)));
+          }}
+          onPointerUp={() => { draggingRef.current = false; }}
+          onLostPointerCapture={() => { draggingRef.current = false; }}
+          onKeyDown={(e) => {
+            const next = e.key === 'ArrowLeft' ? panelWidth + 20
+              : e.key === 'ArrowRight' ? panelWidth - 20
+              : e.key === 'Home' ? 280
+              : e.key === 'End' ? panelMaxWidth : null;
+            if (next !== null) {
+              e.preventDefault();
+              setPanelWidth(Math.min(panelMaxWidth, Math.max(280, next)));
+            }
+          }}
+          className="absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize touch-none hover:bg-[#94DFC8]/60 focus-visible:bg-[#94DFC8] transition-colors z-40"
         />
       )}
       <ContextPanelBody
