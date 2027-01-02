@@ -11,6 +11,10 @@ $env:MEDUSA_RENDER_COMPACT = '1'
 Push-Location $root
 try {
   foreach ($name in $Scenes) {
+    if ($name -eq 'era-vargas') {
+      & (Join-Path $PSScriptRoot 'render_era_vargas.ps1') -Blender $Blender -Ffmpeg $Ffmpeg
+      continue
+    }
     $raw = Join-Path $scratch "$name-raw.mp4"
     $out = Join-Path $root "public/lessons/humanas/$name.mp4"
     & $Blender -b -t 12 --python-exit-code 1 -P scripts/blender/humanas_cinematic.py -- $name $raw
