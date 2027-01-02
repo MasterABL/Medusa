@@ -24,7 +24,7 @@ function ruleKey(domain: DomainId, actionType: string): string {
 }
 
 export function registerAutonomyRule(rule: AutonomyPolicyRule): void {
-  rules.set(ruleKey(rule.domain, rule.actionType), rule);
+  rules.set(ruleKey(rule.domain, rule.actionType), structuredClone(rule));
 }
 
 /** Remove uma regra (usado para pré-visualizar mudanças de autonomia sem deixar rastro). */
@@ -33,21 +33,23 @@ export function unregisterAutonomyRule(domain: DomainId, actionType: string): vo
 }
 
 export function getAutonomyRule(domain: DomainId, actionType: string): AutonomyPolicyRule | undefined {
-  return rules.get(ruleKey(domain, actionType));
+  const rule = rules.get(ruleKey(domain, actionType));
+  return rule ? structuredClone(rule) : undefined;
 }
 
 export function listAutonomyRules(): AutonomyPolicyRule[] {
-  return Array.from(rules.values());
+  return structuredClone(Array.from(rules.values()));
 }
 
 const DEFAULT_MIN_SAMPLE_FOR_L1 = 5;
 const DEFAULT_MIN_ACCEPTANCE_FOR_L1 = 0.85;
 
 function hasSufficientTrustForL1(rule: AutonomyPolicyRule, trust: ActionTrustProfile | undefined): boolean {
-  if (!trust) return false;
-  const minSample = rule.minTrustForL1 !== undefined ? undefined : DEFAULT_MIN_SAMPLE_FOR_L1;
+  if (!trust || trust.domain !== rule.domain || trust.actionType !== rule.actionType) return false;
+  const minSample = DEFAULT_MIN_SAMPLE_FOR_L1;
   const minAcceptance = rule.minTrustForL1 ?? DEFAULT_MIN_ACCEPTANCE_FOR_L1;
-  const sampleOk = trust.sampleSize >= (minSample ?? 0);
+  if (!Number.isFinite(minAcceptance) || minAcceptance < 0 || minAcceptance > 1) return false;
+  const sampleOk = Number.isFinite(trust.sampleSize) && trust.sampleSize >= minSample;
   const acceptanceOk = (trust.recentAcceptanceRate ?? 0) >= minAcceptance;
   return trust.state === 'confiavel' && sampleOk && acceptanceOk;
 }
@@ -91,7 +93,7 @@ export function classify(
   // Rede de segurança (seção 41, "nenhum domínio possui bypass"): mesmo que a regra autorize
   // L1, uma ação marcada como irreversível nunca executa sozinha sem supervisão — uma política
   // mal configurada não pode contornar isto.
-  if (rule.ceilingLevel === 'L1' && action.reversible === false) {
+  if (rule.ceilingLevel === 'L1' && (action.reversible === false || !rule.reversible)) {
     return {
       level: 'L2',
       requiresApproval: true,

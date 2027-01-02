@@ -33,25 +33,26 @@ export function record(input: RecordAuditInput): ActionAuditLogEntry {
     actionType: input.actionType,
     autonomyLevel: input.decision.level,
     statusAtLog: input.statusAtLog,
-    decision: input.decision,
+    decision: structuredClone(input.decision),
     createdAt: new Date().toISOString(),
   };
   entries.push(entry);
-  return entry;
+  return structuredClone(entry);
 }
 
 export function getEntry(id: string): ActionAuditLogEntry | undefined {
-  return entries.find((e) => e.id === id);
+  const entry = entries.find((e) => e.id === id);
+  return entry ? structuredClone(entry) : undefined;
 }
 
 /** Histórico completo de UMA ação, em ordem cronológica — leitura pura, o log continua append-only. */
 export function listForAction(actionId: string): ActionAuditLogEntry[] {
-  return entries.filter((e) => e.actionId === actionId);
+  return structuredClone(entries.filter((e) => e.actionId === actionId));
 }
 
 export function listRecent(limit = 20, filter?: { domain?: DomainId }): ActionAuditLogEntry[] {
   const filtered = filter?.domain ? entries.filter((e) => e.domain === filter.domain) : entries;
-  return filtered.slice(-limit).reverse(); // mais recente primeiro
+  return structuredClone(filtered.slice(-limit).reverse()); // mais recente primeiro
 }
 
 /** Só para testes de contrato. */
@@ -64,6 +65,6 @@ export function __resetAuditLogForTests(): void {
 export function restoreAuditEntries(list: ActionAuditLogEntry[]): number {
   const known = new Set(entries.map((e) => e.id));
   const fresh = list.filter((e) => e && typeof e.id === 'string' && !known.has(e.id));
-  entries = [...fresh, ...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  entries = [...structuredClone(fresh), ...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   return fresh.length;
 }
