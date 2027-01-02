@@ -16,9 +16,9 @@ try {
       page.setDefaultNavigationTimeout(240000);
       await page.setViewport({ width, height: 850 });
       await page.setCookie({ name: 'medusa_session_dev', value: process.env.MEDUSA_QA_SESSION, url: url.origin });
-      await page.goto(url.href);
+      await page.goto(url.href, { waitUntil: 'domcontentloaded' });
       await page.evaluate(() => { localStorage.setItem('medusa-shell-mode', 'foco'); });
-      await page.reload();
+      await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForSelector('#btn-focus-drawer-trigger');
       await page.click('#btn-focus-drawer-trigger');
       await page.waitForFunction(() => document.querySelector('#focus-drawer')?.matches(':modal'));
