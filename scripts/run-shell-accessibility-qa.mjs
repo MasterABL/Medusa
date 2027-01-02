@@ -1,5 +1,5 @@
 import { randomBytes, createHmac } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // Isolated local QA. No production credentials are passed to the server.
@@ -27,4 +27,9 @@ try {
   });
   const code = await new Promise((resolve, reject) => { test.on('exit', resolve); test.on('error', reject); });
   if (code !== 0) process.exitCode = 1;
-} finally { server.kill(); }
+} finally {
+  if (server.exitCode === null && server.pid) {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true });
+    else server.kill();
+  }
+}
