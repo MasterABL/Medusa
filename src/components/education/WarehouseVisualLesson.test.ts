@@ -71,22 +71,28 @@ describe('warehouseModel (Piloto 3D Depósito Curva ABC — dem-mod-5)', () => {
     expect(armDone.storedInRackA).toBe(true);
     expect(armDone.forkliftCarrying).toBe(false);
 
-    // Separação / Picking: caixa master no palete abre, operador retira bobina de dentro, bipa na mesa aberta e lacra
-    const pickA = evaluateWarehouseChoreography(0.58);
-    expect(pickA.operatorFacingRack).toBe(true);
-    expect(pickA.rackAMasterOpen).toBe(1);
-    expect(pickA.activeHandProduct).toBe('bobina');
+    // Separação / Picking: operador pega a caixa-mãe no palete, coloca na mesa, abre as abas, tira os produtos de dentro e lacra
+    const pickCarry = evaluateWarehouseChoreography(0.57);
+    expect(pickCarry.masterBoxLocation).toBe('carried');
 
-    const pickScan = evaluateWarehouseChoreography(0.77);
-    expect(pickScan.benchOrderReady).toBe(true);
-    expect(pickScan.benchFlapsOpen).toBe(1);
+    const pickOpenOnBench = evaluateWarehouseChoreography(0.64);
+    expect(pickOpenOnBench.masterBoxLocation).toBe('bench');
+    expect(pickOpenOnBench.operatorFacingBench).toBe(true);
+    expect(pickOpenOnBench.benchMasterOpen).toBeGreaterThan(0.5);
+
+    const pickExtractBobina = evaluateWarehouseChoreography(0.68);
+    expect(pickExtractBobina.activeHandProduct).toBe('bobina');
+    expect(pickExtractBobina.extractArcT).toBeGreaterThan(0.2);
+
+    const pickScan = evaluateWarehouseChoreography(0.75);
     expect(pickScan.pickingScannerActive).toBe(true);
     expect(pickScan.wmsMode).toBe('scanning');
 
-    const pickSealed = evaluateWarehouseChoreography(0.815);
-    expect(pickSealed.benchSealed).toBe(true);
-    expect(pickSealed.benchFlapsOpen).toBeLessThan(0.1);
-    expect(pickSealed.wmsMode).toBe('done');
+    const pickSeal = evaluateWarehouseChoreography(0.83);
+    expect(pickSeal.benchOrderReady).toBe(true);
+    expect(pickSeal.benchFlapsOpen).toBeLessThan(0.15);
+    expect(pickSeal.benchSealed).toBe(true);
+    expect(pickSeal.wmsMode).toBe('done');
 
     // Expedição: porta abre e caminhão encosta
     const exp = evaluateWarehouseChoreography(0.95);

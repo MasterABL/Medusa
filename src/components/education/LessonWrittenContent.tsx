@@ -272,7 +272,6 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
   const activeGlossary = glossaryTerms.find((g) => g.id === activeGlossaryId) || null;
 
   // Legacy discipline-wide abstract renders intentionally hidden pending lesson-specific replacements.
-
   if (!writtenLesson) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-2 p-8 text-center">
@@ -307,7 +306,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       return <AdmPsicologiaUnitLab moduleId={activeModuleId} />;
     }
     if (disciplineCode === 'ADM-TRANSV' || activeModuleId?.startsWith('transv-')) {
-      return <InteractiveTransversaisLab />;
+      return <InteractiveTransversaisLab moduleId={activeModuleId} />;
     }
     return <AdmProducaoUnitLab moduleId={activeModuleId} />;
   };
@@ -401,93 +400,87 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
       </div>
 
       <article className="lesson-written-layout w-full min-w-0 flex flex-col">
-        {/* 1. Cabeçalho Editorial da Aula */}
+        {/* 1. Abertura Editorial em Largura Útil (sem título repetido nem banner 3D genérico) */}
         <header className="lesson-editorial stagger-item border-b border-border/60 pb-5" data-support={Boolean(glossaryTerms.length || realModule?.simpleAnalogy)}>
-          <div className="lesson-editorial-main flex flex-col gap-3.5 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${accent.text}`}>
-              {trackDef.lesson.discipline}
-            </span>
-            <span className="text-text-muted/40">•</span>
-            <span className="text-[11px] font-mono text-text-muted">{trackDef.lesson.estimatedDuration}</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-text-primary leading-tight">
-            {trackDef.lesson.topic}
-          </h1>
-
-          {realModule?.sourceVerification && (
-            <div className="inline-flex items-center gap-1.5 w-fit max-w-full break-words px-2.5 py-1 rounded-full bg-surface-secondary/80 border border-border/70 text-[11px] font-mono text-text-secondary">
-              <span className="material-symbols-outlined text-[14px] text-medusa-primary">verified</span>
-              <span>{realModule.sourceVerification}</span>
-            </div>
-          )}
-
-          {realModule?.sessionObjective && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-surface/80 border border-border/60 text-[12.5px] text-text-secondary">
-              <strong className="text-text-primary">Objetivo desta aula: </strong>
-              {realModule.sessionObjective}
-            </div>
-          )}
-
-          <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
-            {writtenLesson.intro}
-          </p>
-
-          </div>
-          {(glossaryTerms.length > 0 || realModule?.simpleAnalogy) && (
-          <div className="lesson-editorial-support flex flex-col gap-4 min-w-0">
-          {glossaryTerms.length > 0 && (
-            <div className="pt-1 space-y-2">
-              <span className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted">
-                Termos-chave da aula (toque para explicar)
+          <div className="lesson-editorial-main flex flex-col gap-3 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${accent.text}`}>
+                {trackDef.lesson.discipline}
               </span>
-              <div className="flex flex-wrap gap-1.5">
-                {glossaryTerms.map((g) => {
-                  const open = activeGlossaryId === g.id;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onMouseEnter={() => setActiveGlossaryId(g.id)}
-                      onClick={() => {
-                        playFeedback('press');
-                        setActiveGlossaryId((cur) => (cur === g.id ? null : g.id));
-                      }}
-                      className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-all ${
-                        open
-                          ? 'bg-[#94DFC8]/25 border-[#94DFC8] text-text-primary shadow-subtle'
-                          : 'bg-surface/80 border-border/60 text-text-secondary hover:text-text-primary hover:border-[#94DFC8]/60'
-                      }`}
-                    >
-                      {g.term}
-                    </button>
-                  );
-                })}
+              <span className="text-text-muted/40">•</span>
+              <span className="text-[11px] font-mono text-text-muted">{trackDef.lesson.estimatedDuration}</span>
+              {realModule?.sourceVerification && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-secondary/80 border border-border/70 text-[10.5px] font-mono text-text-secondary">
+                  <span className="material-symbols-outlined text-[13px] text-medusa-primary">verified</span>
+                  <span>{realModule.sourceVerification}</span>
+                </span>
+              )}
+            </div>
+
+            {realModule?.sessionObjective && (
+              <div className="px-4 py-3 rounded-2xl bg-surface/85 border border-border/60 text-[13px] text-text-secondary leading-relaxed">
+                <strong className="text-text-primary">Objetivo desta aula: </strong>
+                {realModule.sessionObjective}
               </div>
-              {activeGlossary && (
-                <div className="p-3.5 rounded-2xl bg-surface/90 backdrop-blur-md border border-[#94DFC8]/45 text-[13px] text-text-secondary leading-relaxed shadow-subtle">
-                  <strong className="text-text-primary">{activeGlossary.term}:</strong> {activeGlossary.explanation}
+            )}
+
+            <p className="text-[14.5px] sm:text-[15.5px] text-text-secondary leading-relaxed font-normal">
+              {writtenLesson.intro}
+            </p>
+          </div>
+
+          {(glossaryTerms.length > 0 || realModule?.simpleAnalogy) && (
+            <div className="lesson-editorial-support flex flex-col gap-4 min-w-0">
+              {glossaryTerms.length > 0 && (
+                <div className="pt-0.5 space-y-2">
+                  <span className="text-[10.5px] font-mono uppercase tracking-wider text-text-muted">
+                    Termos-chave da aula (toque para explicar)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {glossaryTerms.map((g) => {
+                      const open = activeGlossaryId === g.id;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onMouseEnter={() => setActiveGlossaryId(g.id)}
+                          onClick={() => {
+                            playFeedback('press');
+                            setActiveGlossaryId((cur) => (cur === g.id ? null : g.id));
+                          }}
+                          className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-all ${
+                            open
+                              ? 'bg-[#94DFC8]/25 border-[#94DFC8] text-text-primary shadow-subtle'
+                              : 'bg-surface/80 border-border/60 text-text-secondary hover:text-text-primary hover:border-[#94DFC8]/60'
+                          }`}
+                        >
+                          {g.term}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activeGlossary && (
+                    <div className="p-3.5 rounded-2xl bg-surface/90 backdrop-blur-md border border-[#94DFC8]/45 text-[13px] text-text-secondary leading-relaxed shadow-subtle">
+                      <strong className="text-text-primary">{activeGlossary.term}:</strong> {activeGlossary.explanation}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {realModule?.simpleAnalogy && (
+                <div className="min-w-0 p-4 sm:p-5 rounded-2xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
+                    <span className="material-symbols-outlined text-[16px]">lightbulb</span>
+                    <span>Para entender em 15 segundos (na prática)</span>
+                  </div>
+                  <p className="text-[13.5px] sm:text-[14px] text-text-primary leading-relaxed">{realModule.simpleAnalogy}</p>
                 </div>
               )}
             </div>
           )}
-
-          {/* Analogia simples do dia a dia */}
-          {realModule?.simpleAnalogy && (
-            <div className="p-4 rounded-2xl bg-medusa-primary/10 border border-medusa-primary/35 flex flex-col gap-1.5 transition-transform duration-200 hover:-translate-y-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-medusa-primary font-bold">
-                <span className="material-symbols-outlined text-[15px]">lightbulb</span>
-                <span>Para entender em 15 segundos (na prática)</span>
-              </div>
-              <p className="text-[13.5px] text-text-primary leading-relaxed">{realModule.simpleAnalogy}</p>
-            </div>
-          )}
-          </div>
-          )}
         </header>
 
-        {/* 2. Mapa Interativo dos Pontos Principais (Clique para marcar "Entendi ") */}
+        {/* 2. Mapa Interativo dos Pontos Principais em largura completa */}
         {trackDef.summaryPoints.length > 0 && (
           <section id="sec-pontos" className="scroll-mt-14 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
@@ -662,7 +655,7 @@ export function LessonWrittenContent({ trackDef, activeModuleId, onAskTutor }: L
               {activeModuleId === 'enem-mod-2' && !recallMode && block.id === 'em2-b3' && <EnemMedianExample />}
 
               {block.items && block.items.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${block.items.length >= 3 ? 'lg:grid-cols-3' : ''} gap-3 mt-1`}>
                   {block.items.map((item) => {
                     const cardKey = `${block.id}-${item.label}`;
                     const isHidden = recallMode && !revealedCards[cardKey];
