@@ -81,6 +81,14 @@ export function InteractiveWaveBlock() {
 
   return (
     <div className="w-full flex flex-col gap-5 my-2">
+      <details className="rounded-2xl border border-border p-4">
+        <summary className="cursor-pointer font-semibold text-text-primary">Assistir à onda transversal em 3D</summary>
+        <p className="my-2 text-sm text-text-secondary">Os marcadores dourados oscilam verticalmente em posições fixas enquanto a perturbação avança. A cena usa movimento desacelerado para observação.</p>
+        <video className="w-full rounded-xl" controls playsInline preload="none" poster="/lessons/onda-transversal.jpg" aria-label="Animação 3D de uma onda transversal">
+          <source src="/lessons/onda-transversal.mp4" type="video/mp4" />
+          Seu navegador não oferece reprodução de vídeo.
+        </video>
+      </details>
       <section aria-labelledby="wave-reading-title" className="overflow-hidden rounded-2xl border border-sky-800/20 bg-[#eef6fb] text-[#193144] dark:bg-[#142635] dark:text-sky-50">
         <div className="grid gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <figure className="min-w-0">

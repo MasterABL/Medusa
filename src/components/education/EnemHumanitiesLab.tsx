@@ -1,7 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { gradeHumanities, humanitiesTopics, urbanTravelMinutes, type HumanitiesTopic } from './humanitiesModel';
+
+const HumanitiesDiorama = dynamic(() => import('./labs/HumanitiesDiorama'), {
+  ssr: false,
+  loading: () => <p role="status">Preparando a cena 3D…</p>,
+});
 
 const styles = `
 .humanities-lab{container-type:inline-size;border:1px solid #78958b66;border-radius:18px;padding:clamp(12px,2.5vw,24px);min-width:0}
@@ -77,6 +83,10 @@ function HumanitiesSession({ topic }: { topic: HumanitiesTopic }) {
   return <section className="humanities-lab" aria-label={data.title}>
     <style>{styles}</style>
     <h3>{data.title}</h3><p>{data.context}</p>
+    <HumanitiesDiorama scene={topic} />
+    {topic === 'urbanizacao' && <RelatedProcess scene="tectonica" label="Explorar convergência de placas" source="https://pubs.usgs.gov/pdf/planet.pdf" />}
+    {topic === 'era-vargas' && <RelatedProcess scene="industrializacao" label="Explorar industrialização e cidade" source="https://www.loc.gov/classroom-materials/maps-from-the-world-digital-library/" />}
+    {topic === 'urbanizacao' && <p><a href="https://www.youtube.com/watch?v=Eh5wskUcEpg" target="_blank" rel="noreferrer">Vídeo complementar · FGV Ensino Médio sobre segregação socioespacial</a></p>}
     <div className="hl-tabs">{data.cases.map((c,i) => <button key={c.title} aria-pressed={i===index} onClick={()=>{setIndex(i);setAnswer(null);}}>{c.title}</button>)}</div>
     <div className="hl-scene">
       {topic==='contratualismo'?<ContractDiagram index={index}/>:topic==='era-vargas'?<VargasDiagram index={index}/>:<CityDiagram index={index} minutes={minutes}/>}
@@ -107,6 +117,38 @@ function HumanitiesSession({ topic }: { topic: HumanitiesTopic }) {
       ? 'Hobbes, Leviatã · Locke, Segundo tratado sobre o governo · Rousseau, Do contrato social.'
       : topic==='era-vargas'
         ? <><a href="https://jk.cpdoc.fgv.br/biografias/getulio-vargas" target="_blank" rel="noreferrer">FGV CPDOC, Getúlio Vargas</a> · <a href="https://planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" target="_blank" rel="noreferrer">Decreto-Lei 5.452/1943</a>.</>
-        : 'Cenários autorais para aplicação dos conceitos de segregação socioespacial e acessibilidade.'}</p>
+        : <><a href="https://www.ibge.gov.br/geociencias/atlas/nacional/2402-np-atlas-geografico-escolar/16633-.html" target="_blank" rel="noreferrer">Atlas Geográfico Escolar do IBGE</a> · Cenários autorais de segregação e acessibilidade.</>}</p>
+    {topic === 'era-vargas' && <p><a href="https://cpdoc.fgv.br/biografias/getulio-vargas" target="_blank" rel="noreferrer">FGV CPDOC · Getúlio Vargas</a></p>}
+    {topic === 'contratualismo' && <SociologyStudy />}
+  </section>;
+}
+
+function SociologyStudy() {
+  const [answer, setAnswer] = useState<number | null>(null);
+  return <section aria-label="Sociologia da socialização" style={{ marginTop: 24 }}>
+    <h3>Sociologia · Socialização e instituições</h3>
+    <p>Observe como normas e papéis são aprendidos em diferentes grupos. Compare as experiências de uma pessoa na família, na escola e no trabalho.</p>
+    <HumanitiesDiorama scene="socializacao" />
+    <RelatedProcess scene="estratificacao" label="Explorar estratificação e acesso" source="https://openstax.org/books/introduction-sociology-3e/pages/9-introduction-to-social-stratification-in-the-us" />
+    <h4>Analise uma situação</h4>
+    <p>Uma estudante aprende regras de participação na escola e depois adapta sua atuação ao entrar em uma equipe de trabalho. O que o exemplo mostra?</p>
+    <div className="hl-options">{[
+      'A socialização continua em novos contextos ao longo da vida.',
+      'As regras sociais são idênticas em todas as instituições.',
+      'A socialização termina na infância.',
+    ].map((option, i) => <button type="button" key={option} aria-pressed={answer === i} onClick={() => setAnswer(i)}>{option}</button>)}</div>
+    {answer !== null && <p className="hl-feedback" role="status"><strong>{answer === 0 ? 'Correto. ' : 'Reveja o exemplo. '}</strong>Novos grupos trazem expectativas próprias. A pessoa aprende e negocia papéis em diferentes momentos da vida.</p>}
+    <p>Referência <a href="https://openstax.org/books/introduction-sociology-3e/pages/5-section-summary" target="_blank" rel="noreferrer">OpenStax · Socialização</a>.</p>
+    <p><a href="https://www.youtube.com/watch?v=cviIadjfEAY" target="_blank" rel="noreferrer">Vídeo complementar · Socialização e controle social</a></p>
+  </section>;
+}
+
+function RelatedProcess({ scene, label, source }: {
+  scene: 'tectonica' | 'industrializacao' | 'estratificacao'; label: string; source: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return <section>
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Fechar exploração' : label}</button>
+    {open && <><HumanitiesDiorama scene={scene} /><p><a href={source} target="_blank" rel="noreferrer">Referência para aprofundamento</a></p></>}
   </section>;
 }
