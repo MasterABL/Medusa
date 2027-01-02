@@ -11,6 +11,7 @@ import {
   type WarehouseZoneId,
 } from './warehouseModel';
 import WarehouseInventoryOpsPanel from './WarehouseInventoryOpsPanel';
+import WarehouseCinemaCard from './labs/WarehouseCinemaCard';
 
 const WarehouseLiveViewer = dynamic(() => import('./WarehouseLiveViewer'), {
   ssr: false,
@@ -163,6 +164,8 @@ export default function WarehouseVisualLesson() {
               {activeStage.shortLabel}
             </span>
           </div>
+
+          <WarehouseCinemaCard />
 
           <WarehouseLiveViewer
             focus={focus}
