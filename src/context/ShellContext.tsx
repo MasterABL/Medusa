@@ -7,6 +7,7 @@ import { unlockAudioOnFirstGesture } from '@/lib/audioFeedback';
 
 import { changeView } from '@/lib/viewTransition';
 import { motionPriority } from '@/lib/medusaMotion';
+import { closeDockedAIChat } from '@/lib/aiPanelBus';
 
 function preference(key: string) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -183,6 +184,10 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
       setModeState(newMode);
       try { localStorage.setItem('medusa-shell-mode', newMode); } catch { /* sessão privada */ }
       if (newMode === 'foco') {
+        closeDockedAIChat();
+        setContextOpenState(false);
+        setSheetOpen(false);
+        try { localStorage.setItem('medusa-context-panel-open', 'false'); } catch { /* sessão privada */ }
         setIslandState('focus');
       } else if (newMode === 'compacto') {
         setIslandState('context');
@@ -195,6 +200,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setContextOpen = useCallback((open: boolean) => {
+    if (!open) closeDockedAIChat();
     if (breakpoint !== 'desktop') return setSheetOpen(open);
     setContextOpenState(open);
     try { localStorage.setItem('medusa-context-panel-open', String(open)); } catch { /* sessão privada */ }

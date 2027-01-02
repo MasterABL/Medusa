@@ -103,14 +103,14 @@ export function calculateShellGeometry(
 
   // 2. Largura nominal do painel regional de acordo com o modo e breakpoint
   // Em tablet / tela dividida, usa largura compacta (260px) para acomodar conteúdo + lateral
-  const contextWidth = (isTablet || isCompact)
+  const contextWidth = (isTablet || isCompact || isFocus)
     ? SHELL_DIMENSIONS.CONTEXT_COMPACT
     : SHELL_DIMENSIONS.CONTEXT_WIDE;
 
   // 3. Disponibilidade e Visibilidade do Context Panel
-  // No Foco ou Mobile estreito (<768px), o painel lateral fixo não fica na composição principal.
-  // Em Desktop e Tablet / Tela Dividida (>=768px), o Context Panel funciona como coluna lateral real.
-  const isContextAvailable = !isMobile && !isFocus;
+  // A partir de 768px, um painel aberto reserva espaço inclusive no modo Foco.
+  // No celular, o painel é apresentado como uma folha sobre o conteúdo.
+  const isContextAvailable = !isMobile;
   const isContextVisible = isContextAvailable && isContextOpen;
 
   // 4. Largura efetiva ocupada no layout (refluxo real do conteúdo)
