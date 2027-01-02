@@ -20,6 +20,20 @@ A cena de ecologia reutiliza os modelos do laboratório existente. O vídeo é u
 
 ## Próximas aulas
 
+### Ciclo hidrológico e bacias hidrográficas
+
+O filme `public/lessons/hidrologia-bacia.mp4` mostra uma bacia esquemática com relevo, afluentes, chuva e traçadores. A câmera percorre o vale. O laboratório oferece etapas, reprodução, balanço simplificado da chuva e questão com explicação. A cena não representa uma bacia real nem prevê vazões.
+
+As geometrias e os materiais PBR procedurais são originais, gerados por `scripts/blender/hydrologic_basin.py`. Não há assets externos incorporados. A licença CC0 de eventuais assets externos deverá ser verificada antes de sua inclusão.
+
+Fontes consultadas
+
+- [USGS — Hydrologic Cycle](https://www.usgs.gov/centers/new-york-water-science-center/science/hydrologic-cycle)
+- [USGS — Infiltration and the Water Cycle](https://www.usgs.gov/water-science-school/science/infiltration-and-water-cycle)
+- [IGAM — Divisor de Água](https://sistemas.meioambiente.mg.gov.br/tesauro/vocab/?ark=ark%3A%2F99152%2Ft3qy9jrmzz7k15)
+
+Para reproduzir, execute `scripts/blender/render_hydrology.ps1 -Blender <caminho-blender> -Ffmpeg <caminho-ffmpeg>`. O script renderiza quadros em Cycles, interpola para 12 fps e gera a capa.
+
 1. Identificar o processo que o estudante precisa observar e os limites da representação.
 2. Reutilizar modelos existentes quando adequados, verificar licenças e documentar as fontes.
 3. Animar objetos e câmera com propósito pedagógico. Conferir os quadros e a reprodução.
