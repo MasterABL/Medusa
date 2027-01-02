@@ -21,6 +21,9 @@ export interface CreateApprovalInput {
 }
 
 export function createApprovalRequest(input: CreateApprovalInput): ApprovalRequest {
+  if (input.expiresAt !== undefined && !Number.isFinite(Date.parse(input.expiresAt))) {
+    throw new Error('Prazo de aprovação inválido.');
+  }
   counter += 1;
   const request: ApprovalRequest = {
     id: `approval_${Date.now()}_${counter}`,
@@ -45,6 +48,11 @@ function mutate(id: string, status: ApprovalRequest['status']): ApprovalRequest 
     throw new Error(
       `ApprovalRequest "${id}" já foi resolvida como "${request.status}" — não pode mudar de estado de novo.`
     );
+  }
+  if (request.expiresAt && Date.parse(request.expiresAt) <= Date.now()) {
+    request.status = 'expired';
+    request.resolvedAt = new Date().toISOString();
+    throw new Error(`ApprovalRequest "${id}" expirou.`);
   }
   request.status = status;
   request.resolvedAt = new Date().toISOString();

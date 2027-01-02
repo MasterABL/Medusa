@@ -53,6 +53,7 @@ export interface ApprovalResolution {
 
 /** Aprovar/rejeitar uma request pendente. Resolver duas vezes ou depois de expirar lança (nunca sobrescreve em silêncio). */
 export function resolveApproval(approvalId: string, decision: 'approve' | 'reject'): ApprovalResolution {
+  expireOverdueApprovals();
   const request = GuardianApproval.getApprovalRequest(approvalId);
   if (!request) throw new GuardianLifecycleError(`ApprovalRequest "${approvalId}" não encontrada.`);
 
